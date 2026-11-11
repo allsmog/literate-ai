@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Bind declared runtime capability variables to the consumer's locked provider
-  artifacts during execution, refusing missing or ambiguous providers and ambient
-  capability overrides (#422).
+  artifacts during node and packaged execution, refusing missing or ambiguous
+  providers, escaped package paths and ambient capability overrides (#422).
 
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
