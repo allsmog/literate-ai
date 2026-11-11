@@ -6,6 +6,10 @@
   artifacts during node and packaged execution, refusing missing or ambiguous
   providers, escaped package paths and ambient capability overrides (#422).
 
+- Identify the published 1.3.1 lab curriculum as historical at its front door and
+  route current readers to current setup guidance while retaining the open 1.4
+  multi-Component curriculum requirements.
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers
@@ -136,7 +140,7 @@
   nested jobs or inventing durations for interrupted runs. Timing is diagnostic;
   source, artifact and receipt qualification requirements remain in force.
 - Materialize generic JavaScript direct-library imports from exact sealed provider
-  artifacts, with native Node export maps,   truthful generic source-BOM declarations
+  artifacts, with native Node export maps, truthful generic source-BOM declarations
   and rejection of built-in or consumer-scope collisions (#447).
   Expected directory keys remain portable on Windows while retaining exact
   namespace, mode, byte and link/reparse verification.
