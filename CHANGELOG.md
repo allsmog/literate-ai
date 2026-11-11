@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Bind declared runtime capability variables to the consumer's locked provider
+  artifacts during execution, refusing missing or ambiguous providers and ambient
+  capability overrides (#422).
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers
@@ -132,7 +136,7 @@
   nested jobs or inventing durations for interrupted runs. Timing is diagnostic;
   source, artifact and receipt qualification requirements remain in force.
 - Materialize generic JavaScript direct-library imports from exact sealed provider
-  artifacts, with native Node export maps, truthful generic source-BOM declarations
+  artifacts, with native Node export maps,   truthful generic source-BOM declarations
   and rejection of built-in or consumer-scope collisions (#447).
   Expected directory keys remain portable on Windows while retaining exact
   namespace, mode, byte and link/reparse verification.
