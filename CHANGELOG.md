@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Source snapshots offer explicit POSIX internal-link custody, preserving raw
+  target identity and immutable quarantine aliases through reopen and aggregate
+  verification. Default v1 selection and identities remain compatible. Link-aware
+  SDK lock/build policy and source-intelligence integration remain open (#74).
+
 - Failed native qualification now retains bounded original plan, run, case, and
   process diagnostics in a separate diagnostic-only archive without polluting
   qualified library products (#389).
