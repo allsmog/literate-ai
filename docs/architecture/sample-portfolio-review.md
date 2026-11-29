@@ -1,9 +1,9 @@
 # Sample portfolio review
 
-The sample catalog has two jobs. It is executable conformance evidence for Literate AI,
-and it is the first design library most people will read, fork, and adapt. A technically
-valuable torture case may remain in the catalog without pretending to be a product, but
-the first screen must lead with Components that solve recognizable problems.
+The sample catalog is executable conformance evidence. Each sample covers a product
+feature the spec-driven suite can assert. Labs, not these samples, are the teaching
+collection. A technically valuable torture case may remain in the catalog without
+pretending to be a product.
 
 This review uses four criteria:
 
@@ -21,7 +21,7 @@ about architectural coverage, not product popularity.
 
 | Sample | Portfolio role | Reuse value | Test value | Review |
 | --- | --- | ---: | ---: | --- |
-| Greeting Card Starter | start-here tutorial | 2/5 | 4/5 | Correct and intentionally small. Good first lifecycle, normalization, aggregation, and known-output example; not presented as a production architecture. |
+| Portable Lifecycle Application | smallest lifecycle proof | 2/5 | 4/5 | Correct and intentionally small. Covers normalization, aggregation, generated tests, host execution, and exact stage reuse. |
 | Loan Risk Gate | specification-provider sample (DMN + assets) | 4/5 | 5/5 | Genuine UNIQUE loan-risk table plus pinned income-band JSON and an explicit portable public interface. Proves `specification_provider: dmn` and MEDIUM-layer `assets:` without inventing a DMN engine. |
 | Playback Controller | specification-provider sample (SCXML) | 4/5 | 5/5 | Parallel transport/audio regions with deep history plus an explicit portable public interface. Proves `specification_provider: scxml` and a production `.trace.json` sidecar. |
 | Containerized Access-Log Tally | deployment-axis matrix sample | 3/5 | 4/5 | Owns the deploy-docker + container-assembly cell and demonstrates the specification hierarchy (interfaces/spec.md wire boundary; image rules live wholly in the Flavor and its skill). Not yet wired into the live ladder pending authenticated generation. |
@@ -93,7 +93,7 @@ made them appear. The current display names, descriptions, program stories, and 
 lead with the reusable problem while preserving stable sample coordinates and every
 test boundary.
 
-New users should start with Greeting Card Starter, then Reproducible Release Manifest,
+The smallest lifecycle proof is Portable Lifecycle Application, then Reproducible Release Manifest,
 Composable Invoice Service, and one richer application such as the Ledger Workbench or
 Release Dashboard. Decision tables and state charts start at Loan Risk Gate and Playback
 Controller. Framework Compatibility Readiness belongs at the end of the catalog.

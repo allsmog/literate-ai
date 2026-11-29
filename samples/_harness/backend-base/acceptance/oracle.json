@@ -1,0 +1,20 @@
+{
+  "schema": "literate-ai/sample-execution-oracle@1",
+  "execution_interface_identity": "sha256:b4e94773bff5001bcdb0ce2fe3185f6207050a3b35c72cc0b9c4317e22bb2bf1",
+  "oracle_results": [
+    {
+      "case_id": "primary",
+      "expected_result": {
+        "status": 200,
+        "upstream_calls": 0
+      }
+    },
+    {
+      "case_id": "generalization",
+      "expected_result": {
+        "status": 404,
+        "upstream_calls": 0
+      }
+    }
+  ]
+}

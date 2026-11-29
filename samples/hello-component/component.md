@@ -1,7 +1,7 @@
 ---
 namespace: samples
 version: 1.0.0
-display_name: Greeting Card Starter
+display_name: Portable Lifecycle Application
 profiles:
   - application
   - portable
@@ -47,12 +47,12 @@ entrypoints:
 acceptance_contracts: []
 source_dependencies: []
 ---
-# Greeting Card Starter
+# Portable lifecycle application
 
-This deliberately small first Component turns a person's name and a message list into a
-stable greeting card. It is easy to fork into an onboarding message, notification
-summary, contributor welcome, or profile-card service while still exercising input
-normalization, aggregation, generated tests, compilation, and host execution.
+This sample covers the smallest portable application lifecycle. One JSON request
+is normalized and aggregated, then generated tests, compilation, and host execution
+prove the result. A restart reuses the exact completed stages. The greeting record
+is the closed known-output contract for that lifecycle.
 
 ```mermaid
 flowchart LR

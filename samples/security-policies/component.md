@@ -50,9 +50,8 @@ source_dependencies: []
 # Deployment Security Gate
 
 The gate reduces findings and requested privileges to one explicit deployment decision.
-It is a compact starting point for CI admission, plugin review, infrastructure change
-approval, and agent-execution policy where a dangerous override must remain visible
-rather than silently turning a blocked result into success.
+A dangerous override stays visible rather than silently turning a blocked result into
+success.
 
 ```mermaid
 flowchart LR

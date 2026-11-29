@@ -57,8 +57,9 @@ source_dependencies: []
 ---
 # WebMCP page
 
-In-page MCP tools on a JavaScript front-end. Pins JavaScript explicitly. WebMCP is
-MCP in the page, not a backend integration.
+An in-page WebMCP tool updates visible page state from one string field. A nonempty
+`title` becomes `visible_title` with a null error. An empty `title` leaves
+`visible_title` null and returns the structured error `missing-title`.
 
 ```mermaid
 flowchart LR
@@ -76,10 +77,11 @@ flowchart LR
 
 ### Requirement: Tools update visible page state
 
-The page SHALL register at least one WebMCP tool whose execute path updates visible
-state. Invalid input SHALL return a structured error.
+`page` accepts one object with string field `title`. A nonempty title sets
+`visible_title` to that string and `error` to null. An empty title sets
+`visible_title` to null and `error` to `missing-title`.
 
 #### Scenario: Missing required field is structured
 
-- **WHEN** a browser agent invokes the tool without a required field
-- **THEN** the tool returns a structured error and the page remains usable
+- **WHEN** `title` is empty
+- **THEN** `visible_title` is null and `error` is `missing-title`

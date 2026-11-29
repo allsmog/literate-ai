@@ -1,0 +1,33 @@
+{
+  "schema": "literate-ai/sample-execution-interface@3",
+  "requirement_id": "component-md.render-landmarks-without-react",
+  "scenario_id": "render-landmarks-without-react.landmarks-render-on-the-javascript-page",
+  "entrypoint": "page",
+  "invocations": [
+    {
+      "case_id": "primary",
+      "arguments": [
+        {
+          "landmarks": ["main", "nav"]
+        }
+      ]
+    },
+    {
+      "case_id": "generalization",
+      "arguments": [
+        {
+          "landmarks": ["status"]
+        }
+      ]
+    }
+  ],
+  "result_shape": {
+    "rendered": ["string"],
+    "react_selected": "boolean"
+  },
+  "target": {
+    "platform.os": "host",
+    "implementation.language-ecosystem": ["flavor://literate-ai/lang-javascript"]
+  },
+  "dependencies": []
+}

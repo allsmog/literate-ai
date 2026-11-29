@@ -1,0 +1,33 @@
+{
+  "schema": "literate-ai/sample-execution-interface@3",
+  "requirement_id": "component-md.tools-update-visible-page-state",
+  "scenario_id": "tools-update-visible-page-state.missing-required-field-is-structured",
+  "entrypoint": "page",
+  "invocations": [
+    {
+      "case_id": "primary",
+      "arguments": [
+        {
+          "title": "Ada"
+        }
+      ]
+    },
+    {
+      "case_id": "generalization",
+      "arguments": [
+        {
+          "title": ""
+        }
+      ]
+    }
+  ],
+  "result_shape": {
+    "visible_title": "string",
+    "error": "string"
+  },
+  "target": {
+    "platform.os": "host",
+    "implementation.language-ecosystem": ["flavor://literate-ai/lang-javascript"]
+  },
+  "dependencies": []
+}

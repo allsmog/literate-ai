@@ -1,4 +1,4 @@
-# Samples and tutorials
+# Samples and labs
 
 Two collections serve different jobs:
 
@@ -12,13 +12,13 @@ Two collections serve different jobs:
 Start with the labs when learning how readable authority composes. Use the samples when
 testing the real generation, native build, package, worker, and receipt boundaries.
 
-Samples are executable living demonstrations: complete libraries, applications, or
-modules that compose reusable Components, Flavors, and skills to teach one concept and
-prove the entire lifecycle. Canonical reusable providers belong in `components/`, not
-`samples/`. Each demo has one complete, readable `component.md`; only real independently
-consumed public interfaces justify another authored file. Generated source is absent
-from the authoritative checkout, but accepted results are reusable under `BUILD_DIR`
-and may be explicitly versioned as a derived cache.
+Samples are executable feature proofs: complete libraries, applications, or modules
+that compose reusable Components, Flavors, and skills and prove one product feature
+through the lifecycle. Canonical reusable providers belong in `components/`, not
+`samples/`. Each sample has one complete, readable `component.md`; only real
+independently consumed public interfaces justify another authored file. Generated
+source is absent from the authoritative checkout, but accepted results are reusable
+under `BUILD_DIR` and may be explicitly versioned as a derived cache.
 
 ```mermaid
 flowchart LR
@@ -27,17 +27,17 @@ flowchart LR
     F[Selected Flavors] --> Demo
     S[Pinned skills] --> Demo
     Demo --> E2E[Generate + build + test + run]
-    Demo --> T[Tutorial narrative]
+    Demo --> P[Pinned feature oracle]
     C1 --> Child[Inherited downstream project]
     C2 --> Child
     Hello[hello-component sample] --> Child
     Demo -. all other samples stay private .-> Repo[Defining repository]
 ```
 
-Components are providers; samples are compositions and proofs; tutorials teach from
-those proofs. Only `hello-component` crosses that last boundary automatically so a new
-derived project always has one executable smoke test without inheriting the whole demo
-portfolio.
+Components are providers; samples are feature proofs; labs teach. Only
+`hello-component` is inheritable, so a derived project has one executable lifecycle
+smoke test without inheriting the rest of the portfolio. Adoption and native handoff
+stay outside these samples.
 
 Repository-only conformance metadata lives under `samples/_harness/`, outside the
 author-facing Component directories. It binds the exact current Component/specification,
@@ -51,7 +51,7 @@ exists, with its expected value computed independently in verifier memory.
 
 For a first tour, use this order:
 
-1. **Greeting Card Starter** for the smallest readable end-to-end Component.
+1. **Portable Lifecycle Application** for the smallest end-to-end lifecycle: normalize, aggregate, generate, build, run, and reuse completed stages after restart.
 2. **Reproducible Release Manifest** for a broadly reusable single-Component utility.
 3. **Composable Invoice Service** for a demo composition over the reusable invoice and
    exact-money Components.
@@ -68,7 +68,7 @@ LaunchAgent Catalog selects macOS, Apple Swift, and Homebrew. Discovery keeps al
 readable in the catalog but schedules only the matching sample on each worker. Two
 portable Python samples select pip-wheel packaging, and the Rust Dependency Planner
 selects Conan. In addition to exact package planning and compatibility, the opt-in
-`make samples-packages` target runs Greeting Card Starter, Exact Statistics Library, and
+`make samples-packages` target runs Portable Lifecycle Application, Exact Statistics Library, and
 Dependency Planner through their accepted Standard lifecycle, constructs the selected
 wheel or Conan cache archive beneath `OBJ_DIR`, and independently verifies those bytes.
 It does not publish or install them, and ordinary `make samples` does not pay this extra

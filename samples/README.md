@@ -64,14 +64,14 @@ current-acceptance-untrusted, and safe to delete (`litai clean`) — regeneratio
 the Component specifications remains the release gate. Object code, executables, and
 fetched binaries are never committed.
 
-## Choose a sample worth adapting
+## Feature catalog
 
 The stable directory names sometimes describe the framework path under test; the
-human-facing names below describe the useful application now generated from that spec.
+human-facing names below name the product feature that sample covers.
 
-| Start with | What it gives you | Best reason to fork it |
+| Sample | Feature | Product boundary |
 | --- | --- | --- |
-| [Greeting Card Starter](hello-component/) | normalization and aggregation in the smallest complete lifecycle | learn the system, then turn it into onboarding or notification output |
+| [Portable Lifecycle Application](hello-component/) | normalization, aggregation, and exact stage reuse in the smallest complete lifecycle | cover the portable generate, build, run, and restart boundary |
 | [Loan Risk Gate](loan-risk-gate/) | UNIQUE DMN decision table plus pinned income-band JSON | underwriting, origination, or any closed numeric policy table |
 | [Playback Controller](playback-controller/) | SCXML parallel regions with deep history | device transport, session restore, or any event-driven controller |
 | [Reproducible Release Manifest](publication-import/) | canonical file manifest and immutable release identity | plugins, sites, configuration packs, or model assets |

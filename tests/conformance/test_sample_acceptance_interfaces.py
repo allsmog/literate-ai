@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +15,7 @@ from literate_ai.contracts import (
 )
 from literate_ai.projects import project_boundary
 from tests.conformance.support.sample_runner import (
+    HANDLERS,
     SampleFailure,
     _coding_skills,
     _execution_contract,
@@ -22,6 +24,20 @@ from tests.conformance.support.sample_runner import (
     sample_harness_manifest,
     sample_harness_oracle,
 )
+
+FEATURE_ORACLE_SCENARIOS = {
+    "backend-base",
+    "frontend-base",
+    "linux-cgroup-budget",
+    "loan-risk-gate",
+    "macos-launch-agent",
+    "playback-controller",
+    "python-service-example",
+    "react-dashboard-example",
+    "regenerative-roundtrip",
+    "webmcp-page",
+    "windows-path-auditor",
+}
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES = REPO_ROOT / "samples"
@@ -216,6 +232,31 @@ class SampleAcceptanceInterfaceTests(unittest.TestCase):
                         hashlib.sha256(canonical_json_bytes(primary)).hexdigest(),
                         locked_identity,
                     )
+
+    def test_feature_scenarios_assert_product_behavior(self):
+        for sample_root in _sample_roots():
+            with self.subTest(sample=sample_root.name):
+                metadata = json.loads(sample_harness_manifest(sample_root).read_bytes())
+                scenario = metadata["scenario"]
+                if sample_root.name == "hello-component":
+                    self.assertEqual(scenario, "hello")
+                    self.assertEqual(
+                        metadata["expected_assertions"],
+                        [
+                            "workflow-completes",
+                            "restart-reuses-exact-stages",
+                        ],
+                    )
+                    continue
+                self.assertNotEqual(scenario, "hello")
+                self.assertIn(scenario, HANDLERS)
+                if scenario not in FEATURE_ORACLE_SCENARIOS:
+                    continue
+                with tempfile.TemporaryDirectory() as directory:
+                    assertions = HANDLERS[scenario](sample_root, Path(directory), ())
+                self.assertEqual(
+                    list(assertions), list(metadata["expected_assertions"])
+                )
 
     def test_public_generation_recipe_can_discover_only_the_safe_interface(self):
         for sample_root in _sample_roots():

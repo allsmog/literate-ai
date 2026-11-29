@@ -1,0 +1,35 @@
+{
+  "schema": "literate-ai/sample-execution-interface@3",
+  "requirement_id": "component-md.local-store-answers-requests",
+  "scenario_id": "local-store-answers-requests.missing-resource-is-a-structured-error",
+  "entrypoint": "service",
+  "invocations": [
+    {
+      "case_id": "primary",
+      "arguments": [
+        {
+          "known": ["alpha", "beta"],
+          "requested": "alpha"
+        }
+      ]
+    },
+    {
+      "case_id": "generalization",
+      "arguments": [
+        {
+          "known": ["alpha"],
+          "requested": "missing"
+        }
+      ]
+    }
+  ],
+  "result_shape": {
+    "status": "integer",
+    "upstream_calls": "integer"
+  },
+  "target": {
+    "platform.os": "host",
+    "implementation.language-ecosystem": ["flavor://literate-ai/lang-python"]
+  },
+  "dependencies": []
+}

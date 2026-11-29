@@ -1,0 +1,20 @@
+{
+  "schema": "literate-ai/sample-execution-oracle@1",
+  "execution_interface_identity": "sha256:4db21b4d56250e4bd0fd52858723741b2c57504bad758b39e7dad29844ceec79",
+  "oracle_results": [
+    {
+      "case_id": "primary",
+      "expected_result": {
+        "error": null,
+        "visible_title": "Ada"
+      }
+    },
+    {
+      "case_id": "generalization",
+      "expected_result": {
+        "error": "missing-title",
+        "visible_title": null
+      }
+    }
+  ]
+}

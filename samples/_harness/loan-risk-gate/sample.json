@@ -9,16 +9,16 @@
     "schema": "urn:literate-ai:schema:v1:content-reference",
     "uri": "acceptance/oracle.json"
   },
-  "component_authoring_identity": "sha256:310a510578ae7c12d9dceb17f8dcaa9856452c540e4747a234d838e5a623b8b1",
+  "component_authoring_identity": "sha256:b2dc641f948765a0404bbb383b6300cb52b1db1ec619014602c6bb75179e297b",
   "execution_interface_identity": "sha256:a0d3d42b546c3c773e0bfe7cf44c7972dd3ffb79be2522cc80745384c65f39ad",
   "expected_assertions": [
-    "workflow-completes",
-    "restart-reuses-exact-stages"
+    "unique-dmn-table-selects-risk-category",
+    "pinned-income-band-selects-score-band"
   ],
   "expected_failures": [],
   "proof_level": "executed",
   "sample_id": "loan-risk-gate",
-  "scenario": "hello",
+  "scenario": "loan-risk-gate",
   "schema": "literate-ai/conformance-sample@5",
   "specification_identity": "sha256:c878093b1bb245b298d5a8e6eafbe4485773cb6989d1202bf206bd0a146ef8d9"
 }

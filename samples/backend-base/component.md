@@ -54,15 +54,15 @@ source_dependencies: []
 ---
 # Back-end base
 
-Unpinned peer of hello-component for the back-end parent. Empty language lists still
-default to Python plus Make plus the host OS. Both language-chapter skills are pinned
-here so `+lang-rust` keeps the Rust delta and omits the Python one.
+The request path answers from the supplied local resource ids. A known id returns
+status 200. An unknown id returns status 404. Both results record zero upstream calls.
+The Python service chapter is the default language; the Rust chapter stays pinned for
+an explicit `+lang-rust` selection.
 
 ```mermaid
 flowchart LR
     S["HTTP API"] --> D[("Local store")]
     M["Embedded MCP"] --> D
-    W["Scheduled worker"] --> D
 ```
 
 ## Application contract
@@ -74,10 +74,11 @@ flowchart LR
 
 ### Requirement: Local store answers requests
 
-The HTTP API and embedded MCP server SHALL answer from the local store. Only a
-scheduled worker MAY call an expensive upstream source.
+`service` accepts one object with `known`, an array of resource ids, and `requested`,
+one id. The result has exactly `status` and `upstream_calls`. `status` is 200 when
+`requested` is in `known` and 404 otherwise. `upstream_calls` is 0.
 
 #### Scenario: Missing resource is a structured error
 
-- **WHEN** a caller requests a resource absent from the local store
-- **THEN** the API returns a typed error and does not contact the upstream source
+- **WHEN** `requested` is absent from `known`
+- **THEN** the result status is 404 and `upstream_calls` is 0
