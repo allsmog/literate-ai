@@ -127,6 +127,84 @@ class EvidenceTimingTests(unittest.TestCase):
             {"missing_or_invalid_interval", "outside_run_interval"},
         )
 
+    def test_explicit_dependencies_sum_serial_work_and_keep_parallel_work_short(
+        self,
+    ) -> None:
+        first = node("first", 1, 6)
+        second = node("second", 6, 11)
+        first["depends_on"] = []
+        second["depends_on"] = ["first"]
+        second["parent_id"] = None
+        serial = summarize_timing(run(first, second))
+        self.assertEqual(serial["critical_path_seconds"], 10)
+        self.assertIsNone(serial["runner_seconds"])
+        self.assertEqual(serial["issues"], [])
+
+        left = node("left", 1, 11)
+        right = node("right", 1, 5)
+        left["depends_on"] = []
+        right["depends_on"] = []
+        parallel = summarize_timing(run(left, right))
+        self.assertEqual(parallel["critical_path_seconds"], 10)
+
+    def test_parent_containment_without_depends_on_is_not_a_critical_path(self) -> None:
+        result = summarize_timing(
+            run(node("root", 1, 20), node("child", 2, 12, "root"))
+        )
+        self.assertIsNone(result["critical_path_seconds"])
+        self.assertIsNone(result["runner_seconds"])
+        self.assertEqual(result["issues"], [])
+
+    def test_runner_unions_overlap_on_one_runner_and_add_another(self) -> None:
+        first = node("first", 0, 10)
+        second = node("second", 5, 12)
+        third = node("third", 1, 4)
+        for record, runner in (
+            (first, "linux"),
+            (second, "linux"),
+            (third, "mac"),
+        ):
+            record["depends_on"] = []
+            record["runner_id"] = runner
+        result = summarize_timing(run(first, second, third))
+        self.assertEqual(result["runner_seconds"], 15)
+        self.assertEqual(result["critical_path_seconds"], 10)
+
+    def test_missing_runner_and_dependency_defects_stay_unmeasured(self) -> None:
+        present = node("present", 1, 6)
+        absent = node("absent", 1, 4)
+        present["depends_on"] = []
+        present["runner_id"] = "linux"
+        absent["depends_on"] = []
+        missing_runner = summarize_timing(run(present, absent))
+        self.assertEqual(missing_runner["critical_path_seconds"], 5)
+        self.assertIsNone(missing_runner["runner_seconds"])
+        self.assertEqual(missing_runner["issues"], [])
+
+        left = node("left", 1, 4)
+        right = node("right", 1, 4)
+        left["depends_on"] = ["right"]
+        right["depends_on"] = ["left"]
+        cycle = summarize_timing(run(left, right))
+        self.assertIsNone(cycle["critical_path_seconds"])
+        self.assertIn({"node_id": "left", "code": "dependency_cycle"}, cycle["issues"])
+
+        broken = node("broken", 1, 4)
+        broken["depends_on"] = "left"
+        invalid = summarize_timing(run(broken))
+        self.assertIsNone(invalid["critical_path_seconds"])
+        self.assertEqual(
+            invalid["issues"], [{"node_id": "broken", "code": "invalid_dependencies"}]
+        )
+
+        dangling = node("dangling", 1, 4)
+        dangling["depends_on"] = ["missing"]
+        missing = summarize_timing(run(dangling))
+        self.assertIsNone(missing["critical_path_seconds"])
+        self.assertEqual(
+            missing["issues"], [{"node_id": "dangling", "code": "missing_dependency"}]
+        )
+
     def test_public_cli_uses_fresh_ledger_without_rewriting_stale_index(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

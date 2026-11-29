@@ -6,7 +6,7 @@ Report gaps without guessing whether they were work, queueing or human waiting.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 
 
@@ -36,6 +36,84 @@ def _union_seconds(intervals: list[tuple[float, float]]) -> float:
         )
         previous_end = max(end, previous_end if previous_end is not None else end)
     return total
+
+
+def _critical_path_seconds(
+    nodes: Mapping[str, Mapping[str, object]],
+    intervals: Mapping[str, tuple[float, float]],
+    issue: Callable[[str, str], None],
+) -> float | None:
+    """Longest explicit dependency chain. parent_id is never a dependency."""
+
+    if any("depends_on" not in node for node in nodes.values()):
+        return None
+    dependencies: dict[str, list[str]] = {}
+    invalid = False
+    for node_id, node in nodes.items():
+        depends_on = node.get("depends_on")
+        if not isinstance(depends_on, list) or not all(
+            isinstance(item, str) for item in depends_on
+        ):
+            issue(node_id, "invalid_dependencies")
+            invalid = True
+            continue
+        dependencies[node_id] = depends_on
+    if invalid:
+        return None
+    for node_id, depends_on in dependencies.items():
+        if any(dependency not in nodes for dependency in depends_on):
+            issue(node_id, "missing_dependency")
+            invalid = True
+    if invalid or any(node_id not in intervals for node_id in nodes):
+        return None
+
+    color = {node_id: 0 for node_id in nodes}
+    finish: dict[str, float] = {}
+    cyclic = False
+
+    def visit(node_id: str) -> float:
+        nonlocal cyclic
+        if color[node_id] == 1:
+            issue(node_id, "dependency_cycle")
+            cyclic = True
+            return 0.0
+        if color[node_id] == 2:
+            return finish[node_id]
+        color[node_id] = 1
+        predecessor = 0.0
+        for dependency in dependencies[node_id]:
+            predecessor = max(predecessor, visit(dependency))
+            if cyclic:
+                return 0.0
+        start, end = intervals[node_id]
+        finish[node_id] = (end - start) + predecessor
+        color[node_id] = 2
+        return finish[node_id]
+
+    for node_id in nodes:
+        visit(node_id)
+        if cyclic:
+            return None
+    if not finish:
+        return 0.0
+    return max(finish.values())
+
+
+def _runner_seconds(
+    nodes: Mapping[str, Mapping[str, object]],
+    intervals: Mapping[str, tuple[float, float]],
+) -> float | None:
+    """Sum per-runner interval unions. Missing runner identity stays uninferred."""
+
+    if any(node_id not in intervals for node_id in nodes):
+        return None
+    grouped: dict[str, list[tuple[float, float]]] = {}
+    for node_id, node in nodes.items():
+        runner_id = node.get("runner_id")
+        if not isinstance(runner_id, str) or runner_id == "":
+            return None
+        grouped.setdefault(runner_id, []).append(intervals[node_id])
+    return sum(_union_seconds(group) for group in grouped.values())
 
 
 def summarize_timing(index: Mapping[str, object]) -> dict[str, object]:
@@ -150,6 +228,8 @@ def summarize_timing(index: Mapping[str, object]) -> dict[str, object]:
     covered = _union_seconds(roots)
     if run_interval is None:
         issue("", "missing_or_invalid_run_interval")
+    critical_path = _critical_path_seconds(nodes, intervals, issue)
+    runner_use = _runner_seconds(nodes, intervals)
     return {
         "schema": "literate-ai/evidence-timing@1",
         "run_id": index.get("run_id"),
@@ -159,13 +239,15 @@ def summarize_timing(index: Mapping[str, object]) -> dict[str, object]:
         "outside_completed_roots_seconds": (
             elapsed - covered if elapsed is not None else None
         ),
-        "critical_path_seconds": None,
-        "runner_seconds": None,
+        "critical_path_seconds": critical_path,
+        "runner_seconds": runner_use,
         "nodes": rows,
         "issues": issues,
         "limitations": [
-            "Containment is not a dependency graph; critical path is not inferred.",
-            "Node durations overlap; runner use and CPU time are not inferred.",
+            "Critical path uses explicit depends_on on every node; "
+            "parent_id is not a dependency.",
+            "Runner seconds sum explicit runner_id interval unions only "
+            "when every node supplies one.",
             "Gaps may be execution, setup, queueing or approval; no cause is inferred.",
             "Wall-clock intervals require synchronized clocks; skew is not corrected.",
             "Diagnostic timing does not establish release qualification or trust.",
