@@ -752,6 +752,11 @@ def _parser() -> JsonArgumentParser:
         "convert explicitly relocates source",
     )
     onboard_adopt.add_argument(
+        "--provider-delegate",
+        choices=("cursor",),
+        help="install one explicit discovery delegate; omitted by default",
+    )
+    onboard_adopt.add_argument(
         "--root-plan",
         metavar="SELECTION.json",
         help="review and apply explicit monorepo Component ownership and commands",

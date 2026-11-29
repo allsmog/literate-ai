@@ -11,6 +11,7 @@ from pathlib import Path
 
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    ensure_safe_directory,
     path_is_link_or_reparse,
     require_safe_directory,
 )
@@ -51,6 +52,17 @@ from literate_ai.projects import (
 
 PROFILE = "literate-ai/native-project-bootstrap@1"
 _PROFILE_PATH = "litai/.literate/bootstrap.json"
+_CURSOR_DELEGATE_PATH = ".cursor/rules/literate-ai.mdc"
+_CURSOR_DELEGATE_BYTES = (
+    b"---\n"
+    b"description: Read the contained Literate AI native profile.\n"
+    b"alwaysApply: true\n"
+    b"---\n"
+    b"\n"
+    b"Read `litai/SKILL.md` before changing this repository. Keep application\n"
+    b"source, build commands, CI and custom instructions where they are.\n"
+    b"This delegate does not select framework publication.\n"
+)
 
 
 def _require_actual_git_scope() -> None:
@@ -141,13 +153,18 @@ def _repository_policy(root: Path, default_branch: str | None) -> RepositoryPoli
     return RepositoryPolicy(default_branch=default_branch, remote=remote)
 
 
-def _definition(project_id: str, policy: RepositoryPolicy) -> ProjectDefinition:
+def _definition(
+    project_id: str,
+    policy: RepositoryPolicy,
+    *,
+    agent_entrypoints: tuple[str, ...] = (),
+) -> ProjectDefinition:
     return ProjectDefinition(
         project_id=project_id,
         version="0.1.0",
         profile="canonical",
         framework_directory="litai",
-        agent_entrypoints=(),
+        agent_entrypoints=agent_entrypoints,
         agent_skill="litai/SKILL.md",
         component_roots=(),
         flavor_roots=(),
@@ -194,8 +211,81 @@ def _source(root: Path, *, allowed_new: tuple[str, ...] = ()) -> dict[str, str]:
     }
 
 
+def _provider_delegate(selected: str | None) -> dict[str, str] | None:
+    """One explicit discovery file. The default native profile selects none."""
+
+    if selected is None:
+        return None
+    if selected != "cursor":
+        raise OriginalProjectAdoptionError(
+            "delegate-unsupported",
+            "The only explicit native discovery delegate is cursor",
+        )
+    return {
+        "id": "cursor",
+        "path": _CURSOR_DELEGATE_PATH,
+        "identity": "sha256:" + hashlib.sha256(_CURSOR_DELEGATE_BYTES).hexdigest(),
+    }
+
+
+def _delegate_path(root: Path) -> Path:
+    return root / _CURSOR_DELEGATE_PATH
+
+
+def _require_delegate_destination(root: Path, delegate: dict[str, str]) -> None:
+    """Refuse links and any existing file that is not already this exact delegate."""
+
+    path = _delegate_path(root)
+    for candidate in (root / ".cursor", root / ".cursor" / "rules", path):
+        if path_is_link_or_reparse(candidate):
+            raise OriginalProjectAdoptionError(
+                "delegate-unsafe",
+                "The discovery delegate path must be a direct file",
+            )
+    if not path.exists():
+        return
+    if not path.is_file():
+        raise OriginalProjectAdoptionError(
+            "delegate-unsafe", "The discovery delegate path must be a direct file"
+        )
+    if path.read_bytes() != _CURSOR_DELEGATE_BYTES:
+        raise OriginalProjectAdoptionError(
+            "delegate-customized",
+            "Preserve the existing custom discovery file",
+        )
+
+
+def _ensure_delegate(root: Path, delegate: dict[str, str]) -> bool:
+    """Create the reviewed delegate. Return whether this call created it."""
+
+    _require_delegate_destination(root, delegate)
+    path = _delegate_path(root)
+    if path.is_file():
+        return False
+    try:
+        ensure_safe_directory(root / ".cursor" / "rules", mode=0o755)
+    except UnsafeFilesystemPathError as exc:
+        raise OriginalProjectAdoptionError(
+            "delegate-unsafe", "The discovery delegate path must be a direct file"
+        ) from exc
+    _write(root, delegate["path"], _CURSOR_DELEGATE_BYTES)
+    return True
+
+
+def _unlink_exact_delegate(root: Path) -> None:
+    path = _delegate_path(root)
+    if path_is_link_or_reparse(path) or not path.is_file():
+        return
+    if path.read_bytes() == _CURSOR_DELEGATE_BYTES:
+        path.unlink()
+
+
 def plan_native_project_bootstrap(
-    root: Path, *, project_id: str | None = None, default_branch: str | None = None
+    root: Path,
+    *,
+    project_id: str | None = None,
+    default_branch: str | None = None,
+    provider_delegate: str | None = None,
 ) -> dict[str, object]:
     """Inspect an exact clean native source baseline without writing files."""
     root = Path(root).absolute()
@@ -216,8 +306,13 @@ def plan_native_project_bootstrap(
                 "Existing framework authority or destination must be preserved",
             )
     source = _source(root)
+    delegate = _provider_delegate(provider_delegate)
+    if delegate is not None:
+        _require_delegate_destination(root, delegate)
     definition = _definition(
-        project_id or root.name, _repository_policy(root, default_branch)
+        project_id or root.name,
+        _repository_policy(root, default_branch),
+        agent_entrypoints=() if delegate is None else (_CURSOR_DELEGATE_PATH,),
     )
     files = native_template_files()
     files["litai/literate.project.json"] = serialize_project_configuration(definition)
@@ -246,13 +341,15 @@ def plan_native_project_bootstrap(
             "litai/.literate/conversion-authority.lock",
             _PROFILE_PATH,
         ],
-        "external_files": [],
+        "external_files": [] if delegate is None else [_CURSOR_DELEGATE_PATH],
         "writes": False,
         "apply_supported": True,
         "blockers": [],
         "landing_stage": "original",
         "admitted": False,
     }
+    if delegate is not None:
+        value["provider_delegate"] = delegate
     if _source(root) != source:
         raise OriginalProjectAdoptionError(
             "source-changed", "Git changed during native adoption planning"
@@ -305,6 +402,7 @@ def _apply_native_project_bootstrap_locked(
     acknowledge: bool,
     project_id: str | None = None,
     default_branch: str | None = None,
+    provider_delegate: str | None = None,
 ) -> dict[str, object]:
     """Publish the complete contained authority with exclusive directory custody."""
     if acknowledge is not True:
@@ -314,7 +412,10 @@ def _apply_native_project_bootstrap_locked(
         )
     root = Path(root).absolute()
     plan = plan_native_project_bootstrap(
-        root, project_id=project_id, default_branch=default_branch
+        root,
+        project_id=project_id,
+        default_branch=default_branch,
+        provider_delegate=provider_delegate,
     )
     if plan["bootstrap_identity"] != expected:
         raise OriginalProjectAdoptionError(
@@ -367,17 +468,17 @@ def _apply_native_project_bootstrap_locked(
         FilesystemConversionAuthorityStore(staging).initialize_original(
             project_id=definition.project_id, evidence_identity=adoption.identity
         )
+        profile_record = {
+            "schema": PROFILE,
+            "bootstrap_identity": expected,
+            "source": plan["source"],
+        }
+        if isinstance(plan.get("provider_delegate"), dict):
+            profile_record["provider_delegate"] = plan["provider_delegate"]
         _write(
             staging,
             _PROFILE_PATH,
-            canonical_json_bytes(
-                {
-                    "schema": PROFILE,
-                    "bootstrap_identity": expected,
-                    "source": plan["source"],
-                }
-            )
-            + b"\n",
+            canonical_json_bytes(profile_record) + b"\n",
         )
         from .update_merge import UpdateBases
 
@@ -412,7 +513,10 @@ def _apply_native_project_bootstrap_locked(
                     "bootstrap-tree-changed", "Bootstrap content differs from the plan"
                 )
         current = plan_native_project_bootstrap(
-            root, project_id=project_id, default_branch=default_branch
+            root,
+            project_id=project_id,
+            default_branch=default_branch,
+            provider_delegate=provider_delegate,
         )
         if current != plan or directory_node(root) != parent_node:
             raise OriginalProjectAdoptionError(
@@ -422,19 +526,30 @@ def _apply_native_project_bootstrap_locked(
             raise OriginalProjectAdoptionError(
                 "bootstrap-tree-changed", "Bootstrap content changed before publication"
             )
-        publish_directory_between_owned_parents_exclusive(
-            staging / "litai",
-            root / "litai",
-            expected_source=directory_node(staging / "litai"),
-            expected_source_parent=directory_node(staging),
-            expected_destination_parent=parent_node,
-        )
+        created_delegate = False
+        if isinstance(plan.get("provider_delegate"), dict):
+            created_delegate = _ensure_delegate(root, plan["provider_delegate"])
+        try:
+            publish_directory_between_owned_parents_exclusive(
+                staging / "litai",
+                root / "litai",
+                expected_source=directory_node(staging / "litai"),
+                expected_source_parent=directory_node(staging),
+                expected_destination_parent=parent_node,
+            )
+        except Exception:
+            if created_delegate:
+                _unlink_exact_delegate(root)
+            raise
         if _owned_bytes(root) != staged_bytes:
             raise OriginalProjectAdoptionError(
                 "bootstrap-tree-changed",
                 "Published bootstrap changed; preserve it for recovery",
             )
-        if _source(root, allowed_new=tuple(staged_bytes)) != plan["source"]:
+        allowed_new = tuple(staged_bytes)
+        if created_delegate:
+            allowed_new = (*allowed_new, _CURSOR_DELEGATE_PATH)
+        if _source(root, allowed_new=allowed_new) != plan["source"]:
             raise OriginalProjectAdoptionError(
                 "source-changed",
                 "Bootstrap is published but source changed; "
@@ -447,7 +562,7 @@ def _apply_native_project_bootstrap_locked(
         "admitted": False,
         "source_moved": False,
         "stage": "original",
-        "external_files": [],
+        "external_files": list(plan["external_files"]),
         "created": [*created, "litai/.literate/initialization-baseline.json"],
     }
 
@@ -459,6 +574,7 @@ def apply_native_project_bootstrap(
     acknowledge: bool,
     project_id: str | None = None,
     default_branch: str | None = None,
+    provider_delegate: str | None = None,
 ) -> dict[str, object]:
     """Serialize publication against other native and legacy initializers."""
     if acknowledge is not True:
@@ -475,4 +591,5 @@ def apply_native_project_bootstrap(
             acknowledge=True,
             project_id=project_id,
             default_branch=default_branch,
+            provider_delegate=provider_delegate,
         )

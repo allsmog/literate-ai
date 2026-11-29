@@ -48,7 +48,15 @@ class NativeProjectRemovalTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.fixture = NativeRepositoryFixture()
         self.root = Path(temporary.name).resolve() / "native"
-        shutil.copytree(self.seed.root, self.root)
+        shutil.copytree(
+            self.seed.root,
+            self.root,
+            ignore=lambda directory, names: (
+                [name for name in names if name.endswith(".lock")]
+                if ".git" in Path(directory).parts
+                else []
+            ),
+        )
         self.fixture.root = self.root
         self.fixture.original = self.seed.original
         self.git = self.fixture.git
@@ -109,6 +117,86 @@ class NativeProjectRemovalTests(unittest.TestCase):
         for path in plan["selected"]:
             self.assertFalse((self.root / path).exists(), path)
         self.assertTrue((self.root / ".github/workflows/native.yml").is_file())
+
+    def _adopted_delegate(self):
+        fresh = NativeRepositoryFixture()
+        fresh.setUp()
+        self.addCleanup(fresh.doCleanups)
+        plan = fresh.cli(
+            "onboard", "adopt", fresh.root, "--provider-delegate", "cursor"
+        )["result"]
+        fresh.cli(
+            "onboard",
+            "adopt",
+            fresh.root,
+            "--provider-delegate",
+            "cursor",
+            "--apply",
+            "--acknowledge",
+            "--expect-plan",
+            plan["plan_identity"],
+        )
+        fresh.git("add", "litai", ".cursor")
+        fresh.git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "-qm",
+            "delegate",
+        )
+        return fresh
+
+    def test_unchanged_cursor_delegate_is_staged_for_removal(self):
+        fresh = self._adopted_delegate()
+        removal = fresh.cli("onboard", "remove", fresh.root)["result"]
+        self.assertIn(".cursor/rules/literate-ai.mdc", removal["selected"])
+        result = fresh.cli(
+            "onboard",
+            "remove",
+            fresh.root,
+            "--apply",
+            "--acknowledge",
+            "--expect-plan",
+            removal["plan_identity"],
+        )["result"]
+        self.assertEqual(result["state"], "removed")
+        self.assertFalse(result["committed"])
+        self.assertFalse((fresh.root / ".cursor/rules/literate-ai.mdc").exists())
+        self.assertEqual(
+            (fresh.root / "AGENTS.md").read_bytes(),
+            b"Custom project instructions: preserve this file.\n",
+        )
+
+    def test_customized_cursor_delegate_is_preserved(self):
+        fresh = self._adopted_delegate()
+        delegate = fresh.root / ".cursor/rules/literate-ai.mdc"
+        delegate.write_bytes(delegate.read_bytes() + b"\nLocal rule.\n")
+        fresh.git("add", ".cursor/rules/literate-ai.mdc")
+        fresh.git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "-qm",
+            "custom delegate",
+        )
+        removal = fresh.cli("onboard", "remove", fresh.root)["result"]
+        self.assertEqual(
+            removal["retained"][".cursor/rules/literate-ai.mdc"], "customized"
+        )
+        fresh.cli(
+            "onboard",
+            "remove",
+            fresh.root,
+            "--apply",
+            "--acknowledge",
+            "--expect-plan",
+            removal["plan_identity"],
+        )
+        self.assertIn(b"Local rule.", delegate.read_bytes())
 
     def test_recovery_handles_partial_index_and_filesystem_states(self):
         plan = self.plan()

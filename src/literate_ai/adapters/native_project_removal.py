@@ -125,9 +125,18 @@ def _index(root):
 
 def _tree(root, source):
     entries = {}
-    for entry in _git(root, "ls-tree", "-r", "-z", source, "--", "litai").stdout.split(
-        b"\0"
-    ):
+    # The optional cursor delegate lives outside litai/. Listing that one path
+    # keeps removal from owning any other application file.
+    for entry in _git(
+        root,
+        "ls-tree",
+        "-r",
+        "-z",
+        source,
+        "--",
+        "litai",
+        ".cursor/rules/literate-ai.mdc",
+    ).stdout.split(b"\0"):
         if entry:
             metadata, name = entry.split(b"\t", 1)
             mode, kind, blob = metadata.decode("ascii").split()
@@ -212,6 +221,23 @@ def _worktree(root, relative):
     return {"identity": _digest(content), "node": before}
 
 
+def _delegate_record_is_exact(delegate: object) -> bool:
+    """Allow only the one reviewed cursor delegate, or no delegate at all."""
+
+    if delegate is None:
+        return True
+    if not isinstance(delegate, dict):
+        return False
+    identity = delegate.get("identity")
+    return (
+        set(delegate) == {"id", "path", "identity"}
+        and delegate.get("id") == "cursor"
+        and delegate.get("path") == ".cursor/rules/literate-ai.mdc"
+        and isinstance(identity, str)
+        and re.fullmatch(r"sha256:[0-9a-f]{64}", identity) is not None
+    )
+
+
 def _owned(root, tree, cache):
     templates = native_template_files()
     allowed = _METADATA | templates.keys()
@@ -243,6 +269,10 @@ def _owned(root, tree, cache):
         original["git_tree"],
     )
     bootstrap = record(BOOTSTRAP)
+    delegate = bootstrap.get("provider_delegate")
+    bootstrap_keys = {"schema", "bootstrap_identity", "source"}
+    if "provider_delegate" in bootstrap:
+        bootstrap_keys.add("provider_delegate")
     if (
         definition.framework_directory != "litai"
         or definition.lifecycle_driver is not None
@@ -256,10 +286,11 @@ def _owned(root, tree, cache):
         or conversion.evidence_identities != (adoption.identity,)
         or original != adoption.to_dict()
         or adoption.project_id != definition.project_id
-        or set(bootstrap) != {"schema", "bootstrap_identity", "source"}
+        or set(bootstrap) != bootstrap_keys
         or bootstrap.get("schema") != PROFILE
         or bootstrap["source"]
         != {"commit": adoption.git_commit, "tree": adoption.git_tree}
+        or not _delegate_record_is_exact(delegate)
     ):
         _fail(
             "profile_unsupported",
@@ -307,7 +338,19 @@ def _owned(root, tree, cache):
     ):
         expected[review] = _digest(content)
     owned, retained = {}, {}
+    delegate_path = delegate["path"] if isinstance(delegate, dict) else None
+    delegate_identity = delegate["identity"] if isinstance(delegate, dict) else None
     for relative, entry in tree.items():
+        if relative == delegate_path:
+            if (
+                entry[0] == "100644"
+                and entry[2] == "blob"
+                and _digest(_blob(root, entry, cache=cache)) == delegate_identity
+            ):
+                owned[relative] = entry
+            else:
+                retained[relative] = "customized"
+            continue
         if relative not in allowed or entry[0] != "100644" or entry[2] != "blob":
             retained[relative] = "custom-or-unsupported"
         elif (
