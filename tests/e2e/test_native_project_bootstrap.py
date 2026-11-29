@@ -148,6 +148,22 @@ class NativeProjectBootstrapTests(NativeRepositoryFixture):
                 status["project"]["conversion_authority"]["stage"], "original"
             )
             self.assertEqual(status["native_delivery"]["state"], "bootstrap-only")
+            handoff = status["native_delivery"]["handoff"]
+            self.assertEqual(handoff["start"], "litai/SKILL.md")
+            self.assertEqual(handoff["framework_publication"], "unselected")
+            self.assertEqual(handoff["provider_delegates"], [])
+            self.assertEqual(
+                handoff["evidence"],
+                {"state": "absent", "qualifies_release": False},
+            )
+            self.assertIn(
+                {"kind": "make-target", "command": "make check"},
+                handoff["native_checks"],
+            )
+            self.assertIn(
+                {"kind": "forge-workflow", "path": ".github/workflows/native.yml"},
+                handoff["native_checks"],
+            )
             self.assertEqual(status["next_verb"], "litai project validate .")
         self.cli("onboard", "adopt", self.root, success=False)
         self.assert_original()
@@ -166,7 +182,7 @@ class NativeProjectBootstrapTests(NativeRepositoryFixture):
         self.assertEqual(before_update, after_update)
         self.assert_original()
         source = self.root / "src/native.py"
-        source.write_text("def value():\n    return 5\n")
+        source.write_bytes(b"def value():\n    return 5\n")
         failed = subprocess.run(
             [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
             cwd=self.root,
@@ -174,7 +190,7 @@ class NativeProjectBootstrapTests(NativeRepositoryFixture):
             timeout=30,
         )
         self.assertNotEqual(failed.returncode, 0)
-        source.write_text("def value():\n    return 4\n")
+        source.write_bytes(b"def value():\n    return 4\n")
         # Avoid timestamp-based native bytecode reuse during the immediate repair.
         fixed = subprocess.run(
             [
@@ -196,7 +212,7 @@ class NativeProjectBootstrapTests(NativeRepositoryFixture):
 
     def test_stale_source_plan_refuses_before_any_framework_publication(self):
         plan = self.cli("onboard", "adopt", self.root)["result"]
-        (self.root / "src/native.py").write_text("def value():\n    return 5\n")
+        (self.root / "src/native.py").write_bytes(b"def value():\n    return 5\n")
         result = self.cli(
             "onboard",
             "adopt",
@@ -237,3 +253,115 @@ class NativeProjectBootstrapTests(NativeRepositoryFixture):
             plan["project_definition"]["repository_policy"]["default_branch"], "main"
         )
         self.assertFalse((self.root / "litai").exists())
+
+    def test_status_records_an_operator_evidence_reference_without_qualifying(self):
+        plan = self.cli("onboard", "adopt", self.root)["result"]
+        self.cli(
+            "onboard",
+            "adopt",
+            self.root,
+            "--apply",
+            "--acknowledge",
+            "--expect-plan",
+            plan["plan_identity"],
+        )
+        evidence = self.root / "litai/.literate/native-check-evidence.json"
+        evidence.write_bytes(
+            b'{"schema":"literate-ai/native-check-evidence-reference@1",'
+            b'"checks":[{"name":"make check","reference":"actions/runs/1",'
+            b'"result":"passed"}]}\n'
+        )
+        status = self.cli("status", "--project", self.root)["result"]
+        recorded = status["native_delivery"]["handoff"]["evidence"]
+        self.assertEqual(recorded["state"], "referenced")
+        self.assertFalse(recorded["qualifies_release"])
+        self.assertEqual(
+            status["native_delivery"]["qualification"],
+            "not-established-by-bootstrap",
+        )
+        evidence.write_bytes(b"{}\n")
+        invalid = self.cli("status", "--project", self.root)["result"]
+        self.assertEqual(
+            invalid["native_delivery"]["handoff"]["evidence"]["state"], "invalid"
+        )
+
+    def test_cursor_delegate_is_explicit_and_preserves_custom_instructions(self):
+        refused = self.cli(
+            "onboard",
+            "adopt",
+            self.root,
+            "--profile",
+            "convert",
+            "--provider-delegate",
+            "cursor",
+            success=False,
+        )
+        self.assertEqual(
+            refused["error"]["code"], "operator.provider_delegate_native_only"
+        )
+        self.assert_original()
+        custom = self.root / ".cursor/rules/literate-ai.mdc"
+        custom.parent.mkdir(parents=True)
+        custom.write_bytes(b"Custom cursor rule.\n")
+        self.git("add", ".cursor/rules/literate-ai.mdc")
+        self.git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "-qm",
+            "custom cursor rule",
+        )
+        preserved = self.cli(
+            "onboard",
+            "adopt",
+            self.root,
+            "--provider-delegate",
+            "cursor",
+            success=False,
+        )
+        self.assertEqual(
+            preserved["error"]["code"], "original_adoption.delegate-customized"
+        )
+        self.assertEqual(custom.read_bytes(), b"Custom cursor rule.\n")
+        self.assertFalse((self.root / "litai").exists())
+        custom.unlink()
+        self.git("add", "-A", "--", ".cursor")
+        self.git(
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "-qm",
+            "remove custom cursor rule",
+        )
+        plan = self.cli("onboard", "adopt", self.root, "--provider-delegate", "cursor")[
+            "result"
+        ]
+        self.assertEqual(plan["external_files"], [".cursor/rules/literate-ai.mdc"])
+        self.assertFalse(custom.exists())
+        self.cli(
+            "onboard",
+            "adopt",
+            self.root,
+            "--provider-delegate",
+            "cursor",
+            "--apply",
+            "--acknowledge",
+            "--expect-plan",
+            plan["plan_identity"],
+        )
+        self.assertIn("litai/SKILL.md", custom.read_text())
+        self.assert_original()
+        status = self.cli("status", "--project", self.root)["result"]
+        self.assertEqual(
+            status["native_delivery"]["handoff"]["provider_delegates"],
+            [".cursor/rules/literate-ai.mdc"],
+        )
+        self.assertEqual(status["native_delivery"]["state"], "bootstrap-only")
+        self.assertEqual(
+            status["native_delivery"]["handoff"]["framework_publication"],
+            "unselected",
+        )

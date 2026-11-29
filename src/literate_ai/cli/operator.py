@@ -422,6 +422,7 @@ def onboard_from_args(args: Namespace) -> dict[str, Any]:
             # the exact immutable source or selected paths.
             raise _translate_error(exc, message_limit=8192) from exc
     native = mode == "adopt" and getattr(args, "adoption_profile", "native") == "native"
+    provider_delegate = getattr(args, "provider_delegate", None)
     native_plan: dict[str, object] = {}
 
     def plan_native() -> dict[str, Any]:
@@ -453,6 +454,7 @@ def onboard_from_args(args: Namespace) -> dict[str, Any]:
                 Path(args.path).expanduser(),
                 project_id=args.project_id,
                 default_branch=args.default_branch,
+                provider_delegate=provider_delegate,
             )
         )
         return dict(native_plan)
@@ -468,6 +470,7 @@ def onboard_from_args(args: Namespace) -> dict[str, Any]:
             acknowledge=bool(args.acknowledge),
             project_id=args.project_id,
             default_branch=args.default_branch,
+            provider_delegate=provider_delegate,
         )
 
     builder = (
@@ -480,6 +483,11 @@ def onboard_from_args(args: Namespace) -> dict[str, Any]:
         )
     )
     try:
+        if provider_delegate and not native:
+            raise OperatorAdoptionError(
+                "operator.provider_delegate_native_only",
+                "--provider-delegate is only available for the native profile",
+            )
         if not args.apply and (args.acknowledge or args.expect_plan is not None):
             raise OperatorAdoptionError(
                 "operator.onboard_apply_flag_required",
@@ -567,6 +575,22 @@ def human_operator_status_text(result: dict[str, Any]) -> str:
         f"Coding CLI: {coding.get('name', 'none')} ({coding.get('state', 'unknown')})",
         f"Next: {result.get('next_verb', 'unavailable')}",
     ]
+    delivery = result.get("native_delivery")
+    handoff = delivery.get("handoff") if isinstance(delivery, dict) else None
+    if isinstance(handoff, dict):
+        lines.append(f"Start: {handoff.get('start', 'litai/SKILL.md')}")
+        lines.append("Framework publication: unselected")
+        evidence = handoff.get("evidence")
+        evidence_state = (
+            evidence.get("state") if isinstance(evidence, dict) else "absent"
+        )
+        lines.append(f"Native evidence: {evidence_state} (not release qualification)")
+        for item in handoff.get("native_checks") or []:
+            if not isinstance(item, dict):
+                continue
+            label = item.get("command") or item.get("path")
+            if isinstance(label, str):
+                lines.append(f"Native check: {label}")
     if not tools.get("ready"):
         lines.append(
             "Host readiness is separate from project authority; run litai doctor "

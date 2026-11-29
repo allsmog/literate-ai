@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from collections.abc import Mapping, Sequence
 from importlib.resources import files
 from pathlib import Path
 
+from literate_ai._filesystem import path_is_link_or_reparse
 from literate_ai.adapters.component_lock_application import (
     ProjectComponentLockSetError,
     current_project_component_lock_identities,
@@ -194,6 +197,110 @@ def _next_verb(
     return "litai rebuild --allow-host-execution"
 
 
+_EVIDENCE_REFERENCE = "litai/.literate/native-check-evidence.json"
+_EVIDENCE_SCHEMA = "literate-ai/native-check-evidence-reference@1"
+_EVIDENCE_RESULTS = frozenset({"passed", "failed", "unknown"})
+
+
+def _observed_native_checks(root: Path) -> list[dict[str, str]]:
+    """Name the repository's own checks. This does not run them."""
+
+    checks: list[dict[str, str]] = []
+    makefile = root / "Makefile"
+    if makefile.is_file() and not path_is_link_or_reparse(makefile):
+        try:
+            text = makefile.read_bytes()[:65536].decode("utf-8")
+        except (OSError, UnicodeError):
+            text = ""
+        for name in ("check", "test"):
+            if re.search(rf"(?m)^{name}:", text):
+                checks.append({"kind": "make-target", "command": f"make {name}"})
+    workflow_dir = root / ".github" / "workflows"
+    if workflow_dir.is_dir() and not path_is_link_or_reparse(workflow_dir):
+        try:
+            names = sorted(
+                child.name
+                for child in workflow_dir.iterdir()
+                if child.suffix in {".yml", ".yaml"}
+                and child.is_file()
+                and not path_is_link_or_reparse(child)
+            )
+        except OSError:
+            names = []
+        for name in names[:32]:
+            checks.append(
+                {"kind": "forge-workflow", "path": f".github/workflows/{name}"}
+            )
+    return checks
+
+
+def _evidence_reference(root: Path) -> dict[str, object]:
+    """Read an operator-authored reference. It is not release qualification."""
+
+    path = root.joinpath(*_EVIDENCE_REFERENCE.split("/"))
+    absent = {"state": "absent", "qualifies_release": False}
+    if not path.exists():
+        return absent
+    if path_is_link_or_reparse(path) or not path.is_file():
+        return {"state": "invalid", "qualifies_release": False}
+    try:
+        raw = path.read_bytes()
+        if len(raw) > 65536:
+            return {"state": "invalid", "qualifies_release": False}
+        value = json.loads(raw)
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {"state": "invalid", "qualifies_release": False}
+    checks = value.get("checks") if isinstance(value, dict) else None
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"schema", "checks"}
+        or value.get("schema") != _EVIDENCE_SCHEMA
+        or not isinstance(checks, list)
+        or not checks
+        or len(checks) > 16
+    ):
+        return {"state": "invalid", "qualifies_release": False}
+    reported = []
+    for item in checks:
+        if not isinstance(item, dict) or set(item) != {"name", "reference", "result"}:
+            return {"state": "invalid", "qualifies_release": False}
+        name, reference, result = item["name"], item["reference"], item["result"]
+        if (
+            not isinstance(name, str)
+            or not 1 <= len(name) <= 256
+            or not isinstance(reference, str)
+            or not 1 <= len(reference) <= 512
+            or result not in _EVIDENCE_RESULTS
+        ):
+            return {"state": "invalid", "qualifies_release": False}
+        reported.append({"name": name, "reference": reference, "result": result})
+    return {
+        "state": "referenced",
+        "qualifies_release": False,
+        "checks": reported,
+    }
+
+
+def _native_handoff(project) -> dict[str, object]:
+    entrypoints = project.definition.agent_entrypoints or ()
+    return {
+        "start": project.definition.agent_skill,
+        "framework_publication": "unselected",
+        "native_checks": _observed_native_checks(project.root),
+        "evidence": _evidence_reference(project.root),
+        "provider_delegates": list(entrypoints),
+        "remains_before_merge": [
+            "Run the observed native checks with the repository's own commands.",
+            "Record a native-check evidence reference, or link the forge run.",
+            "Open the repository's pull request and satisfy its required checks.",
+        ],
+        "remains_before_release": [
+            "Release through the repository's own established policy.",
+            "Framework publication stays unselected for this profile.",
+        ],
+    }
+
+
 def inspect_operator_status(
     selected: Path,
     *,
@@ -354,6 +461,7 @@ def inspect_operator_status(
             "execution_authority": "repository-native-tools-and-ci",
             "qualification": "not-established-by-bootstrap",
             "next_action": "Run the repository's native build, tests and CI checks.",
+            "handoff": _native_handoff(project),
         }
     return value
 
