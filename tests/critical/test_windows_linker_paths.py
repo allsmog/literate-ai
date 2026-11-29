@@ -9,6 +9,7 @@ the Windows Python 3.12 shards, plus the directories this repository adds.
 from __future__ import annotations
 
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -82,10 +83,48 @@ class WindowsLinkerPathTests(unittest.TestCase):
             first_digest = shared + "b" * (64 - len(shared))
             second_digest = shared + "c" * (64 - len(shared))
             first, first_key = cargo_workspace_paths(root, first_digest)
-            first_key.write_text(first_digest, encoding="utf-8")
-            second, _second_key = cargo_workspace_paths(root, second_digest)
+            self.assertEqual(first_key.read_text(encoding="utf-8"), first_digest)
+            second, second_key = cargo_workspace_paths(root, second_digest)
             self.assertNotEqual(first, second)
             self.assertEqual(first.name, shared)
+            self.assertEqual(
+                second.name, second_digest[: CARGO_WORKSPACE_ID_LENGTHS[1]]
+            )
+            self.assertEqual(second_key.read_text(encoding="utf-8"), second_digest)
+
+    def test_concurrent_prefix_claims_receive_distinct_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shared = "d" * CARGO_WORKSPACE_ID_LENGTHS[0]
+            digests = (
+                shared + "e" * (64 - len(shared)),
+                shared + "f" * (64 - len(shared)),
+            )
+            barrier = threading.Barrier(2)
+            claimed: dict[str, Path] = {}
+            errors: list[BaseException] = []
+
+            def claim(digest: str) -> None:
+                try:
+                    barrier.wait(timeout=5)
+                    workspace, key = cargo_workspace_paths(root, digest)
+                    if key.read_text(encoding="utf-8") != digest:
+                        raise AssertionError(key.read_text(encoding="utf-8"))
+                    claimed[digest] = workspace
+                except BaseException as exc:
+                    errors.append(exc)
+
+            threads = [
+                threading.Thread(target=claim, args=(digest,)) for digest in digests
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=10)
+                self.assertFalse(thread.is_alive())
+            self.assertEqual(errors, [])
+            self.assertEqual(len({path for path in claimed.values()}), 2)
+            self.assertEqual(set(claimed), set(digests))
 
     def test_rust_library_targets_fit_a_long_windows_user(self) -> None:
         repository = Path(__file__).resolve().parents[2]

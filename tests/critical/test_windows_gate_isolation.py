@@ -3,39 +3,14 @@
 import importlib.util
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from literate_ai.adapters._processes import run_with_tree_kill
-
-# After a recorded process has exited, Windows can still return WinError 32
-# for a file it just closed. GitHub-hosted runners scan that file (Defender).
-# Retry only that error, and only while every process we started is already
-# dead, so a handle this test still owns fails immediately.
-_EXTERNAL_SHARE_SECONDS = 2.0
-
-
-def _delete_released_tree(path: Path, processes: list) -> None:
-    deadline = time.monotonic() + _EXTERNAL_SHARE_SECONDS
-    while True:
-        try:
-            shutil.rmtree(path)
-            return
-        except OSError as exc:
-            winerror = getattr(exc, "winerror", None)
-            if winerror != 32:
-                raise
-            if any(process.poll() is None for process in processes):
-                raise
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(0.05)
 
 
 class WindowsGateIsolationTests(unittest.TestCase):
@@ -55,15 +30,14 @@ class WindowsGateIsolationTests(unittest.TestCase):
         self.assertIn("--environment", result.stdout)
 
     def test_whole_script_watchdog_cancels_its_real_child(self):
-        processes = []
-        directory = Path(tempfile.mkdtemp())
-        try:
-            root = directory
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
             marker = root / "started"
             program = (
                 "from pathlib import Path; import time; "
                 f"Path({str(marker)!r}).write_text('started'); time.sleep(60)"
             )
+            processes = []
             popen = subprocess.Popen
 
             def start(*args, **kwargs):
@@ -85,8 +59,6 @@ class WindowsGateIsolationTests(unittest.TestCase):
             self.assertEqual(marker.read_text(), "started")
             self.assertTrue(processes)
             self.assertTrue(all(process.poll() is not None for process in processes))
-        finally:
-            _delete_released_tree(directory, processes)
 
     def test_whole_script_watchdog_preserves_success_and_original_arguments(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -119,9 +91,8 @@ class WindowsGateIsolationTests(unittest.TestCase):
             start.assert_not_called()
 
     def test_independent_checks_overlap_and_retain_separate_complete_streams(self):
-        directory = Path(tempfile.mkdtemp())
-        try:
-            root = directory
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
             commands = []
             for step, other in (("wheel", "tests"), ("tests", "wheel")):
                 program = (
@@ -147,14 +118,10 @@ class WindowsGateIsolationTests(unittest.TestCase):
                     f"{step} complete",
                 )
                 self.assertEqual((root / f"{step}.stderr.log").read_bytes(), b"")
-        finally:
-            _delete_released_tree(directory, [])
 
     def test_failed_check_terminates_its_owned_competing_process(self):
-        launched = []
-        directory = Path(tempfile.mkdtemp())
-        try:
-            root = directory
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
             ready = root / "sibling.ready"
             sleeping = (
                 "from pathlib import Path\nimport time\n"
@@ -166,6 +133,7 @@ class WindowsGateIsolationTests(unittest.TestCase):
                 "while not ready.exists() and time.monotonic()<deadline:\n"
                 " time.sleep(0.01)\nassert ready.exists()\nraise SystemExit(7)\n"
             )
+            launched = []
             popen = subprocess.Popen
 
             def start(*args, **kwargs):
@@ -199,8 +167,6 @@ class WindowsGateIsolationTests(unittest.TestCase):
             record = json.loads((root / "parallel-verification.json").read_text())
             self.assertFalse(record["passed"])
             self.assertEqual(record["steps"][1]["exit"], 7)
-        finally:
-            _delete_released_tree(directory, launched)
 
     def test_main_keeps_live_control_before_both_independent_ladders(self):
         with tempfile.TemporaryDirectory() as directory:

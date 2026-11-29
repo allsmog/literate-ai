@@ -62,11 +62,85 @@ CARGO_STAGING_DIRECTORY = "objects"
 CARGO_TARGET_DIRECTORY = "t"
 
 
+_KEY_CREATE_FLAGS = (
+    os.O_WRONLY
+    | os.O_CREAT
+    | os.O_EXCL
+    | getattr(os, "O_NOFOLLOW", 0)
+    | getattr(os, "O_CLOEXEC", 0)
+    | getattr(os, "O_BINARY", 0)
+)
+_KEY_READ_FLAGS = (
+    os.O_RDONLY
+    | getattr(os, "O_NOFOLLOW", 0)
+    | getattr(os, "O_CLOEXEC", 0)
+    | getattr(os, "O_BINARY", 0)
+)
+
+
+def _read_workspace_key(key: Path) -> str:
+    try:
+        descriptor = os.open(key, _KEY_READ_FLAGS)
+    except OSError as exc:
+        raise LocalStandardLifecycleError("Cargo workspace key is unsafe") from exc
+    try:
+        chunks: list[bytes] = []
+        total = 0
+        while total <= 128:
+            block = os.read(descriptor, 128)
+            if not block:
+                break
+            chunks.append(block)
+            total += len(block)
+        if total > 128:
+            raise LocalStandardLifecycleError("Cargo workspace key is invalid")
+    finally:
+        os.close(descriptor)
+    try:
+        return b"".join(chunks).decode("utf-8")
+    except UnicodeError as exc:
+        raise LocalStandardLifecycleError("Cargo workspace key is invalid") from exc
+
+
+def _publish_workspace_key(parent: Path, short: str, payload: bytes) -> bool:
+    """Link a complete key into place. False means another claim published it."""
+
+    key = parent / f"{short}.key"
+    staging = parent / f".{short}.{os.getpid()}.{os.urandom(4).hex()}.claim"
+    descriptor = os.open(staging, _KEY_CREATE_FLAGS, 0o600)
+    try:
+        view = memoryview(payload)
+        while view:
+            count = os.write(descriptor, view)
+            if count <= 0:
+                raise LocalStandardLifecycleError("Cargo workspace key is invalid")
+            view = view[count:]
+        os.fsync(descriptor)
+    except Exception:
+        os.close(descriptor)
+        staging.unlink(missing_ok=True)
+        raise
+    os.close(descriptor)
+    try:
+        os.link(staging, key)
+    except FileExistsError:
+        return False
+    finally:
+        staging.unlink(missing_ok=True)
+    return True
+
+
 def cargo_workspace_paths(root: Path, digest: str) -> tuple[Path, Path]:
-    """Return the workspace directory and the file that records its full id."""
+    """Claim one workspace directory by publishing its key atomically.
+
+    The digest is written to a private file, then linked into the key name.
+    A reader never sees a key that does not already contain a full digest, so
+    two digests that share a short prefix cannot both take that name.
+    """
 
     parent = root / CARGO_WORKSPACE_DIRECTORY
     parent.mkdir(parents=True, exist_ok=True)
+    payload = digest.encode("utf-8")
     widths = [size for size in CARGO_WORKSPACE_ID_LENGTHS if size < len(digest)]
     widths.append(len(digest))
     for width in widths:
@@ -75,15 +149,14 @@ def cargo_workspace_paths(root: Path, digest: str) -> tuple[Path, Path]:
         key = parent / f"{short}.key"
         if key.is_symlink() or directory.is_symlink():
             raise LocalStandardLifecycleError("Cargo workspace path is unsafe")
-        if not key.exists():
-            return directory, key
-        if not key.is_file():
-            raise LocalStandardLifecycleError("Cargo workspace key is unsafe")
-        recorded = key.read_text(encoding="utf-8")
-        if len(recorded) != len(digest):
-            raise LocalStandardLifecycleError("Cargo workspace key is invalid")
-        if recorded == digest:
-            return directory, key
+        if not _publish_workspace_key(parent, short, payload):
+            recorded = _read_workspace_key(key)
+            if len(recorded) != len(digest):
+                raise LocalStandardLifecycleError("Cargo workspace key is invalid")
+            if recorded == digest:
+                return directory, key
+            continue
+        return directory, key
     raise LocalStandardLifecycleError("Cargo workspace identity collided")
 
 
@@ -548,8 +621,6 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             stable, workspace_key_path = cargo_workspace_paths(
                 self.object_root, workspace_key.digest
             )
-            if not workspace_key_path.exists():
-                workspace_key_path.write_text(workspace_key.digest, encoding="utf-8")
             seal = stable.with_suffix(".seal")
             require_safe_directory(stable, allow_missing=True)
             if path_is_link_or_reparse(seal):
