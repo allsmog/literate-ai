@@ -181,7 +181,16 @@ def select_matrix(
         scopes = {_scope(path) for path in changed_paths}
         return {"include": [row for row in rows if row.get("scoped") in scopes]}
     if not ordinary_pr:
-        return {"include": [row for row in rows if "scoped" not in row]}
+        # Full qualification already runs the platform-smoke modules inside
+        # the Windows test shards and the macOS 3.14 pattern. Ordinary pull
+        # requests do not run those shards, so they keep these rows.
+        return {
+            "include": [
+                row
+                for row in rows
+                if "scoped" not in row and row.get("task") != "platform-smoke"
+            ]
+        }
     if changed_paths:
         scopes = {_scope(path) for path in changed_paths}
         if None not in scopes:
