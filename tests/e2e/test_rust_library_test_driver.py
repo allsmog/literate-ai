@@ -387,9 +387,12 @@ class RustVerifierDependencyExecutionTests(unittest.TestCase):
         from tests.support.fixtures_rust_library_harness import (
             NativeRustVerifierFixture,
         )
-        from tests.support.fixtures_rust_own_graph import author_own_dependency_graph
+        from tests.support.fixtures_rust_own_graph import (
+            OWN_GRAPH_TEMP_PREFIX,
+            author_own_dependency_graph,
+        )
 
-        root = Path(tempfile.mkdtemp(prefix="native Rust own graph ")).resolve()
+        root = Path(tempfile.mkdtemp(prefix=OWN_GRAPH_TEMP_PREFIX)).resolve()
         succeeded = [False]
 
         def retain_failure_or_remove_success():
@@ -635,12 +638,13 @@ class RustVerifierDependencyExecutionTests(unittest.TestCase):
         )
         from tests.support.fixtures_public_rust_harness import author_public_project
         from tests.support.fixtures_rust_harness_boundaries import (
+            BOUNDARY_TEMP_PREFIX,
             author_native_boundary_graph,
             bind_exact_native_input_boundaries,
             public_boundary_refusals,
         )
 
-        root = Path(tempfile.mkdtemp(prefix="public Rust verifier ")).resolve()
+        root = Path(tempfile.mkdtemp(prefix=BOUNDARY_TEMP_PREFIX)).resolve()
         succeeded = [False]
 
         def retain_failure_or_remove_success():

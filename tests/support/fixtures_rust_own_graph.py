@@ -21,6 +21,11 @@ from literate_ai.contracts.rust_library_harness import (
 )
 from tests.support.fixtures_rust_library_harness import resolution
 
+# link.exe cannot open an output longer than 259 characters. Cargo appends
+# `debug/build/<package>/<16>/out/<package>.exe` under this directory.
+OWN_GRAPH_TEMP_PREFIX = "og-"
+OWN_GRAPH_EVIDENCE_DIRECTORY = "og"
+
 
 def author_own_dependency_graph(fixture, environment):
     """Provision genuine local sources before capturing the complete oracle.
@@ -49,7 +54,7 @@ def author_own_dependency_graph(fixture, environment):
         (directory / "src/lib.rs").write_text(
             f"pub fn value() -> u32 {{ {value} }}\n", encoding="utf-8"
         )
-    evidence = root / "own-graph-provisioning"
+    evidence = root / OWN_GRAPH_EVIDENCE_DIRECTORY
     evidence.mkdir(mode=0o700)
     values = {
         **environment,

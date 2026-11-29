@@ -41,6 +41,11 @@ from tests.support.fixtures_rust_library_harness import (
     resolution,
 )
 
+# link.exe cannot open an output longer than 259 characters. Cargo appends
+# `debug/build/<package>/<16>/out/<package>.exe` under this directory.
+BOUNDARY_TEMP_PREFIX = "bv-"
+BOUNDARY_EVIDENCE_DIRECTORY = "bv"
+
 
 def author_native_boundary_graph(fixture, environment):
     """Author genuine exact-128/exact-4096 inputs; no graph copied from metadata."""
@@ -211,7 +216,7 @@ def author_native_boundary_graph(fixture, environment):
     git = shutil.which("git", path=values.get("PATH"))
     if git is None:
         raise RuntimeError("real native local registry Git required")
-    evidence = fixture.root / "boundary-provisioning"
+    evidence = fixture.root / BOUNDARY_EVIDENCE_DIRECTORY
     evidence.mkdir()
     sequence = []
 
@@ -509,7 +514,8 @@ def bind_exact_native_input_boundaries(fixture):
     fixture.oracle = load_versioned_library_acceptance(
         fixture.oracle_path, "qualified-fixture"
     )
-    (fixture.root / "boundary-provisioning/exact-input-budgets.json").write_text(
+    budgets = fixture.root / BOUNDARY_EVIDENCE_DIRECTORY / "exact-input-budgets.json"
+    budgets.write_text(
         json.dumps(
             {
                 "policy": policy.to_dict(),

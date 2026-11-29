@@ -24,6 +24,14 @@ from literate_ai.adapters.lifecycle.standard_cargo import (
     CARGO_WORKSPACE_ID_LENGTHS,
     cargo_workspace_paths,
 )
+from tests.support.fixtures_rust_harness_boundaries import (
+    BOUNDARY_EVIDENCE_DIRECTORY,
+    BOUNDARY_TEMP_PREFIX,
+)
+from tests.support.fixtures_rust_own_graph import (
+    OWN_GRAPH_EVIDENCE_DIRECTORY,
+    OWN_GRAPH_TEMP_PREFIX,
+)
 
 _LINKER_PATH_MAX = 259
 _UNIT = "0848bbd86b368700"
@@ -78,3 +86,64 @@ class WindowsLinkerPathTests(unittest.TestCase):
             second, _second_key = cargo_workspace_paths(root, second_digest)
             self.assertNotEqual(first, second)
             self.assertEqual(first.name, shared)
+
+    def test_rust_library_targets_fit_a_long_windows_user(self) -> None:
+        repository = Path(__file__).resolve().parents[2]
+        driver = (
+            repository / "src/literate_ai/adapters/standard_project.py"
+        ).read_text(encoding="utf-8")
+        library_test = (
+            repository / "tests/e2e/test_rust_library_test_driver.py"
+        ).read_text(encoding="utf-8")
+        harness = (
+            repository / "tests/support/fixtures_rust_library_harness.py"
+        ).read_text(encoding="utf-8")
+        execution = (
+            repository / "src/literate_ai/adapters/rust_library_harness_execution.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('mkdtemp(prefix="litai-library-test-")', driver)
+        self.assertIn('prefix="rust library targets "', library_test)
+        self.assertIn('prefix="native Rust verifier "', library_test)
+        self.assertIn('prefix="native Rust verifier seed "', library_test)
+        self.assertIn('name="fixture-library"', library_test)
+        self.assertIn('name="litai-library-acceptance"', harness)
+        self.assertIn('name="litai-library-acceptance"', execution)
+        username = "u" * 30
+        # mkdtemp's parent. The directory it creates is the next segment.
+        parent = (
+            f"C:\\Users\\{username}\\AppData\\Local\\Temp"
+            f"\\pytest-of-{username}\\pytest-0\\popen-gw0\\tmp"
+        )
+        library = _linker_output(
+            f"{parent}\\litai-library-test-{_RANDOM}\\target",
+            "fixture-library",
+            f"fixture_library-{_UNIT}.exe",
+        )
+        seed = _linker_output(
+            f"{parent}\\native Rust verifier seed {_RANDOM}\\target",
+            "litai-library-acceptance",
+            "litai-library-acceptance.exe",
+        )
+        stage = _linker_output(
+            f"{parent}\\native Rust verifier {_RANDOM}\\stage\\target",
+            "litai-library-acceptance",
+            "litai-library-acceptance.exe",
+        )
+        own_graph = _linker_output(
+            f"{parent}\\{OWN_GRAPH_TEMP_PREFIX}{_RANDOM}"
+            f"\\{OWN_GRAPH_EVIDENCE_DIRECTORY}\\target",
+            "litai-library-acceptance",
+            "litai-library-acceptance.exe",
+        )
+        boundary = _linker_output(
+            f"{parent}\\{BOUNDARY_TEMP_PREFIX}{_RANDOM}"
+            f"\\{BOUNDARY_EVIDENCE_DIRECTORY}\\target",
+            "litai-library-acceptance",
+            "litai-library-acceptance.exe",
+        )
+        for path in (library, seed, stage, own_graph, boundary):
+            self.assertLessEqual(len(path), _LINKER_PATH_MAX, path)
+        # The library driver and the seed already fit. The own-graph and
+        # boundary evidence directories are the ones that used to exceed 259.
+        self.assertGreater(_LINKER_PATH_MAX - len(own_graph), 20)
+        self.assertGreater(_LINKER_PATH_MAX - len(boundary), 20)
