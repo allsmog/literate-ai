@@ -649,8 +649,8 @@ validates both. Version 1 evidence retains its original expiry semantics.
 
 | `validate CORPUS --id-prefix ID` | Non-mutating validation of derived IDs, parents, references, and effective context. |
 | `explain CORPUS --id-prefix ID [--node ID]` | Explain the full derived corpus graph or one node's effective context without mutation. |
-| `derive CASE_OR_SOURCE [--translator static\|coding-cli]` | Produce a reviewable draft bundle; semantic model translation requires explicit egress consent. |
-| `audit CASE_OR_SOURCE --baseline FILE [--translator static\|coding-cli]` | Compare derived behavior with a baseline. |
+| `derive CASE_OR_SOURCE [--translator static]` | Produce a reviewable draft bundle with the static translator. `--translator coding-cli` is refused. |
+| `audit CASE_OR_SOURCE --baseline FILE [--translator static]` | Compare derived behavior with a baseline. `--translator coding-cli` is refused. |
 | `review BUNDLE [--component-graph FILE]` | Record resolutions and optionally sign the review. A standalone static project promotion requires one explicit source-bound Component graph whose identity is covered by the review signature. |
 | `accept CASE_OR_SOURCE BUNDLE --review FILE --target DIR [--project-target DIR\|--integrate-project ADOPTED_ROOT] [--root-project] [--plan-native-child-replacement\|--replace-native-child PLAN] [--qualification-target NAME] [--flavor=+NAME ...]` | Verify and promote reviewed artifacts to intent authority; optionally create a standalone source-free Component project or register one beneath an existing retained adopted root, explicitly plan/apply replacement of an unqualified child, pin a qualification profile, and resolve the exact target/Flavor Component lock without generating source. |
 | `qualify COMPONENT --source DIR --profile FILE --output FILE --key FILE --signer ID --target NAME [--flavor=+NAME ...] --allow-host-execution` | Require the current exact Component lock, then run the historical clean generation/build/test/parity path. Version-1 evidence remains non-authorizing; only complete typed evidence from a trusted lifecycle adapter can enter locked v2 admission. |
@@ -899,13 +899,10 @@ entirely.
 `--skills-root` where shown by help; `--skills` remains a compatibility alias.
 
 `derive` and `audit` default to the local deterministic `static` translator.
-`--translator coding-cli` fails closed: model-backed inverse translation that
-required graph evidence is unavailable. `CODING_CLI`
-selects `codex`, `claude`, or
-`cursor-agent`, otherwise first-on-`PATH` discovery applies. Case descriptors stay
-deterministic and reject model options. The accepted translation journal includes exact
-prompts and admitted source evidence, so protect it according to the source's data
-classification even though known sensitive files are excluded before egress.
+`--translator coding-cli` fails closed with
+`model_translation.source_intelligence_disabled`. `CODING_CLI`, `--model`, and
+`--model-evidence-byte-budget` do not select a model for inverse translation.
+Case descriptors stay deterministic and reject model options.
 
 Wire identities are immutable once published. The source-intelligence separation
 therefore writes v2 project, lifecycle-driver, source-cache, and rebuild-cache records;
