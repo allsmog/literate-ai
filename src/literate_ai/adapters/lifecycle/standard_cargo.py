@@ -52,6 +52,39 @@ from .standard_python import StandardPythonTarget
 _CARGO_EVIDENCE_MANIFEST = ".literate/cargo/evidence-manifest.json"
 _MAX_CARGO_EVIDENCE_BYTES = 16 * 1024 * 1024
 _CARGO_METADATA_ID = re.compile(r"^[^\s\r\n]+(?:\s+[^\r\n]+)?$")
+# link.exe cannot create an output whose path exceeds 259 characters. Cargo
+# appends `debug/build/<package>/<16>/out/<artifact>` under CARGO_TARGET_DIR,
+# so the directories we add have to stay short. The workspace id is a prefix
+# of the full digest; the sibling `.key` file stores the full digest.
+CARGO_WORKSPACE_DIRECTORY = "cw"
+CARGO_WORKSPACE_ID_LENGTHS = (16, 32)
+CARGO_STAGING_DIRECTORY = "objects"
+CARGO_TARGET_DIRECTORY = "t"
+
+
+def cargo_workspace_paths(root: Path, digest: str) -> tuple[Path, Path]:
+    """Return the workspace directory and the file that records its full id."""
+
+    parent = root / CARGO_WORKSPACE_DIRECTORY
+    parent.mkdir(parents=True, exist_ok=True)
+    widths = [size for size in CARGO_WORKSPACE_ID_LENGTHS if size < len(digest)]
+    widths.append(len(digest))
+    for width in widths:
+        short = digest[:width]
+        directory = parent / short
+        key = parent / f"{short}.key"
+        if key.is_symlink() or directory.is_symlink():
+            raise LocalStandardLifecycleError("Cargo workspace path is unsafe")
+        if not key.exists():
+            return directory, key
+        if not key.is_file():
+            raise LocalStandardLifecycleError("Cargo workspace key is unsafe")
+        recorded = key.read_text(encoding="utf-8")
+        if len(recorded) != len(digest):
+            raise LocalStandardLifecycleError("Cargo workspace key is invalid")
+        if recorded == digest:
+            return directory, key
+    raise LocalStandardLifecycleError("Cargo workspace identity collided")
 
 
 @dataclass(frozen=True, slots=True)
@@ -512,7 +545,11 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         with exclusive_cache_lock(
             self.object_root / ".cargo-locks" / workspace_key.digest
         ):
-            stable = self.object_root / "cargo-work" / workspace_key.digest
+            stable, workspace_key_path = cargo_workspace_paths(
+                self.object_root, workspace_key.digest
+            )
+            if not workspace_key_path.exists():
+                workspace_key_path.write_text(workspace_key.digest, encoding="utf-8")
             seal = stable.with_suffix(".seal")
             require_safe_directory(stable, allow_missing=True)
             if path_is_link_or_reparse(seal):
@@ -541,6 +578,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 if stable.exists():
                     shutil.rmtree(stable)
                 seal.unlink(missing_ok=True)
+                workspace_key_path.unlink(missing_ok=True)
                 raise
 
     def _build_cargo_locked(
@@ -636,7 +674,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         staging = stable_staging
         staging.mkdir(parents=True, exist_ok=True)
         projection = staging / "projection"
-        object_workspace = staging / "objects"
+        object_workspace = staging / CARGO_STAGING_DIRECTORY
         artifact_workspace = staging / "artifact"
         try:
             sync_projection(source, projection)
@@ -658,7 +696,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 (
                     (
                         "CARGO_TARGET_DIR",
-                        str((object_workspace / "cargo-target").resolve()),
+                        str((object_workspace / CARGO_TARGET_DIRECTORY).resolve()),
                     ),
                     ("RUSTC", target.rustc_command[0]),
                 ),
@@ -801,7 +839,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 suffix = ".exe" if os.name == "nt" else ""
                 produced = (
                     object_workspace
-                    / "cargo-target"
+                    / CARGO_TARGET_DIRECTORY
                     / "debug"
                     / (target.binary + suffix)
                 )

@@ -294,7 +294,7 @@ class StandardCargoLifecycleTests(unittest.TestCase):
             root = Path(temporary)
             ports, plan, _ = self._system(root)
             ports.build(plan, ())
-            workspace = next((ports.object_root / "cargo-work").glob("*/projection"))
+            workspace = next((ports.object_root / "cw").glob("*/projection"))
             (workspace / "source/src/main.rs").write_text("tampered")
             with self.assertRaisesRegex(
                 LocalStandardLifecycleError, "workspace changed"
@@ -313,7 +313,7 @@ class StandardCargoLifecycleTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(RuntimeError, "failed build"):
                     ports.build(plan, ())
-            self.assertEqual(list((ports.object_root / "cargo-work").iterdir()), [])
+            self.assertEqual(list((ports.object_root / "cw").iterdir()), [])
             ports.build(plan, ())
 
     def test_workspace_link_is_refused_without_touching_its_destination(self) -> None:
@@ -321,7 +321,7 @@ class StandardCargoLifecycleTests(unittest.TestCase):
             root = Path(temporary)
             ports, plan, _ = self._system(root)
             ports.build(plan, ())
-            workspace = next((ports.object_root / "cargo-work").glob("*/objects"))
+            workspace = next((ports.object_root / "cw").glob("*/objects"))
             outside = root / "outside"
             outside.write_text("preserve me")
             try:
@@ -338,7 +338,7 @@ class StandardCargoLifecycleTests(unittest.TestCase):
             ports, plan, _ = self._system(root)
             built = ports.build(plan, ())
             shutil.rmtree(ports.artifact_path(built.exports[0]).parent)
-            workspace = next((ports.object_root / "cargo-work").glob("*/objects"))
+            workspace = next((ports.object_root / "cw").glob("*/objects"))
             (workspace / "partial-output").write_text("unfinished")
             workspace.parent.with_suffix(".seal").unlink()
             ports.build(plan, ())
@@ -351,9 +351,7 @@ class StandardCargoLifecycleTests(unittest.TestCase):
             ports.build(plan, ())
             ports, plan, _ = self._system(root, platform="another-target")
             ports.build(plan, ())
-            self.assertEqual(
-                len(list((ports.object_root / "cargo-work").glob("*/objects"))), 2
-            )
+            self.assertEqual(len(list((ports.object_root / "cw").glob("*/objects"))), 2)
 
     def test_projection_sync_removes_stale_inputs_and_preserves_unchanged_files(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -387,9 +385,7 @@ class StandardCargoLifecycleTests(unittest.TestCase):
             root = Path(temporary)
             ports, plan, _ = self._system(root, native=True)
             built = ports.build(plan, ())
-            target = next(
-                (ports.object_root / "cargo-work").glob("*/objects/cargo-target")
-            )
+            target = next((ports.object_root / "cw").glob("*/objects/t"))
             executable = (
                 target
                 / "debug"
@@ -421,7 +417,7 @@ class StandardCargoLifecycleTests(unittest.TestCase):
             )
             ports.build(plan, ())
             self.assertEqual(
-                list((ports.object_root / "cargo-work").glob("*/objects/cargo-target")),
+                list((ports.object_root / "cw").glob("*/objects/t")),
                 [target],
             )
             self.assertNotEqual(executable.read_bytes(), original_bytes)
