@@ -134,7 +134,7 @@
     "runner_identity": {
       "schema": "urn:literate-ai:schema:v1:content-identity",
       "algorithm": "sha256",
-      "digest": "421dfa16df016a87818b667ffcbe180187827f53b7bb429c497e700d728b6af1"
+      "digest": "03969b5d902305a6d4ebe7e0bf5fae0d732b5948707079ad6e84804b12c46fbf"
     },
     "required_evidence_kinds": [
       "acceptance-result",
