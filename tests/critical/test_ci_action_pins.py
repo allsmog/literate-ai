@@ -334,6 +334,32 @@ class CiActionPinTests(unittest.TestCase):
             )
         )
 
+    def test_full_qualification_omits_platform_smoke_already_in_native_shards(
+        self,
+    ) -> None:
+        selector = self.selector()
+        paths = ("src/literate_ai/cli.py",)
+        full = selector.select_matrix("push", "refs/heads/main", paths)["include"]
+        tasks = {row["task"] for row in full}
+        self.assertNotIn("platform-smoke", tasks)
+        self.assertIn("windows-tests", tasks)
+        self.assertIn("conformance", tasks)
+        self.assertTrue(
+            selector.select_full_qualification("push", "refs/heads/main", paths)
+        )
+        pull = selector.select_matrix("pull_request", "main", paths)["include"]
+        self.assertIn("platform-smoke", {row["task"] for row in pull})
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        for module in (
+            "tests.critical.test_host_install",
+            "tests.critical.test_host_self_update",
+            "tests.e2e.test_cli_build_identity",
+            "tests.critical.test_guarded_builder.GuardedCppBuilderTests",
+        ):
+            self.assertIn(module, workflow)
+        self.assertIn("tests/critical", workflow)
+        self.assertIn("tests/e2e", workflow)
+
     def test_fixture_only_changes_receive_three_native_scoped_cells(self):
         selector = self.selector()
         paths = (
