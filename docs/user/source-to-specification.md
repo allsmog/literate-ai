@@ -43,14 +43,9 @@ is supplied.
 flowchart LR
     S[Exact source snapshot] --> C[Classify and redact]
     C --> M[Inert temporary mirror]
-    M --> G[Source inventory and symbol queries]
-    G --> P{Canonical byte-bounded batches per language}
-    K[Exact reviewed common + language skill pins] --> P
-    P --> A[Selected coding CLI]
-    A --> J[Complete prompt and response journal]
-    A --> O[Evidence-bound observations]
-    O --> B[Base OpenSpec + Flavor drafts]
-    J --> B
+    M --> I[Static inventory and language evidence]
+    K[Exact reviewed skill pins] --> I
+    I --> B[Reviewable draft bundle]
     B --> R[Human review and signed acceptance]
 ```
 
@@ -78,33 +73,13 @@ litai spec derive path/to/source \
 litai spec coverage bundle.json
 ```
 
-To perform semantic translation through the selected coding agent:
-
-```console
-litai spec derive path/to/source \
-  --translator coding-cli \
-  --allow-model-egress \
-  --attestation attestation.json \
-  --trust-key local-source.key > bundle.json
-```
-
-`CODING_CLI` may select `codex`, `claude`, `cursor-agent`, or `opencode`; otherwise the first
-available command in that order is used. `--model MODEL` pins a model for every inverse
-language call.
-Before an OpenCode inverse call, the exact executable must pass LitAI's bounded,
-prompt-free `run --help` capability probe for the v1 pure or v2 standalone interface;
-v2 also confirms its isolated configuration before prompting. Incompatible releases fail before
-source evidence or a prompt can leave the process.
-`--model-evidence-byte-budget N` sets the positive UTF-8 evidence-byte ceiling for each
-call; it defaults to 262,144. An individual evidence record above the ceiling is an
-explicit error, not a truncation.
-For an npm installation, the command is only a package locator: Literate AI bypasses its
-scripts and executes the bundled native Node as
-the configured runtime. Index evidence binds those direct
-inputs; complete reachable package-graph evidence belongs to dependency/SBOM observation,
-not to the index executable identity alone. Omit
-`--model` to use the selected CLI's configured default. Missing or expired login state
-is reported as an explicit authentication prerequisite.
+`--translator coding-cli` is not a working recipe. `litai spec derive` and
+`litai spec audit` reject it before any model call and return
+`model_translation.source_intelligence_disabled`: model-backed source translation is
+unavailable; use the static translator. The command does not read `CODING_CLI`, does
+not select `codex`, `claude`, `cursor-agent`, or `opencode`, and does not apply
+`--model` or `--model-evidence-byte-budget`. `--allow-model-egress` does not enable
+that translator.
 
 The inert source inventory recognizes JavaScript files with `.js`, `.mjs`, `.cjs`
 and `.jsx` extensions, and TypeScript files with `.ts`, `.mts`, `.cts` and `.tsx`
@@ -113,19 +88,13 @@ Sensitive, binary and generated files remain excluded; `.test` and `.spec` names
 remain tests, and `.min` names remain minified inputs. Inventory and static
 derivation never execute these files.
 
-The bundle includes the exact source inventory, attributed observations, provider-valid
-draft artifacts, a coverage map, an uncertainty ledger, skill-stage provenance, proposed
-Flavor drafts, and security metadata. Model mode additionally records runtime,
-executable and frozen-database identities, exact counts and queries, plus the complete
-coding-CLI command, prompt, response, stdout/stderr, isolation claims, selected skills,
-model, egress policy, batch plan, and exact batch membership for every language call.
-Acceptance keeps that versioned translation record in a content-addressed
-`provenance/source-promotion/` directory; it does not keep generated application source.
-For semantic promotion it also retains a compact inverse-custody document containing
-the exact source inventory, behavioral inventory, path dispositions, and byte-bounded
-batch plan. Before writing it, acceptance re-hashes every transcript field,
-replays strict evidence/skill admission, re-derives the Flavor proposals, and verifies
-that the journal call IDs reproduce the reviewed draft request identity.
+The static bundle includes the exact source inventory, attributed observations,
+provider-valid draft artifacts, a coverage map, an uncertainty ledger, skill-stage
+provenance, proposed Flavor drafts, and security metadata. It does not record a
+coding-CLI command, prompt, response, model, or egress journal, because that
+translator is refused. Acceptance of a reviewed static promotion keeps source
+authority with the original tree until the owner selects a transfer. It does not
+keep generated application source.
 
 Run `litai spec audit --baseline accepted.json path/to/source` when comparing the
 derived result with a prior accepted baseline. Run `litai spec diff left.json

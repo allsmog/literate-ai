@@ -382,12 +382,11 @@ flowchart LR
     V -.->|only after verification| S
 ```
 
-`litai spec derive --translator coding-cli --allow-model-egress` is the semantic inverse
-path. It inventories an inert classified mirror, invokes one exact
-language-conversion skill and coding-agent call per detected language, and preserves a
-complete versioned call journal. It never executes the analyzed source. The separate
-qualification verifier may execute the exact baseline only after forward generation and
-only with explicit host authorization. See
+`litai spec derive` uses the static translator. `--translator coding-cli` is refused
+before a model call, including when `--allow-model-egress` is present. The static
+path inventories an inert classified mirror and never executes the analyzed source.
+The separate qualification verifier may execute the exact baseline only after forward
+generation and only with explicit host authorization. See
 [source to specification](source-to-specification.md) for the promotion workflow.
 Current qualification writers use v2 wire schemas, but their evaluator is deliberately
 the historical v1 measurement model: every result carries
