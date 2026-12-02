@@ -21715,7 +21715,7 @@ feedback. Canonical curriculum and generated lifecycle admission remain open.
 
 ### [ ] RELEASE-INTEGRATION-005 — Resolve the outstanding tracker backlog and publish 1.4.0
 
-- **Windows kernel-wait repair batch (in progress):** Main run
+- **Windows kernel-wait repair batch (native checks passed; CI pending):** Main run
   [46965714638](https://github.com/jordanhubbard/literate-ai/actions/runs/46965714638)
   fails the watchdog fixture's final directory cleanup. Existing development
   commit `8fb9b192e` fixes a related confirmed mechanism: after successful Job
@@ -21728,6 +21728,16 @@ feedback. Canonical curriculum and generated lifecycle admission remain open.
   race explains every cleanup failure. Prefer the aligned supplied Windows
   worker; retain raw failures and exact source identities. The broader local
   release draft and every outstanding release goal remain separate and required.
+  The portable cohort passes 27 cases with four existing platform skips. On the
+  aligned supplied Windows worker, Python 3.12.10 passes all 19 watchdog and
+  exit-cache controls without skips, including the original cleanup case and the
+  independent zero-time root-handle signal assertion. Source hashes remain
+  unchanged before and after native execution. An initial PowerShell logging
+  interruption is retained separately from the completed native result. See
+  [scoped source/native evidence](../../verification/windows-kernel-wait-source-native.json).
+  Renew the owning authority records once, then require fresh exact-head full CI
+  to exercise the hosted shard and existing broader descendant/fallback controls
+  before landing. No complete release or historical-cleanup closure is claimed.
 
 - **Transport/error integration in progress:** Preserve reviewed PR400 and PR406 runtime bytes and PR407 installed continuation fixture through ordinary histories in [PR #411](https://github.com/jordanhubbard/literate-ai/pull/411) on `integrate/14-transport-errors`, based on landed root-promotion main `274b35f9d`. [Independent composition review](../../verification/transport-error-integration-review.json) confirms only the contributed remote runner and typed error mapping differ from main, both byte-identical to their reviewed historical source. Require fresh complete source/noneditable wheel, installed controls and exact-head/resulting-main gates. CUDA attribution repair remains required separately in draft PR410 with independent source review pending; no release goal is deferred.
 
