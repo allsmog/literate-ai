@@ -21715,6 +21715,30 @@ feedback. Canonical curriculum and generated lifecycle admission remain open.
 
 ### [ ] RELEASE-INTEGRATION-005 — Resolve the outstanding tracker backlog and publish 1.4.0
 
+- **Windows kernel-wait repair batch (native checks passed; CI pending):** Main run
+  [46965714638](https://github.com/jordanhubbard/literate-ai/actions/runs/46965714638)
+  fails the watchdog fixture's final directory cleanup. Existing development
+  commit `8fb9b192e` fixes a related confirmed mechanism: after successful Job
+  Object termination, a redundant `Popen.kill()` can cache a CPython exit code
+  before the kernel process object signals, making the caller's later wait
+  return too early. Port the bounded early return to main's shipped process
+  helper, retain all missing/failed-job fallbacks and existing timeouts, and
+  exercise the counterexample plus an independent native root-handle signal
+  check and unchanged watchdog/descendant controls. Do not infer that this root
+  race explains every cleanup failure. Prefer the aligned supplied Windows
+  worker; retain raw failures and exact source identities. The broader local
+  release draft and every outstanding release goal remain separate and required.
+  The portable cohort passes 27 cases with four existing platform skips. On the
+  aligned supplied Windows worker, Python 3.12.10 passes all 19 watchdog and
+  exit-cache controls without skips, including the original cleanup case and the
+  independent zero-time root-handle signal assertion. Source hashes remain
+  unchanged before and after native execution. An initial PowerShell logging
+  interruption is retained separately from the completed native result. See
+  [scoped source/native evidence](../../verification/windows-kernel-wait-source-native.json).
+  Renew the owning authority records once, then require fresh exact-head full CI
+  to exercise the hosted shard and existing broader descendant/fallback controls
+  before landing. No complete release or historical-cleanup closure is claimed.
+
 - **Transport/error integration in progress:** Preserve reviewed PR400 and PR406 runtime bytes and PR407 installed continuation fixture through ordinary histories in [PR #411](https://github.com/jordanhubbard/literate-ai/pull/411) on `integrate/14-transport-errors`, based on landed root-promotion main `274b35f9d`. [Independent composition review](../../verification/transport-error-integration-review.json) confirms only the contributed remote runner and typed error mapping differ from main, both byte-identical to their reviewed historical source. Require fresh complete source/noneditable wheel, installed controls and exact-head/resulting-main gates. CUDA attribution repair remains required separately in draft PR410 with independent source review pending; no release goal is deferred.
 
 - **Current Linux batch qualification:** [Sanitized source/installed proof](../../verification/transport-error-integration-linux.json) binds source `c7a8d308b`, 2,780 selected cases (2,680 passed, 100 declared skips, no failed/known-failed), all raw worker terminal events, the complete noneditable wheel gate and 26 maintained installed controls with zero skips. All 568 imported framework origins are noneditable; checked runtime module bytes match source and archive, distribution identity stays unchanged, and both continuation scenarios preserve historical cache bytes across four admissions, builds and runs. Strict fast gates, 22 documentation tooling methods, four OpenSpec items and 181 rendered diagrams pass. Exact-head CI and resulting-main qualification remain open.

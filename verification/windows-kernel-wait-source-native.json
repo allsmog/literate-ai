@@ -1,0 +1,96 @@
+{
+  "schema": "literate-ai/scoped-source-verification@1",
+  "owner": "RELEASE-INTEGRATION-005",
+  "source_commit": "e70b48fc82579bf81862158ad70f31dd454abbf5",
+  "reviewed_predecessor": "8fb9b192ee6a7626608e2be5d771fb0be7d3ae32",
+  "classification": "Portable model and supplied native Windows unit controls; full hosted shard and release qualification remain open",
+  "files": [
+    {
+      "path": "src/literate_ai/adapters/_processes.py",
+      "sha256": "d04649fb5cf82f983f2949295232381be51c71a0404a424b74d7804b71219a47"
+    },
+    {
+      "path": "tests/critical/test_windows_job_fallback.py",
+      "sha256": "e95322e970fa3e098cb1474b62706823d4181387eeb2df86f16ebf8090c4ff60"
+    },
+    {
+      "path": "tests/critical/test_windows_exit_cache.py",
+      "sha256": "d91e69a8aff8ed64d5ee80a89f0803d6a13f451992b9d0c11b30e4cd33720a5a"
+    }
+  ],
+  "behavior": "After confirmed successful Job Object termination, retain the caller kernel wait by omitting redundant root termination. Missing, failed and released ownership retain existing fallback behavior and timeouts.",
+  "model": {
+    "command": [
+      "make",
+      "python-check",
+      "PYTHON_TEST_START_DIRECTORY=tests/critical",
+      "PYTHON_TEST_PATTERN=test_windows*.py",
+      "PYTHON_TEST_WORKERS=1"
+    ],
+    "summary": {
+      "executed": 27,
+      "failed": 0,
+      "known_failed": 0,
+      "passed": 27,
+      "selected": 31,
+      "skipped": 4
+    },
+    "report_sha256": "ba402f0d9068de6fa5cbcb28f7b46fae19b77bd8d9f2c18e744e914eb3b690d6"
+  },
+  "native": {
+    "source_commit": "e70b48fc82579bf81862158ad70f31dd454abbf5",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python_version": "3.12.10",
+    "modules": [
+      "tests.critical.test_windows_gate_isolation",
+      "tests.critical.test_windows_exit_cache"
+    ],
+    "tests_run": 19,
+    "successful": true,
+    "failures": 0,
+    "errors": 0,
+    "skipped": [],
+    "outcomes": {
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_failed_check_terminates_its_owned_competing_process": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_failed_live_control_never_starts_either_ladder": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_independent_checks_overlap_and_retain_separate_complete_streams": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_isolated_failure_prevents_parallel_execution": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_live_case_runs_serially_before_remaining_parallel_roots": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_main_keeps_live_control_before_both_independent_ladders": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_native_run_directories_preserve_failed_and_legacy_evidence": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_parallel_failure_is_not_reported_as_success": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_real_script_entrypoint_reaches_help_once": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_run_specific_reports_and_pytest_base_preserve_test_inventory": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_second_log_open_failure_closes_first_stream_and_releases_owner": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_single_worker_request_keeps_the_remaining_suite_serial": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_whole_script_watchdog_cancels_its_real_child": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_whole_script_watchdog_preserves_success_and_original_arguments": "passed",
+      "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_whole_script_watchdog_refuses_a_larger_or_unbounded_grant": "passed",
+      "tests.critical.test_windows_exit_cache.NativeWindowsExitCacheTests.test_caller_wait_returns_only_after_the_owned_kernel_object_signals": "passed",
+      "tests.critical.test_windows_exit_cache.WindowsExitCacheTests.test_confirmed_job_preserves_the_callers_actual_kernel_wait": "passed",
+      "tests.critical.test_windows_exit_cache.WindowsExitCacheTests.test_exit_cache_without_kernel_completion_is_a_model_counterexample": "passed",
+      "tests.critical.test_windows_exit_cache.WindowsExitCacheTests.test_unconfirmed_job_preserves_root_fallback_and_caller_wait": "passed"
+    },
+    "source_unchanged": true,
+    "seconds": 9.094000000040978
+  },
+  "native_source_archive": {
+    "source_commit": "e70b48fc82579bf81862158ad70f31dd454abbf5",
+    "archive_sha256": "32dcb508ef727a9d5da0d56b80a889f2c8e76225c4e12b70b28fc18c2d885259",
+    "archive_size": 4297856,
+    "files": 1383
+  },
+  "native_evidence_archive_sha256": "6a7d773abeb2ba8c4fbbf6375a890989a346c7b70940af2c213dfb2dab138b59",
+  "native_report_sha256": "92e12634d6c48230da68b67f1e24e7ad1ca8c7f3568010f439a05c4e1340ac6e",
+  "native_log_sha256": "2a6eb4e1febf6812e0d6a227ee3e9b795fa019600cb58d756d0f4ac1eb713ba6",
+  "infrastructure_history": [
+    "Initial native launch was interrupted by PowerShell NativeCommandError on normal unittest stderr. No terminal test report existed and the owned root was confirmed absent before repair.",
+    "Corrected only launcher stream capture using Start-Process and fresh temporary state. Original test code, assertions and timeouts were retained; failed wrapper logs remain preserved."
+  ],
+  "scope_boundaries": [
+    "No observer hooks were enabled in the native root-handle signal test.",
+    "Native results cover the watchdog and exit-cache modules; existing broader fallback/descendant controls still require the full hosted workflow.",
+    "Current main has one shipped process helper. The broader release draft retains its separate bootstrap-helper coverage and all 87 release goals.",
+    "No complete explanation of every historical cleanup failure or complete release acceptance is claimed."
+  ]
+}

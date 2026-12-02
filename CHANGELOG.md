@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Windows process cleanup preserves the caller's kernel completion wait after
+  successful Job Object termination, while retaining failed-job fallbacks.
+
 - Release policy accepts an omitted optional contribution roadmap manifest,
   including its serialized default, while retaining milestone and path checks.
   The static delivery review links to the canonical current program on both
