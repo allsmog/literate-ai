@@ -8,6 +8,9 @@ the Windows Python 3.12 shards, plus the directories this repository adds.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -52,6 +55,38 @@ def _linker_output(target: str, package: str, artifact: str) -> str:
 
 
 class WindowsLinkerPathTests(unittest.TestCase):
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO refusal control")
+    def test_fifo_workspace_key_refuses_without_waiting_for_a_writer(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            parent = root / CARGO_WORKSPACE_DIRECTORY
+            parent.mkdir()
+            digest = "a" * 64
+            key = parent / f"{digest[: CARGO_WORKSPACE_ID_LENGTHS[0]]}.key"
+            os.mkfifo(key)
+            program = """
+import sys
+from pathlib import Path
+from literate_ai.adapters.lifecycle.standard_cargo import cargo_workspace_paths
+from literate_ai.adapters.lifecycle.standard_local import LocalStandardLifecycleError
+try:
+    cargo_workspace_paths(Path(sys.argv[1]), sys.argv[2])
+except LocalStandardLifecycleError as error:
+    assert str(error) == 'Cargo workspace key is unsafe', error
+else:
+    raise AssertionError('FIFO workspace key was admitted')
+"""
+            result = subprocess.run(
+                [sys.executable, "-B", "-c", program, str(root), digest],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(key.is_fifo())
+            self.assertEqual(list(parent.iterdir()), [key])
+
     def test_convert_baseline_and_cargo_workspace_fit_a_long_windows_user(self) -> None:
         self.assertEqual(len(CONVERT_BASELINE_PREFIX), len(CONVERT_WRAPPER_PREFIX))
         username = "u" * 30

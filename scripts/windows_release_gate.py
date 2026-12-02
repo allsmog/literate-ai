@@ -284,9 +284,7 @@ def _run_parallel_checks(
                 f"[windows-release-gate] {step}: {' '.join(command)}",
                 flush=True,
             )
-            stdout_stream = stdout.open("wb")
-            stderr_stream = stderr.open("wb")
-            try:
+            with stdout.open("wb") as stdout_stream, stderr.open("wb") as stderr_stream:
                 try:
                     process = subprocess.Popen(
                         command,
@@ -301,13 +299,9 @@ def _run_parallel_checks(
                     raise GateFailure(f"{step} could not start: {exc}") from exc
                 job["process"] = process
                 owner.bind(process.pid)
-            finally:
-                # Drop the parent's copies before the next spawn or a
-                # taskkill. The child already has its inherited duplicates.
-                # Python opens these without FILE_SHARE_DELETE, so a parent
-                # handle still held here makes the log undeletable on Windows.
-                stdout_stream.close()
-                stderr_stream.close()
+            # Drop the parent's copies before the next spawn or a taskkill.
+            # The child already has its inherited duplicates. The contexts also
+            # close stdout when stderr cannot be opened.
         pending = list(jobs)
         while pending:
             for job in tuple(pending):

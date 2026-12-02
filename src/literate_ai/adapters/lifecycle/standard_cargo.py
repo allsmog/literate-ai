@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import time
 import tomllib
 import weakref
@@ -72,6 +73,7 @@ _KEY_CREATE_FLAGS = (
 )
 _KEY_READ_FLAGS = (
     os.O_RDONLY
+    | getattr(os, "O_NONBLOCK", 0)
     | getattr(os, "O_NOFOLLOW", 0)
     | getattr(os, "O_CLOEXEC", 0)
     | getattr(os, "O_BINARY", 0)
@@ -84,6 +86,8 @@ def _read_workspace_key(key: Path) -> str:
     except OSError as exc:
         raise LocalStandardLifecycleError("Cargo workspace key is unsafe") from exc
     try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise LocalStandardLifecycleError("Cargo workspace key is unsafe")
         chunks: list[bytes] = []
         total = 0
         while total <= 128:

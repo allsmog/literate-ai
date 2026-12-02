@@ -20805,6 +20805,25 @@ complete; final 1.3.1 candidate and broader FreeBSD qualification remain separat
 
 ### [ ] WIN-GATE-001 — Retain native Windows wheel timing evidence
 
+**Release recovery follow-up (PR #524):** Preserve the reviewed shorter Cargo
+paths and early closure of inherited gate log handles. Before integration, reject
+nonregular existing workspace keys without blocking on a FIFO, and close the
+first parent log stream if opening the second stream fails. These are bounded
+resource-admission repairs; they do not waive Windows native qualification,
+change deadlines or retry failed tests.
+
+- [x] Verify FIFO-key refusal and preservation through the real Cargo workspace
+  claim, alongside the existing collision and lifecycle tests.
+- [x] Verify partial log-open failure closes the first stream and releases the
+  process owner without starting a child; retain existing gate cleanup controls.
+
+Local Linux source evidence: the Windows-focused cohort passes 24 cases with
+three existing platform skips; all ten Cargo lifecycle cases pass. Both new
+resource controls execute and pass. The pre-fix real FIFO claim reached its
+read and exceeded the eight-second observation bound without changing the FIFO.
+See `verification/windows-gate-resource-admission.json`. Full native Windows
+and resulting-release qualification remain open.
+
 **Native cleanup repair:** Candidate `707108a15` reaches the isolated live test's
 assertion result, then pytest session cleanup raises Windows error 1463 while
 resolving `pytest-current`. The whole gate fails after 749.75 seconds; wheel and

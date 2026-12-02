@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Cargo workspace admission rejects nonregular key files without waiting for a
+  FIFO writer. The Windows gate closes an already-opened parent log stream if
+  opening its companion stream fails, while preserving owned-process cleanup.
+
 - Retained Cargo native tests follow validated compiler-reported artifact paths
   across Cargo's intermediate layout changes, preserving runtime byte and
   namespace custody, original target accounting and existing limits.
