@@ -24046,3 +24046,18 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [ ] Deterministic timing controls reject double counting and stale qualification; compare measured native jobs and wall time.
   - [ ] Stub worker lifecycle tests prove lost replies, duplicates, expiry and cleanup failure behavior.
   - [ ] Record platform-specific and skill behavioral evidence separately from source inspection and simulation.
+
+### [ ] DOC-DEPENDENCIES-004 — Update documentation dependencies for December security advisories
+
+- **Priority:** P1
+- **Release target:** 1.4.0
+- **Owner:** documentation tooling
+- **Direction:** Keep the documentation dependency audit passing with patched packages for release 1.4.0.
+- **Conclusion:** Exact-head PR 524 CI reports GHSA-ghv9-86vm-4v8m in cross-spawn and GHSA-37g9-w4hg-h9qr in ws; patched compatible releases are available.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Scope an OpenSpec cross-spawn override to 7.1.0 and refresh ws to 8.23.1 within its existing supported range; retain the dependency audit policy.
+- **Evidence:**
+  - [x] Fresh staged npm ci and audit report zero vulnerabilities; maintained documentation checks pass, rendering 181 diagrams across 1957 Markdown files, and all four strict OpenSpec items pass. Source identities and portable results: `verification/documentation-dependencies-december.json`.
+  - [ ] Publish the repair and verify fresh exact-head CI before landing.

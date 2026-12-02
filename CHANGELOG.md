@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Update documentation tooling to patched `cross-spawn` and `ws` releases while
+  retaining the dependency audit and existing Node.js version requirement.
+
 - Cargo workspace admission rejects nonregular key files without waiting for a
   FIFO writer. The Windows gate closes an already-opened parent log stream if
   opening its companion stream fails, while preserving owned-process cleanup.
