@@ -1,0 +1,64 @@
+{
+  "schema": "literate-ai/scoped-source-verification@1",
+  "owner": "DOC-DEPENDENCIES-004",
+  "review": "https://github.com/jordanhubbard/literate-ai/pull/524",
+  "classification": "Linux ARM64 documentation-tooling qualification; not full release qualification",
+  "advisories": [
+    "GHSA-ghv9-86vm-4v8m",
+    "GHSA-37g9-w4hg-h9qr"
+  ],
+  "resolutions": {
+    "cross-spawn": "7.1.0",
+    "ws": "8.23.1"
+  },
+  "selection": {
+    "cross-spawn": "Scoped OpenSpec override because its upstream dependency is exactly pinned.",
+    "ws": "Refreshed within the existing Puppeteer-core ^8.22.0 range.",
+    "node_floor": "Existing >=22.12 requirement preserved."
+  },
+  "files": [
+    {
+      "path": "tools/openspec/package.json",
+      "sha256": "6b9e34844b28e6023bbeae1d06033343845113870183472c805c6ee0860bf266"
+    },
+    {
+      "path": "tools/openspec/package-lock.json",
+      "sha256": "1f88d476bb95ceaf528b1120d9084c1fce2659078090a515f32bea295834d7cc"
+    }
+  ],
+  "audit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "checks": [
+    {
+      "command": "make documentation-check openspec-check",
+      "exit_code": 0,
+      "mermaid_diagrams": 181,
+      "markdown_files": 1957,
+      "openspec_items_passed": 4,
+      "log_sha256": "cb2f779b20e99836e20487903d599e1360ef7900d67581296bb27e3c7bf0f952",
+      "tooling_tests": {
+        "passed": 22,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "command": "litai project validate .",
+      "ok": true
+    },
+    {
+      "command": "litai project documentation-review .",
+      "state": "current"
+    }
+  ],
+  "remaining": [
+    "Exact-head CI after publication",
+    "Resulting-main and full release qualification"
+  ]
+}

@@ -3109,6 +3109,8 @@ class FilesystemProjectInitializationAdapter:
             # Inspect the quarantined legacy tree and generate the top-level
             # literate-ai wrapper before any other scaffold evidence is recorded.
             from literate_ai.adapters.harness_inventory import (
+                CONVERT_BASELINE_PREFIX,
+                CONVERT_SOURCE_DIRECTORY,
                 HARNESS_WRAPPER_FILENAME,
                 HarnessBaselineError,
                 copy_retained_source_tree,
@@ -3184,11 +3186,11 @@ class FilesystemProjectInitializationAdapter:
                     # the project root so nested container runtimes which only share
                     # the CI workspace can mount it.
                     with tempfile.TemporaryDirectory(
-                        prefix=".literate-ai-convert-baseline-",
+                        prefix=CONVERT_BASELINE_PREFIX,
                         dir=resolved_target,
                     ) as baseline_directory:
                         workspace_root = Path(baseline_directory)
-                        baseline_root = workspace_root / "legacy"
+                        baseline_root = workspace_root / CONVERT_SOURCE_DIRECTORY
                         copy_retained_source_tree(
                             resolved_target / str(quarantine["directory"]),
                             baseline_root,

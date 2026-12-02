@@ -1,0 +1,50 @@
+{
+  "schema": "literate-ai/landed-contribution-reconciliation@1",
+  "issue": 441,
+  "review": 442,
+  "main_base": "57b8238b5c60b9901a6cbab18e551273d6f0a74a",
+  "landed_commit": "d90d8704c26f7192224238727526e72a1f4eceb4",
+  "review_head": "4c102f1267e51e4b60d980b00e9516b1f43193a1",
+  "ancestry_verified": true,
+  "parser": {
+    "path": "src/literate_ai/project_releases.py",
+    "symbol": "ReleaseContributionsPolicy",
+    "ast_equal": true,
+    "source_equal": true,
+    "symbol_sha256": "4691e568dd2d00c6251d1126f906d511939602feef30674c71129c354016750e"
+  },
+  "tests": {
+    "path": "tests/e2e/test_release_contributions_policy.py",
+    "byte_identical": true,
+    "sha256": "41a01c79b7abc927077544e18175de9b64b7b992ca5d14aac224338faa6661e9"
+  },
+  "classification": "scoped parser reconciliation; not downstream upgrade or release qualification",
+  "validation": {
+    "command": [
+      "make",
+      "python-check",
+      "PYTHON_TEST_START_DIRECTORY=tests/e2e",
+      "PYTHON_TEST_PATTERN=test*release*.py",
+      "PYTHON_TEST_WORKERS=2"
+    ],
+    "summary": {
+      "executed": 31,
+      "failed": 0,
+      "known_failed": 0,
+      "passed": 31,
+      "selected": 31,
+      "skipped": 0
+    },
+    "report_sha256": "c40235c86fa6bc8a30c966d256962850d3e00a766cf4243396f4c69f4d77caa7"
+  },
+  "site": {
+    "reviewed_source": "PR #458 canonical GitHub link correction",
+    "verification": {
+      "html_pages": 1742,
+      "local_links_checked": 14114,
+      "findings": []
+    },
+    "source_path": "docs/architecture/existing-repository-review.html",
+    "source_sha256": "f5143ed3016b58457b26db1638458ef67fb9ab06940784c8f6dd4e99bb72754f"
+  }
+}

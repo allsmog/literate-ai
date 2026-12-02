@@ -327,6 +327,12 @@
       },
       {
         "id": "TEST-CACHE-001"
+      },
+      {
+        "id": "RELEASE-MANIFEST-001"
+      },
+      {
+        "id": "DOC-DEPENDENCIES-004"
       }
     ]
   }

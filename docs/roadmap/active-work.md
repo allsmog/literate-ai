@@ -20805,6 +20805,25 @@ complete; final 1.3.1 candidate and broader FreeBSD qualification remain separat
 
 ### [ ] WIN-GATE-001 — Retain native Windows wheel timing evidence
 
+**Release recovery follow-up (PR #524):** Preserve the reviewed shorter Cargo
+paths and early closure of inherited gate log handles. Before integration, reject
+nonregular existing workspace keys without blocking on a FIFO, and close the
+first parent log stream if opening the second stream fails. These are bounded
+resource-admission repairs; they do not waive Windows native qualification,
+change deadlines or retry failed tests.
+
+- [x] Verify FIFO-key refusal and preservation through the real Cargo workspace
+  claim, alongside the existing collision and lifecycle tests.
+- [x] Verify partial log-open failure closes the first stream and releases the
+  process owner without starting a child; retain existing gate cleanup controls.
+
+Local Linux source evidence: the Windows-focused cohort passes 24 cases with
+three existing platform skips; all ten Cargo lifecycle cases pass. Both new
+resource controls execute and pass. The pre-fix real FIFO claim reached its
+read and exceeded the eight-second observation bound without changing the FIFO.
+See `verification/windows-gate-resource-admission.json`. Full native Windows
+and resulting-release qualification remain open.
+
 **Native cleanup repair:** Candidate `707108a15` reaches the isolated live test's
 assertion result, then pytest session cleanup raises Windows error 1463 while
 resolving `pytest-current`. The whole gate fails after 749.75 seconds; wheel and
@@ -23576,6 +23595,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Completion prerequisites:** none
 - **Release target:** 1.4.0
 - **Plan:** [1.4 release documentation and collateral refresh](1.4-release-collateral.md)
+- **Current-main link repair:** Extract the already-reviewed canonical GitHub link from PR #458 for the static existing-repository review. Its relative Markdown link is copied unchanged into the HTML site and breaks website CI. Verify the complete rendered site; keep all other final-candidate collateral work open.
 - **Next action:** On the final 1.4 candidate, finish the per-surface inventory and replace current 1.3.1 or AI Unprompted introductions, media and slides with reviewed 1.4 material before release preparation.
 - **Implementation:**
   - [x] Add the reusable release-project checklist gate and the 1.4 inventory covering release notes, root and user READMEs, getting-started and introduction pages, tutorials, video scripts and rendered media, captions, slides, speaker notes, download pages and linked collateral. Keep the generated-project release skill byte-identical to the framework catalog copy (#340).
@@ -24027,3 +24047,39 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [ ] Deterministic timing controls reject double counting and stale qualification; compare measured native jobs and wall time.
   - [ ] Stub worker lifecycle tests prove lost replies, duplicates, expiry and cleanup failure behavior.
   - [ ] Record platform-specific and skill behavioral evidence separately from source inspection and simulation.
+
+
+### [x] RELEASE-MANIFEST-001 — Reconcile the landed optional contribution-manifest fix
+
+- **Priority:** P1
+- **Owner:** release policy parser and release contribution closure
+- **GitHub issue:** [#441](https://github.com/jordanhubbard/literate-ai/issues/441)
+- **Pull request:** [#442](https://github.com/jordanhubbard/literate-ai/pull/442)
+- **Release target:** 1.4.0
+- **Goal:** PROJECT.md Goal 1, reliable native repository delivery and release policy.
+- **Direction:** Accept omission or null for the optional roadmap goal manifest while preserving required milestone, unknown-key and safe relative-path checks. Reconcile the original review after the fix lands through integration.
+- **Conclusion:** Commit `d90d8704c` already incorporates the parser correction and the original four-case regression file on main. Preserve that implementation instead of merging the conflicting stale review or its old lifecycle pin. Prove the source/test match, run the maintained release-policy cohort and retain a portable reconciliation record before closing the issue/review. This does not upgrade downstream SDKs or complete release qualification.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Integrate the optional-field parser and original regression coverage through `d90d8704c`.
+  - [x] Verify parser-symbol equivalence, unchanged original tests and current-main ancestry.
+  - [x] Run the maintained release-policy tests and retain the scoped evidence.
+  - **Evidence:** The parser class is source- and AST-identical to PR #442, and all four original regression methods are byte-identical. The maintained current-main release-policy cohort passes all 31 cases with no skips or failures. Commit `d90d8704c` is an ancestor of current `origin/main`. [Portable source and test reconciliation](../../verification/release-manifest-main-reconciliation.json) retains the exact source identities and scope. The extracted static link repair also passes complete site verification: 1,742 pages and 14,114 local links, no findings.
+- **Integration refresh:** Merge the reviewed PR #524 repair without rewriting either branch; preserve both parents' goal entries and all source-bound receipts. The merged tree passes all 31 release-policy cases and complete site verification; see `verification/release-fix-integration.json`. Fresh exact-head CI and resulting-main verification remain open.
+- **Next action:** Land this evidence record, then close superseded PR #442 and fixed issue #441 with the current-main implementation proof. Full release acceptance and downstream SDK upgrades remain separate.
+
+### [ ] DOC-DEPENDENCIES-004 — Update documentation dependencies for December security advisories
+
+- **Priority:** P1
+- **Release target:** 1.4.0
+- **Owner:** documentation tooling
+- **Direction:** Keep the documentation dependency audit passing with patched packages for release 1.4.0.
+- **Conclusion:** Exact-head PR 524 CI reports GHSA-ghv9-86vm-4v8m in cross-spawn and GHSA-37g9-w4hg-h9qr in ws; patched compatible releases are available.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Scope an OpenSpec cross-spawn override to 7.1.0 and refresh ws to 8.23.1 within its existing supported range; retain the dependency audit policy.
+- **Evidence:**
+  - [x] Fresh staged npm ci and audit report zero vulnerabilities; maintained documentation checks pass, rendering 181 diagrams across 1957 Markdown files, and all four strict OpenSpec items pass. Source identities and portable results: `verification/documentation-dependencies-december.json`.
+  - [ ] Publish the repair and verify fresh exact-head CI before landing.

@@ -16,11 +16,13 @@ class CargoWrapperAdoptionTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("cargo"), "Cargo required for native adoption")
     def test_native_cargo_baseline_and_wrapper_lock_bind_retained_shim(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "cargo-project"
+            # `proj` and `adoption` stay short. Cargo's test executable is
+            # linked at `target/debug/build/<package>/<hash>/out/<package>-<hash>.exe`,
+            # and link.exe cannot open a path longer than 259 characters.
+            root = Path(directory) / "proj"
             (root / "src").mkdir(parents=True)
             (root / "Cargo.toml").write_text(
-                '[package]\nname="litai-adoption-fixture"\nversion="0.1.0"\n'
-                'edition="2021"\n',
+                '[package]\nname="adoption"\nversion="0.1.0"\nedition="2021"\n',
                 encoding="utf-8",
             )
             original = (

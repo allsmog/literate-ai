@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import time
 import tomllib
 import weakref
@@ -52,6 +53,115 @@ from .standard_python import StandardPythonTarget
 _CARGO_EVIDENCE_MANIFEST = ".literate/cargo/evidence-manifest.json"
 _MAX_CARGO_EVIDENCE_BYTES = 16 * 1024 * 1024
 _CARGO_METADATA_ID = re.compile(r"^[^\s\r\n]+(?:\s+[^\r\n]+)?$")
+# link.exe cannot create an output whose path exceeds 259 characters. Cargo
+# appends `debug/build/<package>/<16>/out/<artifact>` under CARGO_TARGET_DIR,
+# so the directories we add have to stay short. The workspace id is a prefix
+# of the full digest; the sibling `.key` file stores the full digest.
+CARGO_WORKSPACE_DIRECTORY = "cw"
+CARGO_WORKSPACE_ID_LENGTHS = (16, 32)
+CARGO_STAGING_DIRECTORY = "objects"
+CARGO_TARGET_DIRECTORY = "t"
+
+
+_KEY_CREATE_FLAGS = (
+    os.O_WRONLY
+    | os.O_CREAT
+    | os.O_EXCL
+    | getattr(os, "O_NOFOLLOW", 0)
+    | getattr(os, "O_CLOEXEC", 0)
+    | getattr(os, "O_BINARY", 0)
+)
+_KEY_READ_FLAGS = (
+    os.O_RDONLY
+    | getattr(os, "O_NONBLOCK", 0)
+    | getattr(os, "O_NOFOLLOW", 0)
+    | getattr(os, "O_CLOEXEC", 0)
+    | getattr(os, "O_BINARY", 0)
+)
+
+
+def _read_workspace_key(key: Path) -> str:
+    try:
+        descriptor = os.open(key, _KEY_READ_FLAGS)
+    except OSError as exc:
+        raise LocalStandardLifecycleError("Cargo workspace key is unsafe") from exc
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise LocalStandardLifecycleError("Cargo workspace key is unsafe")
+        chunks: list[bytes] = []
+        total = 0
+        while total <= 128:
+            block = os.read(descriptor, 128)
+            if not block:
+                break
+            chunks.append(block)
+            total += len(block)
+        if total > 128:
+            raise LocalStandardLifecycleError("Cargo workspace key is invalid")
+    finally:
+        os.close(descriptor)
+    try:
+        return b"".join(chunks).decode("utf-8")
+    except UnicodeError as exc:
+        raise LocalStandardLifecycleError("Cargo workspace key is invalid") from exc
+
+
+def _publish_workspace_key(parent: Path, short: str, payload: bytes) -> bool:
+    """Link a complete key into place. False means another claim published it."""
+
+    key = parent / f"{short}.key"
+    staging = parent / f".{short}.{os.getpid()}.{os.urandom(4).hex()}.claim"
+    descriptor = os.open(staging, _KEY_CREATE_FLAGS, 0o600)
+    try:
+        view = memoryview(payload)
+        while view:
+            count = os.write(descriptor, view)
+            if count <= 0:
+                raise LocalStandardLifecycleError("Cargo workspace key is invalid")
+            view = view[count:]
+        os.fsync(descriptor)
+    except Exception:
+        os.close(descriptor)
+        staging.unlink(missing_ok=True)
+        raise
+    os.close(descriptor)
+    try:
+        os.link(staging, key)
+    except FileExistsError:
+        return False
+    finally:
+        staging.unlink(missing_ok=True)
+    return True
+
+
+def cargo_workspace_paths(root: Path, digest: str) -> tuple[Path, Path]:
+    """Claim one workspace directory by publishing its key atomically.
+
+    The digest is written to a private file, then linked into the key name.
+    A reader never sees a key that does not already contain a full digest, so
+    two digests that share a short prefix cannot both take that name.
+    """
+
+    parent = root / CARGO_WORKSPACE_DIRECTORY
+    parent.mkdir(parents=True, exist_ok=True)
+    payload = digest.encode("utf-8")
+    widths = [size for size in CARGO_WORKSPACE_ID_LENGTHS if size < len(digest)]
+    widths.append(len(digest))
+    for width in widths:
+        short = digest[:width]
+        directory = parent / short
+        key = parent / f"{short}.key"
+        if key.is_symlink() or directory.is_symlink():
+            raise LocalStandardLifecycleError("Cargo workspace path is unsafe")
+        if not _publish_workspace_key(parent, short, payload):
+            recorded = _read_workspace_key(key)
+            if len(recorded) != len(digest):
+                raise LocalStandardLifecycleError("Cargo workspace key is invalid")
+            if recorded == digest:
+                return directory, key
+            continue
+        return directory, key
+    raise LocalStandardLifecycleError("Cargo workspace identity collided")
 
 
 @dataclass(frozen=True, slots=True)
@@ -512,7 +622,9 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         with exclusive_cache_lock(
             self.object_root / ".cargo-locks" / workspace_key.digest
         ):
-            stable = self.object_root / "cargo-work" / workspace_key.digest
+            stable, workspace_key_path = cargo_workspace_paths(
+                self.object_root, workspace_key.digest
+            )
             seal = stable.with_suffix(".seal")
             require_safe_directory(stable, allow_missing=True)
             if path_is_link_or_reparse(seal):
@@ -541,6 +653,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 if stable.exists():
                     shutil.rmtree(stable)
                 seal.unlink(missing_ok=True)
+                workspace_key_path.unlink(missing_ok=True)
                 raise
 
     def _build_cargo_locked(
@@ -636,7 +749,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         staging = stable_staging
         staging.mkdir(parents=True, exist_ok=True)
         projection = staging / "projection"
-        object_workspace = staging / "objects"
+        object_workspace = staging / CARGO_STAGING_DIRECTORY
         artifact_workspace = staging / "artifact"
         try:
             sync_projection(source, projection)
@@ -658,7 +771,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 (
                     (
                         "CARGO_TARGET_DIR",
-                        str((object_workspace / "cargo-target").resolve()),
+                        str((object_workspace / CARGO_TARGET_DIRECTORY).resolve()),
                     ),
                     ("RUSTC", target.rustc_command[0]),
                 ),
@@ -801,7 +914,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 suffix = ".exe" if os.name == "nt" else ""
                 produced = (
                     object_workspace
-                    / "cargo-target"
+                    / CARGO_TARGET_DIRECTORY
                     / "debug"
                     / (target.binary + suffix)
                 )

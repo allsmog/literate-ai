@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Release policy accepts an omitted optional contribution roadmap manifest,
+  including its serialized default, while retaining milestone and path checks.
+  The static delivery review links to the canonical current program on both
+  GitHub and the published documentation site.
+
+- Update documentation tooling to patched `cross-spawn` and `ws` releases while
+  retaining the dependency audit and existing Node.js version requirement.
+
+- Cargo workspace admission rejects nonregular key files without waiting for a
+  FIFO writer. The Windows gate closes an already-opened parent log stream if
+  opening its companion stream fails, while preserving owned-process cleanup.
+
 - Retained Cargo native tests follow validated compiler-reported artifact paths
   across Cargo's intermediate layout changes, preserving runtime byte and
   namespace custody, original target accounting and existing limits.
