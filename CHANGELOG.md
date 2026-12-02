@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Release policy accepts an omitted optional contribution roadmap manifest,
+  including its serialized default, while retaining milestone and path checks.
+  The static delivery review links to the canonical current program on both
+  GitHub and the published documentation site.
+
 - Retained Cargo native tests follow validated compiler-reported artifact paths
   across Cargo's intermediate layout changes, preserving runtime byte and
   namespace custody, original target accounting and existing limits.

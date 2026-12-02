@@ -23576,6 +23576,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Completion prerequisites:** none
 - **Release target:** 1.4.0
 - **Plan:** [1.4 release documentation and collateral refresh](1.4-release-collateral.md)
+- **Current-main link repair:** Extract the already-reviewed canonical GitHub link from PR #458 for the static existing-repository review. Its relative Markdown link is copied unchanged into the HTML site and breaks website CI. Verify the complete rendered site; keep all other final-candidate collateral work open.
 - **Next action:** On the final 1.4 candidate, finish the per-surface inventory and replace current 1.3.1 or AI Unprompted introductions, media and slides with reviewed 1.4 material before release preparation.
 - **Implementation:**
   - [x] Add the reusable release-project checklist gate and the 1.4 inventory covering release notes, root and user READMEs, getting-started and introduction pages, tutorials, video scripts and rendered media, captions, slides, speaker notes, download pages and linked collateral. Keep the generated-project release skill byte-identical to the framework catalog copy (#340).
@@ -24027,3 +24028,23 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [ ] Deterministic timing controls reject double counting and stale qualification; compare measured native jobs and wall time.
   - [ ] Stub worker lifecycle tests prove lost replies, duplicates, expiry and cleanup failure behavior.
   - [ ] Record platform-specific and skill behavioral evidence separately from source inspection and simulation.
+
+
+### [x] RELEASE-MANIFEST-001 — Reconcile the landed optional contribution-manifest fix
+
+- **Priority:** P1
+- **Owner:** release policy parser and release contribution closure
+- **GitHub issue:** [#441](https://github.com/jordanhubbard/literate-ai/issues/441)
+- **Pull request:** [#442](https://github.com/jordanhubbard/literate-ai/pull/442)
+- **Release target:** 1.4.0
+- **Goal:** PROJECT.md Goal 1, reliable native repository delivery and release policy.
+- **Direction:** Accept omission or null for the optional roadmap goal manifest while preserving required milestone, unknown-key and safe relative-path checks. Reconcile the original review after the fix lands through integration.
+- **Conclusion:** Commit `d90d8704c` already incorporates the parser correction and the original four-case regression file on main. Preserve that implementation instead of merging the conflicting stale review or its old lifecycle pin. Prove the source/test match, run the maintained release-policy cohort and retain a portable reconciliation record before closing the issue/review. This does not upgrade downstream SDKs or complete release qualification.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Integrate the optional-field parser and original regression coverage through `d90d8704c`.
+  - [x] Verify parser-symbol equivalence, unchanged original tests and current-main ancestry.
+  - [x] Run the maintained release-policy tests and retain the scoped evidence.
+  - **Evidence:** The parser class is source- and AST-identical to PR #442, and all four original regression methods are byte-identical. The maintained current-main release-policy cohort passes all 31 cases with no skips or failures. Commit `d90d8704c` is an ancestor of current `origin/main`. [Portable source and test reconciliation](../../verification/release-manifest-main-reconciliation.json) retains the exact source identities and scope. The extracted static link repair also passes complete site verification: 1,742 pages and 14,114 local links, no findings.
+- **Next action:** Land this evidence record, then close superseded PR #442 and fixed issue #441 with the current-main implementation proof. Full release acceptance and downstream SDK upgrades remain separate.
