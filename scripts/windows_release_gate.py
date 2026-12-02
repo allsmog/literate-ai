@@ -20,7 +20,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -267,130 +266,127 @@ def _run_parallel_checks(
     create_process_tree_ownership, terminate_process_tree = _process_tree_tools()
     jobs = []
     started = time.monotonic()
-    with ExitStack() as streams:
-        try:
-            for step, command in commands:
-                owner = create_process_tree_ownership()
-                stdout = temporary / f"{step}.stdout.log"
-                stderr = temporary / f"{step}.stderr.log"
-                job = {
-                    "step": step,
-                    "owner": owner,
-                    "process": None,
-                    "started": time.monotonic(),
-                    "stdout": stdout,
-                    "stderr": stderr,
-                }
-                jobs.append(job)
-                print(
-                    f"[windows-release-gate] {step}: {' '.join(command)}",
-                    flush=True,
-                )
+    try:
+        for step, command in commands:
+            owner = create_process_tree_ownership()
+            stdout = temporary / f"{step}.stdout.log"
+            stderr = temporary / f"{step}.stderr.log"
+            job = {
+                "step": step,
+                "owner": owner,
+                "process": None,
+                "started": time.monotonic(),
+                "stdout": stdout,
+                "stderr": stderr,
+            }
+            jobs.append(job)
+            print(
+                f"[windows-release-gate] {step}: {' '.join(command)}",
+                flush=True,
+            )
+            with stdout.open("wb") as stdout_stream, stderr.open("wb") as stderr_stream:
                 try:
                     process = subprocess.Popen(
                         command,
                         cwd=ROOT,
                         env=environment,
                         stdin=subprocess.DEVNULL,
-                        stdout=streams.enter_context(stdout.open("wb")),
-                        stderr=streams.enter_context(stderr.open("wb")),
+                        stdout=stdout_stream,
+                        stderr=stderr_stream,
                         **owner.popen_options,
                     )
                 except OSError as exc:
                     raise GateFailure(f"{step} could not start: {exc}") from exc
                 job["process"] = process
                 owner.bind(process.pid)
-            pending = list(jobs)
-            while pending:
-                for job in tuple(pending):
-                    status = job["process"].poll()
-                    if status is None:
-                        continue
-                    job["seconds"] = time.monotonic() - job["started"]
-                    pending.remove(job)
-                    if status:
-                        detail = (
-                            tail(job["stderr"], 2000) + tail(job["stdout"], 5000)
-                        ).decode("utf-8", errors="replace")
-                        raise GateFailure(
-                            f"{job['step']} failed with exit status {status}; "
-                            f"retained logs in {temporary}\n{detail}"
-                        )
-                    print(
-                        f"[windows-release-gate] {job['step']}: "
-                        f"passed in {job['seconds']:.1f}s; logs in {temporary}",
-                        flush=True,
+            # Drop the parent's copies before the next spawn or a taskkill.
+            # The child already has its inherited duplicates. The contexts also
+            # close stdout when stderr cannot be opened.
+        pending = list(jobs)
+        while pending:
+            for job in tuple(pending):
+                status = job["process"].poll()
+                if status is None:
+                    continue
+                job["seconds"] = time.monotonic() - job["started"]
+                pending.remove(job)
+                if status:
+                    detail = (
+                        tail(job["stderr"], 2000) + tail(job["stdout"], 5000)
+                    ).decode("utf-8", errors="replace")
+                    raise GateFailure(
+                        f"{job['step']} failed with exit status {status}; "
+                        f"retained logs in {temporary}\n{detail}"
                     )
-                if pending:
-                    time.sleep(0.1)
-        finally:
-            pending_error = sys.exception()
-            cleanup_errors = []
-            for job in jobs:
-                process = job["process"]
-                try:
-                    if process is not None:
-                        # Also collect descendants of an already exited root.
-                        terminate_process_tree(
-                            process, environment=environment, ownership=job["owner"]
-                        )
-                        try:
-                            process.wait(timeout=5)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.wait(timeout=5)
-                except Exception as exc:
-                    cleanup_errors.append(f"{job['step']}: {type(exc).__name__}: {exc}")
-                finally:
-                    try:
-                        job["owner"].release()
-                    except Exception as exc:
-                        cleanup_errors.append(
-                            f"{job['step']} ownership: {type(exc).__name__}: {exc}"
-                        )
+                print(
+                    f"[windows-release-gate] {job['step']}: "
+                    f"passed in {job['seconds']:.1f}s; logs in {temporary}",
+                    flush=True,
+                )
+            if pending:
+                time.sleep(0.1)
+    finally:
+        pending_error = sys.exception()
+        cleanup_errors = []
+        for job in jobs:
+            process = job["process"]
             try:
-                streams.close()
-            except OSError as exc:
-                cleanup_errors.append(f"log close: {exc}")
-            results = []
-            for job in jobs:
-                process = job["process"]
-                results.append(
-                    {
-                        "step": job["step"],
-                        "exit": None if process is None else process.returncode,
-                        "seconds": job.get(
-                            "seconds", time.monotonic() - job["started"]
-                        ),
-                        "logs": {
-                            name: log_record(job[name])
-                            for name in ("stdout", "stderr")
-                            if job[name].is_file()
-                        },
-                    }
-                )
-            (temporary / "parallel-verification.json").write_text(
-                json.dumps(
-                    {
-                        "schema": "literate-ai/windows-parallel-verification@1",
-                        "passed": bool(results)
-                        and len(results) == len(commands)
-                        and all(item["exit"] == 0 for item in results)
-                        and not cleanup_errors,
-                        "cleanup_errors": cleanup_errors,
-                        "seconds": time.monotonic() - started,
-                        "steps": results,
+                if process is not None:
+                    # Also collect descendants of an already exited root.
+                    terminate_process_tree(
+                        process, environment=environment, ownership=job["owner"]
+                    )
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+            except Exception as exc:
+                cleanup_errors.append(f"{job['step']}: {type(exc).__name__}: {exc}")
+            finally:
+                try:
+                    job["owner"].release()
+                except Exception as exc:
+                    cleanup_errors.append(
+                        f"{job['step']} ownership: {type(exc).__name__}: {exc}"
+                    )
+        results = []
+        for job in jobs:
+            process = job["process"]
+            results.append(
+                {
+                    "step": job["step"],
+                    "exit": None if process is None else process.returncode,
+                    "seconds": job.get("seconds", time.monotonic() - job["started"]),
+                    "logs": {
+                        name: log_record(job[name])
+                        for name in ("stdout", "stderr")
+                        if job[name].is_file()
                     },
-                    indent=2,
-                )
-                + "\n",
-                encoding="utf-8",
+                }
             )
-            if cleanup_errors:
-                detail = "; ".join(cleanup_errors)
-                if pending_error is not None:
-                    detail = f"{pending_error}; cleanup: {detail}"
-                raise GateFailure(f"parallel verification cleanup failed: {detail}")
+        (temporary / "parallel-verification.json").write_text(
+            json.dumps(
+                {
+                    "schema": "literate-ai/windows-parallel-verification@1",
+                    "passed": bool(results)
+                    and len(results) == len(commands)
+                    and all(item["exit"] == 0 for item in results)
+                    and not cleanup_errors,
+                    "cleanup_errors": cleanup_errors,
+                    "seconds": time.monotonic() - started,
+                    "steps": results,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        if cleanup_errors:
+            detail = "; ".join(cleanup_errors)
+            if pending_error is not None:
+                detail = f"{pending_error}; cleanup: {detail}"
+            raise GateFailure(f"parallel verification cleanup failed: {detail}")
 
 
 def main(argv: list[str] | None = None) -> int:

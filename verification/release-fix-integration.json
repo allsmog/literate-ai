@@ -1,0 +1,52 @@
+{
+  "schema": "literate-ai/scoped-integration-verification@1",
+  "reviews": [
+    524,
+    525
+  ],
+  "parents": [
+    "b3a6f9ad1f2db3130f3519238be0a48b0f58ae5c",
+    "33f0e93d9a8a900918758b287eb08b86ac844787"
+  ],
+  "classification": "Scoped merged-working-tree verification; full release qualification remains open",
+  "preserved_release": "1.4.0",
+  "goals": {
+    "merged_count": 81,
+    "all_entries_from_both_parents_retained": true
+  },
+  "source_integrity": {
+    "source_tests_lifecycle_and_tooling_equal_reviewed_pr524": true,
+    "source_bound_receipts_match": true
+  },
+  "checks": [
+    {
+      "command": "make python-check PYTHON_TEST_START_DIRECTORY=tests/e2e PYTHON_TEST_PATTERN=test*release*.py PYTHON_TEST_WORKERS=2",
+      "passed": 31,
+      "failed": 0,
+      "skipped": 0,
+      "report_sha256": "f30226dc4766c167a285fb45489f0f20c214f87e2c36815ca4dd12f1817ef5e0"
+    },
+    {
+      "command": "node scripts/build_conference_site.mjs && python3 scripts/verify_conference_site.py",
+      "result": {
+        "html_pages": 1742,
+        "local_links_checked": 14114,
+        "findings": []
+      }
+    },
+    {
+      "command": "litai project validate .",
+      "ok": true
+    },
+    {
+      "command": "make documentation-review-record",
+      "state": "current",
+      "authority_identity": "sha256:863748801e4be5459b480fa4f808e080f94f3f5705cfae4f225bbbc2a1d41817"
+    }
+  ],
+  "remaining": [
+    "Fresh exact-head CI",
+    "Landing both reviews and resulting-main verification",
+    "Full 1.4.0 release scope and native qualification"
+  ]
+}

@@ -64,6 +64,13 @@ HARNESS_DIAGNOSTIC_CHARS = 8192
 HARNESS_DIAGNOSTIC_MIN_CHARS = 512
 HARNESS_DIAGNOSTIC_MAX_CHARS = 65_536
 HARNESS_DIAGNOSTIC_ENVIRONMENT = "LITAI_CONVERT_DIAGNOSTIC_CHARS"
+# Disposable convert copies sit under the project so a container that only
+# mounts the workspace can still see them. Their names stay short because
+# `cargo test` links into `target/debug/build/<package>/<16>/out/` and
+# link.exe cannot open an output longer than 259 characters.
+CONVERT_BASELINE_PREFIX = ".b"
+CONVERT_WRAPPER_PREFIX = ".w"
+CONVERT_SOURCE_DIRECTORY = "l"
 
 _OUTPUT_READ_CHUNK_BYTES = 64 * 1024
 _ERROR_SCAN_SEGMENT_BYTES = 4096
@@ -1773,11 +1780,11 @@ def execute_harness_wrapper_parity(
             ) from exc
 
     with tempfile.TemporaryDirectory(
-        prefix=".literate-ai-convert-wrapper-",
+        prefix=CONVERT_WRAPPER_PREFIX,
         dir=project_root,
     ) as parity_directory:
         workspace_root = Path(parity_directory)
-        parity_root = workspace_root / "legacy"
+        parity_root = workspace_root / CONVERT_SOURCE_DIRECTORY
         source_scope = baseline.get("source_scope") or inventory.get("source_scope")
         if source_scope is None:
             source_scope = capture_retained_source_scope(legacy_root)

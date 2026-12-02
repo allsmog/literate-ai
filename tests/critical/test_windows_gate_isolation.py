@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from literate_ai.adapters._processes import run_with_tree_kill
 
@@ -20,6 +20,45 @@ class WindowsGateIsolationTests(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("windows_gate_fixture", source)
         cls.gate = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.gate)
+
+    def test_second_log_open_failure_closes_first_stream_and_releases_owner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            owner = Mock(popen_options={})
+            opened = []
+            original_open = Path.open
+
+            def open_log(path, mode="r", *args, **kwargs):
+                if path == root / "wheel.stderr.log" and mode == "wb":
+                    raise OSError("injected stderr open failure")
+                stream = original_open(path, mode, *args, **kwargs)
+                if path == root / "wheel.stdout.log" and mode == "wb":
+                    opened.append(stream)
+                return stream
+
+            with (
+                patch.object(Path, "open", open_log),
+                patch.object(
+                    self.gate,
+                    "_process_tree_tools",
+                    return_value=(lambda: owner, Mock()),
+                ),
+                patch.object(self.gate.subprocess, "Popen") as spawn,
+            ):
+                with self.assertRaisesRegex(OSError, "injected stderr open failure"):
+                    self.gate._run_parallel_checks(
+                        (("wheel", [sys.executable, "-c", "pass"]),),
+                        dict(os.environ),
+                        root,
+                    )
+            self.assertEqual(len(opened), 1)
+            self.assertTrue(opened[0].closed)
+            spawn.assert_not_called()
+            owner.bind.assert_not_called()
+            owner.release.assert_called_once_with()
+            record = json.loads((root / "parallel-verification.json").read_text())
+            self.assertFalse(record["passed"])
+            self.assertIsNone(record["steps"][0]["exit"])
 
     def test_real_script_entrypoint_reaches_help_once(self):
         result = run_with_tree_kill(

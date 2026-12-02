@@ -20805,6 +20805,25 @@ complete; final 1.3.1 candidate and broader FreeBSD qualification remain separat
 
 ### [ ] WIN-GATE-001 — Retain native Windows wheel timing evidence
 
+**Release recovery follow-up (PR #524):** Preserve the reviewed shorter Cargo
+paths and early closure of inherited gate log handles. Before integration, reject
+nonregular existing workspace keys without blocking on a FIFO, and close the
+first parent log stream if opening the second stream fails. These are bounded
+resource-admission repairs; they do not waive Windows native qualification,
+change deadlines or retry failed tests.
+
+- [x] Verify FIFO-key refusal and preservation through the real Cargo workspace
+  claim, alongside the existing collision and lifecycle tests.
+- [x] Verify partial log-open failure closes the first stream and releases the
+  process owner without starting a child; retain existing gate cleanup controls.
+
+Local Linux source evidence: the Windows-focused cohort passes 24 cases with
+three existing platform skips; all ten Cargo lifecycle cases pass. Both new
+resource controls execute and pass. The pre-fix real FIFO claim reached its
+read and exceeded the eight-second observation bound without changing the FIFO.
+See `verification/windows-gate-resource-admission.json`. Full native Windows
+and resulting-release qualification remain open.
+
 **Native cleanup repair:** Candidate `707108a15` reaches the isolated live test's
 assertion result, then pytest session cleanup raises Windows error 1463 while
 resolving `pytest-current`. The whole gate fails after 749.75 seconds; wheel and
@@ -24047,4 +24066,20 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Verify parser-symbol equivalence, unchanged original tests and current-main ancestry.
   - [x] Run the maintained release-policy tests and retain the scoped evidence.
   - **Evidence:** The parser class is source- and AST-identical to PR #442, and all four original regression methods are byte-identical. The maintained current-main release-policy cohort passes all 31 cases with no skips or failures. Commit `d90d8704c` is an ancestor of current `origin/main`. [Portable source and test reconciliation](../../verification/release-manifest-main-reconciliation.json) retains the exact source identities and scope. The extracted static link repair also passes complete site verification: 1,742 pages and 14,114 local links, no findings.
+- **Integration refresh:** Merge the reviewed PR #524 repair without rewriting either branch; preserve both parents' goal entries and all source-bound receipts. The merged tree passes all 31 release-policy cases and complete site verification; see `verification/release-fix-integration.json`. Fresh exact-head CI and resulting-main verification remain open.
 - **Next action:** Land this evidence record, then close superseded PR #442 and fixed issue #441 with the current-main implementation proof. Full release acceptance and downstream SDK upgrades remain separate.
+
+### [ ] DOC-DEPENDENCIES-004 — Update documentation dependencies for December security advisories
+
+- **Priority:** P1
+- **Release target:** 1.4.0
+- **Owner:** documentation tooling
+- **Direction:** Keep the documentation dependency audit passing with patched packages for release 1.4.0.
+- **Conclusion:** Exact-head PR 524 CI reports GHSA-ghv9-86vm-4v8m in cross-spawn and GHSA-37g9-w4hg-h9qr in ws; patched compatible releases are available.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Scope an OpenSpec cross-spawn override to 7.1.0 and refresh ws to 8.23.1 within its existing supported range; retain the dependency audit policy.
+- **Evidence:**
+  - [x] Fresh staged npm ci and audit report zero vulnerabilities; maintained documentation checks pass, rendering 181 diagrams across 1957 Markdown files, and all four strict OpenSpec items pass. Source identities and portable results: `verification/documentation-dependencies-december.json`.
+  - [ ] Publish the repair and verify fresh exact-head CI before landing.

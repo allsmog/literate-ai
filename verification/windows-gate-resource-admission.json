@@ -1,0 +1,89 @@
+{
+  "schema": "literate-ai/scoped-source-verification@1",
+  "owner": "WIN-GATE-001",
+  "review": "https://github.com/jordanhubbard/literate-ai/pull/524",
+  "base_commit": "468bf73e297fa445e3b6c7801348fa5237132967",
+  "platform": "Linux ARM64",
+  "classification": "scoped source evidence; not native Windows or release qualification",
+  "files": [
+    {
+      "path": "src/literate_ai/adapters/lifecycle/standard_cargo.py",
+      "sha256": "84adef370ca37f34ac7e9e3a63a318be9efb59c6d5ec3e066033dba34fecbb63"
+    },
+    {
+      "path": "scripts/windows_release_gate.py",
+      "sha256": "a6715683f8e49594e013befaf74c39d3aa63b0b5a559916c9feb944cb43f85de"
+    },
+    {
+      "path": "tests/critical/test_windows_linker_paths.py",
+      "sha256": "15c551d046ae2db5d0746eaedc401121b7ba77a2dcb9c907e6c57ffe4560a0db"
+    },
+    {
+      "path": "tests/critical/test_windows_gate_isolation.py",
+      "sha256": "a944e3f532a23aff62a385e2470ab0d9902f1feb9b5702b647dff94f1b401937"
+    }
+  ],
+  "before": {
+    "timed_out": true,
+    "reached_workspace_claim": true,
+    "fifo_unchanged": true
+  },
+  "checks": [
+    {
+      "command": [
+        "make",
+        "python-check",
+        "PYTHON_TEST_START_DIRECTORY=tests/critical",
+        "PYTHON_TEST_PATTERN=test_windows_*.py"
+      ],
+      "summary": {
+        "executed": 24,
+        "failed": 0,
+        "known_failed": 0,
+        "passed": 24,
+        "selected": 27,
+        "skipped": 3
+      },
+      "report_sha256": "35c22767ad6e4a41b47929d133a268dba02a1a82a366119ceef03b0df6b25988",
+      "resource_controls": [
+        {
+          "annotation_identity": null,
+          "failure_identity": null,
+          "schema": "urn:literate-ai:schema:v2:known-test-failure-outcome",
+          "status": "passed",
+          "test_key": "tests.critical.test_windows_gate_isolation.WindowsGateIsolationTests.test_second_log_open_failure_closes_first_stream_and_releases_owner"
+        },
+        {
+          "annotation_identity": null,
+          "failure_identity": null,
+          "schema": "urn:literate-ai:schema:v2:known-test-failure-outcome",
+          "status": "passed",
+          "test_key": "tests.critical.test_windows_linker_paths.WindowsLinkerPathTests.test_fifo_workspace_key_refuses_without_waiting_for_a_writer"
+        }
+      ]
+    },
+    {
+      "command": [
+        "make",
+        "python-check",
+        "PYTHON_TEST_START_DIRECTORY=tests/smoke",
+        "PYTHON_TEST_PATTERN=test_standard_cargo_lifecycle.py"
+      ],
+      "summary": {
+        "executed": 10,
+        "failed": 0,
+        "known_failed": 0,
+        "passed": 10,
+        "selected": 10,
+        "skipped": 0
+      },
+      "report_sha256": "0cb742c65df21977e88783b6049e4fd24ea3809c8905f5276b5cf83097684fb6",
+      "resource_controls": []
+    }
+  ],
+  "remaining": [
+    "Exact-head review CI",
+    "Full native Windows qualification",
+    "Integrated release acceptance"
+  ]
+}
