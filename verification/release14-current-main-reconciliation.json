@@ -1,0 +1,169 @@
+{
+  "schema": "literate-ai/scoped-integration-verification@1",
+  "classification": "Terminal CI and source identity reconciliation; full 1.4 release remains open",
+  "revision": "2ced372afff2273d6bd3c1ab00d7bd8df537d56f",
+  "dependency_review": 525,
+  "dependency_review_head": "f01293cafa54c26186ef58e8aee7bc0005a79ce4",
+  "dependency_files": [
+    {
+      "path": "tools/openspec/package.json",
+      "sha256": "6b9e34844b28e6023bbeae1d06033343845113870183472c805c6ee0860bf266"
+    },
+    {
+      "path": "tools/openspec/package-lock.json",
+      "sha256": "1f88d476bb95ceaf528b1120d9084c1fce2659078090a515f32bea295834d7cc"
+    }
+  ],
+  "review_ci": {
+    "run": 46956055993,
+    "conclusion": "success"
+  },
+  "resulting_main_ci": {
+    "run": 46994622289,
+    "conclusion": "success",
+    "jobs": [
+      {
+        "name": "profile",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870531594"
+      },
+      {
+        "name": "FreeBSD POSIX.1e ACL preflight",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870704839"
+      },
+      {
+        "name": "macos-latest / Python 3.11 (2 of 4)",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870704915"
+      },
+      {
+        "name": "macos-latest / Python 3.11 (4 of 4)",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870704922"
+      },
+      {
+        "name": "macos-latest / Python 3.11 (3 of 4)",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870704935"
+      },
+      {
+        "name": "macos-latest / Python 3.11 (1 of 4)",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870704972"
+      },
+      {
+        "name": "macos-latest / Python 3.14 (smoke)",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705027"
+      },
+      {
+        "name": "Sample composition / windows-latest",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705382"
+      },
+      {
+        "name": "ubuntu-latest / Python 3.11",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705407"
+      },
+      {
+        "name": "Windows / Python 3.12 / lint, OpenSpec, wheel",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705443"
+      },
+      {
+        "name": "Sample composition / ubuntu-latest",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705456"
+      },
+      {
+        "name": "Windows / Python 3.12 / tests (3 of 3)",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705461"
+      },
+      {
+        "name": "Elixir 1.18.0 / OTP 27.0 / macos-15",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705465"
+      },
+      {
+        "name": "Sample composition / macos-latest",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705472"
+      },
+      {
+        "name": "Elixir 1.20.4 / OTP 29.1.1 / ubuntu-24.04",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705485"
+      },
+      {
+        "name": "ubuntu-latest / Python 3.14",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705488"
+      },
+      {
+        "name": "Windows / Python 3.12 / tests (1 of 3)",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705492"
+      },
+      {
+        "name": "Windows / Python 3.12 / tests (2 of 3)",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705502"
+      },
+      {
+        "name": "Elixir 1.18.0 / OTP 27.0 / ubuntu-24.04",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705522"
+      },
+      {
+        "name": "Native C++ library / ubuntu-latest",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705539"
+      },
+      {
+        "name": "Elixir 1.20.4 / OTP 29.1.1 / macos-15",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705567"
+      },
+      {
+        "name": "Native C++ library / windows-latest",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705586"
+      },
+      {
+        "name": "Elixir 1.20.4 / OTP 29.1.1 / windows-2022",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705589"
+      },
+      {
+        "name": "Elixir 1.18.0 / OTP 27.0 / windows-2022",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705602"
+      },
+      {
+        "name": "Changed skill admission",
+        "conclusion": "success",
+        "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289/job/143870705622"
+      }
+    ]
+  },
+  "remaining": [
+    "PAGES-DEPLOY-001 fresh landed deployment",
+    "All other unfinished 1.4 goals, contributions, native and installed qualification",
+    "Exact release lifecycle and publication/readback"
+  ],
+  "pages_repair_checks": {
+    "workflow_sha256": "1d7ee602bfa8959dd101f52de21edaa0eae95c0c51a67ba5f8cf8c355f8f3da1",
+    "structure": "All original build/upload and deploy steps preserved exactly; publish needs build; Pages/OIDC writes restricted to deployment; concurrency and protected environment unchanged.",
+    "site": {
+      "html_pages": 1742,
+      "local_links_checked": 14114,
+      "findings": []
+    },
+    "project_validation": "pass",
+    "documentation_review": "current",
+    "scope": "Local checks only; landed deployment remains required."
+  }
+}

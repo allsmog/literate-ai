@@ -131,6 +131,11 @@ development (2026-09-10):
 
 ## Current work
 
+DOC-DEPENDENCIES-004 is complete: patched documentation dependencies retain the
+reviewed hashes and pass exact review and resulting-main CI. PAGES-DEPLOY-001
+records the separate website publication failure and its build/deployment repair;
+a fresh landed deployment remains required before that goal closes.
+
 SDLC-001 makes existing-repository delivery the primary adoption path for 1.4.0.
 The [evidence-backed program](docs/roadmap/existing-repository-delivery.md) and
 [ADR 0074](docs/decisions/0074-existing-repository-delivery.md) consolidate native

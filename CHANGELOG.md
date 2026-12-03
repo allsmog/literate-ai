@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Separate website artifact construction from deployment so failed deployments
+  can be retried without uploading duplicate Pages artifacts.
+
 - Windows process cleanup preserves the caller's kernel completion wait after
   successful Job Object termination, while retaining failed-job fallbacks.
 
