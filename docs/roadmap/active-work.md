@@ -21715,7 +21715,7 @@ feedback. Canonical curriculum and generated lifecycle admission remain open.
 
 ### [ ] RELEASE-INTEGRATION-005 — Resolve the outstanding tracker backlog and publish 1.4.0
 
-- **Windows kernel-wait repair batch (native checks passed; CI pending):** Main run
+- **Windows kernel-wait repair batch (landed; exact-main CI passed):** Main run
   [46965714638](https://github.com/jordanhubbard/literate-ai/actions/runs/46965714638)
   fails the watchdog fixture's final directory cleanup. Existing development
   commit `8fb9b192e` fixes a related confirmed mechanism: after successful Job
@@ -21735,9 +21735,12 @@ feedback. Canonical curriculum and generated lifecycle admission remain open.
   unchanged before and after native execution. An initial PowerShell logging
   interruption is retained separately from the completed native result. See
   [scoped source/native evidence](../../verification/windows-kernel-wait-source-native.json).
-  Renew the owning authority records once, then require fresh exact-head full CI
-  to exercise the hosted shard and existing broader descendant/fallback controls
-  before landing. No complete release or historical-cleanup closure is claimed.
+  PR #527 landed at `2ced372afff2273d6bd3c1ab00d7bd8df537d56f`;
+  exact resulting-main CI [46994622289](https://github.com/jordanhubbard/literate-ai/actions/runs/46994622289)
+  passes all 25 jobs, including all three Windows test shards and the Windows
+  lint/OpenSpec/wheel job. [Current-main reconciliation](../../verification/release14-current-main-reconciliation.json)
+  binds the dependency repair and full job inventory. No complete release or
+  historical-cleanup closure is claimed; PR #528 remains a separate proposal.
 
 - **Transport/error integration in progress:** Preserve reviewed PR400 and PR406 runtime bytes and PR407 installed continuation fixture through ordinary histories in [PR #411](https://github.com/jordanhubbard/literate-ai/pull/411) on `integrate/14-transport-errors`, based on landed root-promotion main `274b35f9d`. [Independent composition review](../../verification/transport-error-integration-review.json) confirms only the contributed remote runner and typed error mapping differ from main, both byte-identical to their reviewed historical source. Require fresh complete source/noneditable wheel, installed controls and exact-head/resulting-main gates. CUDA attribution repair remains required separately in draft PR410 with independent source review pending; no release goal is deferred.
 
@@ -21760,7 +21763,7 @@ feedback. Canonical curriculum and generated lifecycle admission remain open.
   All 1.4.0 readiness goals, issue/review closure, native qualification and release
   checks remain prerequisites through the release policy. Its own publication
   outcome is recorded after synchronization rather than required before publication.
-- **Next action in progress:** Observe exact resulting-main CI 42975999062 at `25bf15477` after PR411, while qualifying the reviewed policy CLI successor in PR415. Reconcile newly arrived native repair PR414 with accepted repair authority and the proposed ADR before acceptance; continue every remaining included 1.4 goal.
+- **Next action in progress:** Repair the website deployment under PAGES-DEPLOY-001, preserve the successful exact-main software CI at `2ced372af`, and reconcile the current contribution sweep. Fresh native/full release qualification and every remaining included 1.4 goal remain required.
 
 - **Priority:** P0
 - **Owner:** framework integration and release engineering; PROJECT Goals 1, 3, 4, 5 and 6
@@ -24093,7 +24096,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Integration refresh:** Merge the reviewed PR #524 repair without rewriting either branch; preserve both parents' goal entries and all source-bound receipts. The merged tree passes all 31 release-policy cases and complete site verification; see `verification/release-fix-integration.json`. Fresh exact-head CI and resulting-main verification remain open.
 - **Next action:** Land this evidence record, then close superseded PR #442 and fixed issue #441 with the current-main implementation proof. Full release acceptance and downstream SDK upgrades remain separate.
 
-### [ ] DOC-DEPENDENCIES-004 — Update documentation dependencies for December security advisories
+### [x] DOC-DEPENDENCIES-004 — Update documentation dependencies for December security advisories
 
 - **Priority:** P1
 - **Release target:** 1.4.0
@@ -24106,4 +24109,22 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Scope an OpenSpec cross-spawn override to 7.1.0 and refresh ws to 8.23.1 within its existing supported range; retain the dependency audit policy.
 - **Evidence:**
   - [x] Fresh staged npm ci and audit report zero vulnerabilities; maintained documentation checks pass, rendering 181 diagrams across 1957 Markdown files, and all four strict OpenSpec items pass. Source identities and portable results: `verification/documentation-dependencies-december.json`.
-  - [ ] Publish the repair and verify fresh exact-head CI before landing.
+  - [x] PR #525 landed the repair at `4afcdd1bb`; exact review CI `46956055993` and resulting-main CI `46994622289` pass. The dependency files match the original qualified hashes; [source and terminal job evidence](../../verification/release14-current-main-reconciliation.json) records the bounded closure.
+
+### [ ] PAGES-DEPLOY-001 — Separate website build and deployment to preserve uploaded artifacts on retry
+
+- **Release target:** 1.4.0
+
+- **Priority:** P1
+- **Owner:** Conference documentation workflow
+- **Direction:** Restore the failing current-main documentation publication as part of 1.4 release readiness.
+- **Conclusion:** The artifact upload succeeds but immediate deploy lookup returns no match; retrying the combined job uploads duplicate named artifacts. Separate build/upload from dependent deployment so deploy-only retries preserve the one original artifact. Preserve all build and link gates, pinned actions, deployment permissions and environment protections.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Separate build/upload and dependent deploy jobs; give Pages write and OIDC permissions only to deployment.
+- **Evidence:**
+  - [x] Workflow structure checks preserve every pinned action and gate, dependency order, concurrency and deployment environment. Local site verification passes 1,742 pages and 14,114 links with no findings; project validation and documentation review pass.
+  - [ ] Require fresh exact-head CI and a successful website deployment on the landed workflow before closure.
+
+PAGES-DEPLOY-001 retains failed website run `46994622286`: attempt 1 finalized artifact `15666127130` before an empty lookup; attempt 2 uploaded another artifact and failed on two matches. [Upstream report #451](https://github.com/actions/deploy-pages/issues/451) corroborates the lookup race and duplicate retry failure. Separating jobs permits deployment-only retry without re-upload; a fresh landed deployment remains required.
