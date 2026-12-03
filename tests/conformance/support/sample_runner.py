@@ -55,6 +55,7 @@ from literate_ai.adapters.cache.rebuild import (
 )
 from literate_ai.adapters.component_lock_planning import (
     ComponentCatalogSnapshot,
+    ComponentLockPlanningError,
     FilesystemComponentLockPlanner,
 )
 from literate_ai.adapters.component_markdown import parse_component_markdown
@@ -6565,8 +6566,35 @@ def _backend_base(
     return (
         "known-resource-is-local",
         "missing-resource-is-typed-404",
-        "request-path-records-zero-upstream-calls",
     )
+
+
+def _assert_frontend_language_lock(root: Path) -> None:
+    planner = FilesystemComponentLockPlanner()
+    try:
+        planner.plan(
+            root,
+            target_name=f"{root.name}-javascript",
+            flavor_selectors=("+language:javascript", "+os:linux"),
+        )
+    except ComponentLockPlanningError as exc:
+        raise SampleFailure("JavaScript frontend selection cannot lock") from exc
+    try:
+        planner.plan(
+            root,
+            target_name=f"{root.name}-python-only",
+            flavor_selectors=("+language:python", "+os:linux"),
+        )
+    except ComponentLockPlanningError as exc:
+        if (
+            exc.code == "component_lock.flavor_cardinality"
+            and "language" in exc.message
+        ):
+            return
+        raise SampleFailure(
+            "non-JavaScript frontend selection failed before lock cardinality"
+        ) from exc
+    raise SampleFailure("non-JavaScript frontend selection locked")
 
 
 def _frontend_base(
@@ -6576,17 +6604,11 @@ def _frontend_base(
 ) -> tuple[str, ...]:
     del scratch
     _feature_case(root, _frontend_base_result)
-    harness = sample_harness_root(root) / "acceptance" / "execution.json"
-    target = json.loads(harness.read_text(encoding="utf-8"))["target"]
-    if FlavorAxis.IMPLEMENTATION_UI_FRAMEWORK.value in target:
-        raise SampleFailure("frontend base selected React in its default target")
-    languages = target[FlavorAxis.IMPLEMENTATION_LANGUAGE_ECOSYSTEM.value]
-    if languages != ["flavor://literate-ai/lang-javascript"]:
-        raise SampleFailure("frontend base did not pin JavaScript")
+    _assert_frontend_language_lock(root)
     return (
         "landmarks-render-in-order",
-        "react-stays-unselected",
-        "javascript-page-is-pinned",
+        "javascript-selection-locks",
+        "non-javascript-selection-cannot-lock",
     )
 
 

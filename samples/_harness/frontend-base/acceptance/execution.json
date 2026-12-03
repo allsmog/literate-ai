@@ -1,7 +1,7 @@
 {
   "schema": "literate-ai/sample-execution-interface@3",
-  "requirement_id": "component-md.render-landmarks-without-react",
-  "scenario_id": "render-landmarks-without-react.landmarks-render-on-the-javascript-page",
+  "requirement_id": "component-md.render-landmark-ids",
+  "scenario_id": "render-landmark-ids.landmarks-render-in-order",
   "entrypoint": "page",
   "invocations": [
     {
@@ -22,8 +22,7 @@
     }
   ],
   "result_shape": {
-    "rendered": ["string"],
-    "react_selected": "boolean"
+    "rendered": ["string"]
   },
   "target": {
     "platform.os": "host",

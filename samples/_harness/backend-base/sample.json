@@ -2,24 +2,23 @@
   "acceptance_oracle": {
     "identity": {
       "algorithm": "sha256",
-      "digest": "0e1f49a9ea0cdae8f9444cf1ccf7d17b1215a06cbd6631c25fbfec65d1e4fa72",
+      "digest": "4d40a198ab4d026c5c97fdce9d77ad011d2020dce32181cc88b671ba34df0fd8",
       "schema": "urn:literate-ai:schema:v1:content-identity"
     },
     "kind": "acceptance-oracle",
     "schema": "urn:literate-ai:schema:v1:content-reference",
     "uri": "acceptance/oracle.json"
   },
-  "component_authoring_identity": "sha256:f17782aa84e57f428bae78133fca5005a2718c5cde0069e4e1f86bed7b9d7c49",
-  "execution_interface_identity": "sha256:b4e94773bff5001bcdb0ce2fe3185f6207050a3b35c72cc0b9c4317e22bb2bf1",
+  "component_authoring_identity": "sha256:6f5d275100628c0fc596b5348748bbde02fbd67a2c0ec8658c3c5ce8322224c1",
+  "execution_interface_identity": "sha256:61f82c1a2e492d8da45dad238aef210a533a44c080f0f638a34dc5135b392edc",
   "expected_assertions": [
     "known-resource-is-local",
-    "missing-resource-is-typed-404",
-    "request-path-records-zero-upstream-calls"
+    "missing-resource-is-typed-404"
   ],
   "expected_failures": [],
   "proof_level": "executed",
   "sample_id": "backend-base",
   "scenario": "backend-base",
   "schema": "literate-ai/conformance-sample@5",
-  "specification_identity": "sha256:1911af5c94b2e1cb5a4648a0fbf9f4b08cd8bd722f8f1008815c3c872dc7a060"
+  "specification_identity": "sha256:54b6bdc23471a835da2ad9991f681fcfe2bbab1276490e79a88dd92b7f254185"
 }

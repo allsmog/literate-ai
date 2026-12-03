@@ -1437,10 +1437,7 @@ def _framework_readiness(entropy: bytes) -> RuntimeOracleProbe:
 def _backend_base_result(argument: dict[str, object]) -> dict[str, object]:
     known = {str(item) for item in argument["known"]}
     requested = str(argument["requested"])
-    return {
-        "status": 200 if requested in known else 404,
-        "upstream_calls": 0,
-    }
+    return {"status": 200 if requested in known else 404}
 
 
 def _backend_base(entropy: bytes) -> RuntimeOracleProbe:
@@ -1456,10 +1453,7 @@ def _backend_base(entropy: bytes) -> RuntimeOracleProbe:
 
 
 def _frontend_base_result(argument: dict[str, object]) -> dict[str, object]:
-    return {
-        "rendered": [str(item) for item in argument["landmarks"]],
-        "react_selected": False,
-    }
+    return {"rendered": [str(item) for item in argument["landmarks"]]}
 
 
 def _frontend_base(entropy: bytes) -> RuntimeOracleProbe:

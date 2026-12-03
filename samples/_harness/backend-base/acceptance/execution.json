@@ -1,7 +1,7 @@
 {
   "schema": "literate-ai/sample-execution-interface@3",
-  "requirement_id": "component-md.local-store-answers-requests",
-  "scenario_id": "local-store-answers-requests.missing-resource-is-a-structured-error",
+  "requirement_id": "component-md.local-resource-id-selects-status",
+  "scenario_id": "local-resource-id-selects-status.requested-id-selects-status",
   "entrypoint": "service",
   "invocations": [
     {
@@ -24,8 +24,7 @@
     }
   ],
   "result_shape": {
-    "status": "integer",
-    "upstream_calls": "integer"
+    "status": "integer"
   },
   "target": {
     "platform.os": "host",

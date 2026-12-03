@@ -1,6 +1,6 @@
 {
   "schema": "literate-ai/sample-execution-oracle@1",
-  "execution_interface_identity": "sha256:4db21b4d56250e4bd0fd52858723741b2c57504bad758b39e7dad29844ceec79",
+  "execution_interface_identity": "sha256:f7fed660ce0f570c61c74cf4fb4555f98e6c2e502d27355ac45b189892cd8f26",
   "oracle_results": [
     {
       "case_id": "primary",

@@ -56,9 +56,12 @@ source_dependencies: []
 ---
 # Front-end base
 
-The page renders the supplied landmark ids in order. The default target pins
-JavaScript and leaves React unselected. `ui-react` remains an optional Flavor. The
-language slot requires `application.web-frontend`.
+JavaScript page UI peer. Pass `+lang-javascript` explicitly; add `+ui-react` (or the
+`lang-javascript-react` alias) when the run should contribute the React delta. Add
+`+package-npm` when the page needs a lockfile-pinned npm closure. Do not pin
+`react-application` on this Component: the `ui-react` Flavor already contributes
+that skill. The language slot requires `application.web-frontend`, so an unpinned
+Python default cannot fill it.
 
 ```mermaid
 flowchart LR
@@ -75,12 +78,23 @@ flowchart LR
 | UI | Optional React via `ui-react` |
 | Packages | Optional lockfile-pinned npm via `package-npm` |
 
-### Requirement: Render landmarks without React
+### Requirement: JavaScript Flavor is required
 
-`page` accepts one object with `landmarks`, an array of strings. The result has exactly
-`rendered`, those ids in order, and `react_selected` false when `ui-react` is absent.
+The Component SHALL select `lang-javascript`. A Python-only selection SHALL fail closed.
+The suite binds that rejection to the Component lock planner.
 
-#### Scenario: Landmarks render on the JavaScript page
+#### Scenario: Conflicting language is rejected
 
-- **WHEN** landmark ids are supplied and React is not selected
-- **THEN** `rendered` equals those ids in order and `react_selected` is false
+- **WHEN** only a non-JavaScript language Flavor is selected
+- **THEN** the Component cannot lock
+
+### Requirement: Render landmark ids
+
+`page` accepts one object with `landmarks`, an array of strings. The result is exactly
+`rendered`, those ids in order. This closed interface does not select or reject a
+Flavor.
+
+#### Scenario: Landmarks render in order
+
+- **WHEN** landmark ids are supplied
+- **THEN** `rendered` equals those ids in order

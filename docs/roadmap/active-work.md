@@ -24210,3 +24210,18 @@ The separate website build and publication also passed as recorded above. Origin
 failed runs, focused checker/setup failures, security findings and review
 corrections remain retained in #538. This completes the gate audit; unrelated
 native SDK, release, installation and product acceptance obligations remain open.
+
+### [x] SAMPLE-COVERAGE-002 — Restore base-sample contracts beside closed interfaces
+
+- **Priority:** P1
+- **Owner:** framework conformance samples
+- **Direction:** Restore the HTTP/MCP request-isolation and JavaScript lock-rejection contracts that the new base-sample oracles replaced, and keep the new closed interfaces beside them.
+- **Conclusion:** A scalar mapping must not stand in for an existing feature. The local-id status mapping and landmark rendering stay as closed interfaces. Request isolation stays open until a generated HTTP or MCP service is exercised. Language rejection is bound to the real lock path when that path rejects a non-JavaScript selection; otherwise that item stays explicitly open. WebMCP keeps its tool-registration and page-usability requirement and adds the title field contract beside it.
+- **Depends on:** SAMPLE-COVERAGE-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Restore backend, frontend, and WebMCP requirements and add closed interfaces alongside them
+  - [x] Stop claiming request isolation or language rejection from a scalar result field
+  - [x] Re-pin the lifecycle driver, sample test runner, and documentation authority after review
+- **Evidence:**
+  - [x] Acceptance and host-recipe tests pass, and driver, runner, and documentation reviews are current. `tests.conformance.test_sample_acceptance_interfaces` and `test_all_host_recipes_compose_from_specs_and_real_flavors` passed. `make lint`, `make driver-review`, `make runner-review`, and `make documentation-review` are current. Driver `sha256:96fba57af237dc6e4d5d530d0b6896e2da2f55b28a17897d86e7a20db76f05b1`, runner `sha256:a715508b30a85909fa3e89d82f206c5f4c49adef8d27f411aca97999edbafa77`, documentation `sha256:02c24a57b77f70dccc95cbfac5d4ebe1fc1d89cf91f48affd01cef148b5225c2`.

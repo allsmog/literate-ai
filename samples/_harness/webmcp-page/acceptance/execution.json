@@ -1,7 +1,7 @@
 {
   "schema": "literate-ai/sample-execution-interface@3",
-  "requirement_id": "component-md.tools-update-visible-page-state",
-  "scenario_id": "tools-update-visible-page-state.missing-required-field-is-structured",
+  "requirement_id": "component-md.title-field-updates-visible-state",
+  "scenario_id": "title-field-updates-visible-state.empty-title-is-a-structured-field-error",
   "entrypoint": "page",
   "invocations": [
     {
