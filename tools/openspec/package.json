@@ -26,7 +26,8 @@
   "overrides": {
     "katex": "0.18.2",
     "@fission-ai/openspec": {
-      "cross-spawn": "7.1.0"
-    }
+      "cross-spawn": "7.1.1"
+    },
+    "dompurify": "3.5.0"
   }
 }

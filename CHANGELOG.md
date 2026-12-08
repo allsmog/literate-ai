@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Documentation tooling: patch the two high-severity advisories detected during
+  gate qualification with cross-spawn 7.1.1 and DOMPurify 3.5.0, preserving the
+  dependency-audit gate and existing platform metadata.
+
 - Release policy: inventory framework gates and remove mandatory narrative-marker,
   formatter and external skill-evaluator blockers plus a duplicate driver check.
   Retain structural/source identities, lint, security, installed and native acceptance.

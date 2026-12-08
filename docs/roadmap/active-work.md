@@ -24155,3 +24155,18 @@ Full platform CI, affected broader security/installed regression and landed-main
 admission remain open. Configured-worker selection refuses an invalid unsorted
 private catalog; no catalog mutation or duplicate full suite on the light-duty
 host is claimed. Historical failures and reviewer findings are retained in #538.
+
+Qualification follow-up at `a2d45f355`: retained full-CI failures expose two
+obsolete narrative-refusal assertions and high npm advisories GHSA-w3gc-668g-rf8f
+(cross-spawn 7.1.0) and GHSA-hrxw-jjj6-2g2j (DOMPurify 3.4.17). Repair the
+affected tests while keeping real structural rejection, and minimally pin the
+first patched dependency versions. Preserve the running matrix and original
+failures; require focused proof before broader qualification resumes.
+
+Focused follow-up: original-adoption controls pass 12/12; verification controls
+pass 4/4, including advisory marker acceptance and an actual broken-reference
+refusal. Exactly cross-spawn and DOMPurify lock records change; original
+platform metadata is preserved. Unchanged dependency audit passes. Targeted
+independent delta review accepts these corrections and their finding records.
+Local browser imports remain incomplete until declared dependencies are installed;
+required rendered documentation and broader exact-candidate CI remain open.

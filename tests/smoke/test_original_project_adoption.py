@@ -91,22 +91,15 @@ class OriginalProjectAdoptionTests(unittest.TestCase):
         self.git("add", ".")
         self.commit()
         before_review = self.snapshot()
-        code, refused = invoke("project", "adopt-original", "--project", str(self.root))
-        self.assertNotEqual(code, 0)
-        self.assertIn("review is stale", refused["error"]["message"])
+        code, planned = invoke("project", "adopt-original", "--project", str(self.root))
+        self.assertEqual(code, 0, planned)
         self.assertEqual(self.snapshot(), before_review)
         self.assertTrue(
             any(
-                span.stage == "cli.project.adopt-original" and not span.ok
+                span.stage == "cli.project.adopt-original" and span.ok
                 for span in read_performance_spans(self.diagnostics)
             )
         )
-        code, reviewed = invoke(
-            "project", "documentation-review", str(self.root), "--record"
-        )
-        self.assertEqual(code, 0, reviewed)
-        self.git("add", ".")
-        self.commit()
         before = self.snapshot()
         code, result = invoke("project", "adopt-original", "--project", str(self.root))
         self.assertEqual(code, 0, result)

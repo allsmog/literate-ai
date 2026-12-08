@@ -85,10 +85,20 @@ class VerifyCommandTests(unittest.TestCase):
         invoke("verify", str(self.project))
         self.assertEqual(tree_snapshot(self.project), before)
 
-    def test_broken_authority_fails_the_run(self) -> None:
+    def test_stale_narrative_marker_is_advisory(self) -> None:
         readme = self.project / "docs" / "README.md"
         readme.write_text(
             readme.read_text(encoding="utf-8") + "\nstale the marker\n",
+            encoding="utf-8",
+        )
+        status, envelope = invoke("verify", str(self.project))
+        self.assertEqual(status, 0, envelope)
+        self.assertTrue(envelope["result"]["ok"])
+
+    def test_broken_authority_fails_the_run(self) -> None:
+        readme = self.project / "docs" / "README.md"
+        readme.write_text(
+            readme.read_text(encoding="utf-8") + "\n[Broken](missing-document.md)\n",
             encoding="utf-8",
         )
         status, envelope = invoke("verify", str(self.project))

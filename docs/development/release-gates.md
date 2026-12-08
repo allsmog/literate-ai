@@ -46,7 +46,7 @@ claim. Counts refer to distinct defects only where the original record supports 
 | `python-check` | Actual discovered framework tests, compile checks and host-path policy; F02 template parity, F10 CLI-reference omission. Keeps security, refusal and source-currentness coverage. |
 | `lint` | Static correctness, imports and names; distinct from retired formatting. Historical first-catch attribution unknown. |
 | `openspec-check` | Deterministic specification validity, retained as structural input validation. Product-bug attribution unknown. |
-| `documentation-check` | Actual dependency/roadmap references and rendered documentation. F07 supports real link checking, rather than hash acknowledgement; exact check implementations are distinguished in the appendix. |
+| `documentation-check` | Actual dependency/roadmap references and rendered documentation. F07 supports real link checking; F13 is this audit’s actual catch of two high dependency advisories by `dependencies:check`. Counts are advisories, not demonstrated application exploits. |
 | `installed-e2e` | Installed CLI/command-worker sentinel boundary, not the live sample journey. Historical unique-catch attribution unknown. |
 | `wheel-check` | Noneditable wheel outside the checkout, packaged bytes and installed journeys. F04 records an interpreter-selection fixture failure, not a fabricated runtime bug. |
 | `install-check` | Isolated tool-bootstrap installation journey. Different from the live installed-project journey. Historical unique-catch attribution unknown. |
@@ -106,7 +106,7 @@ because no prior attempted violation was recorded.
 
 The available current-repository capture contains **217 issues / 890 comments**
 and **321 PRs / 508 comments / 6 reviews / 0 inline comments**, without pagination
-truncation. Twelve curated records in the appendix distinguish product defects,
+truncation. Fourteen curated records in the appendix distinguish product defects,
 authority drift, escaped defects, fixture errors, acknowledgement churn and open
 qualification. No claim is made that deleted logs or pre-migration history was
 reconstructed. Regression tests added with a fix are not automatically credited
@@ -125,3 +125,12 @@ and uses real Make prerequisite tripwires to prove retired gates are not invoked
 while driver/runner failures still stop execution. Broader exact-candidate CI,
 security regression, source review and resulting-main admission remain required
 before this work is recorded complete in the owning queue.
+
+The first full candidate matrix also exposed F14: two obsolete test expectations
+for the retired marker. Focused corrections preserve authored delegates, source
+custody and non-admission of execution, and retain a real broken-reference
+refusal. Their original failures and the first malformed-manifest test’s
+status-code mismatch are retained separately. Local browser checks initially
+could not import uninstalled KaTeX/Mermaid dependencies; that is setup failure,
+not product behavior or passing documentation qualification. Required installed
+rendered-document checks remain pending normal CI.

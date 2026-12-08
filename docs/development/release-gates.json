@@ -6640,6 +6640,23 @@
       "productBugs": 0,
       "url": "https://github.com/jordanhubbard/literate-ai/issues/538",
       "finding": "The first advisory after-run rejected the intentionally invalid manifest as project.manifest_invalid; the new test expected project.invalid. Corrected the assertion without weakening rejection; the preceding stale/missing-marker baseline failure is separately retained."
+    },
+    {
+      "id": "F13",
+      "gate": "documentation-check / dependencies:check (Windows gates, job 147251063491)",
+      "kind": "dependency-security",
+      "productBugs": null,
+      "dependencyAdvisories": 2,
+      "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/47999509295/job/147251063491",
+      "finding": "Retained npm audit stopped this candidate on newly disclosed high advisories GHSA-w3gc-668g-rf8f (cross-spawn 7.1.0) and GHSA-hrxw-jjj6-2g2j (DOMPurify 3.4.17). First patched versions 7.1.1 and 3.5.0 are pinned; no claim of demonstrated exploitation or two application bugs. Security gate remains unchanged."
+    },
+    {
+      "id": "F14",
+      "gate": "Python conformance / original adoption and verify contract tests",
+      "kind": "obsolete-test-expectations",
+      "productBugs": 0,
+      "url": "https://github.com/jordanhubbard/literate-ai/actions/runs/47999509295",
+      "finding": "Broader tests retained two old mandatory-marker expectations after intentional removal of that policy. Update to advisory behavior while preserving actual broken-reference refusal, delegate bytes, custody and execution non-admission. These are test-contract corrections, not product-bug credits."
     }
   ],
   "retired": [
