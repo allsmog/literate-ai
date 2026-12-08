@@ -135,12 +135,14 @@ RELEASE-GATE-VALUE-001 ([#538](https://github.com/jordanhubbard/literate-ai/issu
 audits framework-owned release gates under Goals 1, 4 and 6. The
 [complete inventory](docs/development/release-gates.md) removes redundant and
 unproductive blockers while retaining actual security, source identity, native
-acceptance and promised deliverables. Qualification and landing remain open.
+acceptance and promised deliverables. PR #539 landed at `92a07d87b`; all 24
+resulting-main CI jobs passed, completing this audit's qualification and delivery.
 
 DOC-DEPENDENCIES-004 is complete: patched documentation dependencies retain the
 reviewed hashes and pass exact review and resulting-main CI. PAGES-DEPLOY-001
-records the separate website publication failure and its build/deployment repair;
-a fresh landed deployment remains required before that goal closes.
+retains the separate website publication failure and its build/deployment repair.
+The [landed build and publication](https://github.com/jordanhubbard/literate-ai/actions/runs/48019545028)
+passed at the same revision, completing PAGES-DEPLOY-001.
 
 SDLC-001 makes existing-repository delivery the primary adoption path for 1.4.0.
 The [evidence-backed program](docs/roadmap/existing-repository-delivery.md) and
