@@ -12,8 +12,15 @@ import unittest
 import zlib
 from pathlib import Path
 
-from literate_ai.adapters.multi_entrypoint_build import standalone_driver_source
-from literate_ai.adapters.standard_project import _STANDARD_BUILD_DRIVER
+from literate_ai.adapters.multi_entrypoint_build import (
+    standalone_driver_payload,
+    standalone_driver_source,
+)
+from literate_ai.adapters.standard_project import (
+    _STANDARD_JAVASCRIPT_BUILD_DRIVER,
+    _STANDARD_JAVASCRIPT_BUILD_PAYLOAD,
+)
+from literate_ai.contracts import ComponentCommandPhase, ComponentLifecycleCommand
 
 
 def encoded(value):
@@ -21,7 +28,9 @@ def encoded(value):
 
 
 class JavaScriptGeneratedDriverTests(unittest.TestCase):
-    def invoke(self, root, variant, compiler, *, typed=True, invalid=False):
+    def invoke(
+        self, root, variant, compiler, *, typed=True, invalid=False, tamper=False
+    ):
         source = root / "source-tree"
         source.joinpath("source").mkdir(parents=True)
         source.joinpath("source/main.js").write_text(
@@ -44,7 +53,8 @@ class JavaScriptGeneratedDriverTests(unittest.TestCase):
         output = artifact / "primary"
         objects = root / "objects"
         if variant == "single":
-            driver = _STANDARD_BUILD_DRIVER
+            driver = _STANDARD_JAVASCRIPT_BUILD_DRIVER
+            payload = _STANDARD_JAVASCRIPT_BUILD_PAYLOAD
             arguments = [
                 "javascript-tree",
                 json.dumps(compiler),
@@ -55,7 +65,8 @@ class JavaScriptGeneratedDriverTests(unittest.TestCase):
                 str(output),
             ]
         else:
-            driver = standalone_driver_source()
+            driver = standalone_driver_source(javascript=True)
+            payload = standalone_driver_payload(javascript=True)
             arguments = [
                 "javascript-tree",
                 json.dumps(compiler),
@@ -71,6 +82,18 @@ class JavaScriptGeneratedDriverTests(unittest.TestCase):
                     ]
                 ),
             ]
+        if tamper:
+            payload = ("!" + payload[0][1:], *payload[1:])
+        arguments.extend(payload)
+        authored_arguments = list(arguments)
+        authored_arguments[3] = "{source_root}"
+        authored_arguments[5 if variant == "single" else 4] = "{object_root}"
+        authored_arguments[6] = "{export_path}"
+        if variant != "single":
+            authored_arguments[5] = "{artifact_root}"
+        ComponentLifecycleCommand(
+            ComponentCommandPhase.BUILD, ("{tool}", "-c", driver, *authored_arguments)
+        )
         result = subprocess.run(
             [sys.executable, "-I", "-S", "-c", driver, *arguments],
             cwd=artifact,
@@ -80,6 +103,20 @@ class JavaScriptGeneratedDriverTests(unittest.TestCase):
             check=False,
         )
         return result, source, output, artifact
+
+    def test_changed_payload_refuses_before_tool_execution_or_publication(self):
+        for variant in ["single", "multi"]:
+            with (
+                self.subTest(driver=variant),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                result, _source, output, artifact = self.invoke(
+                    Path(temporary), variant, [sys.executable], tamper=True
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("build driver payload identity mismatch", result.stderr)
+                self.assertFalse(output.exists())
+                self.assertFalse((artifact / "inspector").exists())
 
     def test_real_commonjs_and_esm_parse_without_execution_or_framework_install(self):
         node = shutil.which("node")

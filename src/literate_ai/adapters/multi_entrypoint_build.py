@@ -21,6 +21,7 @@ if __package__:
     from .javascript_syntax_driver import (
         build_javascript_trees,
         check_javascript_tree,
+        chunked_python_driver,
         standalone_syntax_source,
     )
     from .native_cpp_build import compile_cpp, compiler_driver_source
@@ -30,7 +31,7 @@ _TREE_STRATEGIES = frozenset(
 )
 
 
-def standalone_driver_source() -> str:
+def _standalone_driver_parts(javascript: bool = False) -> tuple[str, tuple[str, ...]]:
     """Return this stdlib-only driver as a self-contained ``python -c`` payload.
 
     Standard build commands run with the selected host toolchain interpreter,
@@ -51,7 +52,12 @@ def standalone_driver_source() -> str:
             or isinstance(node, ast.ImportFrom)
             and node.module == "__future__"
             or isinstance(node, ast.FunctionDef)
-            and node.name == "standalone_driver_source"
+            and node.name
+            in {
+                "_standalone_driver_parts",
+                "standalone_driver_source",
+                "standalone_driver_payload",
+            }
             or isinstance(node, ast.If)
             and isinstance(node.test, ast.Name)
             and node.test.id == "__package__"
@@ -66,10 +72,19 @@ def standalone_driver_source() -> str:
             and isinstance(node.body[0].value.value, str)
         ):
             node.body.pop(0)
-    return compiler_driver_source(
-        standalone_syntax_source() + "\n" + ast.unparse(module),
+    source = compiler_driver_source(
+        (standalone_syntax_source() + "\n" if javascript else "") + ast.unparse(module),
         filename="<literate-ai-multi-entrypoint-build>",
     )
+    return chunked_python_driver(source) if javascript else (source, ())
+
+
+def standalone_driver_source(*, javascript: bool = False) -> str:
+    return _standalone_driver_parts(javascript)[0]
+
+
+def standalone_driver_payload(*, javascript: bool = False) -> tuple[str, ...]:
+    return _standalone_driver_parts(javascript)[1]
 
 
 def _decode_environment(encoded: str) -> dict[str, str]:

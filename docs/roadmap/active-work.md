@@ -24303,8 +24303,24 @@ nonquiet target success and signal/abnormal negative-control status. Both are
 corrected: target success requires empty output streams and the negative control
 requires an ordinary positive exit status. All11 focused parser methods and the
 four generated-driver methods pass after those corrections. Original review
-findings remain retained; focused independent follow-up and pin recording remain
-pending until accepted.
+findings remain retained. Independent follow-up accepted those control fixes at
+`cbc48e5d1`; subsequent generated-command transport changes require their own
+focused review and canonical driver-pin recording before delivery.
+
+The typed library-chain regression then exposed an integration failure before
+build execution: the embedded driver exceeded the existing 4096-character
+per-argument limit. JavaScript commands now carry a small loader and bounded
+payload chunks, verifying the reconstructed payload hash before execution. The
+existing argument count/length limits and ordinary argument positions remain
+unchanged. Non-JavaScript drivers retain their smaller payload. Five focused
+methods exercise both JavaScript drivers under isolated Python, including typed
+command role/bound validation and altered-payload refusal. The library fixture
+also now explicitly declares its authored CommonJS intent before source
+registration; the original unknown-grammar rejection is retained, and production
+does not infer a module type. Both native library-chain methods pass, including
+transitive imports and cache reuse. The isolated multi-entrypoint and C++
+factory compatibility checks both pass. These results remain separate from full
+lifecycle acceptance.
 
 All five inventoried production callers are now integrated in source. Current
 receipt, broader regression, consolidated independent review, reviewed driver

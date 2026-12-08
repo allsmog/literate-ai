@@ -13,6 +13,24 @@ from .builders._javascript_syntax import JavaScriptSyntaxAdmission, javascript_g
 from .builders.python import BuildError, canonical_tree_digest
 
 
+def chunked_python_driver(source: str) -> tuple[str, tuple[str, ...]]:
+    """Keep each authored argument below the existing 4096-character bound."""
+    chunks = tuple(
+        source[index : index + 3000] for index in range(0, len(source), 3000)
+    )
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
+    count = len(chunks)
+    loader = (
+        "import sys,hashlib;"
+        f"_litai_body=''.join(sys.argv[-{count}:]);"
+        f"del sys.argv[-{count}:];"
+        "exec(compile(_litai_body,'<literate-ai-build-envelope>','exec')) "
+        f"if hashlib.sha256(_litai_body.encode('utf-8')).hexdigest()=={digest!r} "
+        "else sys.exit('build driver payload identity mismatch')"
+    )
+    return loader, chunks
+
+
 def check_javascript_tree(compiler, source_root, environment, *, original=None):
     root = Path(source_root).resolve(strict=True)
     roots = {root}

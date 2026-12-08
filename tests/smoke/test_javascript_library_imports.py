@@ -593,7 +593,8 @@ class JavaScriptLibraryCommandAdapterTests(unittest.TestCase):
             LocalStandardLifecyclePorts,
         )
         from literate_ai.adapters.standard_project import (
-            _STANDARD_BUILD_DRIVER,
+            _STANDARD_JAVASCRIPT_BUILD_DRIVER,
+            _STANDARD_JAVASCRIPT_BUILD_PAYLOAD,
             _encoded_toolchain_environment,
         )
         from literate_ai.contracts import (
@@ -662,7 +663,7 @@ class JavaScriptLibraryCommandAdapterTests(unittest.TestCase):
                     (
                         "{tool}",
                         "-c",
-                        _STANDARD_BUILD_DRIVER,
+                        _STANDARD_JAVASCRIPT_BUILD_DRIVER,
                         "javascript-tree",
                         json.dumps([node]),
                         _encoded_toolchain_environment(()),
@@ -670,6 +671,7 @@ class JavaScriptLibraryCommandAdapterTests(unittest.TestCase):
                         ".",
                         "{object_root}",
                         "{export_path}",
+                        *_STANDARD_JAVASCRIPT_BUILD_PAYLOAD,
                     ),
                 ),
                 ComponentLifecycleCommand(
@@ -760,6 +762,9 @@ class JavaScriptLibraryCommandAdapterTests(unittest.TestCase):
                 )
                 source = root / (name + "-source")
                 (source / "source").mkdir(parents=True)
+                (source / "source/package.json").write_text(
+                    json.dumps({"type": "commonjs"})
+                )
                 if library:
                     module = source / (
                         "source/"

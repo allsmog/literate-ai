@@ -930,14 +930,16 @@ def required_command_toolchains(
     if any(not isinstance(item, StandardNpmTarget) for item in npm_targets):
         raise TypeError("npm_targets must contain StandardNpmTarget values")
     if ComponentCommandPhase.BUILD in command_phases:
-        from literate_ai.adapters.standard_project import _STANDARD_BUILD_DRIVER
+        from literate_ai.adapters.standard_project import (
+            _STANDARD_JAVASCRIPT_BUILD_DRIVER,
+        )
 
         required_toolchains.update(
             item.language_compiler_identity.uri
             for item in contracts
             if len(item.command(ComponentCommandPhase.BUILD).argv) >= 4
             and item.command(ComponentCommandPhase.BUILD).argv[2:4]
-            == (_STANDARD_BUILD_DRIVER, "javascript-tree")
+            == (_STANDARD_JAVASCRIPT_BUILD_DRIVER, "javascript-tree")
         )
         required_toolchains.update(
             target.node_toolchain_identity.uri for target in npm_targets
@@ -3634,11 +3636,13 @@ class LocalStandardLifecyclePorts:
             prepare_javascript_library_imports,
             require_javascript_library_source_bom,
         )
-        from literate_ai.adapters.standard_project import _STANDARD_BUILD_DRIVER
+        from literate_ai.adapters.standard_project import (
+            _STANDARD_JAVASCRIPT_BUILD_DRIVER,
+        )
 
         command = contract.command(ComponentCommandPhase.BUILD).argv
         if len(command) < 4 or command[2:4] != (
-            _STANDARD_BUILD_DRIVER,
+            _STANDARD_JAVASCRIPT_BUILD_DRIVER,
             "javascript-tree",
         ):
             return None
