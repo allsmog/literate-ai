@@ -67,8 +67,9 @@
   candidate selection, source/version/origin checks and staged byte verification.
   Preserve independent source installation and all installed behavior checks.
 
-- `release-check` refuses stale driver, runner and documentation review before starting expensive
-  qualification; its later driver check and clean release rerun rule remain intact.
+- `release-check` verifies current driver and runner identities before expensive
+  qualification. Legacy narrative markers are advisory; clean release rerun
+  requirements remain enforced.
 - Recorded dynamic workers support explicit lease lookup and acknowledged,
   idempotent release through an optional private management command. Lost replies
   retain recovery intent; changed registrations and static workers are preserved.

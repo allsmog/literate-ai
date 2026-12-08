@@ -24111,7 +24111,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Fresh staged npm ci and audit report zero vulnerabilities; maintained documentation checks pass, rendering 181 diagrams across 1957 Markdown files, and all four strict OpenSpec items pass. Source identities and portable results: `verification/documentation-dependencies-december.json`.
   - [x] PR #525 landed the repair at `4afcdd1bb`; exact review CI `46956055993` and resulting-main CI `46994622289` pass. The dependency files match the original qualified hashes; [source and terminal job evidence](../../verification/release14-current-main-reconciliation.json) records the bounded closure.
 
-### [ ] PAGES-DEPLOY-001 — Separate website build and deployment to preserve uploaded artifacts on retry
+### [x] PAGES-DEPLOY-001 — Separate website build and deployment to preserve uploaded artifacts on retry
 
 - **Release target:** 1.4.0
 
@@ -24125,11 +24125,18 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Separate build/upload and dependent deploy jobs; give Pages write and OIDC permissions only to deployment.
 - **Evidence:**
   - [x] Workflow structure checks preserve every pinned action and gate, dependency order, concurrency and deployment environment. Local site verification passes 1,742 pages and 14,114 links with no findings; project validation and documentation review pass.
-  - [ ] Require fresh exact-head CI and a successful website deployment on the landed workflow before closure.
+  - [x] Require fresh exact-head CI and a successful website deployment on the landed workflow before closure.
 
-PAGES-DEPLOY-001 retains failed website run `46994622286`: attempt 1 finalized artifact `15666127130` before an empty lookup; attempt 2 uploaded another artifact and failed on two matches. [Upstream report #451](https://github.com/actions/deploy-pages/issues/451) corroborates the lookup race and duplicate retry failure. Separating jobs permits deployment-only retry without re-upload; a fresh landed deployment remains required.
+PAGES-DEPLOY-001 retains failed website run `46994622286`: attempt 1 finalized artifact `15666127130` before an empty lookup; attempt 2 uploaded another artifact and failed on two matches. [Upstream report #451](https://github.com/actions/deploy-pages/issues/451) corroborates the lookup race and duplicate retry failure. Separating jobs permits deployment-only retry without re-upload.
 
-### [ ] RELEASE-GATE-VALUE-001 — Inventory release gates and remove duplicate or ineffective blockers
+Resulting-main admission: [website run 48019545028](https://github.com/jordanhubbard/literate-ai/actions/runs/48019545028)
+passed both `build` and `publish` at `92a07d87b98a4596c05e6dcbd8455c8b27b9f82e`.
+GitHub Pages deployment `8372878418` reports success for that exact commit. The
+published [gate inventory](https://jordanhubbard.github.io/literate-ai/docs/development/release-gates.html)
+returned HTTP 200 and the current inventory content. This closes the website
+deployment check; it does not publish a new framework version or release collateral.
+
+### [x] RELEASE-GATE-VALUE-001 — Inventory release gates and remove duplicate or ineffective blockers
 
 - **Priority:** P0
 - **Owner:** release policy, project verification, CI and agent workflow owners
@@ -24143,7 +24150,7 @@ PAGES-DEPLOY-001 retains failed website run `46994622286`: attempt 1 finalized a
   - [x] Publish a complete current gate inventory and historical-finding ledger linked to #538.
   - [x] Remove demonstrated ineffective or redundant gate enforcement and reconcile its owning policy, code, tests and skills.
 - **Evidence:**
-  - [ ] Focused preimage/refusal and positive controls, affected broader regression/security, consolidated source review and normal exact-head/default-branch delivery; retain all prior failures.
+  - [x] Focused preimage/refusal and positive controls, affected broader regression/security, consolidated source review and normal exact-head/default-branch delivery; retain all prior failures.
 
 Focused evidence: advisory-marker positive/refusal controls (2), real Make preflight
 tripwires (2), native-template update (3), reparenting (2), refresh CLI (2),
@@ -24151,8 +24158,8 @@ CI selection/action policy (16) and
 reviewed source acceptance pass. Structural project validation passes while
 truthfully reporting the old narrative marker stale; runner identity remains
 unchanged and the reviewed driver identity was recorded through the supported tool.
-Full platform CI, affected broader security/installed regression and landed-main
-admission remain open. Configured-worker selection refuses an invalid unsorted
+At this focused checkpoint, full platform CI, affected broader security/installed
+regression and landed-main admission remained open. Configured-worker selection refuses an invalid unsorted
 private catalog; no catalog mutation or duplicate full suite on the light-duty
 host is claimed. Historical failures and reviewer findings are retained in #538.
 
@@ -24168,5 +24175,17 @@ pass 4/4, including advisory marker acceptance and an actual broken-reference
 refusal. Exactly cross-spawn and DOMPurify lock records change; original
 platform metadata is preserved. Unchanged dependency audit passes. Targeted
 independent delta review accepts these corrections and their finding records.
-Local browser imports remain incomplete until declared dependencies are installed;
-required rendered documentation and broader exact-candidate CI remain open.
+The local browser import attempt remains a retained setup failure. Successful
+hosted documentation, security and installed-wheel gates supersede that attempt
+for this candidate.
+
+Resulting-main admission: [PR #539](https://github.com/jordanhubbard/literate-ai/pull/539)
+landed reviewed head `8a2ea4d5c716daa6e48c61425b8afd00bad64d79` at
+`92a07d87b98a4596c05e6dcbd8455c8b27b9f82e`. All 24 jobs passed at the
+[qualified review head](https://github.com/jordanhubbard/literate-ai/actions/runs/48006377460)
+and all 24 passed on [resulting main](https://github.com/jordanhubbard/literate-ai/actions/runs/48019544834).
+Their source trees are identical (`7041ad4ac9cf345e996dc1aaafcab1f642b2bd6d`).
+The separate website build and publication also passed as recorded above. Original
+failed runs, focused checker/setup failures, security findings and review
+corrections remain retained in #538. This completes the gate audit; unrelated
+native SDK, release, installation and product acceptance obligations remain open.
