@@ -4,7 +4,9 @@
 
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
-  Corresponding maintained filename-check caller adoption remains open under #536.
+  Guarded standalone and Rust/JavaScript builders now adopt these controls and
+  preserve owned package context; remaining generated-driver/npm callers and full
+  qualification remain open under #536.
 
 - Failed native qualification now retains bounded original plan, run, case, and
   process diagnostics in a separate diagnostic-only archive without polluting

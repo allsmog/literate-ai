@@ -24242,25 +24242,33 @@ native SDK, release, installation and product acceptance obligations remain open
   - [ ] Qualify CommonJS and ESM valid/invalid nonexecuting controls, an always-success carrier, unchanged source/tool pins and bounded failures.
   - [ ] Pass skill identity/template, focused regression and required review/lifecycle/CI/delivery; report unresolved callers and no descendant pin change.
 
-Current bounded candidate: skill1.4.13 and its byte-identical initialized copy
-replace ambiguous filename syntax guidance with explicit CommonJS/ESM context,
-nonexecuting opposite-grammar controls and a shared finite budget. Maintained
-reference-fixture controls distinguish actual parsing from target execution and
-reject a dishonest always-success carrier. These fixtures do not certify
-production caller adoption.
+Current candidate work includes skill1.4.13 and its byte-identical initialized
+copy, plus a shared bounded parser admission helper and adoption in the guarded
+JavaScript and Rust/JavaScript builders. CommonJS/ESM grammar is explicit;
+ambiguous `.js` requires a typed, owned package scope. Valid controls contain a
+throw that must never execute; opposite-grammar controls must fail with a syntax
+error. The controls and artifact bytes share a finite operation budget and exact
+carrier/environment. Original authorization and tool/source guards remain.
 
-The literal current-source audit identifies five maintained production routes
-still issuing filename-only Node checks: `adapters/builders/javascript.py`,
-`adapters/builders/rust_javascript.py`, `adapters/multi_entrypoint_build.py`, the
-generated command in `adapters/standard_project.py`, and the npm path in
-`adapters/lifecycle/standard_local.py` (all beneath `src/literate_ai/`). Their
-module/package-context and shared process/custody integration remain unchecked;
-the current patch does not describe them as qualified. The validation-pipeline
-reference is a docstring, and CLI format/migration `--check` flags are not Node
-syntax calls. This literal inventory is not a proof about dynamically composed,
-external/private, generated or immutable historical callers. Preserve those
-unknowns and the original downstream Node22 result. No descendant Standard pin,
-historical promotion record, global tool or installed runtime is changed.
+The standalone builder seals the bytes it checked and the exact package bytes
+that established their grammar. Nested ESM scopes survive artifact relocation.
+The composite builder retains package scope within its declared relocated
+frontend subtree; an enclosing context that would be lost is visibly refused
+before backend compilation. It preserves exact compiler-consumption accounting
+and includes consumed package metadata in the artifact manifest. Neither adapter
+silently invents CommonJS intent for an untyped `.js` source. Producers and other
+callers still need their corresponding authority integration.
+
+Three inventoried production routes remain unchecked and still issue ambiguous
+filename checks: `adapters/multi_entrypoint_build.py`, the generated command in
+`adapters/standard_project.py`, and the npm path in
+`adapters/lifecycle/standard_local.py` (all beneath `src/literate_ai/`). The first
+two must retain their selected-Python, stdlib-only standalone-driver boundary;
+an ambient framework import is not an acceptable repair. Integration, affected
+regression, current receipt, consolidated independent review and exact CI remain
+open. No descendant Standard pin, historical promotion record, global tool or
+installed runtime has changed. The retained false-success preimage and failed
+exact-head CI remain evidence, not passing qualification.
 
 Focused evidence: the repository-managed `make python-check` selection
 `test_javascript_generation_self_check.py` passes all seven methods on native

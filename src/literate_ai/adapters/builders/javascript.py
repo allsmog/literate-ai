@@ -30,6 +30,7 @@ from literate_ai.security import (
     FailClosedBuildAuthorizationVerifier,
 )
 
+from ._javascript_syntax import JavaScriptSyntaxAdmission, javascript_grammar
 from ._process import run_bounded_process as _run_bounded_process
 from .python import (
     BuildError,
@@ -1482,6 +1483,22 @@ class GuardedJavaScriptBuilder:
         relative_scripts = tuple(
             path.relative_to(resolved_source).as_posix() for path in scripts
         )
+        grammars = {
+            relative: javascript_grammar(
+                resolved_source / relative, source_root=resolved_source
+            )
+            for relative in relative_scripts
+        }
+        package_context: dict[str, bytes] = {}
+        for _grammar, package, package_bytes in grammars.values():
+            if package is not None:
+                relative = package.relative_to(resolved_source).as_posix()
+                assert package_bytes is not None
+                if package_context.setdefault(relative, package_bytes) != package_bytes:
+                    raise BuildError(
+                        "builder.source_changed_during_build",
+                        "Package grammar context changed between source reads",
+                    )
 
         destination_root = artifact_store.resolve()
         destination_root.mkdir(parents=True, exist_ok=True)
@@ -1489,45 +1506,37 @@ class GuardedJavaScriptBuilder:
             tempfile.mkdtemp(prefix="javascript-build-", dir=destination_root)
         )
         try:
-            for relative in relative_scripts:
-                self.toolchain.require_unchanged(environment)
-                try:
-                    completed = _run_bounded_process(
-                        [*self.toolchain.command, "--check", relative],
-                        cwd=resolved_source,
-                        environment=environment,
-                        timeout_seconds=self.timeout_seconds,
-                        stdout_limit_bytes=self.stdout_limit_bytes,
-                        stderr_limit_bytes=self.stderr_limit_bytes,
-                        error_prefix="builder.javascript_check",
-                    )
-                finally:
-                    self.toolchain.require_unchanged(environment)
-                if completed.returncode != 0:
-                    detail = (completed.stdout + completed.stderr)[-4000:].decode(
-                        "utf-8", errors="replace"
-                    )
-                    raise BuildError(
-                        "builder.javascript_check_failed",
-                        "JavaScript syntax check failed: " + detail,
-                    )
-            _require_source_tree_unchanged(resolved_source, actual_source_digest)
-
             file_records: list[dict[str, str]] = []
-            for relative in relative_scripts:
-                source = resolved_source / relative
+
+            def copy_bound(relative: str, content: bytes) -> None:
                 target = staging / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(source.read_bytes())
+                target.write_bytes(content)
                 file_records.append(
                     {
                         "path": relative,
-                        "digest": (
-                            "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()
-                        ),
+                        "digest": "sha256:" + hashlib.sha256(content).hexdigest(),
                     }
                 )
+
+            for relative, package_bytes in package_context.items():
+                copy_bound(relative, package_bytes)
+            syntax = JavaScriptSyntaxAdmission(
+                self.toolchain.command,
+                cwd=resolved_source,
+                environment=environment,
+                timeout_seconds=self.timeout_seconds,
+                stdout_limit_bytes=self.stdout_limit_bytes,
+                stderr_limit_bytes=self.stderr_limit_bytes,
+                require_current=lambda: self.toolchain.require_unchanged(environment),
+                process_runner=_run_bounded_process,
+            )
+            for relative in relative_scripts:
+                checked_bytes = (resolved_source / relative).read_bytes()
+                syntax.check(checked_bytes, grammar=grammars[relative][0])
+                copy_bound(relative, checked_bytes)
             _require_source_tree_unchanged(resolved_source, actual_source_digest)
+            file_records.sort(key=lambda record: record["path"])
             try:
                 self.toolchain.require_unchanged(environment)
             finally:

@@ -59,6 +59,7 @@ def _npm_constraint_fields() -> dict[str, str]:
 
 
 def _write_standalone_main(source_root: Path, content: str) -> Path:
+    (source_root / "package.json").write_text('{"type":"commonjs"}\n', encoding="utf-8")
     target = source_root / "source" / "main.js"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
@@ -308,6 +309,119 @@ class GuardedJavaScriptBuilderTests(unittest.TestCase):
             self.assertEqual(completed.returncode, 0, completed.stderr.decode())
             self.assertEqual(json.loads(completed.stdout), {"count": 3, "result": 31})
             self.assertFalse((artifact.artifact_path / "not-generated.txt").exists())
+            self.assertEqual(
+                (artifact.artifact_path / "package.json").read_bytes(),
+                (source / "package.json").read_bytes(),
+            )
+
+    def test_always_success_syntax_carrier_cannot_seal_invalid_jsx(self) -> None:
+        toolchain = self.toolchain()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            source.mkdir()
+            _write_standalone_main(source, "const invalid = <InvalidJSX/>;\n")
+            request, authorization = self.request_and_authorization(source, toolchain)
+            builder = GuardedJavaScriptBuilder(toolchain, AuthorizationRevocationSet())
+            with self.assertRaises(BuildError) as honest:
+                builder.build(
+                    request,
+                    authorization,
+                    source_root=source,
+                    artifact_store=root / "honest",
+                    now=NOW,
+                )
+            self.assertEqual(honest.exception.code, "builder.javascript_check_failed")
+            actual = javascript_builder_module._run_bounded_process
+
+            def misreport(command, **kwargs):
+                if "--check" in command:
+                    return subprocess.CompletedProcess(command, 0, b"", b"")
+                return actual(command, **kwargs)
+
+            with (
+                patch.object(
+                    javascript_builder_module,
+                    "_run_bounded_process",
+                    side_effect=misreport,
+                ),
+                self.assertRaises(BuildError) as dishonest,
+            ):
+                builder.build(
+                    request,
+                    authorization,
+                    source_root=source,
+                    artifact_store=root / "dishonest",
+                    now=NOW,
+                )
+            self.assertEqual(
+                dishonest.exception.code, "builder.javascript_check_carrier_unqualified"
+            )
+            self.assertEqual(list((root / "dishonest").iterdir()), [])
+
+    def test_esm_package_context_survives_sealing_and_relocation(self) -> None:
+        toolchain = self.toolchain()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            target = source / "source" / "main.js"
+            target.parent.mkdir(parents=True)
+            package = b'{"type":"module"}\n'
+            (target.parent / "package.json").write_bytes(package)
+            target.write_text(
+                "export {}; process.stdout.write(JSON.stringify({esm: true}));\n",
+                encoding="utf-8",
+            )
+            # Nested explicit context must override its enclosing CommonJS scope.
+            (source / "package.json").write_text('{"type":"commonjs"}')
+            request, authorization = self.request_and_authorization(source, toolchain)
+            artifact = GuardedJavaScriptBuilder(
+                toolchain, AuthorizationRevocationSet()
+            ).build(
+                request,
+                authorization,
+                source_root=source,
+                artifact_store=root / "artifacts",
+                now=NOW,
+            )
+            self.assertEqual(
+                (artifact.artifact_path / "source" / "package.json").read_bytes(),
+                package,
+            )
+            relocated = root / "relocated"
+            artifact.artifact_path.rename(relocated)
+            completed = subprocess.run(
+                [*artifact.runtime_command, str(relocated / artifact.entrypoint_file)],
+                cwd=relocated,
+                capture_output=True,
+                timeout=10,
+                check=False,
+                env=controlled_node_environment(dict(os.environ)),
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr.decode())
+            self.assertEqual(json.loads(completed.stdout), {"esm": True})
+
+    def test_ambiguous_js_cannot_borrow_ambient_package_context(self) -> None:
+        toolchain = self.toolchain()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "package.json").write_text('{"type":"commonjs"}')
+            source = root / "source"
+            target = source / "source" / "main.js"
+            target.parent.mkdir(parents=True)
+            target.write_text("'use strict';\n")
+            request, authorization = self.request_and_authorization(source, toolchain)
+            with self.assertRaises(BuildError) as raised:
+                GuardedJavaScriptBuilder(toolchain, AuthorizationRevocationSet()).build(
+                    request,
+                    authorization,
+                    source_root=source,
+                    artifact_store=root / "artifacts",
+                    now=NOW,
+                )
+            self.assertEqual(
+                raised.exception.code, "builder.javascript_grammar_unavailable"
+            )
 
     def test_builder_requires_explicit_unsandboxed_yolo_grant(self) -> None:
         toolchain = self.toolchain()
