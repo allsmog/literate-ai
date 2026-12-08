@@ -148,7 +148,7 @@ class RepositoryReparentPlan:
             "counts": counts,
             "changed": self.changed,
             "apply_supported": True,
-            "authority_review_required": self.changed,
+            "authority_review_required": False,
         }
 
     def _identity_document(self) -> dict[str, Any]:

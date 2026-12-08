@@ -972,7 +972,7 @@ class FilesystemProjectValidationAdapter:
     ) -> ContentIdentity:
         result = self.validate(
             selected,
-            require_authority_review=True,
+            require_authority_review=False,
             include_test_receipt=False,
             synchronize_source_intelligence=synchronize_source_intelligence,
         )

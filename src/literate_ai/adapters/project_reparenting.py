@@ -206,7 +206,7 @@ class FilesystemRepositoryReparentAdapter:
             "changed": True,
             "selection_identity": plan.prospective_selection.identity.uri,
             "lineage_identity": plan.prospective_lineage.identity.uri,
-            "authority_review_required": True,
+            "authority_review_required": False,
         }
 
     @staticmethod

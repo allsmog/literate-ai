@@ -214,19 +214,19 @@ directory and bytecode outside it remain ordinary assets. Traversal, symlink,
 path and entry-count limits still apply to cache entries. Native Windows
 qualification redirects child bytecode to its own retained run directory.
 
-One marker records that a human reviewed the current narrative against the current
-authority graph. Its digest covers the project definition, onboarding skill,
-Components, Flavors, exact forward and inverse skills, workflow/routing catalogs,
-normalized declared Markdown, and declared assets, excluding the tactical execution
-queue under `docs/roadmap/`. Graph validation still admits those queue files so broken
-links fail closed; checkbox churn does not stale the marker. Any other relevant change
-makes it stale.
-Run `litai project documentation-update .` first for a deterministic, non-writing drift
-plan. An explicitly authorized `--apply --allow-model-egress` run can propose and apply
-only validated replacements for existing declared Markdown; it never records review.
-After inspecting the diff, run `litai project documentation-review . --record` to write
-the exact marker and validate again. This keeps documentation changes explicit and
-reviewable without pretending a hash or model can judge the quality of the explanation.
+The legacy narrative marker is advisory metadata. Its digest covers the project
+and documentation authority graph, but a hash cannot prove that a person reviewed
+the narrative. Missing or stale markers do not block ordinary validation,
+initialization, update, reparenting, verification or release preflight. Validation
+still reports marker state, and still checks actual structural, reference,
+containment and content identities. Receipts continue to bind the current graph.
+
+`litai project documentation-update .` produces a non-writing drift plan. An
+explicitly authorized `--apply --allow-model-egress` run may propose bounded
+Markdown replacements. Review the actual diff; no marker acknowledgement is required.
+Legacy `project documentation-review` diagnostics and explicit `--record` /
+`--require-current` remain available for callers that select them. See the
+[gate inventory](../development/release-gates.md).
 
 ## Authority follows the catalog, not the directory name
 

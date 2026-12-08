@@ -499,10 +499,7 @@ def main(argv: list[str] | None = None) -> int:
                 step="compile",
             )
         if "lint" in selected:
-            for arguments in (
-                ["check", "src", "tests", "scripts"],
-                ["format", "--check", "src", "tests", "scripts"],
-            ):
+            for arguments in (["check", "src", "tests", "scripts"],):
                 _run([str(python), "-m", "ruff", *arguments], environment, step="lint")
         if "openspec" in selected:
             if npm is None:

@@ -593,8 +593,8 @@ selected Node runtime requirements. `make` prepends its local
 `node_modules/.bin` directory, so repository documentation validation uses the
 pinned OpenSpec tooling rather than an unrelated global install.
 
-When a change creates or modifies any `SKILL.md`, install the separately pinned
-evaluator and admit only the affected skills:
+For an optional third-party diagnostic of changed skills, explicitly install and
+run the separately pinned evaluator:
 
 ```console
 make skill-evaluator-install
@@ -602,8 +602,8 @@ make skills-check
 ```
 
 The evaluator requires Python 3.12 or 3.13; the install target asks `uv` for Python 3.13
-without changing Literate AI's Python 3.11+ runtime. CI performs this installation only
-when its Git base comparison finds a skill change.
+without changing Literate AI's Python 3.11+ runtime. CI, commit and release admission
+do not require this diagnostic; native catalog/schema and packaged parity checks remain.
 
 ## First useful command
 

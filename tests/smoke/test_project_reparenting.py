@@ -84,7 +84,7 @@ class RepositoryReparentTests(unittest.TestCase):
             applied = adapter.apply(target, plan)
 
             self.assertEqual(applied["state"], "applied")
-            self.assertTrue(applied["authority_review_required"])
+            self.assertFalse(applied["authority_review_required"])
             self.assertEqual(
                 FilesystemRepositoryLineageStore(target).load(),
                 (prospective, lineage),

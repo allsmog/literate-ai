@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     for path in drift:
         print(f"    {path}")
     if report["recorded"]:
-        print(f"re-pinned {PROJECT_FILE}; refresh documentation authority")
+        print(f"re-pinned {PROJECT_FILE}; narrative review marker remains advisory")
         return 0
     if not current:
         print("review the source closure, then re-run with --record")

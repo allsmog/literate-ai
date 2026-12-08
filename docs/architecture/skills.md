@@ -271,24 +271,18 @@ Changing a dependency manifest changes its identity. Dependents must be reviewed
 repinned explicitly; a matching skill ID alone is never enough. The complete ordered
 closure is part of the recipe identity, readiness evidence, model request, and result.
 
-Creating or modifying any skill also crosses an admission boundary. Before committing,
-run `make skills-check`. The gate detects only changed skill directories and runs the
-repository-pinned [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator)
-Tier 1 schema, PII, license, quality, Unicode, and script-lint checks. With no changed
-skill it exits successfully without requiring or invoking the evaluator. Install the
-pinned tool only when authoring skills with `make skill-evaluator-install`.
+Changes to skills retain the native catalog/schema, exact content identities,
+reference validation and packaged-template parity checks. The third-party
+SkillEvaluator is an optional developer diagnostic, not a commit, CI or release
+admission requirement; see the [gate inventory](../development/release-gates.md).
+Its schema, PII, license, quality, Unicode and script-lint report is no longer
+required. Install it only when intentionally using `make skill-evaluator-install`
+and `make skills-check`; these commands do not replace application acceptance.
 
-Static admission is necessary but not a claim that a model follows the skill under
-pressure. For a new or materially behavior-shaping skill, maintainers should also run a
-fresh-context application scenario with and without the candidate guidance, retain the
-prompt and result as review evidence, and prove the affected E2E sample. The comparison
-must not leak the intended answer to the evaluated agent. This practice is informed by
-the skill-testing discipline in
-[obra/superpowers](https://github.com/obra/superpowers), whose complete suite was
-reviewed and deliberately not imported; see the
-[skill-by-skill assessment](superpowers-skills-assessment.md). SkillEvaluator remains
-the mandatory change-triggered gate and exact Literate AI skill bytes remain the sole
-recipe authority.
+For materially behavior-shaping guidance, review its actual effect in the affected
+application scenario and retain the affected E2E evidence. Do not count an evaluator
+score or a newly added regression as a historical product-bug catch. Exact Literate
+AI skill bytes remain recipe authority.
 
 Literate AI's generation and inverse skills are compact, content-pinned `SKILL.md`
 contracts. Each canonical file directly includes the standard Agent Skill discovery
@@ -298,14 +292,13 @@ bytes, removes only that validated discovery envelope while projecting its inter
 contract, and treats the remaining body as the exact model instructions.
 The broader Markdown-versus-JSON boundary and migration procedure are summarized in
 [Authoring and record formats](authoring-and-record-formats.md).
-The gate copies each canonical skill byte-for-byte into an isolated, correctly named
+The optional diagnostic copies each canonical skill byte-for-byte into an isolated, correctly named
 evaluation directory; it never synthesizes or edits an evaluator view. Sibling resources
 are copied only for repository skills that own them. This keeps unrelated repository
 files and private test-target addresses out of scan inputs without introducing a second
-skill authority. CI compares the proposed revision with its base and installs
-SkillEvaluator only when that comparison contains a new or modified skill. Deeper
-similarity and live-agent evaluation remain available for major skills, but are not a
-credentialed or cost-bearing default commit gate.
+skill authority. CI does not install or require SkillEvaluator. Deeper similarity
+and live-agent evaluation remain available when explicitly selected, with their
+normal egress and execution authorization.
 
 ```mermaid
 flowchart LR
@@ -314,8 +307,8 @@ flowchart LR
     Q -->|Yes| I[Isolated byte-exact copy]
     I --> E[Evaluate canonical SKILL.md directly]
     E --> T[SkillEvaluator Tier 1]
-    T -->|Pass| C[Commit may proceed]
-    T -->|Fail| F[Revise skill]
+    T --> C[Optional diagnostic report]
+    C --> R[Review actual contract and application evidence]
 ```
 
 That exact closure guides the whole major rebuild, not only implementation files. The

@@ -95,11 +95,13 @@ class GateResult:
 def _authority(root: Path) -> GateResult:
     try:
         validate_project(
-            root, require_authority_review=True, synchronize_source_intelligence=False
+            root, require_authority_review=False, synchronize_source_intelligence=False
         )
     except ProjectValidationError as exc:
         return GateResult("authority", FAIL, f"{exc.code}: {exc.message}")
-    return GateResult("authority", PASS, "project authority and documentation review")
+    return GateResult(
+        "authority", PASS, "project structural authority (narrative marker is advisory)"
+    )
 
 
 def _locks(root: Path) -> GateResult:

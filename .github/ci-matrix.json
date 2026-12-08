@@ -27,14 +27,6 @@
     "scoped": "ci-policy"
   },
   {
-    "task": "skill-evaluation",
-    "name": "Changed skill admission",
-    "os": "ubuntu-latest",
-    "python": "3.13",
-    "group": 0,
-    "pr": true
-  },
-  {
     "task": "qualification-fixtures",
     "name": "Qualification fixtures / Windows",
     "os": "windows-latest",

@@ -212,3 +212,6 @@ lifecycle headers. Their owning queue items remain in
 - [DMN specification provider design](history/roadmap/0.6.0-dmn-provider-design.md)
 - [LOW-layer Design-by-Contract examples](history/roadmap/0.5.0-design-by-contract-examples/NOTES.md)
 - [SCXML declared-trace spike results](history/roadmap/spikes/scxml-trace-prototype/RESULTS.md)
+
+[Release gate inventory and historical findings](development/release-gates.md)
+records current framework admission boundaries and retired duplicate checks.

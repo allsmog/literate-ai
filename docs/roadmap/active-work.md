@@ -24128,3 +24128,30 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [ ] Require fresh exact-head CI and a successful website deployment on the landed workflow before closure.
 
 PAGES-DEPLOY-001 retains failed website run `46994622286`: attempt 1 finalized artifact `15666127130` before an empty lookup; attempt 2 uploaded another artifact and failed on two matches. [Upstream report #451](https://github.com/actions/deploy-pages/issues/451) corroborates the lookup race and duplicate retry failure. Separating jobs permits deployment-only retry without re-upload; a fresh landed deployment remains required.
+
+### [ ] RELEASE-GATE-VALUE-001 — Inventory release gates and remove duplicate or ineffective blockers
+
+- **Priority:** P0
+- **Owner:** release policy, project verification, CI and agent workflow owners
+- **GitHub issue:** [#538](https://github.com/jordanhubbard/literate-ai/issues/538)
+- **Goals:** PROJECT Goals 1, 4 and 6; [complete gate inventory](../development/release-gates.md).
+- **Direction:** The owner requests a complete inventory and removal of duplicate gates and gates with no measured historical bug-finding value, including framework-owned gates.
+- **Conclusion:** Follow GitHub issue #538. Attribute first-discovered bugs to exact gates, distinguish unknown history and setup errors, remove unproductive acknowledgement and repeated execution without dropping actual authority identities or meaningful security/product checks.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Publish a complete current gate inventory and historical-finding ledger linked to #538.
+  - [x] Remove demonstrated ineffective or redundant gate enforcement and reconcile its owning policy, code, tests and skills.
+- **Evidence:**
+  - [ ] Focused preimage/refusal and positive controls, affected broader regression/security, consolidated source review and normal exact-head/default-branch delivery; retain all prior failures.
+
+Focused evidence: advisory-marker positive/refusal controls (2), real Make preflight
+tripwires (2), native-template update (3), reparenting (2), refresh CLI (2),
+CI selection/action policy (16) and
+reviewed source acceptance pass. Structural project validation passes while
+truthfully reporting the old narrative marker stale; runner identity remains
+unchanged and the reviewed driver identity was recorded through the supported tool.
+Full platform CI, affected broader security/installed regression and landed-main
+admission remain open. Configured-worker selection refuses an invalid unsorted
+private catalog; no catalog mutation or duplicate full suite on the light-duty
+host is claimed. Historical failures and reviewer findings are retained in #538.

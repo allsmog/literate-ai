@@ -61,7 +61,7 @@ class AppliedProjectUpdate:
             "refused": {
                 key: list(value) for key, value in sorted(self.refused.items())
             },
-            "authority_review_required": bool(self.applied or self.adopted),
+            "authority_review_required": False,
         }
         if self.adopted_because:
             value["adopted_because"] = self.adopted_because

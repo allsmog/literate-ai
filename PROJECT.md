@@ -131,6 +131,12 @@ development (2026-09-10):
 
 ## Current work
 
+RELEASE-GATE-VALUE-001 ([#538](https://github.com/jordanhubbard/literate-ai/issues/538))
+audits framework-owned release gates under Goals 1, 4 and 6. The
+[complete inventory](docs/development/release-gates.md) removes redundant and
+unproductive blockers while retaining actual security, source identity, native
+acceptance and promised deliverables. Qualification and landing remain open.
+
 DOC-DEPENDENCIES-004 is complete: patched documentation dependencies retain the
 reviewed hashes and pass exact review and resulting-main CI. PAGES-DEPLOY-001
 records the separate website publication failure and its build/deployment repair;

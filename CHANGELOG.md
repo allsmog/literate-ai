@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Release policy: inventory framework gates and remove mandatory narrative-marker,
+  formatter and external skill-evaluator blockers plus a duplicate driver check.
+  Retain structural/source identities, lint, security, installed and native acceptance.
+
 - Separate website artifact construction from deployment so failed deployments
   can be retried without uploading duplicate Pages artifacts.
 

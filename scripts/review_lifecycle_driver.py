@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(drift) > 20:
             print(f"    ... and {len(drift) - 20} more")
     if report["recorded"]:
-        print(f"\nre-pinned {PROJECT_FILE}; refresh the documentation authority review")
+        print(f"\nre-pinned {PROJECT_FILE}; narrative review marker remains advisory")
         return 0
     if not current:
         print("\nreview the files above, then re-run with --record to re-pin")
