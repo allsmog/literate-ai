@@ -4,9 +4,9 @@
 
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
-  Guarded standalone/Rust-JavaScript builders and the Standard npm lifecycle now
-  adopt these controls and preserve owned package context; generated-driver caller
-  integration and full qualification remain open under #536.
+  Guarded builders, the Standard npm lifecycle and standalone generated drivers
+  adopt these controls and preserve owned package context. Full qualification and
+  delivery remain open under #536.
 
 - Failed native qualification now retains bounded original plan, run, case, and
   process diagnostics in a separate diagnostic-only archive without polluting

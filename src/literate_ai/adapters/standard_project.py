@@ -59,6 +59,7 @@ from literate_ai.adapters.generation_preparation import (
     LockedComponentModelSelectionAdapter,
     LockedComponentNodePreparationAdapter,
 )
+from literate_ai.adapters.javascript_syntax_driver import standalone_syntax_source
 from literate_ai.adapters.lifecycle.cpp_acceptance import cpp_compile_driver_source
 from literate_ai.adapters.lifecycle.standard_bazel import (
     StandardBazelLifecyclePorts,
@@ -533,6 +534,7 @@ class StandardAcceptedSourceContinuationError(RuntimeError):
 
 
 _STANDARD_BUILD_DRIVER = compiler_driver_source(
+    standalone_syntax_source() + "\n"
     "import base64,json,os,pathlib,shutil,subprocess,sys,zlib;"
     "strategy,compiler_json,compiler_environment_encoded,root,relative,obj,export="
     "sys.argv[1:8];"
@@ -575,13 +577,14 @@ _STANDARD_BUILD_DRIVER = compiler_driver_source(
     "Code.string_to_quoted!(File.read!(path), file: path) end)';"
     "checks=[subprocess.run([*compiler,'-e',elixir_check,'--',"
     "*[str(p) for p in elixir_files]],capture_output=True,env=environment)] "
-    "if strategy=='elixir-tree' else "
-    "[subprocess.run([*compiler,'--check',str(p)],capture_output=True) "
-    "for p in files] "
-    "if strategy=='javascript-tree' else [];"
+    "if strategy=='elixir-tree' else [];"
+    "build_javascript_trees(compiler,pathlib.Path(root),[out],"
+    "pathlib.Path(obj),environment) "
+    "if strategy=='javascript-tree' else None;"
     "bad=next((p for p in checks if p.returncode),None);"
     "sys.stderr.buffer.write(bad.stderr) if bad else None;"
-    "shutil.copytree(root,out) if tree and bad is None else None;"
+    "shutil.copytree(root,out) if tree and bad is None "
+    "and strategy!='javascript-tree' else None;"
     "cmd=([*compiler,'build-exe',str(source),'-femit-bin='+str(out)] "
     "if strategy=='zig-executable' else "
     "([*compiler,'--edition=2021',str(source),'-o',str(out)] "

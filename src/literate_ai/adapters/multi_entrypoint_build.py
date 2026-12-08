@@ -18,6 +18,11 @@ import zlib
 from pathlib import Path, PurePosixPath
 
 if __package__:
+    from .javascript_syntax_driver import (
+        build_javascript_trees,
+        check_javascript_tree,
+        standalone_syntax_source,
+    )
     from .native_cpp_build import compile_cpp, compiler_driver_source
 
 _TREE_STRATEGIES = frozenset(
@@ -62,7 +67,8 @@ def standalone_driver_source() -> str:
         ):
             node.body.pop(0)
     return compiler_driver_source(
-        ast.unparse(module), filename="<literate-ai-multi-entrypoint-build>"
+        standalone_syntax_source() + "\n" + ast.unparse(module),
+        filename="<literate-ai-multi-entrypoint-build>",
     )
 
 
@@ -169,8 +175,7 @@ def _check_tree(
         for path in files:
             compile(path.read_text(encoding="utf-8"), str(path), "exec")
     elif strategy == "javascript-tree":
-        for path in files:
-            _run([*compiler, "--check", str(path)], environment=environment)
+        check_javascript_tree(compiler, source_root, environment)
 
 
 def build_many(
@@ -193,6 +198,15 @@ def build_many(
     if descriptors[0][1] != primary_export:
         raise ValueError("primary export path does not match the first declaration")
     environment = _decode_environment(compiler_environment)
+    if strategy == "javascript-tree":
+        build_javascript_trees(
+            compiler,
+            source_root,
+            [output for _source, output in descriptors],
+            object_root,
+            environment,
+        )
+        return
     if strategy in _TREE_STRATEGIES:
         _check_tree(strategy, compiler, source_root, environment=environment)
         for _source, output in descriptors:

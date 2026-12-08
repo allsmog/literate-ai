@@ -24237,14 +24237,15 @@ native SDK, release, installation and product acceptance obligations remain open
 - **Completion prerequisites:** none
 - **Implementation:**
   - [x] Update the owning skill with explicit artifact grammar, effective package context and selected-carrier control requirements.
-  - [ ] Audit maintained callers and bind corresponding checks without changing application module type or source-custody contracts.
+  - [x] Audit the five maintained callers and bind corresponding checks without rewriting application module type or relaxing source-custody contracts.
 - **Evidence:**
   - [ ] Qualify CommonJS and ESM valid/invalid nonexecuting controls, an always-success carrier, unchanged source/tool pins and bounded failures.
   - [ ] Pass skill identity/template, focused regression and required review/lifecycle/CI/delivery; report unresolved callers and no descendant pin change.
 
 Current candidate work includes skill1.4.13 and its byte-identical initialized
 copy, plus a shared bounded parser admission helper and adoption in the guarded
-JavaScript and Rust/JavaScript builders and the Standard npm lifecycle. CommonJS/ESM grammar is explicit;
+JavaScript and Rust/JavaScript builders, the Standard npm lifecycle and both
+generated tree-build drivers. CommonJS/ESM grammar is explicit;
 ambiguous `.js` requires a typed, owned package scope. Valid controls contain a
 throw that must never execute; opposite-grammar controls must fail with a syntax
 error. The controls and artifact bytes share a finite operation budget and exact
@@ -24256,8 +24257,8 @@ The composite builder retains package scope within its declared relocated
 frontend subtree; an enclosing context that would be lost is visibly refused
 before backend compilation. It preserves exact compiler-consumption accounting
 and includes consumed package metadata in the artifact manifest. Neither adapter
-silently invents CommonJS intent for an untyped `.js` source. Producers and other
-callers still need their corresponding authority integration.
+silently invents CommonJS intent for an untyped `.js` source. Missing producer
+grammar remains a visible authority failure rather than an inferred default.
 
 The npm lifecycle now checks the actual artifact copy using the admitted Node
 binding, explicit package grammar, one bounded syntax budget, positive/negative
@@ -24274,18 +24275,34 @@ A focused real-parser frontend rejection regression now preserves the existing
 `builder.rust_javascript_frontend_check_failed` error code. Its pre-repair
 `BuildError.message` AttributeError and the separate runner-help/no-match probe
 are retained distinctly. Only the affected maintained case was rerun and passed;
-the six npm checks remain valid at unchanged inputs. This does not qualify either
-remaining standalone generated driver or renew the full project receipt.
+the six npm checks remain valid at unchanged inputs. This focused result does
+not renew the full project receipt.
 
-Two inventoried production routes remain unchecked and still issue ambiguous
-filename checks: `adapters/multi_entrypoint_build.py` and the generated command in
-`adapters/standard_project.py` (beneath `src/literate_ai/`). Both must retain their
-selected-Python, stdlib-only standalone-driver boundary;
-an ambient framework import is not an acceptable repair. Integration, affected
-regression, current receipt, consolidated independent review and exact CI remain
-open. No descendant Standard pin, historical promotion record, global tool or
-installed runtime has changed. The retained false-success preimage and failed
-exact-head CI remain evidence, not passing qualification.
+The generated commands in `adapters/multi_entrypoint_build.py` and
+`adapters/standard_project.py` now embed the maintained parser, bounded process,
+process-tree ownership and diagnostic code into a private inline package. They
+run under the selected Python with standard-library dependencies alone; neither
+an ambient framework import nor a separately implemented parser is required.
+Both qualify a private source copy, preserve nested package bytes and publish
+only identical declared exports. Existing original-source and exact tool-file
+identities are checked around the parser calls; source/application code is not
+executed by syntax admission.
+
+Four focused methods, each exercising both generated drivers under Python
+`-I -S`, pass: actual CommonJS/ESM parsing with nested package contexts, unknown
+context refusal, real syntax rejection with no published output, and refusal of
+an always-success carrier. The existing isolated non-JavaScript multi-entrypoint
+check passes; all three factory regressions pass. The local command adapter
+selection completes six cases with five passes and one declared platform skip.
+These bounded results do not substitute for broader regression or target-platform
+qualification. No descendant Standard pin, historical promotion record, global
+tool or installed runtime has changed. Original failure evidence is retained.
+
+All five inventoried production callers are now integrated in source. Current
+receipt, broader regression, consolidated independent review, reviewed driver
+identity, exact CI and delivery remain open. A source inventory cannot establish
+that external/private, dynamically composed or immutable historical callers have
+adopted the change.
 
 Focused evidence: the repository-managed `make python-check` selection
 `test_javascript_generation_self_check.py` passes all seven methods on native
@@ -24303,4 +24320,5 @@ the narrative marker advisory and reports only genuine `project.test_receipt_sta
 The owner-approved gate simplification is preserved; no marker, gate policy or
 receipt is rewritten. Selected seven-test evidence does not renew the configured
 full project receipt. Broader regression, current receipt, independent review,
-CI/delivery and the five production caller integrations remain open.
+CI/delivery remain open; the five current-source caller integrations above do
+not establish these broader acceptance gates.
