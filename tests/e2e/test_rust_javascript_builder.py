@@ -173,6 +173,31 @@ class GuardedRustJavaScriptBuilderTests(unittest.TestCase):
             )
             compile_backend.assert_not_called()
 
+    def test_real_parser_rejects_invalid_frontend_with_the_existing_error_code(
+        self,
+    ) -> None:
+        files = self.files()
+        files["source/frontend/main.js"] = "const invalid = <InvalidJSX/>;\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            _materialize(source, files)
+            request, authorization = self.request_and_authorization(source)
+            with self.assertRaises(BuildError) as raised:
+                GuardedRustJavaScriptBuilder(
+                    self.toolchain, AuthorizationRevocationSet()
+                ).build(
+                    request,
+                    authorization,
+                    source_root=source,
+                    artifact_store=root / "artifacts",
+                    now=NOW,
+                )
+            self.assertEqual(
+                raised.exception.code, "builder.rust_javascript_frontend_check_failed"
+            )
+            self.assertEqual(list((root / "artifacts").iterdir()), [])
+
     def test_false_syntax_success_cannot_publish_composite_artifact(self) -> None:
         files = self.files()
         files["source/frontend/main.js"] = "const invalid = <InvalidJSX/>;\n"

@@ -502,7 +502,7 @@ class GuardedRustJavaScriptBuilder:
             except BuildError as error:
                 if error.code == "builder.javascript_check_failed":
                     raise BuildError(
-                        "builder.rust_javascript_frontend_check_failed", error.message
+                        "builder.rust_javascript_frontend_check_failed", str(error)
                     ) from error
                 raise
             relative_frontend = script.relative_to(frontend_root).as_posix()

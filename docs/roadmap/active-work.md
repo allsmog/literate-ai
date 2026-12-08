@@ -24270,6 +24270,13 @@ refusal and artifact mutation refusal. This is not a live registry or full nativ
 lifecycle receipt. The initial lint-only misplaced-test-block failure was retained
 and corrected before any npm tests ran.
 
+A focused real-parser frontend rejection regression now preserves the existing
+`builder.rust_javascript_frontend_check_failed` error code. Its pre-repair
+`BuildError.message` AttributeError and the separate runner-help/no-match probe
+are retained distinctly. Only the affected maintained case was rerun and passed;
+the six npm checks remain valid at unchanged inputs. This does not qualify either
+remaining standalone generated driver or renew the full project receipt.
+
 Two inventoried production routes remain unchecked and still issue ambiguous
 filename checks: `adapters/multi_entrypoint_build.py` and the generated command in
 `adapters/standard_project.py` (beneath `src/literate_ai/`). Both must retain their
