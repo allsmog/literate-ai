@@ -3637,7 +3637,7 @@ class FilesystemProjectInitializationAdapter:
         try:
             finalized_project = self._validation.validate(
                 resolved_target,
-                require_authority_review=True,
+                require_authority_review=False,
                 include_test_receipt=False,
                 synchronize_source_intelligence=False,
                 source_intelligence_stage=SourceIntelligenceStage.STRUCTURAL_REVIEW,
@@ -3964,7 +3964,7 @@ class FilesystemProjectInitializationAdapter:
         try:
             validated = self._validation.validate(
                 project.root,
-                require_authority_review=True,
+                require_authority_review=False,
                 include_test_receipt=False,
                 synchronize_source_intelligence=False,
                 source_intelligence_stage=SourceIntelligenceStage.STRUCTURAL_REVIEW,

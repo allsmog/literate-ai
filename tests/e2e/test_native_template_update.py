@@ -71,7 +71,7 @@ class NativeTemplateUpdateTests(unittest.TestCase):
             )
             applied = self.update("--apply")
             self.assertIn(relative, applied["application"]["merged"])
-            self.assertTrue(applied["authority_review_required"])
+            self.assertFalse(applied["authority_review_required"])
             local = self.templates[relative] + (
                 b"\nLocal review policy stays with this repository.\n"
             )

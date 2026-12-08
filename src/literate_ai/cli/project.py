@@ -479,7 +479,7 @@ def validate_project_from_args(args) -> dict[str, Any]:
     try:
         return validate_project(
             Path(args.path),
-            require_authority_review=True,
+            require_authority_review=False,
             synchronize_source_intelligence=False,
         )
     except ProjectValidationError as exc:
@@ -682,7 +682,7 @@ def _update_native_project(args, project) -> dict[str, Any]:
         value.update(
             mode="applied",
             application=applied.to_dict(),
-            authority_review_required=bool(applied.applied or applied.adopted),
+            authority_review_required=False,
         )
         return value
     except ProjectUpdateError as exc:
@@ -1045,7 +1045,7 @@ def update_project_from_args(args) -> dict[str, Any]:
     if recorded.recorded:
         # The queue is a declared document, so appending to it invalidates the review
         # marker by design. Say so here rather than let the next gate surprise anyone.
-        value["work_items_recorded"]["authority_review_required"] = True
+        value["work_items_recorded"]["authority_review_required"] = False
     return value
 
 

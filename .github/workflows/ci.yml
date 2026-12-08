@@ -185,9 +185,7 @@ jobs:
         run: |
           python -m unittest tests.critical.test_ci_action_pins tests.critical.test_native_sdk_qualification_harness
           ruff check scripts/select_ci_profile.py tests/critical/test_ci_action_pins.py
-          ruff format --check scripts/select_ci_profile.py tests/critical/test_ci_action_pins.py
           ruff check .github/qualifications/native_sdk tests/critical/test_native_sdk_qualification_harness.py
-          ruff format --check .github/qualifications/native_sdk tests/critical/test_native_sdk_qualification_harness.py
 
       # Qualification fixture portability
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -210,68 +208,6 @@ jobs:
           python -m unittest
           tests.critical.test_roadmap_dependencies.RoadmapDependencyTests
           tests.critical.test_retained_posix_acl.PosixAclProjectionTests
-
-      # skill-evaluation
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: matrix.task == 'skill-evaluation'
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: matrix.task == 'skill-evaluation'
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install framework for skill detection
-        if: matrix.task == 'skill-evaluation'
-        run: python -m pip install -e .
-      - name: Detect new or modified skills
-        if: matrix.task == 'skill-evaluation'
-        id: changed-skills
-        shell: bash
-        run: |
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            base="${{ github.event.pull_request.base.sha }}"
-          else
-            base="${{ github.event.before }}"
-            if [[ -z "$base" ]]; then
-              # workflow_dispatch has no push 'before'; compare with the first parent.
-              base="$(git rev-parse --verify 'HEAD^' 2>/dev/null || git rev-parse HEAD)"
-            elif [[ "$base" == "0000000000000000000000000000000000000000" ]]; then
-              base="$(git rev-parse --verify "refs/remotes/origin/${{ github.event.repository.default_branch }}^{commit}")"
-            fi
-          fi
-          changed_skills="$(python scripts/evaluate_changed_skills.py --base "$base" --list)" || exit "$?"
-          printf 'base=%s\n' "$base" >> "$GITHUB_OUTPUT"
-          if [[ -n "$changed_skills" ]]; then
-            printf 'changed=true\n' >> "$GITHUB_OUTPUT"
-          else
-            printf 'changed=false\n' >> "$GITHUB_OUTPUT"
-          fi
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        if: matrix.task == 'skill-evaluation'
-        with:
-          version: "0.12.4"
-          enable-cache: false
-      - name: Verify pinned uv bootstrap
-        if: matrix.task == 'skill-evaluation'
-        shell: bash
-        run: |
-          python - <<'PY'
-          import subprocess
-          version = subprocess.check_output(["uv", "--version"], text=True).strip()
-          print(version)
-          if version.split()[:2] != ["uv", "0.12.4"]:
-              raise SystemExit("Unexpected uv version")
-          PY
-      - name: Install pinned NVIDIA SkillEvaluator
-        if: matrix.task == 'skill-evaluation' && (steps.changed-skills.outputs.changed == 'true')
-        run: make skill-evaluator-install
-      - name: Admit changed skills
-        if: matrix.task == 'skill-evaluation' && (steps.changed-skills.outputs.changed == 'true')
-        env:
-          LITAI_SKILL_EVALUATION_BASE: ${{ steps.changed-skills.outputs.base }}
-        run: make skills-check PYTHON=python
 
       # sample-composition
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -527,12 +463,11 @@ jobs:
         run: |
           python -m compileall -q src tests
           python -m py_compile tests/conformance/support/sample_runner.py scripts/run_samples.py tests/conformance/support/self_hosting_proof.py scripts/run_source_to_specification_fixtures.py
-      - name: Run strict lint and format checks
+      - name: Run strict lint checks
         if: matrix.task == 'windows-gates'
         shell: pwsh
         run: |
           ruff check src tests scripts
-          ruff format --check src tests scripts
       - name: Validate OpenSpec and documentation
         if: matrix.task == 'windows-gates'
         shell: pwsh

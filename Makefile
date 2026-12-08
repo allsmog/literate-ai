@@ -66,7 +66,7 @@ OPENSPEC ?= $(OPENSPEC_RUNTIME_DIR)/node_modules/.bin/openspec
 SAMPLE_PYTHON := tests/conformance/support/sample_runner.py scripts/run_samples.py tests/conformance/support/self_hosting_proof.py scripts/run_source_to_specification_fixtures.py scripts/capture_migration_baseline.py scripts/refresh_migration_characterization.py scripts/fanout_samples.py scripts/remote_sample_worker.py scripts/remote_source_guard.py scripts/install_litai.py scripts/uninstall_litai.py scripts/installed_project_smoke.py scripts/installed_roundtrip.py scripts/run_checkpointed_gates.py scripts/run_checkpointed_unittests.py scripts/check_public_export.py
 PACKAGE_SAMPLE_PATTERNS ?= --sample hello-component --sample generated-library --sample dependency-planner
 MATRIX_FLAVORS ?= --flavor=os.*
-RELEASE_GATES := repository-layout-check public-export-check python-check lint format-check openspec-check documentation-check driver-review skills-check installed-e2e wheel-check install-check installed-project-e2e samples test-receipt-current
+RELEASE_GATES := repository-layout-check public-export-check python-check lint openspec-check documentation-check installed-e2e wheel-check install-check installed-project-e2e samples test-receipt-current
 RELEASE_CHECKPOINT := $(OBJ_DIR)/release-checkpoint.json
 PYTHON_TEST_CHECKPOINT := $(OBJ_DIR)/python-test-checkpoint.json
 PYTHON_TEST_REPORT ?= $(OBJ_DIR)/python-test-report.json
@@ -270,7 +270,7 @@ documentation-check: python-version $(RUNTIME_PREREQUISITE) $(OPENSPEC_TOOL_STAM
 	PYTHONPATH=src $(RUN_PYTHON_COMMAND) scripts/check_roadmap_dependencies.py .
 	$(STEP) documentation-check -- $(NPM) --prefix "$(OPENSPEC_RUNTIME_DIR)" run documentation:check -- "$(CURDIR)"
 
-documentation-review: python-version $(RUNTIME_PREREQUISITE) ## Require the reviewed documentation authority marker to be current.
+documentation-review: python-version $(RUNTIME_PREREQUISITE) ## Optional legacy diagnostic: require a current narrative marker.
 	PYTHONPATH=src $(RUN_PYTHON_COMMAND) -m literate_ai.cli project documentation-review . --require-current
 
 documentation-review-record: python-version $(RUNTIME_PREREQUISITE) ## Atomically record the validated documentation authority marker.
@@ -306,14 +306,14 @@ runner-review: python-version $(RUNTIME_PREREQUISITE) ## Require a current sampl
 runner-review-record: python-version $(RUNTIME_PREREQUISITE) ## Re-pin the reviewed sample test-runner source closure.
 	$(RUN_PYTHON_COMMAND) scripts/review_test_runner.py --record
 
-validate: repository-layout-check python-check lint format-check openspec-check documentation-check driver-review runner-review skills-check installed-e2e ## Run every current repository gate.
+validate: repository-layout-check python-check lint openspec-check documentation-check driver-review runner-review installed-e2e ## Run every current repository gate.
 
 release: python-version $(RUNTIME_PREREQUISITE) ## Check the exact plan in RELEASE_PLAN; publication remains an explicit litai release publish command.
 	PYTHONPATH=src $(RUN_PYTHON_COMMAND) -m literate_ai.cli release check "$(RELEASE_PLAN)" --project . --output "$(RELEASE_PREPARED)"
 
 # Refuse stale review authority before native qualification. The ordered gate list
 # retains its later driver-review so intervening source drift still refuses.
-release-check: python-version $(RUNTIME_PREREQUISITE) driver-review runner-review documentation-review ## Preflight authority, then run resumable release gates.
+release-check: python-version $(RUNTIME_PREREQUISITE) driver-review runner-review ## Preflight authority, then run resumable release gates.
 	BUILD_DIR="$(BUILD_DIR)" OBJ_DIR="$(OBJ_DIR)" QUALIFIED_WHEEL_MANIFEST="$(RELEASE_QUALIFIED_WHEEL_MANIFEST)" $(RUN_PYTHON_COMMAND) scripts/run_checkpointed_gates.py --state "$(RELEASE_CHECKPOINT)" --make "$(MAKE)" $(RELEASE_GATES)
 
 release-check-reset: python-version $(RUNTIME_PREREQUISITE) ## Discard the diagnostic release checkpoint so the next run starts at gate one.

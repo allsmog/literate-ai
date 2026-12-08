@@ -50,14 +50,15 @@ source is a replaceable result rather than a second behavioral authority.
 Every derived project has required declared documentation roots and a provider-neutral
 root `SKILL.md` that leads agents into their linked narrative. The project validator
 checks that graph, including local targets, heading fragments, reachability, and
-content identities. Exactly one authority-review marker binds the current narrative to
-the current project, Component, Flavor, skill, workflow, and routing authority graph.
+content identities. A legacy authority-review marker may describe a narrative
+snapshot against that graph; missing or stale marker state is advisory.
 
 This makes documentation first-class and freshness-checkable without confusing prose
 roles. A behavioral specification can be normative application authority; an
 architecture guide explains ownership and flow; an artful diagram teaches the same
-system at a different altitude. The review marker proves which exact graph a person
-reviewed, not that every sentence is automatically correct.
+system at a different altitude. The marker does not prove human review or narrative
+quality and is not an ordinary validation or release gate. Structural and actual
+content-identity checks remain required.
 
 ## Tests have three roles
 

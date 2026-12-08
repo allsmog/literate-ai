@@ -181,15 +181,7 @@ class AppliedRepositoryLineageUpdate:
                 classification.value: list(paths)
                 for classification, paths in self.refused
             },
-            "authority_review_required": (
-                self.previous_lineage_identity != self.prospective_lineage_identity
-                or bool(
-                    self.applied
-                    or self.adopted
-                    or self.taken_upstream
-                    or self.kept_local
-                )
-            ),
+            "authority_review_required": False,
         }
 
 

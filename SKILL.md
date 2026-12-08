@@ -137,5 +137,6 @@ capability requirements and public contracts. See
 Use Markdown under declared `documentation_roots`. Start at
 [the documentation index](docs/README.md), then
 [getting started](docs/user/getting-started.md) and
-[the framework flow](docs/user/framework-flow.md). Run `make skills-check` before
-committing a changed skill. Do not copy detailed protocols into this entry point.
+[the framework flow](docs/user/framework-flow.md). Use the [release gate inventory](docs/development/release-gates.md) for current
+qualification boundaries. Format authored changes before qualification; formatter
+and external skill-evaluator results are optional developer diagnostics. Do not copy detailed protocols into this entry point.

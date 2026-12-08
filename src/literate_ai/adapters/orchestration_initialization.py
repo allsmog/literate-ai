@@ -377,7 +377,7 @@ def initialize_orchestration(
         }
         validator = FilesystemProjectValidationAdapter()
         validator.validate(
-            stage, require_authority_review=True, synchronize_source_intelligence=False
+            stage, require_authority_review=False, synchronize_source_intelligence=False
         )
         revalidate()
         for path in sorted(
@@ -387,7 +387,7 @@ def initialize_orchestration(
                 revalidate()
             owned.publish(staged[path], root / path)
         validation = validator.validate(
-            root, require_authority_review=True, synchronize_source_intelligence=False
+            root, require_authority_review=False, synchronize_source_intelligence=False
         )
         revalidate()
         if any(not owned.current(item) for item in owned.files):

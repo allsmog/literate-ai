@@ -236,7 +236,7 @@ class RepositoryRefreshCliTests(unittest.TestCase):
         self.assertTrue(result["writes"])
         self.assertTrue(result["source_writes"])
         self.assertEqual(result["target_modes"], plan["target_modes"])
-        self.assertTrue(result["authority_review_required"])
+        self.assertFalse(result["authority_review_required"])
         self.assertEqual(result["child_acceptance"], "not-qualified")
         self.assertEqual(result["crash_replay"], "not-supported")
         self.assertEqual(
