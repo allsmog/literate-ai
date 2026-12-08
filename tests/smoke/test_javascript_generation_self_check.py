@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from literate_ai.adapters.builders.javascript import controlled_node_environment
+from literate_ai.adapters.builders.python import _run_bounded_process
 from literate_ai.adapters.models import CodingCliError, CodingCliSourceGenerator
 from literate_ai.adapters.models.generated_source_validation import (
     GeneratedSourceValidationError,
@@ -223,6 +227,74 @@ def replace_javascript_recipe():
 
 
 class JavaScriptBundleExecutionTests(unittest.TestCase):
+    def _qualify_syntax_fixture(self, node, grammar, artifact, *, run=None):
+        """Exercise #536's reference procedure, not production caller admission."""
+        controls = {
+            "commonjs": (
+                b"throw new Error('must-not-execute'); return;",
+                b"export {};",
+            ),
+            "module": (
+                b"export {}; throw new Error('must-not-execute');",
+                b"return;",
+            ),
+        }
+        valid, invalid = controls[grammar]
+        deadline = time.monotonic() + 5.0
+        runner = run or _run_bounded_process
+        for content, accepted in [(valid, True), (invalid, False), (artifact, True)]:
+            remaining = deadline - time.monotonic()
+            self.assertGreater(remaining, 0)
+            result = runner(
+                [node, "--check", "--input-type=" + grammar],
+                cwd=None,
+                environment=controlled_node_environment(dict(os.environ)),
+                timeout_seconds=remaining,
+                stdout_limit_bytes=4096,
+                stderr_limit_bytes=4096,
+                input_bytes=content,
+                input_limit_bytes=65536,
+                error_prefix="fixture.javascript_syntax",
+            )
+            self.assertEqual(result.stdout, b"")
+            if accepted:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, b"")
+            else:
+                self.assertGreater(result.returncode, 0)
+                self.assertIn(b"SyntaxError:", result.stderr)
+
+    def test_explicit_grammar_controls_parse_without_executing(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node is required for native syntax-control qualification")
+        for grammar, artifact in [
+            ("commonjs", b"throw new Error('artifact-must-not-execute'); return;"),
+            ("module", b"export {}; throw new Error('artifact-must-not-execute');"),
+        ]:
+            with self.subTest(grammar=grammar):
+                self._qualify_syntax_fixture(node, grammar, artifact)
+
+    def test_grammar_controls_reject_always_success_carrier(self):
+        def accepts_everything(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+
+        # A return-code-only check accepts this exact dishonest carrier.
+        self.assertEqual(accepts_everything(["fixture-node", "--check"]).returncode, 0)
+        for grammar in ["commonjs", "module"]:
+            with self.subTest(grammar=grammar), self.assertRaises(AssertionError):
+                self._qualify_syntax_fixture(
+                    "fixture-node", grammar, b"<InvalidJSX/>", run=accepts_everything
+                )
+
+    def test_explicit_grammar_controls_reject_invalid_artifact(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node is required for native syntax-control qualification")
+        for grammar in ["commonjs", "module"]:
+            with self.subTest(grammar=grammar), self.assertRaises(AssertionError):
+                self._qualify_syntax_fixture(node, grammar, b"<InvalidJSX/>")
+
     def test_bundled_modes_emit_required_payloads(self) -> None:
         node = shutil.which("node")
         if node is None:
