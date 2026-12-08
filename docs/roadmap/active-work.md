@@ -24298,6 +24298,14 @@ These bounded results do not substitute for broader regression or target-platfor
 qualification. No descendant Standard pin, historical promotion record, global
 tool or installed runtime has changed. Original failure evidence is retained.
 
+The consolidated source review at4255f5ecb found two control-validation gaps:
+nonquiet target success and signal/abnormal negative-control status. Both are
+corrected: target success requires empty output streams and the negative control
+requires an ordinary positive exit status. All11 focused parser methods and the
+four generated-driver methods pass after those corrections. Original review
+findings remain retained; focused independent follow-up and pin recording remain
+pending until accepted.
+
 All five inventoried production callers are now integrated in source. Current
 receipt, broader regression, consolidated independent review, reviewed driver
 identity, exact CI and delivery remain open. A source inventory cannot establish

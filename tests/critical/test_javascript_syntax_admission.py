@@ -49,7 +49,9 @@ class JavaScriptSyntaxAdmissionTests(unittest.TestCase):
             ):
                 with self.subTest(grammar=grammar):
                     checker = self.admission(root)
-                    checker.check(source, grammar=grammar)
+                    completed = checker.check(source, grammar=grammar)
+                    self.assertEqual(completed.returncode, 0)
+                    self.assertEqual((completed.stdout, completed.stderr), (b"", b""))
                     with self.assertRaises(BuildError) as raised:
                         checker.check(opposite, grammar=grammar)
                     self.assertEqual(
@@ -83,6 +85,51 @@ class JavaScriptSyntaxAdmissionTests(unittest.TestCase):
             self.assertEqual(
                 raised.exception.code, "builder.javascript_check_carrier_unqualified"
             )
+
+    def test_signal_or_abnormal_status_is_not_syntax_rejection(self):
+        for status in [-9, -11, 256, 3221225786]:
+            with (
+                self.subTest(status=status),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                runner = Mock(
+                    side_effect=[
+                        BoundedProcessResult(0, b"", b""),
+                        BoundedProcessResult(
+                            status, b"", b"SyntaxError: partial output"
+                        ),
+                    ]
+                )
+                checker = self.admission(Path(temporary), runner=runner)
+                with self.assertRaises(BuildError) as raised:
+                    checker.check(b"", grammar="module")
+                self.assertEqual(
+                    raised.exception.code,
+                    "builder.javascript_check_carrier_unqualified",
+                )
+
+    def test_target_success_requires_both_output_streams_empty(self):
+        for stdout, stderr in [
+            (b"unexpected output", b""),
+            (b"", b"unexpected output"),
+        ]:
+            with (
+                self.subTest(stdout=stdout, stderr=stderr),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                runner = Mock(
+                    side_effect=[
+                        BoundedProcessResult(0, b"", b""),
+                        BoundedProcessResult(1, b"", b"SyntaxError"),
+                        BoundedProcessResult(0, stdout, stderr),
+                    ]
+                )
+                checker = self.admission(Path(temporary), runner=runner)
+                with self.assertRaises(BuildError) as raised:
+                    checker.check(b"", grammar="commonjs")
+                self.assertEqual(
+                    raised.exception.code, "builder.javascript_check_failed"
+                )
 
     def test_deadline_is_shared_across_controls_and_artifacts(self):
         elapsed = [0.0]

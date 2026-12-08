@@ -166,7 +166,7 @@ class JavaScriptSyntaxAdmission:
                 )
             negative = self._parse(invalid, grammar)
             if (
-                negative.returncode == 0
+                not 0 < negative.returncode <= 255
                 or negative.stdout
                 or b"SyntaxError" not in negative.stderr
             ):
@@ -176,7 +176,7 @@ class JavaScriptSyntaxAdmission:
                 )
             self._qualified.add(grammar)
         completed = self._parse(source, grammar)
-        if completed.returncode != 0:
+        if completed.returncode != 0 or completed.stdout or completed.stderr:
             detail = (completed.stdout + completed.stderr)[-4000:].decode(
                 "utf-8", errors="replace"
             )
