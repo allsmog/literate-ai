@@ -143,7 +143,9 @@ class JavaScriptSyntaxAdmission:
         self._remaining()
         return result
 
-    def check(self, source: bytes, *, grammar: JavaScriptGrammar) -> None:
+    def check(
+        self, source: bytes, *, grammar: JavaScriptGrammar
+    ) -> BoundedProcessResult:
         if grammar not in _CONTROLS:
             raise BuildError(
                 "builder.javascript_grammar_unavailable",
@@ -182,3 +184,4 @@ class JavaScriptSyntaxAdmission:
                 "builder.javascript_check_failed",
                 "JavaScript syntax check failed: " + detail,
             )
+        return completed

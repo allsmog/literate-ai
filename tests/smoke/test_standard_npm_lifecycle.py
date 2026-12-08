@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
-from literate_ai.adapters.builders import BoundedProcessResult
+from literate_ai.adapters.builders import BoundedProcessResult, run_bounded_process
 from literate_ai.adapters.lifecycle import (
     LocalComponentToolBinding,
     LocalSourceTreeRegistry,
@@ -143,10 +144,13 @@ class StandardNpmLifecycleTests(unittest.TestCase):
         source_bom_version_range: str = "vers:npm/>=7.0.0|<8.0.0",
         npmrc: bool = False,
         javascript_files: tuple[str, ...] = ("main.js",),
+        node_executable: str | None = None,
     ):
         snapshot, execution = _generation_fixture()
         generation_plan = execution.generation_plans[0]
-        node_binding = LocalComponentToolBinding(sys.executable, ("-I",))
+        node_binding = LocalComponentToolBinding(
+            node_executable or sys.executable, () if node_executable else ("-I",)
+        )
         npm_binding = LocalComponentToolBinding(sys.executable, ("-E",))
         target = StandardNpmTarget(
             generation_plan.component_revision,
@@ -261,6 +265,21 @@ class StandardNpmLifecycleTests(unittest.TestCase):
     @staticmethod
     def _successful_npm(calls: list[dict[str, object]]):
         def invoke(command, **kwargs):
+            if "--check" in command:
+                grammar = next(
+                    arg for arg in command if arg.startswith("--input-type=")
+                )
+                invalid = (
+                    grammar == "--input-type=commonjs"
+                    and kwargs["input_bytes"] == b"export {};\n"
+                    or grammar == "--input-type=module"
+                    and kwargs["input_bytes"] == b"return;\n"
+                )
+                return BoundedProcessResult(
+                    1 if invalid else 0,
+                    b"",
+                    b"SyntaxError: fixture rejection" if invalid else b"",
+                )
             call = {"command": tuple(command), **kwargs}
             calls.append(call)
             if "ci" in command:
@@ -301,7 +320,7 @@ class StandardNpmLifecycleTests(unittest.TestCase):
                 mock.patch(
                     "literate_ai.adapters.lifecycle.standard_local.run_bounded_process",
                     side_effect=self._successful_npm(calls),
-                ),
+                ) as bounded_process,
                 mock.patch.object(
                     ports,
                     "_run",
@@ -438,15 +457,36 @@ class StandardNpmLifecycleTests(unittest.TestCase):
             self.assertFalse((source / "source/node_modules").exists())
             self.assertEqual(
                 sum("--check" in call.args[0] for call in node_process.call_args_list),
-                1,
+                0,
             )
-            syntax_argv = next(
-                call.args[0]
-                for call in node_process.call_args_list
+            syntax_calls = [
+                call
+                for call in bounded_process.call_args_list
                 if "--check" in call.args[0]
+            ]
+            self.assertEqual(len(syntax_calls), 3)
+            self.assertTrue(
+                all(
+                    call.args[0][-1] == "--input-type=commonjs" for call in syntax_calls
+                )
             )
-            self.assertTrue(Path(syntax_argv[-1]).is_relative_to(ports.object_root))
-            self.assertFalse(Path(syntax_argv[-1]).is_relative_to(source))
+            self.assertEqual(syntax_calls[1].kwargs["input_bytes"], b"export {};\n")
+            self.assertEqual(
+                syntax_calls[-1].kwargs["input_bytes"],
+                (source / "source/main.js").read_bytes(),
+            )
+            self.assertTrue(
+                all(
+                    call.kwargs["cwd"].is_relative_to(ports.object_root)
+                    for call in syntax_calls
+                )
+            )
+            self.assertTrue(
+                all(
+                    not call.kwargs["cwd"].is_relative_to(source)
+                    for call in syntax_calls
+                )
+            )
 
             retained_files = tuple(
                 (
@@ -569,6 +609,114 @@ class StandardNpmLifecycleTests(unittest.TestCase):
                         output.evidence, build_observation_identity=altered_build
                     ),
                 )
+
+    def test_real_node_checks_all_module_extensions_in_the_artifact_copy(self):
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("native Node is required")
+        with tempfile.TemporaryDirectory() as temporary:
+            ports, plan, source, candidate, _target = self._fixture(
+                Path(temporary),
+                node_executable=node,
+                javascript_files=("main.js", "lib/common.cjs", "lib/module.mjs"),
+            )
+            successful = self._successful_npm([])
+            syntax_calls = []
+
+            def execute(command, **kwargs):
+                if "--check" in command:
+                    syntax_calls.append((tuple(command), kwargs["input_bytes"]))
+                    return run_bounded_process(command, **kwargs)
+                return successful(command, **kwargs)
+
+            with mock.patch(
+                "literate_ai.adapters.lifecycle.standard_local.run_bounded_process",
+                side_effect=execute,
+            ):
+                output = ports.build(plan, ())
+            self.assertEqual(len(syntax_calls), 7)
+            self.assertEqual(
+                sum(
+                    command[-1] == "--input-type=commonjs"
+                    for command, _ in syntax_calls
+                ),
+                4,
+            )
+            self.assertEqual(
+                sum(
+                    command[-1] == "--input-type=module" for command, _ in syntax_calls
+                ),
+                3,
+            )
+            artifact = ports.artifact_path(output.exports[0])
+            for relative in [
+                "main.js",
+                "lib/common.cjs",
+                "lib/module.mjs",
+                "package.json",
+            ]:
+                self.assertEqual(
+                    (artifact / "source" / relative).read_bytes(),
+                    (source / "source" / relative).read_bytes(),
+                )
+            self.assertEqual(
+                local_generated_source_tree_identity(source), candidate.tree_identity
+            )
+
+    def test_false_syntax_success_refuses_npm_artifact_and_leaves_source_unchanged(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as temporary:
+            ports, plan, source, candidate, _target = self._fixture(Path(temporary))
+            successful = self._successful_npm([])
+
+            def misreport(command, **kwargs):
+                if "--check" in command:
+                    return BoundedProcessResult(0, b"", b"")
+                return successful(command, **kwargs)
+
+            with (
+                mock.patch(
+                    "literate_ai.adapters.lifecycle.standard_local.run_bounded_process",
+                    side_effect=misreport,
+                ),
+                self.assertRaisesRegex(
+                    LocalStandardLifecycleError, "opposite-grammar control"
+                ),
+            ):
+                ports.build(plan, ())
+            self.assertEqual(list(ports.object_root.iterdir()), [])
+            self.assertEqual(
+                local_generated_source_tree_identity(source), candidate.tree_identity
+            )
+
+    def test_syntax_carrier_cannot_change_the_artifact_copy(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            ports, plan, source, candidate, _target = self._fixture(Path(temporary))
+            successful = self._successful_npm([])
+
+            def mutate(command, **kwargs):
+                result = successful(command, **kwargs)
+                if "--check" in command:
+                    (kwargs["cwd"] / "source/main.js").write_text(
+                        "const invalid = <JSX/>;"
+                    )
+                return result
+
+            with (
+                mock.patch(
+                    "literate_ai.adapters.lifecycle.standard_local.run_bounded_process",
+                    side_effect=mutate,
+                ),
+                self.assertRaisesRegex(
+                    LocalStandardLifecycleError, "artifact changed during syntax"
+                ),
+            ):
+                ports.build(plan, ())
+            self.assertEqual(list(ports.object_root.iterdir()), [])
+            self.assertEqual(
+                local_generated_source_tree_identity(source), candidate.tree_identity
+            )
 
     def test_failed_install_deletes_staging_and_never_mutates_source(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

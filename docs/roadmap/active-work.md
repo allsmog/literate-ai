@@ -24244,7 +24244,7 @@ native SDK, release, installation and product acceptance obligations remain open
 
 Current candidate work includes skill1.4.13 and its byte-identical initialized
 copy, plus a shared bounded parser admission helper and adoption in the guarded
-JavaScript and Rust/JavaScript builders. CommonJS/ESM grammar is explicit;
+JavaScript and Rust/JavaScript builders and the Standard npm lifecycle. CommonJS/ESM grammar is explicit;
 ambiguous `.js` requires a typed, owned package scope. Valid controls contain a
 throw that must never execute; opposite-grammar controls must fail with a syntax
 error. The controls and artifact bytes share a finite operation budget and exact
@@ -24259,11 +24259,21 @@ and includes consumed package metadata in the artifact manifest. Neither adapter
 silently invents CommonJS intent for an untyped `.js` source. Producers and other
 callers still need their corresponding authority integration.
 
-Three inventoried production routes remain unchecked and still issue ambiguous
-filename checks: `adapters/multi_entrypoint_build.py`, the generated command in
-`adapters/standard_project.py`, and the npm path in
-`adapters/lifecycle/standard_local.py` (all beneath `src/literate_ai/`). The first
-two must retain their selected-Python, stdlib-only standalone-driver boundary;
+The npm lifecycle now checks the actual artifact copy using the admitted Node
+binding, explicit package grammar, one bounded syntax budget, positive/negative
+carrier controls and source/artifact currentness checks. Its cache policy changes
+so older filename-only artifacts are not reused as new syntax admission. Existing
+dependency replay, source guards and captured process-observation schemas remain.
+Six focused npm lifecycle cases pass, including real native Node for all three
+module extensions with isolated mocked dependency installation, false-success
+refusal and artifact mutation refusal. This is not a live registry or full native
+lifecycle receipt. The initial lint-only misplaced-test-block failure was retained
+and corrected before any npm tests ran.
+
+Two inventoried production routes remain unchecked and still issue ambiguous
+filename checks: `adapters/multi_entrypoint_build.py` and the generated command in
+`adapters/standard_project.py` (beneath `src/literate_ai/`). Both must retain their
+selected-Python, stdlib-only standalone-driver boundary;
 an ambient framework import is not an acceptable repair. Integration, affected
 regression, current receipt, consolidated independent review and exact CI remain
 open. No descendant Standard pin, historical promotion record, global tool or

@@ -47,6 +47,10 @@ from literate_ai.adapters.builders import (
     controlled_node_environment,
     run_bounded_process,
 )
+from literate_ai.adapters.builders._javascript_syntax import (
+    JavaScriptSyntaxAdmission,
+    javascript_grammar,
+)
 from literate_ai.adapters.builders.python import discover_python_toolchain
 from literate_ai.adapters.compiler_cache import compiler_cache_session
 from literate_ai.adapters.dependencies import (
@@ -3400,6 +3404,7 @@ class LocalStandardLifecyclePorts:
                 "build_plan_identity": plan.identity.uri,
                 "source_tree_identity": plan.request.source_tree_identity.uri,
                 "provider_materials": provider_materials,
+                "syntax_admission_policy": "explicit-grammar-controls@1",
             }
         )
         artifact = self.object_root / cache_identity.digest
@@ -3495,23 +3500,53 @@ class LocalStandardLifecyclePorts:
                 raise LocalStandardLifecycleError(
                     "npm Component contains no JavaScript source files"
                 )
-            checks = []
-            for relative in javascript_paths:
-                checks.append(
-                    self._run(
-                        (
-                            *node_binding.command,
-                            "--check",
-                            str(projection / relative),
-                        ),
-                        cwd=artifact_workspace,
-                        providers=provider_artifacts,
-                        binding=node_binding,
-                    )
-                )
-            node_binding.require_unchanged()
             export_path = artifact_workspace / contract.artifact_export.export_id
             shutil.copytree(source, export_path)
+            export_path = export_path.resolve(strict=True)
+            syntax_tree_identity = local_tree_identity(export_path)
+
+            def require_syntax_current():
+                node_binding.require_unchanged()
+                if (
+                    local_generated_source_tree_identity(source) != source_identity
+                    or local_tree_identity(export_path) != syntax_tree_identity
+                ):
+                    raise LocalStandardLifecycleError(
+                        "npm source or artifact changed during syntax admission"
+                    )
+
+            syntax = JavaScriptSyntaxAdmission(
+                node_binding.command,
+                cwd=export_path,
+                environment=self._binding_environment(
+                    self._environment(provider_artifacts), node_binding
+                ),
+                timeout_seconds=60,
+                stdout_limit_bytes=_MAX_NPM_PROCESS_OUTPUT_BYTES,
+                stderr_limit_bytes=_MAX_NPM_PROCESS_OUTPUT_BYTES,
+                require_current=require_syntax_current,
+                process_runner=run_bounded_process,
+            )
+            checks = []
+            for relative in javascript_paths:
+                try:
+                    grammar, _manifest, _manifest_bytes = javascript_grammar(
+                        export_path / relative, source_root=export_path
+                    )
+                    result = syntax.check(
+                        (export_path / relative).read_bytes(), grammar=grammar
+                    )
+                except BuildError as error:
+                    raise LocalStandardLifecycleError(str(error)) from error
+                checks.append(
+                    subprocess.CompletedProcess(
+                        (*node_binding.command, "--check", "--input-type=" + grammar),
+                        result.returncode,
+                        result.stdout.decode("utf-8", errors="replace"),
+                        result.stderr.decode("utf-8", errors="replace"),
+                    )
+                )
+            require_syntax_current()
             artifact_package_root = export_path.joinpath(
                 *PurePosixPath(target.manifest).parent.parts
             )
