@@ -1,24 +1,23 @@
 # Manager and engineering overview
 
-This is the reproducible authoring package for the published 1.3.0 manager and
+This is the reproducible authoring package for the **1.4.0** manager and
 engineering document pair: a `presentation` member (Google Slides deck) and a
 `narrative` member (Google Doc), per
-`component://literate-ai/literate-ai-overview`'s declared realization. It is a
-historical edition; the 1.4 document pair requires regeneration and review from
-the final 1.4 candidate.
+`component://literate-ai/literate-ai-overview`'s declared realization.
 
-**1.3.0 edition.** This package carries the verified local 1.3.0 edition:
-reviewed original-source first binding, target-bound Python source projection,
-FreeBSD worker and target foundations, native SDK tree custody, and retained
-execution hardening on the 1.2 repair, cross-host worker, Mix, and forge foundation.
-The stable Google Workspace pair below carries the same 1.3.0 edition after an
-account-bound in-place update and successful export-back verification.
+**1.4.0 edition candidate.** This package carries the verified local 1.4.0 edition:
+bounded Codex runtime state and remote catalog isolation, native Rust candidate repair
+loops, structured qualification diagnostics, cross-Component case inventory
+deduplication, bounded per-module timing export, CUDA signal separation, and reviewed
+project-identity migration on the 1.3 retained-source and native-custody foundation.
+The stable Google Workspace resources below retain the published 1.3.0 edition until
+explicit account-bound publication and export-back verification succeed.
 
 Published presentation: [Literate-AI — Application Foundry Vision](https://docs.google.com/presentation/d/1zGugAIHdxXNSDKJia9jak55_0J0LnpSq2dFt2F5OZpE/edit?usp=drivesdk)
 
 Published narrative: [Literate-AI — Application Foundry Narrative](https://docs.google.com/document/d/1C6jtFrm9oAj6dg4CuLimylzu5HdaP6CovP2KY8U1HRA/edit?usp=drivesdk)
 
-Start with the [1.3.0 deliverables](current-deliverables.md), then read
+Start with the [1.4.0 deliverables](current-deliverables.md), then read
 the [deck specification](deck-specification.md),
 [narrative specification](narrative-specification.md), [source notes](source-notes.md),
 and [QA ledger](qa-ledger.md). The local [regeneration skill](SKILL.md) describes the
@@ -46,13 +45,16 @@ per-project strict/loose patch authority, mandatory `Literate-AI-Release` pull-r
 classification, safe marker-based branch collection, continuous contribution
 disposition, document-pair preflight, and the implemented 0.9 multi-entrypoint,
 durable-service, host-path, and native-install boundaries plus release closure. The
-1.3.0 edition also carries the implemented doctor/status/onboard operator front door,
+1.4.0 edition also carries the implemented doctor/status/onboard operator front door,
 explicit brownfield authority stages, native SDK and compiled-library custody, retained
 source lifecycle progress, exact worker-routing/remote-receipt slices, bounded action-DAG
 scheduling, shared-cache authority, real local Debian packages, native CLI and gRPC
 acceptance, repository-owned worktree placement, bounded candidate repair, cross-host
-action workers, native Mix builds, and forge-default coordination. Local acceptance and
-the state of the 1.3.0 publication receipt are recorded in
+action workers, native Mix builds, forge-default coordination, bounded Codex runtime
+isolation, native Rust candidate repair, structured qualification diagnostics,
+cross-Component case deduplication, bounded per-module timing export, CUDA signal
+separation, and reviewed project-identity migration. Local acceptance and
+the state of the 1.4.0 publication receipt are recorded in
 [the QA ledger](qa-ledger.md).
 
 Visual inputs: [cover](assets/cover-hero.png),

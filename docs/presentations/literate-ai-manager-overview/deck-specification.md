@@ -112,7 +112,7 @@ collection with worktree and pull-request inspection. Keep 26 slides by revising
 ### Release engineering (labeled technical sequence)
 
 19. Release checks resume from where they stopped, not from zero. Draw every name in
-    the current Makefile `RELEASE_GATES` list (15 as of 1.3.0).
+    the current Makefile `RELEASE_GATES` list (12 as of 1.4.0).
 20. Release Policy: writable `main`, exact-main RCs, and locked release lines. Preserve
     the one-gate target diagram while making the policy explicit: only README Release
     Engineers merge or create/publish major/minor; configured loose writers get only a
@@ -130,13 +130,14 @@ collection with worktree and pull-request inspection. Keep 26 slides by revising
 
 ### Consequences (continued)
 
-23. The 1.3 release builds on the 1.2 repair, cross-host worker, Mix, and forge
-    foundation. It adds reviewed original-source first binding, target-bound Python
-    source projection, FreeBSD worker and target foundations, native SDK tree custody,
-    and retained execution hardening. Distinguish these implemented framework slices
-    from complete FreeBSD platform admission, Windows ARM64 host realization, remote
-    native-package custody, production action-DAG/LAN-cache qualification, and the
-    remaining retained-project end-to-end acceptance deferred to 1.4 or 1.3.1.
+23. The 1.4 release builds on the 1.3 retained-source and native-custody foundation.
+    It adds bounded Codex runtime state and remote catalog isolation, native Rust
+    candidate repair loops, structured qualification parity diagnostics, cross-Component
+    generated test-case inventory deduplication, bounded per-module timing export, CUDA
+    target signal separation, and reviewed project-identity migration. Distinguish these
+    implemented framework slices from multi-worker FreeBSD HTTP cache qualification,
+    authored-graph qualification, accepted-cache discovery across revisions, and
+    observation/scale tuning deferred to 1.5.0.
 24. The end state is a living portfolio of intent.
 25. Start with one demanding application. Build for the portfolio.
 26. Build the system that builds the software.
@@ -145,8 +146,8 @@ collection with worktree and pull-request inspection. Keep 26 slides by revising
 
 The two-week horizon is a target, not a readiness guarantee. It covers four connected outcomes:
 
-1. Exercise installed 1.3 retained-source, native-custody, worker, package, and
-   native-acceptance slices against a demanding downstream application and carry them
+1. Exercise installed 1.4 runtime-isolation, native-repair, qualification, and
+   native-custody slices against a demanding downstream application and carry them
    through explicit evidence.
 2. Realize the production-containment contract as supported host backends.
 3. Automate multi-entrypoint deployment and durable-service operations without
