@@ -219,7 +219,11 @@ def standalone_syntax_source() -> str:
             "BuildError,canonical_tree_digest",
         ]
     )
-    own = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    own = ast.parse(
+        package.joinpath("adapters/javascript_syntax_driver.py").read_text(
+            encoding="utf-8"
+        )
+    )
     for node in own.body:
         if isinstance(node, ast.FunctionDef) and node.name in {
             "check_javascript_tree",
