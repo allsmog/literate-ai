@@ -266,10 +266,17 @@ def capture_qualification_run(
         != run.generated_test_evidence_identities
         or ordered(item.generated_test_suite_identity for item in acceptances)
         != run.generated_test_suite_identities
-        or ordered(
-            case.case_identity
+        or any(
+            len({case.case_identity for case in item.generated_tests.cases})
+            != len(item.generated_tests.cases)
             for item in acceptances
-            for case in item.generated_tests.cases
+        )
+        or ordered(
+            {
+                case.case_identity
+                for item in acceptances
+                for case in item.generated_tests.cases
+            }
         )
         != run.generated_test_case_identities
         or sum(len(item.generated_tests.cases) for item in acceptances)
