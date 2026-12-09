@@ -2,14 +2,13 @@
 
 The checked-in members below are the verified local **1.4.0 runtime-isolation,
 native-repair, and qualification-diagnostics edition**. The stable Google Workspace
-resources below retain the published 1.3.0 edition until explicit account-bound
-publication and export-back verification succeed. Their stable IDs and links do not
-change.
+resources carry the same published 1.4.0 edition, verified by export-back. Their stable
+IDs and links did not change.
 
-- Native Google Slides (stable resource; pending 1.4.0 in-place update): [Literate-AI — Application Foundry Vision](https://docs.google.com/presentation/d/1zGugAIHdxXNSDKJia9jak55_0J0LnpSq2dFt2F5OZpE/edit?usp=drivesdk)
-  — local acceptance verified 26 slides / 26 notes pages.
-- Native Google Doc (stable resource; pending 1.4.0 in-place update): [Literate-AI — Application Foundry Narrative](https://docs.google.com/document/d/1C6jtFrm9oAj6dg4CuLimylzu5HdaP6CovP2KY8U1HRA/edit?usp=drivesdk)
-  — local acceptance verified 73 headings.
+- Native Google Slides (stable 1.4.0 resource): [Literate-AI — Application Foundry Vision](https://docs.google.com/presentation/d/1zGugAIHdxXNSDKJia9jak55_0J0LnpSq2dFt2F5OZpE/edit?usp=drivesdk)
+  — export-back verified 26 slides / 26 notes pages.
+- Native Google Doc (stable 1.4.0 resource): [Literate-AI — Application Foundry Narrative](https://docs.google.com/document/d/1C6jtFrm9oAj6dg4CuLimylzu5HdaP6CovP2KY8U1HRA/edit?usp=drivesdk)
+  — export-back verified 73 headings, matching the accepted local member.
 - Generated PowerPoint:
   [literate-ai-manager-and-engineering-overview.pptx](literate-ai-manager-and-engineering-overview.pptx)
 - Generated Word:
@@ -31,7 +30,7 @@ SHA-256. Trust the acceptance report for the digest of the exact committed artif
 | Component | `component://literate-ai/literate-ai-overview` (terminal) |
 | Capability | `literate-ai.document-pair` |
 | Ecosystem | `google-workspace` |
-| Edition | 1.4.0 (local members verified; Google Workspace publication pending) |
+| Edition | 1.4.0 (local and Google Workspace members verified) |
 | Members | `presentation`, `narrative` |
 | Local presentation | `docs/presentations/literate-ai-manager-overview/literate-ai-manager-and-engineering-overview.pptx` |
 | Local narrative | `docs/presentations/literate-ai-manager-overview/literate-ai-manager-and-engineering-overview.docx` |

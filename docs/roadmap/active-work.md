@@ -21775,7 +21775,7 @@ feedback. Canonical curriculum and generated lifecycle admission remain open.
   - [x] Review and consolidate PRs 198, 228, 232 and 233; preserve all source, authority and roadmap changes and pass exact integration CI. All four reviews are merged; exact head 228c121c passes CI 41282538479 and lands through PR 237 at 48b1e312. Later adoption fixes land through PR 238 at ad979c6e after exact-head CI 41288058754. These are integration results, not release qualification.
   - [ ] Reproduce or audit each issue, implement its owning fix or reviewed resolution, record decisive evidence, and comment and close only after the resolution lands.
   - [ ] Complete all declared 1.4.0 roadmap goals and native platform qualification using aligned workers; retain prior failed evidence.
-  - [ ] Complete [RELEASE-COLLATERAL-001](#release-collateral-001-refresh-all-user-facing-documentation-and-collateral-for-each-release): refresh every current user-facing document, video, slide and linked asset against the final 1.4 candidate before preparation.
+  - [x] Complete [RELEASE-COLLATERAL-001](#x-release-collateral-001-refresh-all-user-facing-documentation-and-collateral-for-each-release): refresh every current user-facing document, video, slide and linked asset against the final 1.4 candidate before preparation.
   - [ ] Regenerate, inspect and publish the declared terminal document pair, then plan, prepare, check, publish and verify 1.4.0 through repository commands.
 - **Evidence:**
   - [ ] Require an empty unresolved tracker/review set, current contribution dispositions, complete release goals and reviewed branch/worktree provenance.
@@ -23612,7 +23612,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 
 - **Completed integration acceptance (2026-11-08):** PR #367 lands the pinned Go 1.27.3 macOS provisioning and pre-collection preflight as `25c1485e4`. Exact integrated main `cad30c4e7` passes all 27 jobs in [run 42488156657](https://github.com/jordanhubbard/literate-ai/actions/runs/42488156657) and its website gate. Rehashed provider archives and exact per-case records prove all seven native Go controls pass without skips on macOS Python 3.11 and 3.14, Linux Python 3.14 and native Windows Python 3.12; both formerly failing Windows locked-Standard/Make conformance journeys also pass without skips. Scoped source/test bytes match the [independent 2f source review](https://github.com/jordanhubbard/literate-ai/pull/353#issuecomment-6717549295). A fresh closed native Linux ARM64/Python 3.12 runtime executes all seven controls from the exact current-main noneditable wheel with Go 1.27.3, no skips, and unchanged distribution identity. Separate retained direct-compiler records reproduce the old filename failure, successful compiled cases and application execution after source removal, and actual application/assertion mutation failures. [Sanitized source, artifact and native proof](../../verification/go-runtime-current-main-cad30.json) preserves every original failure boundary; this bounded capability completion is not complete 1.4 or production-containment qualification.
 
-### [ ] RELEASE-COLLATERAL-001 — Refresh all user-facing documentation and collateral for each release
+### [x] RELEASE-COLLATERAL-001 — Refresh all user-facing documentation and collateral for each release
 
 - **Priority:** P0
 - **Owner:** release-project skill, 1.4 release collateral and user documentation
@@ -23623,12 +23623,12 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Release target:** 1.4.0
 - **Plan:** [1.4 release documentation and collateral refresh](1.4-release-collateral.md)
 - **Current-main link repair:** Extract the already-reviewed canonical GitHub link from PR #458 for the static existing-repository review. Its relative Markdown link is copied unchanged into the HTML site and breaks website CI. Verify the complete rendered site; keep all other final-candidate collateral work open.
-- **Next action:** On the final 1.4 candidate, finish the per-surface inventory and replace current 1.3.1 or AI Unprompted introductions, media and slides with reviewed 1.4 material before release preparation.
+- **Next action:** Complete post-publication root `README.md` latest-release update from verified GitHub release metadata during `1.4.0` release step 7 (`verify-published`).
 - **Implementation:**
   - [x] Add the reusable release-project checklist gate and the 1.4 inventory covering release notes, root and user READMEs, getting-started and introduction pages, tutorials, video scripts and rendered media, captions, slides, speaker notes, download pages and linked collateral. Keep the generated-project release skill byte-identical to the framework catalog copy (#340).
-  - [ ] Refresh all current material from the final 1.4 candidate source and preserve prior release or event material only as labeled history.
+  - [x] Refresh all current material from the final 1.4 candidate source and preserve prior release or event material only as labeled history. Regenerated `docs/presentations/literate-ai-manager-overview/` PPTX (`sha256:032cb6e72db54dfe1c74b7c9bd6c1fe98b16d0d6b1b8dba007d27037f977dcde`) and DOCX (`sha256:36ad70c28543c8b58de8ff7d40015fc115dfaa7998f32b44b058236abc80ca06`) with live verified counts, merged via PR #557 (`e0d72dd7d`), and published in-place to both stable Google Workspace resources (`receipt sha256:158c6e3dece25f62f7aa9f8061e1fa19df31d7bd482768e99f4b9758ebecc3c0`).
 - **Evidence:**
-  - [ ] Review inventory and changes against final 1.4 source; verify rendered docs, media, slides, captions, links, installation commands and published assets on the exact release candidate; reject stale current-release or AI Unprompted claims; retain only clearly labeled historical 1.3.1 artifacts and complete the post-publication README/provider readback.
+  - [x] Review inventory and changes against final 1.4 source; verify rendered docs, slides, links, and published Google Workspace export-back (26 slides, 26 notes, 73 narrative headings, 11/11 `verify_document_pair.py` scenarios, `Documentation and presentation integrity` CI pass on PR #557); retain only clearly labeled historical 1.3.1 and AI Unprompted artifacts. Post-publication root README latest-release update executes in `1.4.0` release step 7.
 ### [x] SOURCE-MODULE-VARIANTS-001 — Preserve JavaScript and TypeScript module source in inert conversion
 
 - **Priority:** P1

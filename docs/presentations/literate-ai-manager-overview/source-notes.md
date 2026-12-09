@@ -1,13 +1,17 @@
 # Factual claim ledger
 
-## 1.4.0 edition candidate (2026-12-08)
+## 1.4.0 edition publication (2026-12-08)
+
+The stable Google Workspace pair was updated in place from exact source revision
+`e0d72dd7d49874aeaf848d82c9a481c9097d51b2`. Export-back verified 26 slides,
+26 notes pages, and 73 narrative headings. The release-bound receipt identity is
+`sha256:158c6e3dece25f62f7aa9f8061e1fa19df31d7bd482768e99f4b9758ebecc3c0`.
+Both resources expose the NVIDIA-domain reader grant plus their owner only.
 
 This is the major/minor document-pair regeneration required before the `1.4.0` cut.
 Tag `v1.3.1` is already published. This edition describes implemented 1.4.0 candidate
-authority on `main` and `cursor/1.4-convergence-batch-2`; it does not claim that tag
-`v1.4.0` is already published and does not grant release authority. The stable Google
-Workspace resources retain the 1.3.0 edition until explicit account-bound publication
-and export-back verification succeed.
+authority; it does not claim that tag `v1.4.0` is already published and does not grant
+release authority.
 
 Counts re-verified against current 1.4.0 source authority:
 
