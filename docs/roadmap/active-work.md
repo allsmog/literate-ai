@@ -24696,3 +24696,108 @@ not establish these broader acceptance gates.
 - **Evidence:**
   - [ ] Retain the real installed force-regeneration counterexample and unchanged verifier oracles; generated consumer uses the exact declared variable.
   - [ ] Pass focused collision, ambient-variable, phase/consumer scoping and stale-authority controls, complete source gates, independent non-author review before driver repin, and an actual corrected installed generated graph journey plus native/exact-head/main verification.
+
+### [ ] TIER-QUAL-001 — Move non-core language and OS qualification to tiered on-demand profiles
+
+- **Priority:** P0
+- **Release target:** 1.5.0
+- **Owner:** CI profile selection, Flavor catalog tiers, and sample conformance runner
+- **Direction:** Eliminate default multi-language and multi-OS ocean-boiling in PR, trunk, and native-project qualification while preserving fail-closed release-line and ecosystem attestation.
+- **Conclusion:** Empirical 1.4.0 analysis shows 31.0% of commits and 30.5% of goals are OS/language-specific, yet every ordinary PR runs 9 cross-OS/C++/Elixir jobs and every main push runs 24-27 jobs (10.34 runner-hours, 74-89m wall time). Per ADR 0006, draft and obtain acceptance for a tiered qualification ADR: Tier 1 fast core default on PR/trunk, Tier 2 path-triggered ecosystem packs (C++/Conan/Bazel, Elixir/Mix, Rust/Cargo, JS/Node, Go, Swift, Zig, CUDA, FreeBSD), and Tier 3 scheduled/release-line full cross-platform and live-sample qualification; decouple scoped test receipts from mandatory wildcard '*' sample execution.
+- **Depends on:** SDLC-001, RELEASE-GATE-VALUE-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Draft and obtain explicit user acceptance for a Proposed ADR defining Tier 1 (default core), Tier 2 (path-triggered/on-demand language and OS packs), and Tier 3 (release-line/scheduled full matrix) support and qualification policies (per ADR 0006).
+  - [ ] Update .github/ci-matrix.json and scripts/select_ci_profile.py so C++/Bazel/Conan, Elixir/Mix (all 6 cells), Rust/Cargo, FreeBSD, and non-host OS shards run only when matching paths change, on workflow_dispatch, on scheduled runs, or on release/* refs while failing closed on unrecognized shared core paths into Tier 1 fast conformance.
+  - [ ] Decouple tests/conformance/support/sample_runner.py and test-receipt policy so scoped project/profile receipts declare their exact selected language/sample set rather than requiring wildcard '*' across all 32 samples.
+  - [ ] Split the monolithic 41-minute ubuntu-latest Python 3.11 conformance job into balanced fast-core vs slow-integration shards with explicit per-shard timing budgets.
+- **Evidence:**
+  - [ ] Measured before/after CI wall time and runner-hours on representative core-only, single-ecosystem, and release-branch changes (vetted with a 7-point benchmark checklist): target >=50% reduction in ordinary PR and main-push runner-hours and <15m median ordinary PR wall time.
+  - [ ] Fail-closed unit and CI-policy tests prove that ecosystem edits trigger their full Tier 2 matrix, release/* refs retain Tier 3 full qualification, and no security or custody test is silently dropped.
+
+### [ ] RELEASE-SCOPE-001 — Bound release cycles with scope freezes, WIP caps, and patch-id evidence reuse
+
+- **Priority:** P0
+- **Release target:** 1.5.0
+- **Owner:** release policy, release-project skill, and qualification evidence reuse
+- **Direction:** Prevent minor releases from growing into unbounded multi-month integration sweeps and avoid re-running identical verification lanes across clean rebases.
+- **Conclusion:** 1.4.0 grew from 8 deferred items to 82 mandatory blocking goals across 44+ days (43 still open) while 98 issues already queue for 1.5.0; the only fast post-1.0 cuts (1.2.0 at 7d, 1.3.1 at 4d) bounded scope explicitly. Adopt pstack's delivery-bounding patterns inside Literate AI's immutable release policy: explicit release-train freeze/WIP bounds, next-release default routing for mid-cycle non-P0 issues, opt-in collateral cadence for non-major releases, cryptographic git patch-id plus artifact-digest lane reuse across clean rebases, and parallel next-release branch workflow documentation.
+- **Depends on:** RELEASE-GATE-VALUE-001, TIER-QUAL-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Draft and obtain explicit user acceptance for a Proposed ADR defining release-train scope freezes, maximum blocking-goal WIP budgets per minor cut, default next-release routing for non-P0 mid-cycle issues, and explicit collateral opt-in/cadence policy (per ADR 0006).
+  - [ ] Implement cryptographic patch-equivalence (git patch-id + built artifact digest + base-dependency change check) in release qualification planning so unchanged verified lanes survive clean rebases while failing closed when touched inputs, callers, or toolchains change.
+  - [ ] Update skills/agent/release-project/SKILL.md and release contribution sweeps to distinguish pre-existing base failures from candidate-introduced regressions and document the parallel next-release branch protocol (converging release/1.4.x while developing 1.5.0 on its own branch without cross-contaminating release-goals.json or version mirrors).
+- **Evidence:**
+  - [ ] Negative and positive controls prove patch-id/artifact reuse rejects modified code, changed dependencies, or changed toolchains while carrying unchanged lane verdicts across clean rebases.
+  - [ ] Dry-run and live release-plan verification prove a 1.5.0 release branch can operate in parallel with release/1.4.x without blocking 1.4.0 readiness or leaking version mirrors, and enforce configured scope-freeze checks.
+
+### [ ] EARLY-PRUNE-001 — Add upstream source-level pruning, adversarial interrogation, and 2-strike premise-attack checks
+
+- **Priority:** P0
+- **Release target:** 1.5.0
+- **Owner:** candidate repair, generation workflows, Makefile fast gates, and agent skills
+- **Direction:** Catch poor code generation and PR regressions close to the source in minutes instead of after 40-100 minute CI runs or blind multi-round repair loops.
+- **Conclusion:** 1.4.0 exhibits a 30.2% fix/rework commit rate and 40% recent CI failure rate with 41-100m Linux conformance turnaround, while candidate_repair.py matches only 5 post-build regexes. Adopt pstack's highest-signal upstream pruning controls: a <2m local fast-check target, an executable-repro adversarial interrogation skill (interrogate-change), richer pre-build static/contract pruning plus a 2-strike Attack-the-Premise tripwire in candidate repair, and a project-local native verification-skill generator.
+- **Depends on:** SDLC-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Add a Makefile fast-check target combining ruff check, targeted impact-selected unit tests for touched modules, and fast contract checks with a <2 minute target runtime on developer hosts.
+  - [ ] Author skills/agent/interrogate-change/SKILL.md (inspired by pstack /interrogate) requiring fresh-context or cross-model adversarial review where only findings proven by an executable failing command/repro survive and unverified nitpicks are explicitly dropped.
+  - [ ] Extend FilesystemStandardCandidateRepairAdapter and generation workflows with pre-build static/contract pruning (syntax, import/SBOM closure, entrypoint signature checks) and a 2-strike premise-challenge tripwire that halts blind retries after two failures sharing one root-cause class and emits a structured premise-test diagnostic.
+  - [ ] Author skills/agent/generate-verify-skill/SKILL.md (inspired by pstack /create-verification-skill and /maintain-verification-skill) for native-adopted repositories to generate and keep honest a minimal project-local Launch/Doctor/Drive/Evidence/Cleanup verification skill and feature map without requiring spec-led conversion.
+- **Evidence:**
+  - [ ] Measured local fast-check turnaround (<2m) and seeded defect probes demonstrating early catch prior to full python-check/CI across Python, CLI, and contract changes.
+  - [ ] Unit and integration tests for candidate_repair.py proving pre-build pruning and 2-strike premise-tripwire behavior, plus end-to-end execution of generate-verify-skill and interrogate-change on a real native repository fixture with zero weakened fail-closed guards.
+
+### [ ] SELF-EVAL-001 — Build blinded skill ablation evaluation and recurring-mistake structural correction loop
+
+- **Priority:** P1
+- **Release target:** 1.5.0
+- **Owner:** skill architecture, agent evaluation harness, and maintainer skills
+- **Direction:** Replace retired static skill scoring with blinded behavioral evaluation and systematically encode repeated agent mistakes into architecture, types, lints, or tests instead of prose.
+- **Conclusion:** PR #539 rightly retired mandatory static SkillEvaluator checks, leaving no behavioral proof that skills help rather than bloat context. Adopt pstack's blinded eval playbook, /no-prose ablation discipline, and /correct history-mining loop inside Literate AI's provider-neutral harness, directly fulfilling SDLC-001's unimplemented behavioral skill comparison requirement.
+- **Depends on:** RELEASE-GATE-VALUE-001, SDLC-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Implement a provider-neutral blinded skill-evaluation runner (sanitized working directories, no observer-effect meta-tokens, transcript audit of actual opened files, deterministic probe grading first, optional order-swapped cross-vendor judge, and pre-registered prune rules).
+  - [ ] Author skills/agent/correct-recurring-mistakes/SKILL.md and a deterministic history-mining helper (inspired by pstack /correct) that clusters repeated git-revert/fix/review mistake classes (>=2 occurrences), fixes them at the highest enforcing level (architecture -> types/lint/CI -> behavior test -> prose last), proves each new check fails on a real past defect, and maintains a rule-to-enforcer table.
+  - [ ] Run a blinded 3-arm prose ablation audit (full skills vs domain-only vs minimal root) over root SKILL.md and high-traffic agent/generation skills, deleting or converting prose that duplicates executable checks or fails the pre-registered prune bar.
+- **Evidence:**
+  - [ ] Retained reproducible blinded eval scorecard (medians, replicate spreads, probe pass rates, transcript file-open audit, and before/after byte counts) across at least three representative native and generation tasks.
+  - [ ] At least three real recurring Literate AI defect classes mined from git history and converted into executable structural checks, each proven to fail on its historical pre-fix commit and pass on main.
+
+### [ ] SUBTRACT-HYGIENE-001 — Compact roadmap and PROJECT.md bloat, decompose core monoliths, and simplify custody re-traversals
+
+- **Priority:** P1
+- **Release target:** 1.5.0
+- **Owner:** framework core, roadmap governance, and retained-source custody adapters
+- **Direction:** Reverse unbounded code, prose, and verification-harness accretion by applying Subtract Before You Add to active-work.md, PROJECT.md, multi-thousand-line modules, and redundant custody scans.
+- **Conclusion:** Empirical inspection shows active-work.md is 2.07 MB / 24,191 lines (421 already-checked items plus 96 stale 1.1.0 items), PROJECT.md is 985 lines / 69.4 KB, five core Python modules range from 5,120 to 9,846 LOC, and 21.5% of 1.4.0 commits fix retained-custody machinery itself. Establish recurring compaction, monolith splitting, and 7-point benchmark-vetted custody simplification without weakening fail-closed invariants.
+- **Depends on:** SDLC-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Archive completed [x] items outside active release manifests and reconcile/retire stale 1.1.0 unchecked entries from docs/roadmap/active-work.md into docs/history/roadmap/, shrinking active-work.md below 250 KB while preserving all anchors, open release goals, and acyclic dependency validation.
+  - [ ] Compact PROJECT.md back to the concise 5-section dashboard mandated by track-project-requirements/SKILL.md (<250 lines), moving chronological CI-run logs to verification records and history docs.
+  - [ ] Decompose the top three monolithic Python modules (tests/conformance/support/sample_runner.py at 9,846 LOC, src/literate_ai/adapters/lifecycle/standard_local.py at 8,704 LOC, and src/literate_ai/adapters/dependencies/observation.py at 5,451 LOC) into bounded, single-responsibility modules with zero behavior regression.
+  - [ ] Audit and simplify redundant retained-tree custody/currentness re-traversals across single-operation lifecycles, vetting every claimed speedup with a 7-point benchmark checklist (limiter, production tuning, physical bounds, zero errors, alternating-run median/range, end-to-end impact, timed-region accuracy) while retaining all negative tamper/drift controls.
+- **Evidence:**
+  - [ ] Verified file-size reductions (active-work.md <250 KB, PROJECT.md <250 lines) with make documentation-check, roadmap dependency validation, and release-contribution tests passing cleanly.
+  - [ ] Full unit/security regression and 7-point vetted before/after benchmark report proving monolith splits and custody simplifications preserve every tamper/stale/symlink refusal while reducing measured local test and verification latency.
+
+### [ ] VELOCITY-001 — Bound release cycles through tiered on-demand qualification, upstream pruning, and subtraction hygiene
+
+- **Priority:** P0
+- **Release target:** 1.5.0
+- **Owner:** framework core, CI matrix, release policy, candidate repair, and skill architecture
+- **Goals:** PROJECT Goals 1, 2, 3, 4, and 5; [1.5.0 execution plan](1.5-velocity-and-pruning.md) and [pstack comparison assessment](../architecture/pstack-comparison-assessment.md).
+- **Direction:** Execute the 1.5.0 post-pstack-comparison velocity, early-pruning, self-evaluation, and subtraction program without delaying 1.4.0 convergence; support immediate parallel development on a dedicated 1.5 release branch once 1.4.0 enters final convergence.
+- **Conclusion:** Empirical comparison of cursor/plugins pstack (faa9c56d) against Literate AI main (ccbdbe8eb) proves that 1.4.0's 44+ day cycle is driven by four co-acting causes: default multi-language/multi-OS CI and sample ocean-boiling, an unbounded monolithic release-scope ratchet, late defect discovery without upstream pruning or blinded skill evals, and code/doc/custody accretion without subtraction. Track the complete ordered plan in [docs/roadmap/1.5-velocity-and-pruning.md](1.5-velocity-and-pruning.md) and [docs/architecture/pstack-comparison-assessment.md](../architecture/pstack-comparison-assessment.md) as 1.5.0 release goals.
+- **Depends on:** TIER-QUAL-001, RELEASE-SCOPE-001, EARLY-PRUNE-001, SELF-EVAL-001, SUBTRACT-HYGIENE-001
+- **Completion prerequisites:** TIER-QUAL-001, RELEASE-SCOPE-001, EARLY-PRUNE-001, SELF-EVAL-001, SUBTRACT-HYGIENE-001
+- **Implementation:**
+  - [x] Publish the empirical pstack comparison assessment (docs/architecture/pstack-comparison-assessment.md) and ordered 1.5.0 execution plan (docs/roadmap/1.5-velocity-and-pruning.md) linked from PROJECT.md and docs/README.md.
+  - [ ] Execute TIER-QUAL-001, RELEASE-SCOPE-001, EARLY-PRUNE-001, SELF-EVAL-001, and SUBTRACT-HYGIENE-001 in dependency order on the 1.5.0 development/release line while preserving 1.4.0 convergence and all fail-closed security/custody boundaries.
+- **Evidence:**
+  - [ ] All five child 1.5.0 work items closed with verified empirical evidence and 7-point vetted before/after measurements.
+  - [ ] Measured 1.5.0 cut achieves <=14 calendar days from branch open to qualified candidate (excluding external human review waits), >=50% reduction in ordinary PR and trunk CI runner-hours, <15m median ordinary PR CI wall time, and active-work.md compacted below 250 KB.
