@@ -98,10 +98,18 @@
         "id": "RETAINED-WIN-FIXTURE-001"
       },
       {
-        "id": "SDK-OBSERVATION-COST-001"
+        "id": "SDK-OBSERVATION-COST-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "RETAINED-OBSERVATION-PERF-001"
+        "id": "RETAINED-OBSERVATION-PERF-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "RETAINED-SDK-PUBLIC-001"
@@ -113,7 +121,11 @@
         "id": "WIN-GATE-001"
       },
       {
-        "id": "HTML-VERIFY-COST-001"
+        "id": "HTML-VERIFY-COST-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "IGNORE-LIFECYCLE-001"
@@ -143,13 +155,21 @@
         "id": "NATIVE-PROMOTION-FLAVORS-001"
       },
       {
-        "id": "RETAINED-SCALE-LIMITS-001"
+        "id": "RETAINED-SCALE-LIMITS-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "HTTP-CACHE-REFERENCE-001"
       },
       {
-        "id": "HOST-PROBE-ALIAS-001"
+        "id": "HOST-PROBE-ALIAS-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "ADOPT-CATALOG-001"
@@ -173,10 +193,18 @@
         "id": "ACCEPTED-CACHE-DISCOVERY-001"
       },
       {
-        "id": "WORKTREE-002"
+        "id": "WORKTREE-002",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "RETAINED-UNIT-PACKAGE-001"
+        "id": "RETAINED-UNIT-PACKAGE-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "SDK-ADMISSION-LIMITS-001"
@@ -191,7 +219,11 @@
         "id": "DIAGNOSTIC-CACHE-CUSTODY-001"
       },
       {
-        "id": "HOST-WINARM-001"
+        "id": "HOST-WINARM-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "CPP-DISCOVERY-BUDGET-001"
@@ -200,19 +232,39 @@
         "id": "HOST-STATUS-001"
       },
       {
-        "id": "ADOPT-RELOCATE-001"
+        "id": "ADOPT-RELOCATE-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "CARGO-COMPAT-001"
+        "id": "CARGO-COMPAT-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "COMMAND-WORKER-001"
+        "id": "COMMAND-WORKER-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "RETAINED-TREE-EXPLORER-001"
+        "id": "RETAINED-TREE-EXPLORER-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "WORKER-TELEMETRY-001"
+        "id": "WORKER-TELEMETRY-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "WORKER-GPU-MEMORY-002"
@@ -224,13 +276,25 @@
         "id": "GIT-TOOL-CAPABILITY-001"
       },
       {
-        "id": "RETAINED-PYTHON-BRIDGE-001"
+        "id": "RETAINED-PYTHON-BRIDGE-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "RUST-HARNESS-DEPS-001"
+        "id": "RUST-HARNESS-DEPS-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "RETAINED-RECEIPT-PROMOTE-001"
+        "id": "RETAINED-RECEIPT-PROMOTE-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "ADOPT-BASELINE-COMMANDS-001"
@@ -251,10 +315,18 @@
         "id": "LIBRARY-IMPORT-COMMAND-001"
       },
       {
-        "id": "QUALIFIED-CHILD-ADD-001"
+        "id": "QUALIFIED-CHILD-ADD-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "SHADOW-001"
+        "id": "SHADOW-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "GO-001"
@@ -263,7 +335,11 @@
         "id": "RELEASE-COLLATERAL-001"
       },
       {
-        "id": "QUALIFIED-CHILD-REVISION-001"
+        "id": "QUALIFIED-CHILD-REVISION-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "WORKER-CPU-001"
@@ -323,7 +399,11 @@
         "id": "ADOPT-CLI-001"
       },
       {
-        "id": "WORKER-001"
+        "id": "WORKER-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "TEST-CACHE-001"
@@ -336,6 +416,68 @@
       },
       {
         "id": "PAGES-DEPLOY-001"
+      }
+    ],
+    "1.5.0": [
+      {
+        "id": "SDK-OBSERVATION-COST-001"
+      },
+      {
+        "id": "RETAINED-OBSERVATION-PERF-001"
+      },
+      {
+        "id": "HTML-VERIFY-COST-001"
+      },
+      {
+        "id": "RETAINED-SCALE-LIMITS-001"
+      },
+      {
+        "id": "HOST-PROBE-ALIAS-001"
+      },
+      {
+        "id": "WORKTREE-002"
+      },
+      {
+        "id": "RETAINED-UNIT-PACKAGE-001"
+      },
+      {
+        "id": "HOST-WINARM-001"
+      },
+      {
+        "id": "ADOPT-RELOCATE-001"
+      },
+      {
+        "id": "CARGO-COMPAT-001"
+      },
+      {
+        "id": "COMMAND-WORKER-001"
+      },
+      {
+        "id": "RETAINED-TREE-EXPLORER-001"
+      },
+      {
+        "id": "WORKER-TELEMETRY-001"
+      },
+      {
+        "id": "RETAINED-PYTHON-BRIDGE-001"
+      },
+      {
+        "id": "RUST-HARNESS-DEPS-001"
+      },
+      {
+        "id": "RETAINED-RECEIPT-PROMOTE-001"
+      },
+      {
+        "id": "QUALIFIED-CHILD-ADD-001"
+      },
+      {
+        "id": "SHADOW-001"
+      },
+      {
+        "id": "QUALIFIED-CHILD-REVISION-001"
+      },
+      {
+        "id": "WORKER-001"
       }
     ]
   }
