@@ -347,18 +347,20 @@ class QualificationCaseInventoryTests(unittest.TestCase):
         )
         forged_tests = object.__new__(type(good.generated_tests))
         for field in fields(good.generated_tests):
-            object.__setattr__(
-                forged_tests,
-                field.name,
-                dup_cases if field.name == "cases" else getattr(good.generated_tests, field.name),
+            value = (
+                dup_cases
+                if field.name == "cases"
+                else getattr(good.generated_tests, field.name)
             )
+            object.__setattr__(forged_tests, field.name, value)
         forged_acceptance = object.__new__(type(good))
         for field in fields(good):
-            object.__setattr__(
-                forged_acceptance,
-                field.name,
-                forged_tests if field.name == "generated_tests" else getattr(good, field.name),
+            value = (
+                forged_tests
+                if field.name == "generated_tests"
+                else getattr(good, field.name)
             )
+            object.__setattr__(forged_acceptance, field.name, value)
         execution = _make_execution((forged_acceptance,))
 
         with self.assertRaisesRegex(
@@ -366,7 +368,8 @@ class QualificationCaseInventoryTests(unittest.TestCase):
         ):
             QualificationLifecycleRunner._derive_standard(execution)
 
-        derived = QualificationLifecycleRunner._derive_standard(_make_execution((good,)))
+        good_execution = _make_execution((good,))
+        derived = QualificationLifecycleRunner._derive_standard(good_execution)
         run, exports = _make_capture_run((good,), derived)
         forged_run = replace(
             run,
