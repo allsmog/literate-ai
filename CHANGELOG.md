@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Failed native qualification now retains bounded original plan, run, case, and
+  process diagnostics in a separate diagnostic-only archive without polluting
+  qualified library products (#389).
+
+- Multi-Component qualification now canonicalizes shared content-addressed raw
+  generated-test case identities across Components while preserving per-suite
+  uniqueness, node completeness, and exact execution counts (#392).
+
+- Release evidence now retains bounded per-module timing envelopes beneath the
+  uploaded evidence node with relative pointers readable by
+  `litai release evidence timing`.
+
 - Source inventory no longer infers CUDA from NVIDIA copyright/vendor
   attribution; explicit CUDA source, compiler, headers and runtime/driver API
   signals remain detectable (#396).
