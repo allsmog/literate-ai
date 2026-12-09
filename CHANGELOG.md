@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Source inventory no longer infers CUDA from NVIDIA copyright/vendor
+  attribution; explicit CUDA source, compiler, headers and runtime/driver API
+  signals remain detectable (#396).
+
 - Documentation tooling: patch the two high-severity advisories detected during
   gate qualification with cross-spawn 7.1.1 and DOMPurify 3.5.0, preserving the
   dependency-audit gate and existing platform metadata.
