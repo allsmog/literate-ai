@@ -1,8 +1,8 @@
 # Pinned test dispatch
 
-- **Status:** active
-- **Owning queue item:** [TEST-CACHE-001](active-work.md#test-cache-001-complete-dependency-bound-qualification-reuse)
-- **Completion / archival evidence:** pending combined qualification and remaining acceptance
+- **Status:** completed
+- **Owning queue item:** [TEST-CACHE-001](active-work.md#x-test-cache-001-complete-dependency-bound-qualification-reuse)
+- **Completion / archival evidence:** combined qualification, bounded module timing retention, and noneditable wheel checks passed on 1.4.0 candidate
 - **Release target:** 1.4.0 under [ADR 0074](../decisions/0074-existing-repository-delivery.md)
 
 ## Current behavior and observed gaps
