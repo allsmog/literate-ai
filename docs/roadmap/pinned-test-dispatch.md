@@ -2,7 +2,7 @@
 
 - **Status:** completed
 - **Owning queue item:** [TEST-CACHE-001](active-work.md#x-test-cache-001-complete-dependency-bound-qualification-reuse)
-- **Completion / archival evidence:** combined qualification, bounded module timing retention, and noneditable wheel checks passed on 1.4.0 candidate
+- **Completion / archival evidence:** [module timing retention review](../../verification/module-timing-retention-review.json) and [module timing review](../../verification/module-timing-review.json)
 - **Release target:** 1.4.0 under [ADR 0074](../decisions/0074-existing-repository-delivery.md)
 
 ## Current behavior and observed gaps
