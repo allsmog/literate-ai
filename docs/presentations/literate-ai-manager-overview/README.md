@@ -5,13 +5,13 @@ engineering document pair: a `presentation` member (Google Slides deck) and a
 `narrative` member (Google Doc), per
 `component://literate-ai/literate-ai-overview`'s declared realization.
 
-**1.4.0 edition candidate.** This package carries the verified local 1.4.0 edition:
+**1.4.0 edition.** This package carries the verified local 1.4.0 edition:
 bounded Codex runtime state and remote catalog isolation, native Rust candidate repair
 loops, structured qualification diagnostics, cross-Component case inventory
 deduplication, bounded per-module timing export, CUDA signal separation, and reviewed
 project-identity migration on the 1.3 retained-source and native-custody foundation.
-The stable Google Workspace resources below retain the published 1.3.0 edition until
-explicit account-bound publication and export-back verification succeed.
+The stable Google Workspace pair below carries the same 1.4.0 edition after an
+account-bound in-place update and successful export-back verification.
 
 Published presentation: [Literate-AI — Application Foundry Vision](https://docs.google.com/presentation/d/1zGugAIHdxXNSDKJia9jak55_0J0LnpSq2dFt2F5OZpE/edit?usp=drivesdk)
 

@@ -80,12 +80,16 @@ class QualificationDiagnosticTests(unittest.TestCase):
                 if later_run and ordinal == 0
                 else (
                     "import json,os,sys,time\n"
-                    'print(json.dumps({"pid":os.getpid()}),flush=True)\n'
-                    'sys.stderr.write("original-timeout-marker\\n")\nsys.stderr.flush()\ntime.sleep(10)\n'
+                    'sys.stdout.buffer.write((json.dumps({"pid":os.getpid()})+"\\n").encode())\n'
+                    "sys.stdout.buffer.flush()\n"
+                    'sys.stderr.buffer.write(b"original-timeout-marker\\n")\n'
+                    "sys.stderr.buffer.flush()\n"
+                    "time.sleep(10)\n"
                 )
                 if timeout
                 else (
-                    'import sys\nsys.stderr.write("original-parity-marker\\n")\n'
+                    'import sys\nsys.stderr.buffer.write(b"original-parity-marker\\n")\n'
+                    "sys.stderr.buffer.flush()\n"
                     + (
                         'print("invalid JSON")\n'
                         if invalid_json
@@ -110,7 +114,7 @@ class QualificationDiagnosticTests(unittest.TestCase):
             ),
             (LocalQualificationCase("case-value", (), {"value": 1}),),
             ("value",),
-            timeout_seconds=1 if timeout else 10,
+            timeout_seconds=2 if timeout else 10,
             maximum_output_bytes=4096,
         )
         verifier = FilesystemQualificationParityVerifier(

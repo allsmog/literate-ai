@@ -1,6 +1,6 @@
 # QA ledger
 
-## 2026-12-08 1.4.0 runtime-isolation, native-repair, and qualification-diagnostics edition accepted (local)
+## 2026-12-08 1.4.0 runtime-isolation, native-repair, and qualification-diagnostics edition published
 
 - Regenerated both required members after reconciling the 1.4.0 contribution sweep
   and recording explicit operator-approved 1.4.0 → 1.5.0 deferrals
@@ -24,8 +24,17 @@
 - Local artifact identities:
   - PPTX: `sha256:032cb6e72db54dfe1c74b7c9bd6c1fe98b16d0d6b1b8dba007d27037f977dcde`
   - DOCX: `sha256:36ad70c28543c8b58de8ff7d40015fc115dfaa7998f32b44b058236abc80ca06`
-- Google Workspace preflight, in-place publication, export-back verification, and the
-  release-bound publication receipt remain pending active `gcloud` operator login.
+- Google Workspace read-only preflight passed with live pair-wide preflight identity
+  `sha256:40f21eb12ed7679f0b2ee2244283c26f5490148e09f4a25f495519dc0de64250`,
+  confirming `nvidia.com` domain reader + owner-only access on both stable resources.
+  In-place publication from exact source revision
+  `e0d72dd7d49874aeaf848d82c9a481c9097d51b2` completed. Export-back matched 26
+  slides, 26 notes pages, and 73 narrative headings. Export identities are
+  `sha256:a0d1b52f34e0630d4bbfe7642d415d1f4854b201aae9d6c223aa51ff0363fa21`
+  for the presentation and
+  `sha256:f8c4d4dc4bc13441229b906ebb0c9345acfdb4079b8fcb57e8365c557358a431`
+  for the narrative. The complete release-bound receipt identity is
+  `sha256:158c6e3dece25f62f7aa9f8061e1fa19df31d7bd482768e99f4b9758ebecc3c0`.
 
 ## 2026-10-24 1.3.0 retained-source and native-custody edition published
 

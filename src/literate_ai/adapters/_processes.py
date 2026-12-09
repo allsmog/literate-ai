@@ -452,9 +452,19 @@ def run_with_tree_kill(
         ownership.bind(process.pid)
         try:
             out, err = process.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
             terminate_process_tree(process, environment=env, ownership=ownership)
             _await_termination_or_give_up(process)
+            if os.name == "nt" and (exc.stdout is None or exc.stderr is None):
+                try:
+                    out, err = process.communicate(timeout=5)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                else:
+                    if exc.stdout is None:
+                        exc.stdout = out
+                    if exc.stderr is None:
+                        exc.stderr = err
             raise
     finally:
         ownership.release()

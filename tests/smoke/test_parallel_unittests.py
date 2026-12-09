@@ -75,7 +75,7 @@ class ParallelUnittestTests(unittest.TestCase):
                 + (
                     "        raise OSError('controlled scratch cleanup failure')\n"
                     if scratch_cleanup == "failure"
-                    else "        time.sleep(.3)\n"
+                    else "        time.sleep(0.35)\n"
                 )
                 + "    return original(path, *args, **kwargs)\n"
                 "runner.shutil.rmtree = cleanup\n"
