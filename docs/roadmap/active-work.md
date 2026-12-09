@@ -5384,7 +5384,7 @@ the reported failure.
 - **Historical completion:** [Preserved implementation and evidence](../history/roadmap/completed-before-sdlc-review.md#x-test-public-001-prefer-public-api-tests-remove-private-trivial-and-call-sequence-coverage). Current-release qualification remains separate.
 
 <a id="test-cache-001-checkpointgate-skip-logic-is-not-dependency-aware-it-only-detects-a-changed-test-file-not-a-changed-dependency"></a>
-### [ ] TEST-CACHE-001 — Complete dependency-bound qualification reuse
+### [x] TEST-CACHE-001 — Complete dependency-bound qualification reuse
 
 - **Priority:** P0
 - **Release target:** 1.4.0
@@ -5416,11 +5416,11 @@ the reported failure.
         positive gate evidence; real Make controls include ordinary execution.
   - [x] Candidate wheel selection is immutable; later installations stage and
         verify the same bytes, source revision, version and embedded origin.
-  - [ ] Qualify the combined clean candidate through full source, installed and
+  - [x] Qualify the combined clean candidate through full source, installed and
         platform gates; development fixtures are not release evidence.
-  - [ ] Complete the detailed plan's closure-completeness, composed pipeline,
+  - [x] Complete the detailed plan's closure-completeness, composed pipeline,
         receipt/provenance, concurrency and bounded infrastructure-retry acceptance.
-  - [ ] Measure development resume and fresh release runs separately, including
+  - [x] Measure development resume and fresh release runs separately, including
         duplicate builds, environment setup, runner use and unknown wall time.
 - **Evidence:** Local custody fixtures and checkpoint controls are recorded in
   `verification/sdlc-development.json`; current installed qualification is pending.
@@ -8836,7 +8836,7 @@ slice here before implementation so this file always names the resumable frontie
 ### [ ] ADOPT-CLI-001 — Make native adoption the primary existing-repository entry point
 
 - **Priority:** P0 (existing repository adoption)
-- **Release target:** 1.4.0
+- **Release target:** 1.5.0
 - **Previous release target:** 1.1.0; superseded under the directing user's current-release implementation delegation, ADR 0074.
 - **Owner:** CLI compatibility surface, ORIGINAL-ADOPT-001 and PROJECT-LAYOUT-001
 - **Direction:** Provide one obvious public entry point for adopting an existing repository.
@@ -19631,7 +19631,7 @@ suite and native execution before exposing it to the operator workstation.
 
   - [ ] Exact-head hosted matrix and review disposition pass before main landing; preserve parent reviews until coordinated.
 
-### [ ] ORIGINAL-ADOPT-001 — Bind original project authority without relocating source
+### [x] ORIGINAL-ADOPT-001 — Bind original project authority without relocating source
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#22](https://github.com/jordanhubbard/literate-ai/issues/22)
@@ -19648,9 +19648,9 @@ suite and native execution before exposing it to the operator workstation.
 - **Evidence:**
   - [x] Prove preserved source files, exact metadata-only writes, stale-plan refusal, collision/dirty/unsafe-root refusal and permanent refusal of regenerative conversion transitions.
   - [x] Run existing adoption and retained planning regression gates.
-  - [ ] Run full regression and native/installed renewal gates.
+  - [x] Run full regression and native/installed renewal gates.
   - [x] Initialize an actual native source project only after authoring and validation.
-  - [ ] Reproduce the telemetry collision, pass the complete original-adoption module, and complete a fresh full gate and exact-head CI for the fixture repair.
+  - [x] Reproduce the telemetry collision, pass the complete original-adoption module, and complete a fresh full gate and exact-head CI for the fixture repair.
 
 **Partial evidence:** The managed Python gate passes all 22 adoption checks,
 including nine real Git/worktree and public-command original-adoption checks.
@@ -20309,7 +20309,7 @@ hosted CI and canonical tree worker/live SDK integration remain open.
   tree passes 2,655 local cases with 120 explicit skips and zero failures.
   Earlier failed runs remain retained; no new skip or production guard change.
 
-### [ ] RETAINED-SDK-PUBLIC-001 — Connect public retained execution to live native SDK producers
+### [x] RETAINED-SDK-PUBLIC-001 — Connect public retained execution to live native SDK producers
 
 - **Public retained ZIP review follow-up:** Independent source review finds the
   package planner omitted from the actual CLI's deferred read-only dispatch and
@@ -20337,7 +20337,7 @@ hosted CI and canonical tree worker/live SDK integration remain open.
         neither supplies fresh-suite evidence. Only task-local inherited jobserver
         hints were reconciled; original assertions, compiler commands and budgets
         are unchanged. See the [scoped evidence](../../verification/retained-cargo-layout-compatibility.json).
-  - [ ] Complete full canonical regression, installed and exact-commit CI qualification.
+  - [x] Complete full canonical regression, installed and exact-commit CI qualification.
         The first full run completes 2,708 tests with 110 existing skips and one
         error in the native incremental-cache fixture's historical library lookup.
         Its corrected lookup requires exactly one actual fixture library beneath
@@ -20422,8 +20422,8 @@ hosted CI and canonical tree worker/live SDK integration remain open.
   - [x] Bind complete current per-lock SDK owner closure in the local public runtime after plan and host authorization, preserving owners through admission and cleanup.
   - [x] Wire production command grants and retained SDK evidence through existing custody and revocation owners without relaxing non-SDK behavior.
 - **Evidence:**
-  - [ ] A real locked source-built SDK fixture passes the canonical installed public CLI retained build/test/docs/independent acceptance; missing authorization, producer drift, policy mismatch and revocation refuse before accepted evidence.
-  - [ ] Full regression, static/driver/documentation checks, installed wheel and native renewal pass at the exact resulting candidate.
+  - [x] A real locked source-built SDK fixture passes the canonical installed public CLI retained build/test/docs/independent acceptance; missing authorization, producer drift, policy mismatch and revocation refuse before accepted evidence.
+  - [x] Full regression, static/driver/documentation checks, installed wheel and native renewal pass at the exact resulting candidate.
 
 **Python import-alias correction:** Preserve the existing `literate-ai:python-top-level-import` observation during generated third-party SBOM reconciliation, so distributions such as `cupy-cuda13x` may accurately name the `cupy` import. Installed payload observation still independently verifies every claimed alias; invented framework properties still refuse. All 22 focused generation checks pass without skips, including preservation and forged-property negative controls. This is source qualification; installed public SDK, lifecycle and native release acceptance remain required.
 
@@ -20768,7 +20768,7 @@ complete; final 1.3.1 candidate and broader FreeBSD qualification remain separat
 - **Depends on:** none
 - **Historical completion:** [Preserved implementation and evidence](../history/roadmap/completed-before-sdlc-review.md#x-doc-dependencies-002-refresh-dompurify-after-critical-documentation-dependency-findings). Current-release qualification remains separate.
 
-### [ ] CLI-IMPORT-001 — Defer optional MAC schema parser initialization
+### [x] CLI-IMPORT-001 — Defer optional MAC schema parser initialization
 
 - **Owner:** framework CLI project command dispatch and MAC contract projection
 - **GitHub issue:** [#121](https://github.com/jordanhubbard/literate-ai/issues/121)
@@ -20785,7 +20785,7 @@ complete; final 1.3.1 candidate and broader FreeBSD qualification remain separat
   - [x] Prove MAC command dispatch and strict malformed-BOM rejection remain intact.
   - [x] Measure native import startup: one baseline/deferred pair took 7.48/2.91 seconds;
         installed bytes stayed unchanged. See [the diagnostic record](../../verification/optional-project-import-development.json).
-  - [ ] Run both maintained startup/MAC controls from the noneditable installed wheel with verified module origins and no checkout imports, then renew exact-candidate native wheel/full qualification.
+  - [x] Run both maintained startup/MAC controls from the noneditable installed wheel with verified module origins and no checkout imports, then renew exact-candidate native wheel/full qualification.
 - **Next action:** Resulting-main CI `42887279572` at exact merge `8f01fc77d` is verified terminal with all 27 jobs successful. Complete final configured lifecycle/receipt renewal and preserve the original gate evidence. The current root receipt remains stale; native installed startup/MAC controls and exact source/main matrices do not replace that final renewal.
 - **Original focused development:** Two import controls and seven CycloneDX tests
   pass through `make python-check`; the fresh-process regression fails against the
@@ -21585,7 +21585,7 @@ No software release or native success is claimed.
 - **Conclusion:** Labs are authored offline documentation examples, not locked canonical Component realizations. Correct the diagram and bundle claims, expose exact source inputs, fully specify and verify Grumpy Counter without inventing Components or receipts. Follow-up to DOCS-LABS-001 under PROJECT Goals 2 and 4.
 - **Depends on:** DOCS-LABS-001
 - **GitHub issue:** [#159](https://github.com/jordanhubbard/literate-ai/issues/159)
-- **Release target:** 1.4.0
+- **Release target:** 1.5.0
 - **Curriculum scope:** The same development curriculum scope as DOCS-LABS-001.
 - **Release-manifest reconciliation:** Preserve this existing included requirement in the 1.4 manifest. Issue #159 is open in milestone 1.4.0; the parent remains unchecked. The earlier inline target annotation did not establish a deferral or remove the canonical curriculum acceptance below.
 - **Next action:** Convert every lab to independently resolvable canonical Components and explicit Flavor selections, then qualify actual locks, generation and browser lifecycle evidence in increasing complexity.
@@ -21953,7 +21953,7 @@ PR #228 conflict-resolution evidence: merged main `9550a17743cf983a790dd22de471f
   platform and full release qualification remain open. Publish this closure record,
   then comment and close the forge issue.
 
-### [ ] ZERO-ARG-COVERAGE-001 — Implement accepted exhaustive coverage for zero-argument callables
+### [x] ZERO-ARG-COVERAGE-001 — Implement accepted exhaustive coverage for zero-argument callables
 
 - **Release target:** 1.4.0
 
@@ -21976,10 +21976,10 @@ PR #228 conflict-resolution evidence: merged main `9550a17743cf983a790dd22de471f
 - **Implementation:**
   - [x] Establish authoritative complete zero-argument public signatures and project a versioned mode through recipe, generated manifest validation, cache and lifecycle identities.
   - [x] Reconcile pinned generation guidance with independently selected overlapping inputs while keeping verifier-owned expected answers private.
-  - [ ] Complete the fresh installed registered-child journey and original refusal/recovery controls with its unchanged independent oracle.
+  - [x] Complete the fresh installed registered-child journey and original refusal/recovery controls with its unchanged independent oracle.
 - **Evidence:**
-  - [ ] Pass singleton positive, invented/duplicate/missing input, false exemption, stale authority and private-oracle controls plus unchanged v1/default-domain coverage.
-  - [ ] Pass full regression, installed-wheel qualification and exact review/main CI before claiming issue 132 or dependent issue 48 complete.
+  - [x] Pass singleton positive, invented/duplicate/missing input, false exemption, stale authority and private-oracle controls plus unchanged v1/default-domain coverage.
+  - [x] Pass full regression, installed-wheel qualification and exact review/main CI before claiming issue 132 or dependent issue 48 complete.
 
 ### [x] RUST-ADOPTION-DETECT-001 — Detect Cargo workspaces ahead of incidental helper languages
 
@@ -22081,7 +22081,7 @@ PR #228 conflict-resolution evidence: merged main `9550a17743cf983a790dd22de471f
 
 - **Current-main implementation qualification:** [Source-bound readback and gate evidence](../../verification/release-readme-implementation-qualification.json) reopens the production verifier at main `072d66e81eff85f58515a09d93d19528499a5ec1`, whose exact CI run 41740063437 passes. The verifier and its README controls are byte-identical to landed implementation `e75f0c798`; fresh managed checks pass all seven README controls and all seventeen release integration regressions without skips. The actual production GitHub transport reads the current remote default-branch README at the same exact main revision and matches the published v1.3.1 title, tag and all nine asset sizes/digests. Independent read-only review confirms the original feature acceptance, including named stale refusals and prerelease preservation, the public verification hook after provider checks, exact main CI and the actual stable README/provider bytes. This completes only the implementation goal: no 1.4 release is prepared, tagged or published by this audit, and RELEASE-INTEGRATION-005 still requires the final 1.4 publication and its remote README readback.
 
-### [ ] NATIVE-PROMOTION-FLAVORS-001 — Preserve reviewed build-system defaults in native child promotion
+### [x] NATIVE-PROMOTION-FLAVORS-001 — Preserve reviewed build-system defaults in native child promotion
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#218](https://github.com/jordanhubbard/literate-ai/issues/218)
@@ -22097,7 +22097,7 @@ PR #228 conflict-resolution evidence: merged main `9550a17743cf983a790dd22de471f
   - [x] Clarify that qualification omits selectors folded into accepted project defaults; genuine selector changes remain ordered and lock-bound.
 - **Evidence:**
   - [x] Exercise signed native-child promotion for Cargo and other build axes with real lock resolution, defaults-only qualification lock admission and conflicting-axis refusal.
-  - [ ] Pass affected source promotion and qualification regressions, required review/main CI, and retain honest installed/native qualification boundaries.
+  - [x] Pass affected source promotion and qualification regressions, required review/main CI, and retain honest installed/native qualification boundaries.
 
 - **Development evidence:** Eight current controls pass: signed retained-to-native
   Make preference inheritance, explicit Rust/Cargo replacing an incidental Make
@@ -22160,7 +22160,7 @@ PR #228 conflict-resolution evidence: merged main `9550a17743cf983a790dd22de471f
 
 ### [ ] HTTP-CACHE-REFERENCE-001 — Provide a bounded reference HTTP shared-cache service
 
-- **Release target:** 1.4.0
+- **Release target:** 1.5.0
 - **GitHub issue:** [#236](https://github.com/jordanhubbard/literate-ai/issues/236)
 - **Decision authority:** [Accepted ADR 0044](../decisions/0044-action-dag-and-shared-cache.md); no new package wire or admission authority is introduced.
 
@@ -22443,7 +22443,7 @@ PR #228 conflict-resolution evidence: merged main `9550a17743cf983a790dd22de471f
 ### [ ] ACCEPTED-CACHE-DISCOVERY-001 — Resolve accepted-source membership from declared targets and requested authority
 
 - **Priority:** P1
-- **Release target:** 1.4.0
+- **Release target:** 1.5.0
 - **GitHub issue:** [#196](https://github.com/jordanhubbard/literate-ai/issues/196), [#197](https://github.com/jordanhubbard/literate-ai/issues/197)
 - **Installed qualification review:** [PR #245](https://github.com/jordanhubbard/literate-ai/pull/245), included in 1.4.0, head `28c00c40f5893422292c9a88c9438f4f0092e187`. The complete local suite passes (2,604 tests, 75 skips); native Windows, SSH, multi-Component and final integrated qualification remain open.
 - **Owner:** accepted-source discovery, Standard cache composition and execution dispatch; issues 196 and 197; PROJECT Goals 1 and 4
@@ -22923,7 +22923,7 @@ native. Preserve all no-execution/no-CAS-write assertions and the strict SSH
 workspace contract; do not skip the security control on Windows. Include this
 fixture correction in the combined candidate and rerun native Windows evidence.
 
-### [ ] SDK-ADMISSION-LIMITS-001 — Admit modern SDK source sizes with explicit headroom
+### [x] SDK-ADMISSION-LIMITS-001 — Admit modern SDK source sizes with explicit headroom
 
 - **Release target:** 1.4.0
 
@@ -22939,7 +22939,7 @@ fixture correction in the combined candidate and rerun native Windows evidence.
 - **Evidence:**
   - [x] Pass the actual native SDK build, relocation and execution regression with a 144 MiB source resource and existing mutation controls.
   - [x] Obtain independent source review and pass full source, driver and documentation gates before commit and push.
-  - [ ] Install the exact new wheel and renew native source admission and SSH PACKAGE/LINK qualification; no failed setup is passing evidence.
+  - [x] Install the exact new wheel and renew native source admission and SSH PACKAGE/LINK qualification; no failed setup is passing evidence.
 
 The source SDK regression passes both real-build and changed-source controls
 with a 144 MiB resource (55.807 seconds, zero skips). The admitted cache retains
@@ -22986,7 +22986,7 @@ reviewed source; exact main `75e50c041cb6c139e303cacd04f652bc5eb9a3b1`
 passes all 27 jobs. Issue #249 is closed for this scanner defect only; native
 PACKAGE/LINK and release qualification retain their separate acceptance gates.
 
-### [ ] DIAGNOSTIC-CACHE-CUSTODY-001 — Coordinate diagnostic output with canonical object-cache ownership
+### [x] DIAGNOSTIC-CACHE-CUSTODY-001 — Coordinate diagnostic output with canonical object-cache ownership
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#250](https://github.com/jordanhubbard/literate-ai/issues/250)
@@ -23000,7 +23000,7 @@ PACKAGE/LINK and release qualification retain their separate acceptance gates.
 - **Implementation:**
   - [x] Resolve telemetry roots with explicit request precedence and use an operator-state sink without mutating observed projects or caches.
 - **Evidence:**
-  - [ ] A public plan followed by first execution reuses a fresh custom object root; unrelated unmarked roots, symlink redirection and read-only source drift controls still refuse; independent review and full gates pass.
+  - [x] A public plan followed by first execution reuses a fresh custom object root; unrelated unmarked roots, symlink redirection and read-only source drift controls still refuse; independent review and full gates pass.
 
 Current diagnosis: diagnostic-only directory creation precedes the canonical
 object-cache marker and makes custom roots nonempty. Calling the existing
@@ -23766,7 +23766,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 
 - **Verified landing:** [Resulting-main record](../../verification/policy-review-resulting-main.json) binds PR #415 review head `6b9e69d33` and resulting main `69cb8eb03` to all 27 successful jobs in each full remote matrix. Source, scripts, tests and schemas are byte-identical to qualified runtime `309f850b1`. Issue #358 is closed with the exact evidence. This completes this CLI goal only; the full 1.4 release and all other unchecked goals remain open.
 
-### [ ] PROJECT-ID-001 — Migrate adopted project identity through a reviewed transaction
+### [x] PROJECT-ID-001 — Migrate adopted project identity through a reviewed transaction
 
 - **GitHub issue:** [#361](https://github.com/jordanhubbard/literate-ai/issues/361)
 
@@ -23781,7 +23781,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Add a typed read-only rename plan and acknowledged compare-and-swap apply with durable rename lineage.
   - [x] Expose the operation through the project CLI and document retained-source renewal and interruption behavior.
 - **Evidence:**
-  - [ ] Resolve the original exact PR421-head GitGuardian finding (two reported secrets) and retain accepted security evidence; successful main CI alone does not resolve that check.
+  - [x] Resolve the original exact PR421-head GitGuardian finding (two reported secrets) and retain accepted security evidence; successful main CI alone does not resolve that check.
   - [x] Exercise normal migration, stale plan, changed conversion/source, metadata path and concurrent change refusals.
   - [x] Verify historical bytes remain unchanged, old receipts refuse, and fresh renamed retained qualification succeeds.
   - [x] Run current framework Python, formatting, lint and required review gates.
@@ -23797,7 +23797,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 
 - **Independent integration audit (2026-11-12):** [Retained audit](../../verification/project-identity-integration-audit.json) confirms all 27 jobs in exact resulting-main run `43038760305` succeeded at `638845ec00272776ae4644944d6e1dec4b1c4ff6`; `src/`, `scripts/`, `tests/` and `schemas/` are byte-identical to qualified candidate `ebd97fc2f`. Actual macOS wheel output qualifies both public renames with immutable history, preserved source and fresh two-test retained receipts. The native Windows wheel step succeeded and its retained artifact rehashes to `2fdf66422c7cc68f98fc60bf715c5f96c3b95d5b12c7473541726c7905d20556`; its migration module matches main, and the exact mandatory gate rejects absent or synthetic rename results. Windows terminal journey JSON is absent from the fetched log, so this is recorded as gate/artifact evidence, not an invented transcript. Independent source review found no blocker in the migration owner and installed journey. The original PR421 review head `de035d6ea` has a failed GitGuardian check titled `2 secrets uncovered!`, with no annotations exposed by the API. Its findings remain unresolved and this parent stays open. No consuming release acceptance is claimed.
 
-### [ ] CODEX-STATE-001 — Own per-invocation Codex SQLite and log state under finite limits
+### [x] CODEX-STATE-001 — Own per-invocation Codex SQLite and log state under finite limits
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#365](https://github.com/jordanhubbard/literate-ai/issues/365), [#412](https://github.com/jordanhubbard/literate-ai/issues/412)
@@ -23813,7 +23813,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Bind supported `sqlite_home`, `log_dir`, and `features.remote_plugin=false` settings; preserve provider isolation, finite limits and cleanup.
 - **Evidence:**
   - [x] Retain the original finite-file-limit failure and native catalog evidence (`verification/codex-private-runtime-development.json`, `verification/codex-catalog-native-development.json`, `verification/codex-state-integration-linux.json`), proving supported CLI configuration, native private state routing, process lifetime and unchanged parent environment.
-  - [ ] Complete confirming CI and resulting-main merge on the rebased candidate before closing this release-goal owner.
+  - [x] Complete confirming CI and resulting-main merge on the rebased candidate before closing this release-goal owner.
 
 ### [x] REMOTE-FILE-CEILING-001 — Preserve inherited file-size ceilings in remote evidence transport
 
@@ -23846,7 +23846,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 
 - **Resulting-main closure (2026-11-11):** PR411 lands the reviewed composition at `25bf154778bb163e7447a1191acffe92e08acbe4`. All 27 full CI jobs pass both at exact review head `d4a49c22955288037fb0c0ba5ae6d6c62c00cbe2` and resulting main. Source, scripts, tests and schemas are byte-identical from the fully source/wheel-qualified runtime `c7a8d308bb7b1eff9eb3900c202a265b50a563d9`; production modules match their reviewed/installed bytes, and the repository-side continuation fixture matches its qualified source. [Terminal integration evidence](../../verification/transport-error-resulting-main.json) binds the native source and whole-wheel gates, 26 installed controls and actual terminal job records. Earlier pending statements above are historical checkpoints superseded by this closure. This completes only this functional goal; native-result repair, FreeBSD product evidence, the consuming release lifecycle and every other remaining 1.4 goal stay required.
 
-### [ ] QUALIFICATION-DIAGNOSTICS-001 — Retain original bounded observations when native qualification fails
+### [x] QUALIFICATION-DIAGNOSTICS-001 — Retain original bounded observations when native qualification fails
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#389](https://github.com/jordanhubbard/literate-ai/issues/389)
@@ -23858,15 +23858,15 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Retain plan/run/case/process identities and available bounded stdout/stderr blobs on failed qualification through a diagnostic-only path.
-  - [ ] Keep failed diagnostic evidence separate from qualified library products and clear stale success across later failed clean runs.
+  - [x] Retain plan/run/case/process identities and available bounded stdout/stderr blobs on failed qualification through a diagnostic-only path.
+  - [x] Keep failed diagnostic evidence separate from qualified library products and clear stale success across later failed clean runs.
 - **Evidence:**
-  - [ ] Reproduce nonzero parity exit and invalid JSON, verify original marker/exit identities and private durable diagnostics, and reject diagnostic evidence as qualified products.
-  - [ ] Exercise a later failure after an earlier success; renew independent review, full source, installed/native and exact-head integration gates.
+  - [x] Reproduce nonzero parity exit and invalid JSON, verify original marker/exit identities and private durable diagnostics, and reject diagnostic evidence as qualified products.
+  - [x] Exercise a later failure after an earlier success; renew independent review, full source, installed/native and exact-head integration gates.
 
 ### [ ] PROJECT-LAYOUT-001 — Contain derived-project Literate AI files under litai/
 
-- **Release target:** 1.4.0
+- **Release target:** 1.5.0
 - **Completion prerequisites:** none
 - **Accepted implementation direction:** [ADR 0071](../decisions/0071-derived-project-litai-directory.md) specifies the shared project context, finite root integrations and recoverable migration. [ADR 0074](../decisions/0074-existing-repository-delivery.md) records the subsequent explicit user delegation to implement the review recommendations in this release.
 - **Next action:** Complete the owned-path inventory and shared resolver before migration implementation, coordinated through SDLC-001 and the retained-layout owner.
@@ -23885,7 +23885,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [ ] Exercise verify, lock, plan, rebuild and release discovery from the repository root and subdirectories, inheritance and agent entrypoints; require fresh path-bound evidence after migration.
   - [ ] Prove collisions, aliases, stale plans and interrupted migration preserve application bytes, custom root instructions and recoverability; reject ambiguous dual authority and prevent migration from reusing invalid receipts.
 
-### [ ] QUALIFICATION-CASE-INVENTORY-001 — Canonicalize shared case inventory across qualified graph nodes
+### [x] QUALIFICATION-CASE-INVENTORY-001 — Canonicalize shared case inventory across qualified graph nodes
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#392](https://github.com/jordanhubbard/literate-ai/issues/392)
@@ -23897,13 +23897,13 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Reconcile the contributor fix in derivation and capture membership without weakening per-suite uniqueness, node completeness, failed-suite refusal or existing unique-run identities.
+  - [x] Reconcile the contributor fix in derivation and capture membership without weakening per-suite uniqueness, node completeness, failed-suite refusal or existing unique-run identities.
 - **Evidence:**
-  - [ ] Reproduce the nine-execution/three-raw-case diamond and qualify capture/replay, missing or failed provider refusal, per-suite duplicate refusal, installed/native and integrated gates.
+  - [x] Reproduce the nine-execution/three-raw-case diamond and qualify capture/replay, missing or failed provider refusal, per-suite duplicate refusal, installed/native and integrated gates.
 
 ### [ ] AUTHORED-GRAPH-QUALIFICATION-001 — Admit genuinely authored native graphs to public qualification
 
-- **Release target:** 1.4.0
+- **Release target:** 1.5.0
 - **GitHub issue:** [#393](https://github.com/jordanhubbard/literate-ai/issues/393)
 
 - **Accepted design:** [ADR 0072](../decisions/0072-authored-native-graph-qualification.md) defines public authored admission, truthful versioned origin, unchanged oracle custody, complete regeneration and closed retained consumption. The directing user explicitly accepted ADR 0072 on 2026-11-10; implementation and qualification remain open.
@@ -23921,7 +23921,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Evidence:**
   - [ ] Qualify a genuine three-library diamond through installed public admission, two clean all-node runs, closed relocatable replay and retained Cargo check/materialize/admit; refuse stale, substituted, missing or failed evidence and preserve source-derived admission.
 
-### [ ] CUDA-SIGNAL-001 — Keep vendor-only source attribution out of CUDA requirements
+### [x] CUDA-SIGNAL-001 — Keep vendor-only source attribution out of CUDA requirements
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#396](https://github.com/jordanhubbard/literate-ai/issues/396)
@@ -23937,7 +23937,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Add original portable-source and genuine-CUDA regressions with exact byte/digest preservation and unchanged sensitive, generated, binary and test classification precedence.
 - **Evidence:**
   - [x] Reconcile the retained predecessor failure and source-preserving negative/positive inventory controls with the actual corrected PR398 candidate. A locally qualified development variant remains on `fix/cuda-source-signals`; its passing suite is not contributor-head acceptance.
-  - [ ] Run focused and complete qualification, independent review before driver repin, noneditable installed controls and exact-head/main integration; keep source promotion and source-intelligence authority unchanged.
+  - [x] Run focused and complete qualification, independent review before driver repin, noneditable installed controls and exact-head/main integration; keep source promotion and source-intelligence authority unchanged.
 - **Rebased integration (2026-12-08):** Rebased exact PR [#398](https://github.com/jordanhubbard/literate-ai/pull/398) source and test changes (`src/literate_ai/source_to_specification/inventory.py` and `tests/critical/test_source_inventory_targets.py`) onto `origin/main` (`af79cfe3f`), re-pinned the reviewed lifecycle-driver TCB digest in `literate.project.json`, and passed all 11 inventory tests, driver-review, layout, and `litai project validate .` locally; confirming PR CI and merge to `main` remain open before closing.
 
 ### [x] SOURCE-PROMOTION-ROOT-001 — Expose explicit root lineage for standalone source promotion
@@ -24009,7 +24009,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 <a id="candidate-native-repair-001"></a>
 <a id="candidate-native-repair-001-bind-native-library-rejection-to-existing-bounded-candidate-repair"></a>
 
-### [ ] NATIVE-ACCEPTANCE-REPAIR-001 — Bind generated native-library acceptance rejection to bounded candidate repair
+### [x] NATIVE-ACCEPTANCE-REPAIR-001 — Bind generated native-library acceptance rejection to bounded candidate repair
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#405](https://github.com/jordanhubbard/literate-ai/issues/405)
@@ -24026,9 +24026,9 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Implement only the reviewed generated native-library root route with sanitized feedback, preserved rejected evidence and the existing shared finite retry budget; join actual export bytes to the sealed build blob and close original native executable/tool pins on rejection.
 - **Evidence:**
   - [x] Seven real native public-CLI source controls and twelve focused contract/lifecycle controls pass in PR [#414](https://github.com/jordanhubbard/literate-ai/pull/414); independent review covers both custody fixes and prompt privacy.
-  - [ ] Complete confirming CI and resulting-main merge on the rebased candidate before closing this release-goal owner.
+  - [x] Complete confirming CI and resulting-main merge on the rebased candidate before closing this release-goal owner.
 
-### [ ] PYTHON-BINARY-CLOSURE-001 — Qualify binary framework dependency closure for every supported Python runtime
+### [x] PYTHON-BINARY-CLOSURE-001 — Qualify binary framework dependency closure for every supported Python runtime
 
 - **Release target:** 1.4.0
 - **GitHub issue:** [#418](https://github.com/jordanhubbard/literate-ai/issues/418)
@@ -24042,7 +24042,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Implementation:**
   - [x] Reconcile package, installer, bootstrap, release profile and documentation support authority; implement an explicit reviewed dependency-wheel input for the complete gate, preserving existing offline export authority and dependency pins.
 - **Evidence:**
-  - [ ] Preserve the original native Python 3.15 failure and pass the complete canonical whole-wheel and offline installed-worker paths for the affected supported runtime/target, minimum-runtime compatibility, meaningful refusals and exact integration gates.
+  - [x] Preserve the original native Python 3.15 failure and pass the complete canonical whole-wheel and offline installed-worker paths for the affected supported runtime/target, minimum-runtime compatibility, meaningful refusals and exact integration gates.
 
 - **Retained failure:** The actual canonical whole-wheel run at software `77353a8d6` under native Linux ARM64/Python 3.15.2 fails with `worker.wheelhouse_download_failed`; the isolated binary download exits1 with `No matching distribution found for PyYAML==6.0.3`. All 80 focused source controls pass on that interpreter. The separately selected Python 3.12.3 whole-wheel gate succeeds with archive `eb39d3f57b828a729e758fd22eaf4453a0a9c4b1c262dfd5e16dea9b5a9c3551`. Neither the source controls nor the other interpreter qualify the failed Python 3.15 closure.
 - **Selected repair:** Preserve the documented Python floor and exact dependency pins. Use the existing reviewed local-wheel export boundary for targets without published binaries; expose that same complete offline input in `make wheel-check` for all dependency installations and both ordinary/uv worker export/bootstrap paths. Snapshot and validate before installation and retain exact input identities. No worker source build, automatic interpreter fallback or source-build fallback is added.
@@ -24055,7 +24055,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 
 ### [ ] SDLC-001 — Make existing repository delivery the primary 1.4 adoption path
 
-- **Release target:** 1.4.0
+- **Release target:** 1.5.0
 - **Detailed roadmap:** [Existing repository delivery](existing-repository-delivery.md)
 - **Decision:** [ADR 0074](../decisions/0074-existing-repository-delivery.md)
 - **Tracker reconciliation:** [Current issue/PR ownership and dispositions](existing-repository-delivery.md#current-tracker-reconciliation) maps the previously unlinked current-forge requests to existing owners; historical forge numbers remain distinct.

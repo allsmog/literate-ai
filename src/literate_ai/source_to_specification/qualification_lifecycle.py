@@ -1016,6 +1016,17 @@ class QualificationLifecycleRunner:
                     "lifecycle node omits strict source, index, build, test, or "
                     "acceptance evidence",
                 )
+        for node in nodes:
+            node_case_ids = [
+                case.case_identity
+                for case in node.generated_test_evidence.cases  # type: ignore[union-attr]
+            ]
+            if len(set(node_case_ids)) != len(node_case_ids):
+                _error(
+                    "qualification_lifecycle.duplicate_suite_case",
+                    "generated test suite must not repeat case identities within "
+                    "one Component",
+                )
         generated_total = sum(
             len(node.generated_test_evidence.cases)  # type: ignore[union-attr]
             for node in nodes
@@ -1040,9 +1051,11 @@ class QualificationLifecycleRunner:
             ),  # type: ignore[union-attr]
             ordered(node.generated_test_evidence.identity for node in nodes),  # type: ignore[union-attr]
             ordered(
-                case.case_identity
-                for node in nodes
-                for case in node.generated_test_evidence.cases  # type: ignore[union-attr]
+                {
+                    case.case_identity
+                    for node in nodes
+                    for case in node.generated_test_evidence.cases  # type: ignore[union-attr]
+                }
             ),
             ordered(node.acceptance_evidence.identity for node in nodes),  # type: ignore[union-attr]
             ordered(item.identity for item in membership.cache_decisions),

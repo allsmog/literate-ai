@@ -162,7 +162,11 @@
         "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "HTTP-CACHE-REFERENCE-001"
+        "id": "HTTP-CACHE-REFERENCE-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "HOST-PROBE-ALIAS-001",
@@ -190,7 +194,11 @@
         "id": "ADOPT-FAILURE-DIAGNOSTICS-001"
       },
       {
-        "id": "ACCEPTED-CACHE-DISCOVERY-001"
+        "id": "ACCEPTED-CACHE-DISCOVERY-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "WORKTREE-002",
@@ -363,13 +371,21 @@
         "id": "QUALIFICATION-DIAGNOSTICS-001"
       },
       {
-        "id": "PROJECT-LAYOUT-001"
+        "id": "PROJECT-LAYOUT-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "QUALIFICATION-CASE-INVENTORY-001"
       },
       {
-        "id": "AUTHORED-GRAPH-QUALIFICATION-001"
+        "id": "AUTHORED-GRAPH-QUALIFICATION-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "CUDA-SIGNAL-001"
@@ -390,13 +406,25 @@
         "id": "PYTHON-BINARY-CLOSURE-001"
       },
       {
-        "id": "LAB-AUTHORITY-001"
+        "id": "LAB-AUTHORITY-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "SDLC-001"
+        "id": "SDLC-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
-        "id": "ADOPT-CLI-001"
+        "id": "ADOPT-CLI-001",
+        "disposition": "defer",
+        "to": "1.5.0",
+        "approved_by": "user",
+        "approval_reference": "verification/1.4.0-approved-deferrals.json"
       },
       {
         "id": "WORKER-001",
@@ -478,6 +506,27 @@
       },
       {
         "id": "WORKER-001"
+      },
+      {
+        "id": "HTTP-CACHE-REFERENCE-001"
+      },
+      {
+        "id": "PROJECT-LAYOUT-001"
+      },
+      {
+        "id": "ADOPT-CLI-001"
+      },
+      {
+        "id": "SDLC-001"
+      },
+      {
+        "id": "AUTHORED-GRAPH-QUALIFICATION-001"
+      },
+      {
+        "id": "ACCEPTED-CACHE-DISCOVERY-001"
+      },
+      {
+        "id": "LAB-AUTHORITY-001"
       }
     ]
   }
