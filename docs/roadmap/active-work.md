@@ -23800,20 +23800,20 @@ implementation, policy weakening, qualification or issue closure is recorded her
 ### [ ] CODEX-STATE-001 — Own per-invocation Codex SQLite and log state under finite limits
 
 - **Release target:** 1.4.0
-- **GitHub issue:** [#365](https://github.com/jordanhubbard/literate-ai/issues/365)
+- **GitHub issue:** [#365](https://github.com/jordanhubbard/literate-ai/issues/365), [#412](https://github.com/jordanhubbard/literate-ai/issues/412)
 
 - **Priority:** P0
 - **Owner:** Framework coding CLI process lifetime and provider command projection
-- **Direction:** Repair issue #365 without changing HOME, authentication, selected provider/model or finite resource limits.
-- **Conclusion:** Own provider-local SQLite and log state for each bounded Codex invocation. Preserve authentication, exact provider/model selection, caller resource ceilings and generated-output custody. Pending implementation and qualification remain in the existing worktree.
+- **Direction:** Repair issues #365 and #412 without changing HOME, authentication, selected provider/model or finite resource limits.
+- **Conclusion:** Own provider-local SQLite and log state and disable the optional remote plugin catalog for each bounded Codex invocation. Preserve authentication, exact provider/model selection, caller resource ceilings and generated-output custody.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Own private Codex runtime-state directories across command, generation and diagnostic child lifetime.
-  - [ ] Bind supported sqlite_home and log_dir settings; preserve provider isolation, finite limits and cleanup.
+  - [x] Own private Codex runtime-state directories across command, generation and diagnostic child lifetime.
+  - [x] Bind supported `sqlite_home`, `log_dir`, and `features.remote_plugin=false` settings; preserve provider isolation, finite limits and cleanup.
 - **Evidence:**
-  - [ ] Retain the original finite-file-limit failure and prove supported CLI configuration, native private state routing, process lifetime and unchanged parent environment.
-  - [ ] Pass focused and full source gates, independent review before driver repin, installed/native finite-profile generation with an explicit operator model, and current-head integration gates.
+  - [x] Retain the original finite-file-limit failure and native catalog evidence (`verification/codex-private-runtime-development.json`, `verification/codex-catalog-native-development.json`, `verification/codex-state-integration-linux.json`), proving supported CLI configuration, native private state routing, process lifetime and unchanged parent environment.
+  - [ ] Complete confirming CI and resulting-main merge on the rebased candidate before closing this release-goal owner.
 
 ### [x] REMOTE-FILE-CEILING-001 — Preserve inherited file-size ceilings in remote evidence transport
 
@@ -24006,6 +24006,9 @@ implementation, policy weakening, qualification or issue closure is recorded her
 
 - **Resulting-main closure (2026-11-11):** PR411 lands the reviewed composition at `25bf154778bb163e7447a1191acffe92e08acbe4`. All 27 full CI jobs pass both at exact review head `d4a49c22955288037fb0c0ba5ae6d6c62c00cbe2` and resulting main. Source, scripts, tests and schemas are byte-identical from the fully source/wheel-qualified runtime `c7a8d308bb7b1eff9eb3900c202a265b50a563d9`; production modules match their reviewed/installed bytes, and the repository-side continuation fixture matches its qualified source. [Terminal integration evidence](../../verification/transport-error-resulting-main.json) binds the native source and whole-wheel gates, 26 installed controls and actual terminal job records. Earlier pending statements above are historical checkpoints superseded by this closure. This completes only this functional goal; native-result repair, FreeBSD product evidence, the consuming release lifecycle and every other remaining 1.4 goal stay required.
 
+<a id="candidate-native-repair-001"></a>
+<a id="candidate-native-repair-001-bind-native-library-rejection-to-existing-bounded-candidate-repair"></a>
+
 ### [ ] NATIVE-ACCEPTANCE-REPAIR-001 — Bind generated native-library acceptance rejection to bounded candidate repair
 
 - **Release target:** 1.4.0
@@ -24014,14 +24017,16 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Priority:** P1
 - **Owner:** Standard generated-candidate attempt chain and packaged independent acceptance; PROJECT Goals 1 and 4
 - **Direction:** Include issue 405: a generated native-library root result mismatch occurs outside the existing bounded candidate-repair loop.
-- **Conclusion:** Review the minimal typed boundary joining exact rejected-package custody to its generated root candidate and existing attempt chain before enabling repair. Reuse the shared finite budget and changed-request/fresh-workspace rules; keep private oracle material, arbitrary native stderr, authority/custody/deadline failures and retained/original source outside repair eligibility. New capability design requires ADR review under ADR0006 if the existing accepted repair authority does not cover that boundary.
+- **Contributor alias and history:** `CANDIDATE-NATIVE-REPAIR-001` was the contributor's original work ID in [PR #414](https://github.com/jordanhubbard/literate-ai/pull/414). It is an alias of this current release-goal owner, not a second issue or independently scheduled deliverable.
+- **Conclusion:** The reviewed implementation joins exact rejected-package custody to the existing attempt chain only for a fresh single-node Rust-v2 generated root. Reuse the shared three-total-candidate budget and changed-request/fresh-workspace rules; keep private oracle material, arbitrary native stderr, authority/custody/deadline failures and retained/original source outside repair eligibility. Final packaged independent acceptance remains required.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Audit existing accepted repair authority and specify/review exact root package-to-attempt custody before implementation.
-  - [ ] Implement only the reviewed generated native-library root route with sanitized feedback, preserved rejected evidence and the existing shared finite retry budget.
+  - [x] Specify and independently review the exact fresh generated root package-to-attempt custody boundary in the existing repair authority.
+  - [x] Implement only the reviewed generated native-library root route with sanitized feedback, preserved rejected evidence and the existing shared finite retry budget; join actual export bytes to the sealed build blob and close original native executable/tool pins on rejection.
 - **Evidence:**
-  - [ ] Prove same-authority fresh-request/workspace repair, complete validation/build/test/execution/acceptance replay, retry exhaustion, terminal custody/original-source failures and no admission on failure through installed public qualification.
+  - [x] Seven real native public-CLI source controls and twelve focused contract/lifecycle controls pass in PR [#414](https://github.com/jordanhubbard/literate-ai/pull/414); independent review covers both custody fixes and prompt privacy.
+  - [ ] Complete confirming CI and resulting-main merge on the rebased candidate before closing this release-goal owner.
 
 ### [ ] PYTHON-BINARY-CLOSURE-001 — Qualify binary framework dependency closure for every supported Python runtime
 

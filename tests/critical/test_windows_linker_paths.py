@@ -178,7 +178,7 @@ else:
         self.assertIn('mkdtemp(prefix="litai-library-test-")', driver)
         self.assertIn('prefix="rust library targets "', library_test)
         self.assertIn('prefix="native Rust verifier "', library_test)
-        self.assertIn('prefix="native Rust verifier seed "', library_test)
+        self.assertIn('prefix="native Rust verifier seed "', harness)
         self.assertIn('name="fixture-library"', library_test)
         self.assertIn('name="litai-library-acceptance"', harness)
         self.assertIn('name="litai-library-acceptance"', execution)
