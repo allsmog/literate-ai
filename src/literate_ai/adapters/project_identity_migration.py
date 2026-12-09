@@ -11,10 +11,12 @@ import hashlib
 import json
 import os
 import stat
+from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from literate_ai._filesystem import stat_is_link_or_reparse
 from literate_ai.adapters.conversion_authority import (
     CONVERSION_AUTHORITY_FILE,
     FilesystemConversionAuthorityStore,
@@ -31,6 +33,7 @@ from literate_ai.adapters.retained_harness_receipts import (
     _load_retained_documents,
     _require_qualified_parity,
 )
+from literate_ai.adapters.retained_project_inputs import _DirectoryAccess
 from literate_ai.adapters.retained_scope_refresh import _members, _safe_path
 from literate_ai.contracts import (
     ContentIdentity,
@@ -63,91 +66,247 @@ def _history_path(root: Path, identity: ContentIdentity) -> Path:
     return _safe_path(root, f"{HISTORY}/{identity.digest}.json")
 
 
+@contextmanager
+def _held_history_directory(root: Path, *, create: bool):
+    """Keep original directory owners through bounded history reads and writes."""
+    directory = root / HISTORY
+    if len(directory.parts) > 1024:
+        _fail("history_invalid", "identity history ancestor closure exceeds its bound")
+    if os.name == "nt":
+        from literate_ai._cache_lock import _Kernel32Windows
+
+        kernel = _Kernel32Windows()
+        with ExitStack() as stack:
+            held = []
+            current = Path(directory.anchor)
+            for name in (None, *directory.parts[1:]):
+                current = current if name is None else current / name
+                if create and current == directory:
+                    current.mkdir(exist_ok=True)
+                metadata = current.lstat()
+                if stat_is_link_or_reparse(metadata) or not stat.S_ISDIR(
+                    metadata.st_mode
+                ):
+                    _fail("history_invalid", "identity history ancestor is indirect")
+                probe = kernel.open_reparse_aware(str(current))
+                try:
+                    expected = kernel.file_identity(probe)
+                    handle = kernel.open_reparse_aware(
+                        str(current), share_delete=False, share_write=False
+                    )
+                    stack.callback(kernel.close, handle)
+                    if kernel.file_identity(handle) != expected:
+                        _fail("history_invalid", "identity history ancestor changed")
+                finally:
+                    kernel.close(probe)
+                if stat_is_link_or_reparse(current.lstat()):
+                    _fail("history_invalid", "identity history ancestor is indirect")
+                held.append((current, handle, expected))
+
+            def require_current():
+                for path, handle, expected in held:
+                    if stat_is_link_or_reparse(path.lstat()):
+                        _fail("history_invalid", "identity history ancestor changed")
+                    probe = kernel.open_reparse_aware(str(path))
+                    try:
+                        if (
+                            kernel.file_identity(handle) != expected
+                            or kernel.file_identity(probe) != expected
+                        ):
+                            _fail(
+                                "history_invalid", "identity history ancestor changed"
+                            )
+                    finally:
+                        kernel.close(probe)
+
+            require_current()
+            yield None, require_current, kernel
+        return
+    if os.name != "posix":
+        _fail("history_invalid", "native identity history custody is unavailable")
+    import resource
+
+    history_parts = Path(HISTORY).parts
+    budget = len(root.parts) + len(history_parts) + 1
+    soft, _ = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if soft != resource.RLIM_INFINITY and budget > max(0, soft - 16):
+        _fail("history_invalid", "identity history descriptor budget is unavailable")
+    access = _DirectoryAccess(root, budget)
+    try:
+        metadata_fd, _ = access.directory(history_parts[:-1])
+        if create:
+            try:
+                os.mkdir(history_parts[-1], 0o700, dir_fd=metadata_fd)
+                os.fsync(metadata_fd)
+            except FileExistsError:
+                pass
+        descriptor, _ = access.directory(history_parts)
+        original = os.fstat(descriptor)
+        expected = (original.st_dev, original.st_ino, original.st_mode)
+
+        def require_current():
+            access.require_current()
+            current = os.fstat(descriptor)
+            if (current.st_dev, current.st_ino, current.st_mode) != expected:
+                _fail("history_invalid", "held identity history directory changed")
+
+        require_current()
+        yield descriptor, require_current, None
+    finally:
+        access.close()
+
+
+def _publish_history(root: Path, identity: ContentIdentity, record: dict[str, Any]):
+    try:
+        _publish_history_owned(root, identity, record)
+    except ProjectIdentityMigrationError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise ProjectIdentityMigrationError(
+            "history_invalid", "identity history storage is missing, unsafe or changed"
+        ) from exc
+
+
+def _publish_history_owned(
+    root: Path, identity: ContentIdentity, record: dict[str, Any]
+):
+    path = _history_path(root, identity)
+    content = canonical_json_bytes(record) + b"\n"
+    if not 0 < len(content) <= 262144:
+        _fail("history_invalid", "identity history record exceeds its bound")
+    with _held_history_directory(root, create=True) as (parent, current, _kernel):
+        current()
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        try:
+            descriptor = os.open(
+                path if parent is None else path.name,
+                flags,
+                0o600,
+                **({} if parent is None else {"dir_fd": parent}),
+            )
+        except FileExistsError:
+            current()
+            return
+        try:
+            remaining = memoryview(content)
+            while remaining:
+                count = os.write(descriptor, remaining)
+                if count <= 0:
+                    raise OSError("identity history write made no progress")
+                remaining = remaining[count:]
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
+        if parent is not None:
+            os.fsync(parent)
+        current()
+
+
 def _read_record(root: Path, identity: ContentIdentity) -> dict[str, Any]:
     path = _history_path(root, identity)
     try:
-        named_before = path.lstat()
-        fd = os.open(
-            path,
-            os.O_RDONLY
-            | getattr(os, "O_NOFOLLOW", 0)
-            | getattr(os, "O_NONBLOCK", 0)
-            | getattr(os, "O_BINARY", 0),
-        )
-        try:
-            before = os.fstat(fd)
-            if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= 262144:
-                raise ValueError
-            content = os.read(fd, 262145)
-            after = os.fstat(fd)
-            named = path.lstat()
+        with _held_history_directory(root, create=False) as (parent, current, kernel):
+            named_before = (
+                path.lstat()
+                if parent is None
+                else os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            )
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            flags |= getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+            if kernel is None:
+                fd = os.open(path.name, flags, dir_fd=parent)
+            else:
+                import msvcrt
 
-            def stamp(s):
-                return (
-                    s.st_dev,
-                    s.st_ino,
-                    s.st_mode,
-                    s.st_size,
-                    s.st_mtime_ns,
-                    s.st_ctime_ns,
-                    s.st_nlink,
+                handle = kernel.open_reparse_aware(
+                    str(path), share_delete=False, share_write=False
                 )
+                try:
+                    fd = msvcrt.open_osfhandle(handle, flags)
+                except BaseException:
+                    kernel.close(handle)
+                    raise
+            try:
+                before = os.fstat(fd)
+                if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= 262144:
+                    raise ValueError
+                content = os.read(fd, 262145)
+                after = os.fstat(fd)
+                named = (
+                    path.lstat()
+                    if parent is None
+                    else os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+                )
+                current()
 
-            # Windows fstat and lstat can expose different ctime meanings.
-            # Preserve change detection within each observer; bind their file
-            # identity with the conversion store's native Windows fallback.
+                def stamp(s):
+                    return (
+                        s.st_dev,
+                        s.st_ino,
+                        s.st_mode,
+                        s.st_size,
+                        s.st_mtime_ns,
+                        s.st_ctime_ns,
+                        s.st_nlink,
+                    )
+
+                # Windows fstat and lstat can expose different ctime meanings.
+                # Preserve change detection within each observer; bind their file
+                # identity with the conversion store's native Windows fallback.
+                if (
+                    len(content) != before.st_size
+                    or stamp(before) != stamp(after)
+                    or stamp(named_before) != stamp(named)
+                    or (before.st_size, before.st_mtime_ns)
+                    != (named.st_size, named.st_mtime_ns)
+                    or not _named_file_matches(path, fd, before)
+                ):
+                    raise ValueError
+            finally:
+                os.close(fd)
+            record = json.loads(content)
             if (
-                len(content) != before.st_size
-                or stamp(before) != stamp(after)
-                or stamp(named_before) != stamp(named)
-                or (before.st_size, before.st_mtime_ns)
-                != (named.st_size, named.st_mtime_ns)
-                or not _named_file_matches(path, fd, before)
+                content != canonical_json_bytes(record) + b"\n"
+                or canonical_identity(record) != identity
             ):
                 raise ValueError
-        finally:
-            os.close(fd)
-        record = json.loads(content)
-        if (
-            content != canonical_json_bytes(record) + b"\n"
-            or canonical_identity(record) != identity
-        ):
-            raise ValueError
-        if set(record) != {
-            "schema",
-            "previous_state",
-            "from_project_id",
-            "to_project_id",
-            "project_definition_identity",
-            "source_identity",
-            "historical_evidence",
-            "authority_identity",
-        }:
-            raise ValueError
-        if record["schema"] != RECORD_SCHEMA:
-            raise ValueError
-        previous = ConversionAuthorityState.from_dict(record["previous_state"])
-        if (
-            previous.project_id != record["from_project_id"]
-            or previous.project_id == record["to_project_id"]
-        ):
-            raise ValueError
-        if previous.release_authority != "original-source":
-            raise ValueError
-        for key in (
-            "project_definition_identity",
-            "source_identity",
-            "authority_identity",
-        ):
-            ContentIdentity.parse_uri(record[key])
-        if (
-            not isinstance(record["historical_evidence"], dict)
-            or not record["historical_evidence"]
-        ):
-            raise ValueError
-        for item in record["historical_evidence"].values():
-            ContentIdentity.parse_uri(item)
-        return record
+            if set(record) != {
+                "schema",
+                "previous_state",
+                "from_project_id",
+                "to_project_id",
+                "project_definition_identity",
+                "source_identity",
+                "historical_evidence",
+                "authority_identity",
+            }:
+                raise ValueError
+            if record["schema"] != RECORD_SCHEMA:
+                raise ValueError
+            previous = ConversionAuthorityState.from_dict(record["previous_state"])
+            if (
+                previous.project_id != record["from_project_id"]
+                or previous.project_id == record["to_project_id"]
+            ):
+                raise ValueError
+            if previous.release_authority != "original-source":
+                raise ValueError
+            for key in (
+                "project_definition_identity",
+                "source_identity",
+                "authority_identity",
+            ):
+                ContentIdentity.parse_uri(record[key])
+            if (
+                not isinstance(record["historical_evidence"], dict)
+                or not record["historical_evidence"]
+            ):
+                raise ValueError
+            for item in record["historical_evidence"].values():
+                ContentIdentity.parse_uri(item)
+            current()
+            return record
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise ProjectIdentityMigrationError(
             "history_invalid",
@@ -285,15 +444,7 @@ def apply_project_identity_migration(
             )
         identity = ContentIdentity.parse_uri(plan["record_identity"])
         history = _history_path(project.root, identity)
-        history.parent.mkdir(parents=True, exist_ok=True)
-        if not history.exists():
-            try:
-                with history.open("xb") as stream:
-                    stream.write(canonical_json_bytes(plan["record"]) + b"\n")
-                    stream.flush()
-                    os.fsync(stream.fileno())
-            except FileExistsError:
-                pass
+        _publish_history(project.root, identity, plan["record"])
         _read_record(project.root, identity)
         # Recheck the full input closure after history publication, before the
         # one state mutation. Interrupted history-only attempts earn no authority.
