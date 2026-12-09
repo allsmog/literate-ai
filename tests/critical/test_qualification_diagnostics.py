@@ -80,7 +80,8 @@ class QualificationDiagnosticTests(unittest.TestCase):
                 if later_run and ordinal == 0
                 else (
                     "import json,os,sys,time\n"
-                    'sys.stdout.buffer.write((json.dumps({"pid":os.getpid()})+"\\n").encode())\n'
+                    'payload = (json.dumps({"pid": os.getpid()}) + "\\n").encode()\n'
+                    "sys.stdout.buffer.write(payload)\n"
                     "sys.stdout.buffer.flush()\n"
                     'sys.stderr.buffer.write(b"original-timeout-marker\\n")\n'
                     "sys.stderr.buffer.flush()\n"
@@ -88,7 +89,8 @@ class QualificationDiagnosticTests(unittest.TestCase):
                 )
                 if timeout
                 else (
-                    'import sys\nsys.stderr.buffer.write(b"original-parity-marker\\n")\n'
+                    "import sys\n"
+                    'sys.stderr.buffer.write(b"original-parity-marker\\n")\n'
                     "sys.stderr.buffer.flush()\n"
                     + (
                         'print("invalid JSON")\n'
