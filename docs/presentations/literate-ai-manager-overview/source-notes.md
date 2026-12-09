@@ -1,5 +1,53 @@
 # Factual claim ledger
 
+## 1.4.0 edition candidate (2026-12-08)
+
+This is the major/minor document-pair regeneration required before the `1.4.0` cut.
+Tag `v1.3.1` is already published. This edition describes implemented 1.4.0 candidate
+authority on `main` and `cursor/1.4-convergence-batch-2`; it does not claim that tag
+`v1.4.0` is already published and does not grant release authority. The stable Google
+Workspace resources retain the 1.3.0 edition until explicit account-bound publication
+and export-back verification succeed.
+
+Counts re-verified against current 1.4.0 source authority:
+
+- Makefile `RELEASE_GATES` is **12** names: `repository-layout-check`,
+  `public-export-check`, `python-check`, `lint`, `openspec-check`,
+  `documentation-check`, `installed-e2e`, `wheel-check`, `install-check`,
+  `installed-project-e2e`, `samples`, `test-receipt-current`.
+- Language Flavors: **9** (`lang-cpp`, `lang-elixir`, `lang-go`, `lang-javascript`,
+  `lang-python`, `lang-rust`, `lang-swift`, `lang-typescript`, `lang-zig`).
+- Build-system Flavors: **6** (`build-bazel`, `build-cargo`, `build-cmake`,
+  `build-make`, `build-mix`, `build-repo-man`).
+- Concrete OS Flavors: **4** (`os-freebsd`, `os-linux`, `os-macos`, `os-windows`,
+  alongside shared `os-base`).
+- Package-provider Flavors: **10** (`package-apt`, `package-brew`, `package-cargo`,
+  `package-chocolatey`, `package-conan`, `package-npm`, `package-pip`, `package-pkg`,
+  `package-winget`, `package-zip`). Hex remains a `build-mix` toolchain constraint and
+  checksum-pinned dependency input, not a package-provider Flavor.
+
+Implemented 1.4.0 slices verified on candidate authority:
+
+- Bounded Codex runtime state and remote catalog isolation (`CODEX-STATE-001`) plus
+  lazy MAC schema loading in ordinary project commands (`CLI-IMPORT-001`).
+- Native Rust candidate repair loops (`NATIVE-ACCEPTANCE-REPAIR-001`) and structured
+  parity diagnostics on qualification failure preserving `ComponentAcceptanceError`
+  codes (`QUALIFICATION-DIAGNOSTICS-001`).
+- Cross-Component generated test-case inventory deduplication with per-suite duplicate
+  refusal (`QUALIFICATION-CASE-INVENTORY-001`), bounded per-module timing export across
+  release evidence, and CUDA target signal separation (`CUDA-SIGNAL-001`).
+- Reviewed project-identity migration (`PROJECT-ID-001`), non-editable wheel
+  `install-check` qualification (`project_command_imports`, `project_identity_migration`,
+  `operator_golden_paths`, `source_admission_lifecycle`, `worker_runtime` offline
+  wheelhouse, `retained_catalog_discovery`, `html_observability`, `tree_html`, and
+  `evidence_signature_primitives`), and pre-CI worker qualification via aligned
+  `workers.json` entries.
+
+Explicitly deferred to 1.5.0 (`verification/1.4.0-approved-deferrals.json`, operator
+approved): multi-worker FreeBSD HTTP cache reference qualification, full authored-graph
+qualification, accepted-cache discovery across successive retained revisions,
+observation-cost/scale-limit tuning, and broader existing-repository adoption flows.
+
 ## 1.3.0 edition publication (2026-10-24)
 
 The stable Google Workspace pair was updated in place from exact source revision

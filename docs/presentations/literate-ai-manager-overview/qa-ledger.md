@@ -1,5 +1,32 @@
 # QA ledger
 
+## 2026-12-08 1.4.0 runtime-isolation, native-repair, and qualification-diagnostics edition accepted (local)
+
+- Regenerated both required members after reconciling the 1.4.0 contribution sweep
+  and recording explicit operator-approved 1.4.0 → 1.5.0 deferrals
+  (`verification/1.4.0-approved-deferrals.json`). Revalidated live repository counts:
+  Makefile `RELEASE_GATES` 15 → 12, OS families 3 → 4 (`os-freebsd` added), package
+  providers 9 → 10 (`package-pkg` added), languages 9, build systems 6.
+- Updated slides 4, 19, 20, 23, and 25 plus narrative section 8.1.3 to record
+  bounded Codex runtime state and remote catalog isolation, native Rust candidate
+  repair loops, structured qualification parity diagnostics, cross-Component case
+  deduplication, bounded per-module timing export, CUDA signal separation, and
+  reviewed project-identity migration while keeping multi-worker FreeBSD LAN cache,
+  authored-graph qualification, accepted-cache discovery, and observation/scale work
+  explicitly deferred to 1.5.0.
+- Independent document-pair acceptance passed all 11 scenarios: 26 slides at
+  1280×720, zero escaping elements, zero overlapping text-bearing frames, notes on
+  26/26 slides, 73 narrative headings with no skipped level, no unresolved
+  placeholders, and no credential material (`_build/literate-ai-manager-overview/acceptance.json`).
+- Visually inspected the complete 26-slide contact sheet and full-resolution slides
+  4, 19, 23, and 25 (`_build/literate-ai-manager-overview/rendered-slides/`). No
+  clipping, overflow, overlap, or contrast defects remain.
+- Local artifact identities:
+  - PPTX: `sha256:032cb6e72db54dfe1c74b7c9bd6c1fe98b16d0d6b1b8dba007d27037f977dcde`
+  - DOCX: `sha256:36ad70c28543c8b58de8ff7d40015fc115dfaa7998f32b44b058236abc80ca06`
+- Google Workspace preflight, in-place publication, export-back verification, and the
+  release-bound publication receipt remain pending active `gcloud` operator login.
+
 ## 2026-10-24 1.3.0 retained-source and native-custody edition published
 
 - Regenerated both required members after the 1.3 contribution sweep reached a

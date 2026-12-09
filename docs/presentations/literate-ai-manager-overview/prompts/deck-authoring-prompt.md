@@ -4,13 +4,14 @@ Create a visual, evidence-led Google Slides presentation for Literate-AI that se
 
 Remove audience-specific sections and repeated restatements of the same lifecycle claim.
 Let product results, shown artifacts, and operating consequences carry the story. Make
-the deck aspirational and investment-oriented: on the 1.1 scheduler, shared-cache,
-Debian-package, native-acceptance, worktree-placement, repair, cross-host worker, Mix,
-and forge foundation, 1.3 adds reviewed original-source first binding, target-bound
-Python source projection, FreeBSD worker and target foundations, native SDK tree
-custody, and retained execution hardening. Complete FreeBSD platform admission, Windows
-ARM64 realization, production DAG/LAN-cache qualification, remote package custody, and
-remaining retained-project native acceptance stay outside the completed claims.
+the deck aspirational and investment-oriented: on the 1.3 retained-source,
+native-custody, repair, cross-host worker, Mix, and forge foundation, 1.4 adds bounded
+Codex runtime state and remote catalog isolation, native Rust candidate repair loops,
+structured qualification diagnostics, cross-Component case deduplication, bounded
+per-module timing export, CUDA signal separation, and reviewed project-identity
+migration. Multi-worker FreeBSD HTTP cache qualification, authored-graph qualification,
+accepted-cache discovery across revisions, observation/scale tuning, and broader
+existing-repository adoption flows stay outside the completed claims (deferred to 1.5.0).
 
 Carry mechanism with every claim. The audience must be able to reconstruct how the system works, not only that its authors believe it works. Show the durable authority itself—a real specification excerpt beside its generated interface, a real execution plan, a real receipt. Explain the identities a generation key binds and deliberately refuses to bind, the invalidation blast radius that follows, the layered provider-before-consumer scheduling, the exact predicate under which generated source may be reused, what happens when a gate fails, and what never crosses the model-egress boundary. Group these as a labeled technical sequence.
 
@@ -20,7 +21,7 @@ Use only current Literate-AI implementation evidence. Show the real sample appli
 arbitrary Component DAG, exact CLI surface, and parallel cross-platform fan-out. Do not
 use a specification-only successor project as product implementation evidence.
 
-For the 1.3.0 edition, keep the implemented 1.2, 1.1, and 1.0
+For the 1.4.0 edition, keep the implemented 1.3, 1.2, 1.1, and 1.0
 operator/release boundaries, 0.9 multi-entrypoint lifecycle, durable
 frontend/API/collector/cache portfolio, platform-owned configuration paths, and
 tuple-specific native installation SBOMs visible. Add executable release closure:
@@ -28,13 +29,13 @@ contribution sweeps, document-pair preflight, and Standard lifecycle rebind. Add
 implemented doctor/status/onboard front door, explicit brownfield authority stages,
 and release-candidate-wheel golden path. Keep
 private endpoints and credentials out of every artifact, and distinguish configured
-worker inventory from passing evidence. Keep the 1.1 scheduler/cache, real local
-Debian package, native CLI, native gRPC, and worktree-placement slices, and add the
-implemented 1.3 original-source binding, target-bound Python projection, FreeBSD
-identity, SDK tree-custody, and retained-execution slices. Do not claim complete
-FreeBSD platform admission, Windows ARM64 realization, production command/SSH DAG
-composition, real LAN cache qualification, remote native-package custody, or complete
-retained-project native acceptance as shipped, and do not call the 1.3 candidate published before
+worker inventory from passing evidence. Keep the 1.3 retained-source, native-custody,
+repair, worker, Mix, and forge slices, and add the implemented 1.4 bounded Codex runtime
+isolation, native Rust candidate repair, qualification diagnostics, cross-Component case
+inventory deduplication, bounded per-module timing export, CUDA signal separation, and
+reviewed identity migration slices. Do not claim multi-worker FreeBSD HTTP cache
+qualification, authored-graph qualification, accepted-cache discovery across revisions,
+or observation/scale tuning as shipped, and do not call the 1.4 candidate published before
 the release and independent published verification succeed.
 
 Include a clearly titled **Release Policy** section in the release-engineering sequence.

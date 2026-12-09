@@ -142,18 +142,18 @@ def build() -> Path:
     core = doc.core_properties
     core.title = "Literate-AI: the application foundry"
     core.author = "Literate AI maintainers"
-    core.subject = "1.3.0 edition narrative member of component://literate-ai/literate-ai-overview"
+    core.subject = "1.4.0 edition narrative member of component://literate-ai/literate-ai-overview"
 
     heading(doc, 1, "Literate-AI: the application foundry")
     body(
         doc,
-        "This is the 1.3.0 edition of the narrative member of "
+        "This is the 1.4.0 edition of the narrative member of "
         "component://literate-ai/literate-ai-overview. It is the comprehensive technical "
         "account that accompanies the 26-slide presentation built from deck-specification.md. "
         "Both members share the factual ledger in source-notes.md and must not diverge on a "
         "shared claim. This edition is the major/minor regeneration required before the "
-        "1.3.0 cut. Tag v1.2.0 is already published; this document describes implemented "
-        "candidate authority, does not claim that v1.3.0 is already published, and does "
+        "1.4.0 cut. Tag v1.3.1 is already published; this document describes implemented "
+        "candidate authority, does not claim that v1.4.0 is already published, and does "
         "not grant release authority.",
     )
 
@@ -558,7 +558,7 @@ def build() -> Path:
         "regenerate, independently verify, preflight, publish, and export back the terminal "
         "document pair using one explicit active gcloud account. Authority: "
         "docs/decisions/0034-continuous-evidence-bound-release-closure.md. This edition does "
-        "not claim that tag v1.3.0 is already published.",
+        "not claim that tag v1.4.0 is already published.",
     )
     heading(doc, 2, "Gates that remember where they stopped")
     heading(doc, 3, "Fail-fast, checkpointed, content-fingerprinted resume")
@@ -576,13 +576,12 @@ def build() -> Path:
     )
     body(
         doc,
-        "The Makefile RELEASE_GATES list is fifteen names: repository-layout-check, "
-        "public-export-check, python-check, lint, format-check, openspec-check, documentation-check, "
-        "driver-review, skills-check, installed-e2e, wheel-check, install-check, "
-        "installed-project-e2e, samples, test-receipt-current. 1.2 added "
-        "public-export-check, so an organization-internal reference in tracked files fails "
-        "the release gate instead of surfacing only at export. There is no codegraph-ready "
-        "gate.",
+        "The Makefile RELEASE_GATES list is twelve names: repository-layout-check, "
+        "public-export-check, python-check, lint, openspec-check, documentation-check, "
+        "installed-e2e, wheel-check, install-check, installed-project-e2e, samples, "
+        "test-receipt-current. public-export-check ensures an organization-internal "
+        "reference in tracked files fails the release gate instead of surfacing only at "
+        "export. There is no codegraph-ready gate.",
     )
     heading(doc, 3, "Why a full clean pass is still required before evidence counts")
     body(
@@ -700,21 +699,24 @@ def build() -> Path:
         "cache authority, real local Debian packages, native CLI and gRPC acceptance, and "
         "repository-owned worktree placement. The 1.2 release added bounded candidate "
         "repair, cross-host action workers, native Mix builds, and forge coordination. The "
-        "1.3 candidate adds reviewed original-source binding, target-bound Python projection, "
-        "FreeBSD worker and target foundations, native SDK tree custody, and retained hardening. The "
+        "1.3 release added reviewed original-source binding, target-bound Python projection, "
+        "FreeBSD worker and target foundations, native SDK tree custody, and retained hardening. "
+        "The 1.4 candidate adds bounded Codex runtime isolation, native Rust candidate repair, "
+        "structured qualification diagnostics, cross-Component case deduplication, bounded "
+        "per-module timing export, CUDA signal separation, and reviewed identity migration. The "
         "next horizon remains investment framing rather than a "
         "measured delivery guarantee.",
     )
     heading(doc, 3, "Operator adoption is now an explicit front door")
     body(
         doc,
-        "Installed 1.3 projects retain the project-independent "
+        "Installed 1.4 projects retain the project-independent "
         "doctor, status over existing authority, lock, receipt, tracker, and host services, "
         "acknowledged create/adopt plans, and explicit wrapped, retained, drafted, and qualified "
         "stages. Original source remains release authority until current regenerative "
         "qualification. A release-candidate-wheel gate proves create through a validated hello "
-        "project and adopt through a current retained receipt. These are implemented candidate "
-        "claims inherited from 1.0, not a claim that v1.3.0 is already published.",
+        "project, adopt through a current retained receipt, and reviewed project-identity "
+        "migration. These are implemented candidate claims, not a claim that v1.4.0 is already published.",
     )
     heading(doc, 3, "Exact scheduling, cache, package, and native acceptance slices")
     body(
@@ -732,40 +734,41 @@ def build() -> Path:
         doc,
         "Those are bounded implemented slices, not a claim of complete production lifecycle "
         "composition. Production command and SSH dispatch, measured real LAN warm-cache "
-        "hits, remote native-package custody, complete synthetic native-CLI lifecycle proof, "
-        "and audited legacy-worktree retirement remain open. Production action-DAG dispatch "
-        "with multi-worker shared-LAN-cache qualification remains deferred to 1.4.",
+        "hits across multi-worker FreeBSD hosts, remote native-package custody, complete "
+        "synthetic native-CLI lifecycle proof, and audited legacy-worktree retirement remain "
+        "deferred to 1.5.0.",
     )
-    heading(doc, 3, "What 1.3 adds: retained source and native custody")
+    heading(doc, 3, "What 1.4 adds: runtime isolation, native repair, and qualification diagnostics")
     body(
         doc,
-        "Reviewed first Standard binding and original-source admission preserve an existing "
-        "receipt policy, historical evidence, and source authority while refusing stale plans, "
-        "policy weakening, and custom executable-driver replacement. These framework paths do "
-        "not by themselves grant retained execution or downstream release admission.",
-    )
-    body(
-        doc,
-        "Target-bound Python source projection keeps original source and requirements intact "
-        "while binding reviewed backend exclusions to exact marker, lock, and source identities. "
-        "FreeBSD worker and target identities, host observations, and native package foundations "
-        "also landed, but complete platform and downstream lifecycle admission remain open.",
+        "Bounded Codex runtime state isolates remote catalog discovery and keeps ordinary "
+        "project commands free of eager MAC schema initialization. Native Rust candidate "
+        "repair loops recover retryable acceptance failures while preserving exact "
+        "ComponentAcceptanceError codes and bounded parity diagnostic evidence when "
+        "qualification fails.",
     )
     body(
         doc,
-        "Versioned SDK tree, alias, hard-link, package-plan, and topology contracts preserve "
-        "exact producer and consumer custody through capture, relocation, inspection, and "
-        "packaging. Retained execution also binds native Windows system context, executable "
-        "intent, captured runtime paths, scoped secondary identities, and current installed "
-        "bytes. Decoding or relocating a tree grants no producer, package, or release admission.",
+        "Cross-Component qualification now enforces per-suite test-case uniqueness while "
+        "deduplicating identical valid generated cases across Components, preserving exact "
+        "generated totals and all suite and evidence identities. Release evidence export "
+        "retains bounded per-module timing summaries, and CUDA inventory analysis keeps "
+        "vendor copyright headers from implying CUDA target requirements.",
     )
     body(
         doc,
-        "The release sweep defers incomplete work rather than promoting partial native evidence. "
-        "Windows diagnostics, observation cost, ACL preflight, and fixture repairs move to "
-        "1.3.1. Complete FreeBSD admission, Windows ARM64 realization, remote native packaging, "
-        "production action-DAG and LAN-cache qualification, and broader retained-project "
-        "contracts move to 1.4.",
+        "Reviewed project-identity migration, non-editable wheel install-check qualification "
+        "(including 39 pinned offline worker distributions, source-admission lifecycle, and "
+        "golden-path create/adopt verification), and pre-CI worker qualification strengthen "
+        "operator release confidence without weakening authority boundaries.",
+    )
+    body(
+        doc,
+        "The 1.4 release sweep keeps scope explicit through recorded, operator-approved "
+        "deferrals (verification/1.4.0-approved-deferrals.json). Multi-worker FreeBSD HTTP "
+        "cache reference qualification, authored-graph qualification, accepted-cache discovery "
+        "across successive retained revisions, observation-cost and scale-limit tuning, and "
+        "broader existing-repository delivery flows move to 1.5.0.",
     )
     heading(doc, 3, "Production containment backends")
     body(
@@ -805,14 +808,14 @@ def build() -> Path:
         "through an explicit retained receipt. Use the next investment cycle for production "
         "containment and operational hardening while preserving the architecture needed for "
         "many. The requested decision is production-hardening investment plus selection of "
-        "that first downstream 1.3 production adoption.",
+        "that first downstream 1.4 production adoption.",
     )
     heading(doc, 2, "Building for the portfolio")
     body(
         doc,
         "Build for the portfolio from the first application: current gates, no shortcuts, "
         "and a regeneratable knowledge system rather than another copied implementation. "
-        "The presentation and this narrative are the 1.3.0 edition of that "
+        "The presentation and this narrative are the 1.4.0 edition of that "
         "argument. They do not grant release authority.",
     )
 
