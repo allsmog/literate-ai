@@ -131,6 +131,12 @@ development (2026-09-10):
 
 ## Current work
 
+AGENT-BOOTSTRAP-001 prepares generated-project setup for 1.5 under Goal 1.
+The contributor bootstrap route is composed with current main, preserving
+project pins, custom instructions and local-tooling exclusions. Forty-one
+focused bootstrap, agent-entrypoint, inventory and update controls pass locally;
+complete installed and integrated acceptance remain open in the active queue.
+
 RELEASE-GATE-VALUE-001 ([#538](https://github.com/jordanhubbard/literate-ai/issues/538))
 audits framework-owned release gates under Goals 1, 4 and 6. The
 [complete inventory](docs/development/release-gates.md) removes redundant and
