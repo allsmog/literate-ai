@@ -661,7 +661,36 @@ tool = json.loads(tool_json)
 export = pathlib.Path(export_value).resolve(strict=True)
 temporary = None
 if language == "python":
-    command = [*tool, str(export / "source" / "main.py"), "--litai-test"]
+    imports = export / ".litai-python-imports" / "site"
+    runner = (
+        "import pathlib,runpy,sys;"
+        "sys.dont_write_bytecode=True;"
+        "entry,imports,*args=sys.argv[1:];"
+        "path=pathlib.Path(entry).resolve(strict=True);"
+        "extra=[str(pathlib.Path(imports).resolve(strict=True))] if imports else [];"
+        "sys.path[:0]=[str(path.parent),*extra];"
+        "sys.argv=[str(path),*args];"
+        "runpy.run_path(str(path),run_name='__main__')"
+    )
+    imports_arg = ""
+    if imports.exists() or imports.is_symlink():
+        if imports.is_symlink() or not imports.is_dir():
+            raise SystemExit("sealed Python library imports are invalid")
+        resolved_imports = imports.resolve(strict=True)
+        if export not in resolved_imports.parents:
+            raise SystemExit("sealed Python library imports escaped artifact")
+        imports_arg = str(resolved_imports)
+    command = [
+        *tool,
+        "-I",
+        "-S",
+        "-B",
+        "-c",
+        runner,
+        str(export / "source" / "main.py"),
+        imports_arg,
+        "--litai-test",
+    ]
 elif language == "javascript":
     command = [*tool, str(export / "source" / "main.js"), "--litai-test"]
 elif language == "elixir":
@@ -675,6 +704,8 @@ else:
     raise SystemExit("unsupported library language")
 try:
     environment = dict(__import__("os").environ)
+    if language == "python":
+        environment.pop("PYTHONPATH", None)
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     if language == "rust":
         native_command = [*tool, "test", "--locked", "--all-targets",
@@ -704,33 +735,21 @@ finally:
 
 
 _STANDARD_LIBRARY_IMPORT_DRIVER = _inline_python_driver(
-    """import base64
-import importlib
-import json
-import pathlib
-import shutil
-import subprocess
-import sys
-import tempfile
-import tomllib
-import zlib
-
-language, tool_json, surface_encoded, export_value, manifest = sys.argv[1:6]
-sys.dont_write_bytecode = True
-tool = json.loads(tool_json)
-surface_json = zlib.decompress(
-    base64.urlsafe_b64decode(surface_encoded)
-).decode("utf-8")
-surface = json.loads(surface_json)
-export = pathlib.Path(export_value).resolve(strict=True)
-source = (export / "source").resolve(strict=True)
-observed = []
-if language == "elixir-mix":
-    ebin = (export / "runtime" / surface["package"] / "ebin").resolve(strict=True)
-    files = sorted(ebin.glob("*.beam"))
-    if not files or export not in ebin.parents:
-        raise RuntimeError("Mix library lacks its exact retained application")
-    script = '''[surface_json, files_json] = System.argv()
+    """import base64,importlib,json,pathlib,shutil,subprocess,sys,tempfile,tomllib,zlib
+language,tool_json,surface_encoded,export_value,manifest=sys.argv[1:6]
+sys.dont_write_bytecode=True
+tool=json.loads(tool_json)
+surface_json=zlib.decompress(base64.urlsafe_b64decode(surface_encoded)).decode("utf-8")
+surface=json.loads(surface_json)
+export=pathlib.Path(export_value).resolve(strict=True)
+source=(export/"source").resolve(strict=True)
+observed=[]
+if language=="elixir-mix":
+ ebin=(export/"runtime"/surface["package"]/"ebin").resolve(strict=True)
+ files=sorted(ebin.glob("*.beam"))
+ if not files or export not in ebin.parents:
+  raise RuntimeError("Mix library lacks its exact retained application")
+ script='''[surface_json, files_json] = System.argv()
 surface = JSON.decode!(surface_json)
 normalize = fn path ->
   expanded = Path.expand(path)
@@ -760,23 +779,24 @@ end)
 IO.puts(JSON.encode!(%{schema: "literate-ai/library-import-observation@1",
   capabilities: seen}))
 '''
-    completed = subprocess.run([*tool, "-e", script, "--", surface_json,
-        json.dumps([str(path) for path in files])], capture_output=True)
-    sys.stdout.buffer.write(completed.stdout)
-    sys.stderr.buffer.write(completed.stderr)
-    raise SystemExit(completed.returncode)
-elif language == "elixir":
-    package_root = (source / surface["package"]).resolve(strict=True)
-    if source not in package_root.parents:
-        raise RuntimeError("Elixir package escaped the exact artifact")
-    files = sorted(package_root.rglob("*.ex"))
-    if not files:
-        raise RuntimeError("Elixir library has no retained module sources")
-    for path in files:
-        if (path.is_symlink() or not path.is_file()
-                or package_root not in path.resolve(strict=True).parents):
-            raise RuntimeError("Elixir library source escaped package authority")
-    script = '''[surface_json] = System.argv()
+ completed=subprocess.run(
+  [*tool,"-e",script,"--",surface_json,json.dumps([str(p) for p in files])],
+  capture_output=True)
+ sys.stdout.buffer.write(completed.stdout)
+ sys.stderr.buffer.write(completed.stderr)
+ raise SystemExit(completed.returncode)
+elif language=="elixir":
+ package_root=(source/surface["package"]).resolve(strict=True)
+ if source not in package_root.parents:
+  raise RuntimeError("Elixir package escaped the exact artifact")
+ files=sorted(package_root.rglob("*.ex"))
+ if not files:
+  raise RuntimeError("Elixir library has no retained module sources")
+ for path in files:
+  if (path.is_symlink() or not path.is_file()
+      or package_root not in path.resolve(strict=True).parents):
+   raise RuntimeError("Elixir library source escaped package authority")
+ script='''[surface_json] = System.argv()
 surface = JSON.decode!(surface_json)
 files = JSON.decode!(IO.read(:stdio, :eof)) |> Enum.map(&Path.expand/1)
 seen = make_ref()
@@ -810,24 +830,29 @@ end)
 IO.puts(JSON.encode!(%{schema: "literate-ai/library-import-observation@1",
   capabilities: seen}))
 '''
-    file_json = json.dumps([str(path.resolve(strict=True)) for path in files])
-    completed = subprocess.run([*tool, "-e", script, "--", surface_json],
-                               input=file_json.encode("utf-8"), capture_output=True)
-    sys.stdout.buffer.write(completed.stdout)
-    sys.stderr.buffer.write(completed.stderr)
-    raise SystemExit(completed.returncode)
-elif language == "python":
-    sys.path.insert(0, str(source))
-    for capability in surface["capabilities"]:
-        module = importlib.import_module(capability["module"])
-        origin = pathlib.Path(module.__file__).resolve(strict=True)
-        if source != origin and source not in origin.parents:
-            raise RuntimeError("library import escaped the exact artifact")
-        for symbol in capability["symbols"]:
-            getattr(module, symbol)
-        observed.append(capability["capability"])
-elif language == "javascript":
-    script = '''const fs=require('fs'),path=require('path');
+ file_json=json.dumps([str(p.resolve(strict=True)) for p in files])
+ completed=subprocess.run([*tool,"-e",script,"--",surface_json],input=file_json.encode("utf-8"),capture_output=True)
+ sys.stdout.buffer.write(completed.stdout)
+ sys.stderr.buffer.write(completed.stderr)
+ raise SystemExit(completed.returncode)
+elif language=="python":
+ p=export/".litai-python-imports/site"
+ if p.exists() or p.is_symlink():
+  r=p.resolve(strict=True)
+  if p.is_symlink() or not p.is_dir() or export not in r.parents:
+   raise RuntimeError("library import escaped the exact artifact")
+  sys.path.insert(0,str(r))
+ sys.path.insert(0,str(source))
+ for capability in surface["capabilities"]:
+  module=importlib.import_module(capability["module"])
+  origin=pathlib.Path(module.__file__).resolve(strict=True)
+  if source!=origin and source not in origin.parents:
+   raise RuntimeError("library import escaped the exact artifact")
+  for symbol in capability["symbols"]:
+   getattr(module,symbol)
+  observed.append(capability["capability"])
+elif language=="javascript":
+ script='''const fs=require('fs'),path=require('path');
 const root=fs.realpathSync(process.argv[1]), surface=JSON.parse(process.argv[2]);
 const packageRoot=fs.realpathSync(path.join(root,'source',surface.package));
 const manifestPath=path.join(packageRoot,'package.json');
@@ -866,50 +891,47 @@ if (JSON.stringify(actualExportKeys)!==JSON.stringify(expectedExportKeys))
   throw Error('library exports map has undeclared entries');
 process.stdout.write(JSON.stringify({schema:'literate-ai/library-import-observation@1',capabilities:seen}));
 '''
-    completed = subprocess.run([*tool, "-e", script, str(export), surface_json],
-                               capture_output=True)
-    sys.stdout.buffer.write(completed.stdout)
-    sys.stderr.buffer.write(completed.stderr)
-    raise SystemExit(completed.returncode)
-elif language == "rust":
-    document = tomllib.loads((export / manifest).read_text(encoding="utf-8"))
-    package_name = document["package"]["name"]
-    if package_name.replace("-", "_") != surface["package"]:
-        raise RuntimeError("Cargo package name differs from locked import authority")
-    temporary = pathlib.Path(tempfile.mkdtemp(prefix="litai-library-import-"))
-    try:
-        uses = []
-        imported_symbols = set()
-        for capability in surface["capabilities"]:
-            for symbol in capability["symbols"]:
-                imported_symbol = (capability["module"], symbol)
-                if imported_symbol not in imported_symbols:
-                    uses.append("use " + capability["module"] + "::" + symbol + ";")
-                    imported_symbols.add(imported_symbol)
-            observed.append(capability["capability"])
-        (temporary / "src").mkdir()
-        dependency_path = json.dumps(str((export / manifest).parent))
-        (temporary / "Cargo.toml").write_text(
-            '[package]\\nname="litai-import-verifier"\\nversion="0.0.0"\\nedition="2021"\\n'
-            + "[dependencies]\\n" + surface["package"] + "={package="
-            + json.dumps(package_name) + ",path=" + dependency_path + "}\\n",
-            encoding="utf-8")
-        (temporary / "src" / "main.rs").write_text(
-            "\\n".join(uses) + "\\nfn main() {}\\n", encoding="utf-8")
-        completed = subprocess.run([*tool, "check", "--quiet", "--offline",
-                                    "--manifest-path", str(temporary / "Cargo.toml"),
-                                    "--target-dir", str(temporary / "target")],
-                                   cwd=temporary, capture_output=True)
-        sys.stderr.buffer.write(completed.stderr)
-        if completed.returncode:
-            raise SystemExit(completed.returncode)
-    finally:
-        shutil.rmtree(temporary, ignore_errors=True)
+ completed=subprocess.run([*tool,"-e",script,str(export),surface_json],capture_output=True)
+ sys.stdout.buffer.write(completed.stdout)
+ sys.stderr.buffer.write(completed.stderr)
+ raise SystemExit(completed.returncode)
+elif language=="rust":
+ document=tomllib.loads((export/manifest).read_text(encoding="utf-8"))
+ package_name=document["package"]["name"]
+ if package_name.replace("-","_")!=surface["package"]:
+  raise RuntimeError("Cargo package name differs from locked import authority")
+ temporary=pathlib.Path(tempfile.mkdtemp(prefix="litai-library-import-"))
+ try:
+  uses=[]
+  imported_symbols=set()
+  for capability in surface["capabilities"]:
+   for symbol in capability["symbols"]:
+    imported_symbol=(capability["module"],symbol)
+    if imported_symbol not in imported_symbols:
+     uses.append("use "+capability["module"]+"::"+symbol+";")
+     imported_symbols.add(imported_symbol)
+   observed.append(capability["capability"])
+  (temporary/"src").mkdir()
+  dependency_path=json.dumps(str((export/manifest).parent))
+  (temporary/"Cargo.toml").write_text(
+   '[package]\\nname="litai-import-verifier"\\nversion="0.0.0"\\nedition="2021"\\n'
+   +"[dependencies]\\n"+surface["package"]+"={package="
+   +json.dumps(package_name)+",path="+dependency_path+"}\\n",encoding="utf-8")
+  (temporary/"src"/"main.rs").write_text(
+   "\\n".join(uses)+"\\nfn main() {}\\n",encoding="utf-8")
+  completed=subprocess.run(
+   [*tool,"check","--quiet","--offline","--manifest-path",
+    str(temporary/"Cargo.toml"),"--target-dir",str(temporary/"target")],
+   cwd=temporary,capture_output=True)
+  sys.stderr.buffer.write(completed.stderr)
+  if completed.returncode:
+   raise SystemExit(completed.returncode)
+ finally:
+  shutil.rmtree(temporary,ignore_errors=True)
 else:
-    raise SystemExit("unsupported library language")
-if language != "javascript":
-    print(json.dumps({"schema":"literate-ai/library-import-observation@1",
-                      "capabilities":observed}, sort_keys=True, separators=(",",":")))
+ raise SystemExit("unsupported library language")
+if language!="javascript":
+ print(json.dumps({"schema":"literate-ai/library-import-observation@1","capabilities":observed},sort_keys=True,separators=(",",":")))
 """
 )
 

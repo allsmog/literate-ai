@@ -23,7 +23,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -2260,15 +2260,28 @@ class LocalStandardLifecyclePorts:
         }
 
     def _write_resolved_sbom(
-        self, plan: StandardComponentBuildPlan, artifact_root: Path
+        self,
+        plan: StandardComponentBuildPlan,
+        artifact_root: Path,
+        *,
+        managed_component_properties: (
+            Mapping[str, Sequence[tuple[str, str]]] | None
+        ) = None,
     ) -> CycloneDxBomBinding:
         if plan.component_revision.uri in self.python_targets:
             observer = self._python_observers[str(artifact_root.resolve())]
             return self._resolve_and_write_sbom(
-                plan, artifact_root, python_observer=observer
+                plan,
+                artifact_root,
+                python_observer=observer,
+                managed_component_properties=managed_component_properties,
             )
         if plan.component_revision.uri not in self.npm_targets:
-            return self._resolve_and_write_sbom(plan, artifact_root)
+            return self._resolve_and_write_sbom(
+                plan,
+                artifact_root,
+                managed_component_properties=managed_component_properties,
+            )
         evidence = self._validated_npm_evidence(plan, artifact_root)
         manifest_digest = evidence["evidence_manifest_digest"]
         assert isinstance(manifest_digest, str)
@@ -2283,6 +2296,7 @@ class LocalStandardLifecyclePorts:
             artifact_root,
             artifact_digest=manifest_digest,
             additional_build_evidence=additional,
+            managed_component_properties=managed_component_properties,
         )
 
     @staticmethod
@@ -2326,6 +2340,9 @@ class LocalStandardLifecyclePorts:
         mix_observer: MixDependencyObserver | None = None,
         native_cargo_graph=None,
         native_cargo_manifest: str | None = None,
+        managed_component_properties: (
+            Mapping[str, Sequence[tuple[str, str]]] | None
+        ) = None,
     ) -> CycloneDxBomBinding:
         source = self.source_trees.evidence(plan.request.source_tree_identity)
         from literate_ai.adapters.native_sdk_dependencies import (
@@ -2443,6 +2460,7 @@ class LocalStandardLifecyclePorts:
                 additional_build_evidence is not None
                 and additional_build_evidence.get("cargo_lifecycle_profile") is True
             ),
+            managed_component_properties=managed_component_properties,
         )
         resolved = resolver.resolve(
             {
@@ -2461,13 +2479,24 @@ class LocalStandardLifecyclePorts:
         artifact_root: Path,
         provider_materials: tuple[dict[str, object], ...],
         process_observation: ContentIdentity,
+        *,
+        managed_component_properties: (
+            Mapping[str, Sequence[tuple[str, str]]] | None
+        ) = None,
     ) -> None:
         manifest_path = artifact_root / _ARTIFACT_MANIFEST
         if manifest_path.exists() or manifest_path.is_symlink():
             raise LocalStandardLifecycleError(
                 "build output occupied the reserved artifact evidence path"
             )
-        resolved_sbom = self._write_resolved_sbom(plan, artifact_root)
+        if managed_component_properties is None:
+            resolved_sbom = self._write_resolved_sbom(plan, artifact_root)
+        else:
+            resolved_sbom = self._write_resolved_sbom(
+                plan,
+                artifact_root,
+                managed_component_properties=managed_component_properties,
+            )
         artifact_tree = self._record_evidence(_local_tree_document(artifact_root))
         observation = self._record_evidence(
             {
@@ -2562,6 +2591,20 @@ class LocalStandardLifecyclePorts:
             )
             binding = self.tool_bindings[phase_binding.toolchain_identity.uri]
             binding.require_unchanged()
+            if phase is not ComponentCommandPhase.BUILD and export_path.is_dir():
+                from literate_ai.adapters.lifecycle.python_libraries import (
+                    IMPORTS_ROOT_DIR,
+                    verify_materialized_python_library_imports,
+                )
+
+                imports_root = export_path / IMPORTS_ROOT_DIR
+                if imports_root.exists() or path_is_link_or_reparse(imports_root):
+                    try:
+                        verify_materialized_python_library_imports(export_path)
+                    except (TypeError, ValueError, OSError) as exc:
+                        raise LocalStandardLifecycleError(
+                            "sealed Python library imports failed verification"
+                        ) from exc
             try:
                 from literate_ai.adapters.standard_project import (
                     native_cpp_cache_contract,
@@ -3870,6 +3913,82 @@ class LocalStandardLifecyclePorts:
                 "JavaScript library import authority unavailable"
             ) from exc
 
+    def _python_library_imports(self, plan, providers, contract):
+        from literate_ai.adapters.lifecycle.python_libraries import (
+            prepare_python_library_imports,
+            require_python_library_source_bom,
+        )
+        from literate_ai.adapters.standard_project import _STANDARD_BUILD_DRIVER
+
+        command = contract.command(ComponentCommandPhase.BUILD).argv
+        if len(command) < 4 or command[2:4] != (
+            _STANDARD_BUILD_DRIVER,
+            "python-tree",
+        ):
+            return None
+        if not providers or not any(
+            self._contract(p.component_revision).is_library for p in providers
+        ):
+            return None
+        try:
+            inputs = self._plan_inputs_by_revision[plan.component_revision.uri]
+            bindings = self.library_consumer_bindings(inputs.intent)
+            if not bindings and not any(
+                self._contract(p.component_revision).is_library for p in providers
+            ):
+                return None
+            python = self.tool_bindings[contract.language_compiler_identity.uri]
+            python.require_unchanged()
+            observed = self._run(
+                (
+                    *python.command,
+                    "-I",
+                    "-S",
+                    "-B",
+                    "-c",
+                    (
+                        "import json,sys;"
+                        "sys.stdout.write(json.dumps(sorted(sys.stdlib_module_names)))"
+                    ),
+                ),
+                cwd=self.object_root,
+                providers=(),
+                binding=python,
+            )
+            python.require_unchanged()
+            if (
+                observed.returncode != 0
+                or observed.stderr
+                or len(observed.stdout.encode("utf-8")) > 65536
+            ):
+                raise ValueError("Python stdlib namespace exceeds its bound")
+            names = json.loads(observed.stdout)
+            if (
+                not isinstance(names, list)
+                or not 1 <= len(names) <= 2048
+                or any(
+                    not isinstance(n, str) or not 1 <= len(n) <= 128 or not n.isascii()
+                    for n in names
+                )
+            ):
+                raise ValueError("Python stdlib namespace unavailable")
+            stdlib_modules = frozenset(names)
+            imports = prepare_python_library_imports(
+                contract,
+                providers,
+                bindings,
+                self.contracts,
+                self.read_artifact_blob,
+                stdlib_modules=stdlib_modules,
+            )
+            custody = self.source_trees.evidence(plan.request.source_tree_identity)
+            require_python_library_source_bom(imports, custody.source_bom_content)
+            return imports
+        except (KeyError, TypeError, ValueError, OSError) as exc:
+            raise LocalStandardLifecycleError(
+                "Python library import authority unavailable"
+            ) from exc
+
     def _build_locked(
         self,
         plan: StandardComponentBuildPlan,
@@ -3905,6 +4024,9 @@ class LocalStandardLifecyclePorts:
         javascript_imports = self._javascript_library_imports(
             plan, provider_artifacts, contract
         )
+        python_imports = self._python_library_imports(
+            plan, provider_artifacts, contract
+        )
         cache_key: dict[str, object] = {
             "schema": "literate-ai/local-standard-build-cache-key@2",
             "command_contract_identity": contract.identity.uri,
@@ -3913,6 +4035,8 @@ class LocalStandardLifecyclePorts:
         }
         if javascript_imports is not None:
             cache_key["javascript_library_imports"] = javascript_imports.identity.uri
+        if python_imports is not None:
+            cache_key["python_library_imports"] = python_imports.identity.uri
         if (
             self.shared_cache is not None
             and self.shared_cache.compiler_tool is not None
@@ -3986,6 +4110,17 @@ class LocalStandardLifecyclePorts:
                         raise LocalStandardLifecycleError(
                             "JavaScript library materialization refused"
                         ) from exc
+                if python_imports is not None:
+                    from literate_ai.adapters.lifecycle.python_libraries import (
+                        materialize_python_library_imports,
+                    )
+
+                    try:
+                        materialize_python_library_imports(python_imports, export_path)
+                    except (TypeError, ValueError, OSError) as exc:
+                        raise LocalStandardLifecycleError(
+                            "Python library materialization refused"
+                        ) from exc
                 for declaration in plan.manifest.export_declarations:
                     _require_generated_export(
                         artifact_workspace / declaration.export_id
@@ -4002,6 +4137,11 @@ class LocalStandardLifecyclePorts:
                 provider_materials,
                 self._process_observation(
                     build_result, phase="build", plan_identity=plan.identity
+                ),
+                managed_component_properties=(
+                    None
+                    if python_imports is None
+                    else python_imports.managed_component_properties
                 ),
             )
             if plan.materialization.native_sdk_input_identities:
@@ -8727,18 +8867,50 @@ class LocalStandardLifecyclePorts:
                 )
             elif oracle.language == "python":
                 # Plain package-tree verifiers have only their sealed export and
-                # the standard library. Wheel and SDK profiles below add their
-                # separately admitted dependency roots through owned drivers.
-                command = (
-                    *binding.command,
-                    "-I",
-                    "-S",
-                    "-B",
-                    str(harness),
-                    str(export),
-                    surface_document,
-                    cases_document,
+                # the standard library. Wheel, sealed Python library imports, and
+                # SDK profiles add their separately admitted dependency roots
+                # through owned drivers.
+                from literate_ai.adapters.lifecycle.python_libraries import (
+                    verify_materialized_python_library_imports,
                 )
+
+                try:
+                    has_python_library_imports = (
+                        verify_materialized_python_library_imports(export)
+                    )
+                except (TypeError, ValueError, OSError) as exc:
+                    raise LocalStandardLifecycleError(
+                        "sealed Python library imports failed verification"
+                    ) from exc
+                if has_python_library_imports:
+                    from .standard_runtime import (
+                        STANDARD_PYTHON_LIBRARY_HARNESS_DRIVER,
+                    )
+
+                    command = (
+                        *binding.command,
+                        "-I",
+                        "-S",
+                        "-B",
+                        "-c",
+                        STANDARD_PYTHON_LIBRARY_HARNESS_DRIVER,
+                        str(export),
+                        str(harness),
+                        str(export),
+                        surface_document,
+                        cases_document,
+                    )
+                else:
+                    command = (
+                        *binding.command,
+                        "-I",
+                        "-S",
+                        "-B",
+                        str(harness),
+                        str(export),
+                        surface_document,
+                        cases_document,
+                    )
             elif oracle.language == "rust":
                 if rust_v2:
                     from literate_ai.adapters.rust_library_harness_execution import (
