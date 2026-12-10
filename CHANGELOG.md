@@ -35,6 +35,12 @@
   route current readers to current setup guidance while retaining the open 1.4
   multi-Component curriculum requirements.
 
+- Centralize retained implementation layout resolution (`retained_layout.py`) with
+  canonical declaration ancestry/completeness custody, read-only selected-placement
+  planning (`--implementation-directory` and `--wrapper-component` under
+  `--profile convert`), and shared scoped atomic metadata publication
+  (`_atomic_publication.py`) (#265).
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers
