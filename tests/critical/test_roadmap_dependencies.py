@@ -219,9 +219,7 @@ class RoadmapDependencyTests(unittest.TestCase):
             manifest = json.loads(
                 (root / "docs/roadmap/goals.json").read_text(encoding="utf-8")
             )
-            manifest["releases"] = {
-                "1.4.0": [{"id": "TASK-123"}, {"id": "TASK-456"}]
-            }
+            manifest["releases"] = {"1.4.0": [{"id": "TASK-123"}, {"id": "TASK-456"}]}
             (root / "docs/roadmap/goals.json").write_text(
                 json.dumps(manifest), encoding="utf-8"
             )
