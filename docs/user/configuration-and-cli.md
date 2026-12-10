@@ -93,6 +93,9 @@ litai render html
 litai render dashboard
 litai render tree
 litai project validate
+litai project layout plan
+litai project layout apply
+litai project layout recover
 litai project lifecycle rebind-standard
 litai project documentation-update
 litai project documentation-review
