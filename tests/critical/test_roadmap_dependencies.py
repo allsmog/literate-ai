@@ -487,6 +487,97 @@ class RoadmapDependencyTests(unittest.TestCase):
                 },
             )
 
+    def test_contained_close_edits_the_framework_queue_only(self):
+        content = (
+            "### [ ] TASK-123 — Work\n\n"
+            "- **Release target:** 1.4.0\n"
+            "- **Implementation:**\n"
+            "  - [x] implement\n"
+            "- **Evidence:**\n"
+            "  - [x] qualify\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            host = root / "docs/roadmap/active-work.md"
+            contained = root / "litai/docs/roadmap/active-work.md"
+            host.parent.mkdir(parents=True)
+            contained.parent.mkdir(parents=True)
+            host.write_text(content, encoding="utf-8")
+            contained.write_text(content, encoding="utf-8")
+            before = host.read_bytes()
+            project = SimpleNamespace(
+                root=root,
+                definition=SimpleNamespace(framework_directory="litai"),
+            )
+            args = SimpleNamespace(
+                project=str(root / "litai" / "docs" / "roadmap"),
+                work_command="close",
+                work_id="TASK-123",
+            )
+            with patch(
+                "literate_ai.cli.work.ProjectConfigurationStore.discover",
+                return_value=project,
+            ):
+                result, status = work_from_args(args)
+            self.assertEqual(status, 0)
+            self.assertEqual(result["path"], "litai/docs/roadmap/active-work.md")
+            self.assertTrue(result["changed"])
+            self.assertEqual(host.read_bytes(), before)
+            self.assertIn(
+                "### [x] TASK-123 — Work", contained.read_text(encoding="utf-8")
+            )
+
+    def test_contained_profile_without_queue_leaves_the_host_backlog(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            host = root / "docs/roadmap/active-work.md"
+            host.parent.mkdir(parents=True)
+            host.write_text("### [ ] TASK-123 — Work\n", encoding="utf-8")
+            before = host.read_bytes()
+            project = SimpleNamespace(
+                root=root,
+                definition=SimpleNamespace(framework_directory="litai"),
+            )
+            args = SimpleNamespace(
+                project=str(root), work_command="close", work_id="TASK-123"
+            )
+            with patch(
+                "literate_ai.cli.work.ProjectConfigurationStore.discover",
+                return_value=project,
+            ):
+                with self.assertRaises(CliFailure) as caught:
+                    work_from_args(args)
+            self.assertEqual(
+                caught.exception.code, "roadmap_work.framework_queue_missing"
+            )
+            self.assertEqual(host.read_bytes(), before)
+
+    def test_framework_queue_inside_a_nested_repository_refuses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            nested = root / "litai" / ".git"
+            nested.mkdir(parents=True)
+            queue = root / "litai/docs/roadmap/active-work.md"
+            queue.parent.mkdir(parents=True)
+            queue.write_text("### [ ] TASK-123 — Work\n", encoding="utf-8")
+            project = SimpleNamespace(
+                root=root,
+                definition=SimpleNamespace(framework_directory="litai"),
+            )
+            args = SimpleNamespace(
+                project=str(root / "litai"),
+                work_command="close",
+                work_id="TASK-123",
+            )
+            with patch(
+                "literate_ai.cli.work.ProjectConfigurationStore.discover",
+                return_value=project,
+            ):
+                with self.assertRaises(CliFailure) as caught:
+                    work_from_args(args)
+            self.assertEqual(caught.exception.code, "roadmap_work.nested_repository")
+            self.assertIn("### [ ] TASK-123", queue.read_text(encoding="utf-8"))
+
     def test_native_rewrite_refuses_unsafe_retained_path_before_writing(self):
         from literate_ai.adapters.harness_inventory import (
             prepare_native_rewrite_program,
