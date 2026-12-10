@@ -730,6 +730,280 @@ def makefile_recipe_is_environment_bound(
     return False
 
 
+_MAKE_DEFAULT_GOAL = re.compile(
+    r"^\s*\.DEFAULT_GOAL\s*(?:::=|:=|\?=|=)\s*(\S+)"
+)
+_MAKE_HELP_GOAL_NAMES = frozenset({"help", "usage"})
+_MAKE_PROVISIONING_GOAL_NAMES = frozenset(
+    {"setup", "bootstrap", "install-deps", "provision"}
+)
+_MAKE_PRINT_COMMANDS = frozenset({"echo", "printf", "cat", "grep", "awk", "sed"})
+
+
+def _makefile_default_goal(text: str) -> str | None:
+    """Return the effective GNU Make default goal for a Makefile, if any."""
+
+    default_goal: str | None = None
+    for raw_line in text.splitlines():
+        stripped = raw_line.split("#", 1)[0].strip()
+        match = _MAKE_DEFAULT_GOAL.match(stripped)
+        if match is not None:
+            default_goal = match.group(1)
+    if default_goal is not None:
+        return default_goal
+    goals = _parse_makefile_goals(text)
+    return next(iter(goals), None)
+
+
+def _makefile_goal_is_help_only(text: str, goal: str) -> bool:
+    """True when `goal` only displays help/usage rather than compiling anything."""
+
+    goals = _parse_makefile_goals(text)
+    current = goal
+    seen: set[str] = set()
+    while current not in seen:
+        seen.add(current)
+        if current.lower() in _MAKE_HELP_GOAL_NAMES:
+            return True
+        entry = goals.get(current)
+        if entry is None:
+            return False
+        prereqs = entry["prereqs"]
+        recipes = [line.strip() for line in entry["recipes"] if line.strip()]
+        if not recipes and len(prereqs) == 1:
+            current = prereqs[0]
+            continue
+        if prereqs or not recipes:
+            return False
+        mentions_help = False
+        for recipe in recipes:
+            cleaned = recipe.lstrip("@-+").strip()
+            if not cleaned or ">" in cleaned:
+                return False
+            first = cleaned.split(None, 1)[0].rsplit("/", 1)[-1]
+            if first not in _MAKE_PRINT_COMMANDS:
+                return False
+            lowered = cleaned.lower()
+            if any(word in lowered for word in ("help", "usage", "target")):
+                mentions_help = True
+        return mentions_help
+    return False
+
+
+def _make_invocation_details(command: str) -> tuple[str | None, tuple[str, ...]]:
+    """Extract Makefile path (if specified via -f) and explicit goal names."""
+
+    tokens = shlex.split(command)
+    rest = tokens[1:]
+    makefile: str | None = None
+    goals: list[str] = []
+    index = 0
+    while index < len(rest):
+        token = rest[index]
+        if token in {"-f", "--file", "--makefile"} and index + 1 < len(rest):
+            makefile = rest[index + 1]
+            index += 2
+            continue
+        if token.startswith("-"):
+            index += 1
+            continue
+        if "=" in token:
+            index += 1
+            continue
+        goals.append(token)
+        index += 1
+    return makefile, tuple(goals)
+
+
+def validate_explicit_build_command(command: str, *, legacy_root: Path) -> str:
+    """Validate one explicitly reviewed retained build command, failing closed."""
+
+    if not isinstance(command, str):
+        raise HarnessBaselineError(
+            "project.convert_build_command_invalid",
+            "explicit retained build command must be a string",
+            {"schema": HARNESS_BASELINE_SCHEMA, "state": "failed", "phases": []},
+        )
+    if any(ch in command for ch in ("\n", "\r", "\x00")):
+        raise HarnessBaselineError(
+            "project.convert_build_command_invalid",
+            "explicit retained build command must be a single line",
+            {"schema": HARNESS_BASELINE_SCHEMA, "state": "failed", "phases": []},
+        )
+    normalized = command.strip()
+    if not normalized or len(normalized) > 1024:
+        raise HarnessBaselineError(
+            "project.convert_build_command_invalid",
+            "explicit retained build command must be non-empty and bounded",
+            {"schema": HARNESS_BASELINE_SCHEMA, "state": "failed", "phases": []},
+        )
+    try:
+        tokens = shlex.split(normalized)
+    except ValueError as exc:
+        raise HarnessBaselineError(
+            "project.convert_build_command_invalid",
+            f"explicit retained build command has invalid shell syntax: {exc}",
+            {"schema": HARNESS_BASELINE_SCHEMA, "state": "failed", "phases": []},
+        ) from exc
+    if not tokens:
+        raise HarnessBaselineError(
+            "project.convert_build_command_invalid",
+            "explicit retained build command must include an executable",
+            {"schema": HARNESS_BASELINE_SCHEMA, "state": "failed", "phases": []},
+        )
+    _require_not_environment_bound(normalized, legacy_root)
+    executable = Path(tokens[0]).name
+    if executable in {"make", "gmake", "mingw32-make"}:
+        selected_file, goals = _make_invocation_details(normalized)
+        makefile_name = selected_file or next(
+            (name for name in _MAKEFILES if (legacy_root / name).is_file()), None
+        )
+        if makefile_name is not None:
+            makefile_path = legacy_root / makefile_name
+            if not makefile_path.is_file():
+                raise HarnessBaselineError(
+                    "project.convert_build_command_invalid",
+                    f"explicit retained build command references missing Makefile: "
+                    f"{makefile_name}",
+                    {
+                        "schema": HARNESS_BASELINE_SCHEMA,
+                        "state": "failed",
+                        "phases": [],
+                    },
+                )
+            make_text = makefile_path.read_text(encoding="utf-8", errors="replace")
+            declared = _parse_makefile_goals(make_text)
+            if not goals:
+                default_goal = _makefile_default_goal(make_text)
+                if default_goal is not None and _makefile_goal_is_help_only(
+                    make_text, default_goal
+                ):
+                    raise HarnessBaselineError(
+                        "project.convert_help_only_build_command",
+                        f"explicit retained build command invokes help-only default "
+                        f"Make target '{default_goal}': {normalized}",
+                        {
+                            "schema": HARNESS_BASELINE_SCHEMA,
+                            "state": "failed",
+                            "phases": [],
+                        },
+                    )
+            else:
+                for goal in goals:
+                    if goal not in declared:
+                        raise HarnessBaselineError(
+                            "project.convert_unknown_build_target",
+                            f"explicit retained build command names undeclared Make "
+                            f"target '{goal}' in {makefile_name}",
+                            {
+                                "schema": HARNESS_BASELINE_SCHEMA,
+                                "state": "failed",
+                                "phases": [],
+                            },
+                        )
+                    if _makefile_goal_is_help_only(make_text, goal):
+                        raise HarnessBaselineError(
+                            "project.convert_help_only_build_command",
+                            f"explicit retained build command invokes help-only Make "
+                            f"target '{goal}': {normalized}",
+                            {
+                                "schema": HARNESS_BASELINE_SCHEMA,
+                                "state": "failed",
+                                "phases": [],
+                            },
+                        )
+                    if goal.lower() in _MAKE_PROVISIONING_GOAL_NAMES:
+                        raise HarnessBaselineError(
+                            "project.convert_provisioning_build_target",
+                            f"explicit retained build command must not select host "
+                            f"provisioning target '{goal}': {normalized}",
+                            {
+                                "schema": HARNESS_BASELINE_SCHEMA,
+                                "state": "failed",
+                                "phases": [],
+                            },
+                        )
+    return normalized
+
+
+def _explicit_build_evidence(command: str, legacy_root: Path, stages: list[dict[str, str]]) -> str:
+    tokens = shlex.split(command)
+    executable = Path(tokens[0]).name if tokens else ""
+    if executable in {"make", "gmake", "mingw32-make"}:
+        selected_file, _ = _make_invocation_details(command)
+        if selected_file and (legacy_root / selected_file).is_file():
+            return selected_file
+        makefile = next(
+            (name for name in _MAKEFILES if (legacy_root / name).is_file()), None
+        )
+        if makefile is not None:
+            return makefile
+    for stage in stages:
+        if stage["id"] == "build":
+            return stage["evidence"]
+    for stage in stages:
+        if stage.get("evidence") and (legacy_root / stage["evidence"]).is_file():
+            return stage["evidence"]
+    return "."
+
+
+def admit_explicit_retained_build_command(
+    inventory: dict[str, object],
+    *,
+    legacy_root: Path,
+    command: str,
+) -> dict[str, object]:
+    """Return a new canonical inventory admitting one explicit reviewed build command.
+
+    Does not mutate `inventory` or invalidate prior receipts recorded under the
+    previous inventory identity.
+    """
+
+    normalized = validate_explicit_build_command(command, legacy_root=legacy_root)
+    stages = [dict(stage) for stage in _inventory_stages(inventory)]
+    evidence = _explicit_build_evidence(normalized, legacy_root, stages)
+    explicit_stage = _stage("build", normalized, evidence)
+    replaced = False
+    for index, stage in enumerate(stages):
+        if stage["id"] == "build":
+            stages[index] = explicit_stage
+            replaced = True
+            break
+    if not replaced:
+        stages.insert(0, explicit_stage)
+    findings = [
+        dict(item)
+        for item in inventory.get("findings", ())
+        if isinstance(item, dict)
+        and item.get("detector_id") != "build-system.explicit-build"
+    ]
+    findings.append(
+        _finding(
+            "build-system.explicit-build",
+            evidence,
+            f"explicit reviewed build command selected: {normalized}",
+        )
+    )
+    commands = _commands_from_stages(stages)
+    required_paths = tuple(
+        stage["evidence"]
+        for stage in stages
+        if stage.get("evidence") and stage["evidence"] != "."
+    )
+    source_scope = capture_retained_source_scope(
+        legacy_root, required_paths=required_paths
+    )
+    return {
+        **inventory,
+        "schema": HARNESS_INVENTORY_SCHEMA,
+        "findings": findings,
+        "commands": commands,
+        "stages": stages,
+        "ci": classify_ci(findings, commands),
+        "source_scope": source_scope,
+    }
+
+
 def _make_goal(command: str) -> str:
     tokens = command.split()
     rest = tokens[1:]
@@ -891,8 +1165,22 @@ def _detect_build_system(
     elif makefile is not None:
         findings.append(_finding("build-system.make", makefile, "GNU Make project"))
         if not repo_locs:
-            stages.append(_stage("build", f"make -f {makefile}", makefile))
             make_text = (root / makefile).read_text(encoding="utf-8", errors="replace")
+            default_goal = _makefile_default_goal(make_text)
+            if default_goal is not None and _makefile_goal_is_help_only(
+                make_text, default_goal
+            ):
+                findings.append(
+                    _finding(
+                        "build-system.make.help-default",
+                        makefile,
+                        f"GNU Make default target '{default_goal}' is help-only and "
+                        "does not prove compilation coverage; pass an explicit "
+                        "non-provisioning --retained-build-command",
+                    )
+                )
+            else:
+                stages.append(_stage("build", f"make -f {makefile}", makefile))
             if _makefile_declares_target(make_text, "test"):
                 stages.append(_stage("test", f"make -f {makefile} test", makefile))
             if _makefile_declares_target(make_text, "package"):
@@ -1097,7 +1385,11 @@ def _detect_release_workflow(root: Path) -> list[dict[str, str]]:
     return findings
 
 
-def inspect_harness(legacy_root: Path) -> dict[str, object]:
+def inspect_harness(
+    legacy_root: Path,
+    *,
+    explicit_build_command: str | None = None,
+) -> dict[str, object]:
     """Return one versioned harness-inventory document for a legacy tree."""
 
     if not legacy_root.is_dir():
@@ -1112,9 +1404,13 @@ def inspect_harness(legacy_root: Path) -> dict[str, object]:
     ]
     source_scope = capture_retained_source_scope(
         legacy_root,
-        required_paths=tuple(stage["evidence"] for stage in stages),
+        required_paths=tuple(
+            stage["evidence"]
+            for stage in stages
+            if stage.get("evidence") and stage["evidence"] != "."
+        ),
     )
-    return {
+    inventory: dict[str, object] = {
         "schema": HARNESS_INVENTORY_SCHEMA,
         "findings": findings,
         "commands": commands,
@@ -1122,6 +1418,13 @@ def inspect_harness(legacy_root: Path) -> dict[str, object]:
         "ci": classify_ci(findings, commands),
         "source_scope": source_scope,
     }
+    if explicit_build_command is not None:
+        return admit_explicit_retained_build_command(
+            inventory,
+            legacy_root=legacy_root,
+            command=explicit_build_command,
+        )
+    return inventory
 
 
 class HarnessBaselineError(RuntimeError):

@@ -807,6 +807,7 @@ def _parser() -> JsonArgumentParser:
     onboard_adopt.add_argument("--baseline-timeout-seconds", type=int)
     onboard_adopt.add_argument("--baseline-diagnostic-chars", type=int)
     onboard_adopt.add_argument("--harness-workspace-link", action="append", default=[])
+    onboard_adopt.add_argument("--retained-build-command", default=None)
     add_design_parser(commands)
     add_shadow_parser(commands)
     add_release_parser(commands)
@@ -1369,6 +1370,15 @@ def _parser() -> JsonArgumentParser:
         help=(
             "with --convert, project an explicit external sibling directory beside "
             "each disposable retained-harness source root; repeat for multiple links"
+        ),
+    )
+    initialize.add_argument(
+        "--retained-build-command",
+        default=None,
+        metavar="COMMAND",
+        help=(
+            "with --convert, explicitly admit one reviewed non-provisioning build "
+            "command (for example when a Makefile default target is help-only)"
         ),
     )
     initialize.add_argument(
