@@ -2365,6 +2365,26 @@ def _parser() -> JsonArgumentParser:
                 "--acknowledge-source-retirement", action="store_true"
             )
             retained.add_argument("--timeout-seconds", type=int, default=900)
+            retained.add_argument(
+                "--registry-source",
+                action="append",
+                default=[],
+                metavar="NAME=URL",
+                help="reviewed Cargo sparse/alternate registry source for v2",
+            )
+            retained.add_argument(
+                "--exclusion-permissions",
+                help="reviewed JSON exclusion authority for v2 excluded targets",
+            )
+            retained.add_argument("--reviewed-exclusion-permissions")
+            retained.add_argument("--exclusion-permissions-size", type=int)
+        else:
+            retained.add_argument(
+                "--tests",
+                help="reviewed v2 test inventory path (required for v2 bindings)",
+            )
+            retained.add_argument("--reviewed-tests")
+            retained.add_argument("--tests-size", type=int)
     project_receipt = project_commands.add_parser("test-receipt")
     project_receipt_commands = project_receipt.add_subparsers(
         dest="test_receipt_command",

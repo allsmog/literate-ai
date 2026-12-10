@@ -125,3 +125,57 @@ binding, workspace plan, gate policy, test inventory, source retirement, consume
 inputs and every successful command observation. Retain that JSON as CI evidence;
 changing consumer source, tools, policy, tests, package bytes, provider authority or
 retirement declaration requires a new receipt.
+
+## Public v2 receiving CLI and Python transaction
+
+Versioned workspace patches, internal scratch ownership, complete streaming input
+custody and typed test protocols use `literate-ai/retained-cargo-binding@2` and
+version-matched v2 plan, gate-policy and test-inventory documents. The CLI
+dispatches strictly by the reviewed binding's exact `schema` field: v1 bindings
+(`literate-ai/retained-library-binding@1`) preserve their v1 wire contracts and
+refuse v2-only options, while v2 bindings (`literate-ai/retained-cargo-binding@2`)
+never coerce into v1 readers and return
+`literate-ai/retained-cargo-provisioning@2` (and on `admit`,
+`literate-ai/retained-cargo-admission-receipt@2`).
+
+For v2 bindings, pass `--tests PATH` on `check`, `materialize` and `admit`
+(with `--reviewed-tests` and `--tests-size` required on `admit` and optional on
+`check`/`materialize`). On `admit`, pass repeatable `--registry-source NAME=URL`
+for custom named registries declared by the reviewed patch graph, and pass
+`--exclusion-permissions PATH --reviewed-exclusion-permissions URI
+--exclusion-permissions-size BYTES` when the reviewed test inventory contains
+permitted `excluded` targets.
+
+The same receiving workflow is exposed directly through the public Python
+adapters:
+
+1. `read_retained_cargo_review_v2` reopens the exact independently reviewed files.
+2. Enter `retained_cargo_wrapper_context_v2(reviewed)`, then enter
+   `reserve_retained_cargo_scratch_v2(context)`. Both context managers must remain
+   live through every later step. The scratch declarations name ignored, absent
+   enclosing member-package and Cargo-output roots. Package destinations must be
+   absent direct children of their enclosing member root; they are not the root
+   itself. Existing output cannot be adopted or reopened by initial provisioning.
+3. `read_retained_cargo_files_v2(reviewed, manifest_state="after",
+   package_state="absent")` binds actual authored inputs and destination absence.
+4. Call `materialize_retained_cargo_archive_v2(files, scratch=scratch,
+   read_current=read_current, read_archive=read_archive, ...)` using
+   `compose_retained_cargo_current_inputs_v2` to join live native provider
+   authority to the reviewed files. Exact package bytes and original source
+   custody are checked around publication; on failure only unchanged owned
+   publications are moved back.
+5. Finish authorized dependency provisioning and exact-command cache warming,
+   then call `read_retained_cargo_execution_inputs_v2(materialized,
+   environment=environment)` to capture the complete workspace, complete
+   `CARGO_HOME`, declared external roots and ancestor Cargo configuration.
+6. `execute_retained_cargo_consumer_v2` verifies native patch-aware metadata
+   before and after the full ordered gates and every reviewed test target under
+   one finite deadline and output budget (`allow_host_execution=True` required).
+7. Durable admission requires `read_retained_cargo_retirement_authority_v2` and
+   `admit_retained_cargo_consumer_v2` with explicit
+   `acknowledge_source_retirement=True`. The typed inventory distinguishes named
+   libtest passes and reviewed ignored cases from custom-harness command success
+   and permitted exclusions; excluded targets record zero executed cases.
+
+Publication and execution alone do not admit a consumer, retire source, prove an
+entire application migrated, or authorize reuse of stale provider authority.
