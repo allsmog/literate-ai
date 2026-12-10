@@ -305,7 +305,7 @@ jobs:
           PYTHONPATH: src
         run: python -m literate_ai.cli release evidence explain --project .
 
-      # platform-smoke: real prefix upgrade plus installation/launcher and native C++.
+      # platform-smoke: installation/launcher, native adoption and native C++.
       # Separate sample-composition cells exercise native make install/uninstall.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.task == 'platform-smoke'
@@ -330,6 +330,8 @@ jobs:
           tests.critical.test_host_install
           tests.critical.test_host_self_update
           tests.e2e.test_cli_build_identity
+          tests.e2e.test_native_project_bootstrap
+          tests.e2e.test_native_bootstrap_publication
           tests.critical.test_guarded_builder.GuardedCppBuilderTests
       - name: Upload smoke diagnostics (not release evidence)
         if: matrix.task == 'platform-smoke' && (always())
