@@ -123,21 +123,38 @@ def selection_from_collection(document: bytes) -> tuple[str, ...]:
     return tuple(nodes)
 
 
+def _pytest_junit_address(node: str) -> list[str]:
+    """Split a node id the way pytest's JUnit writer does.
+
+    Path, ``::`` names, and one outer ``[...]`` parameter stay separate. The
+    parameter text stays opaque. This does not import pytest: a framework
+    source import of ``_pytest`` is an undeclared distribution.
+    """
+
+    path, separator, tail = node.partition("::")
+    if not separator:
+        names = [path]
+        params = None
+    else:
+        name_part, bracket, param_part = tail.partition("[")
+        names = [path, *name_part.split("::")]
+        params = param_part.removesuffix("]") if bracket else None
+    names[0] = names[0].replace("/", ".")
+    if names[0].endswith(".py"):
+        names[0] = names[0][:-3]
+    if params is not None:
+        names[-1] += f"[{params}]"
+    return names
+
+
 def junit_case_identity(node: str) -> tuple[str, str]:
     """The (classname, name) the pinned pytest JUnit writer records for a node.
 
-    Uses pytest's own address mangling, so parametrisation IDs stay opaque.
+    Parametrisation IDs stay opaque, matching pytest's node-id split.
     """
 
-    from _pytest.junitxml import mangle_test_address
-
-    try:
-        names = mangle_test_address(node)
-    except Exception as exc:  # noqa: BLE001 - any parse failure refuses
-        raise ReceiptEvidenceJUnitError(
-            "junit.selection_invalid", f"not a test node ID: {node}"
-        ) from exc
-    if len(names) < 2:
+    names = _pytest_junit_address(node)
+    if len(names) < 2 or any(name == "" for name in names):
         _error("junit.selection_invalid", f"not a test node ID: {node}")
     return ".".join(names[:-1]), names[-1]
 
