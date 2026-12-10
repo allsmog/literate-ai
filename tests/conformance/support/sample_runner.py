@@ -8824,8 +8824,15 @@ def project_test_receipt(
     source_cache_control: RebuildSourceCacheControl | None = None,
     source_cache_decision: RebuildSourceCacheDecision | None = None,
     source_cache_lifecycle_path: Path | None = None,
+    tested_pin_binding_expectation: object | None = None,
 ) -> ProjectTestReceipt:
-    """Collapse one complete passing report into a tiny content-addressed receipt."""
+    """Collapse one complete passing report into a tiny content-addressed receipt.
+
+    With ``tested_pin_binding_expectation`` (the independently derived sample
+    scope, locks, plan and request) the receipt also names its conformance binding,
+    computed by the framework owner before the receipt bytes exist. Without it the
+    receipt is unchanged.
+    """
 
     policy = project_definition.test_receipt_policy
     if policy is None:
@@ -9038,6 +9045,20 @@ def project_test_receipt(
     if total < policy.minimum_test_count:
         raise SampleFailure(
             "conformance report contains fewer tests than project policy requires"
+        )
+    from literate_ai.application.sample_conformance_binding import (
+        sample_test_subject_members,
+        sample_test_suite_members,
+    )
+
+    # The framework-owned consumer recomputes this subject from the report; any
+    # divergence between the two constructions refuses here, in every real run.
+    if (
+        sample_test_subject_members(report) != subject_members
+        or sample_test_suite_members(report) != suite_members
+    ):
+        raise SampleFailure(
+            "conformance subject or suite members diverge from the framework owner"
         )
     suite_identity = canonical_identity(
         {"schema": "literate-ai/sample-test-suite@1", "members": suite_members}
@@ -9356,6 +9377,26 @@ def project_test_receipt(
         raise SampleFailure(
             "conformance receipt does not bind exact source-cache lifecycle membership"
         ) from exc
+    if tested_pin_binding_expectation is not None:
+        from literate_ai.application.sample_conformance_binding import (
+            sample_conformance_binding,
+        )
+
+        binding, _roots = sample_conformance_binding(
+            receipt, report, tested_pin_binding_expectation
+        )
+        receipt = replace(
+            receipt,
+            evidence=tuple(
+                sorted(
+                    (
+                        *receipt.evidence,
+                        ProjectTestEvidence("tested-pin-binding", binding.identity),
+                    ),
+                    key=lambda item: item.kind,
+                )
+            ),
+        )
     return receipt
 
 
