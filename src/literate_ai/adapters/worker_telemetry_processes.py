@@ -23,6 +23,7 @@ from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 
+from literate_ai._filesystem import stat_identity_value
 from literate_ai.contracts._validation import int_value
 from literate_ai.contracts.identity import ContentIdentity, canonical_identity
 
@@ -223,7 +224,10 @@ def _capture_original_launch(process, epoch):
         identity = canonical_identity(
             {
                 "original_observer_epoch": epoch.uri,
-                "native_node": [node.st_dev, node.st_ino],
+                "native_node": [
+                    stat_identity_value(node.st_dev),
+                    stat_identity_value(node.st_ino),
+                ],
                 "instance": secrets.token_hex(32),
             }
         )
