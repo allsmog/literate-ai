@@ -35,6 +35,7 @@ PROJECT_TEST_RECEIPT_FINALIZATION_BOUNDARY = "supported-api-tcb"
 PROJECT_TEST_SUITE_KIND = "test-suite"
 PROJECT_TEST_OUTCOME_PASSED = "passed"
 PROJECT_TEST_RUNNER_EVIDENCE_KIND = "test-runner"
+PROJECT_TEST_TESTED_PIN_BINDING_EVIDENCE_KIND = "tested-pin-binding"
 PROJECT_TEST_EVIDENCE_KINDS = frozenset(
     {
         "build-result",
@@ -58,10 +59,60 @@ PROJECT_TEST_EVIDENCE_KINDS = frozenset(
         "source-sbom",
         "test-report",
         PROJECT_TEST_RUNNER_EVIDENCE_KIND,
+        PROJECT_TEST_TESTED_PIN_BINDING_EVIDENCE_KIND,
         "workspace-admission",
     }
 )
+# A receipt may carry typed tested-pin-binding evidence, but no project receipt
+# policy or Standard lifecycle policy may require it. Only the explicit
+# ``require_tested_pin_binding`` path does; legacy receipts stay valid without it.
+PROJECT_TEST_POLICY_EVIDENCE_KINDS = PROJECT_TEST_EVIDENCE_KINDS - {
+    PROJECT_TEST_TESTED_PIN_BINDING_EVIDENCE_KIND
+}
 MAX_PROJECT_TEST_EVIDENCE = 32
+TESTED_PIN_BINDING_SCHEMA = "urn:literate-ai:schema:v2:tested-pin-binding"
+# Mirrors ``application.pinned_test_dispatch.PinKind`` values without importing the
+# application layer; a test keeps the two sets equal. No kind is added here.
+TESTED_PIN_BINDING_PIN_KINDS = frozenset(
+    {
+        "component",
+        "composition",
+        "documentation-authority",
+        "flavor",
+        "framework-tcb",
+        "skill",
+    }
+)
+TESTED_PIN_BINDING_COVERAGE_UNKNOWN = "unknown"
+# Unknown is the only native-step coverage state any producer can record today.
+TESTED_PIN_BINDING_COVERAGE_STATES = frozenset({TESTED_PIN_BINDING_COVERAGE_UNKNOWN})
+MAX_TESTED_PIN_BINDING_MEMBERS = 4096
+# How a binding's tested receipt subject relates to its pin. Each consumer contract
+# selects exactly one; there is no global subject rule.
+# ``pin``: the receipt subject is the tested pin itself (the roadmap unit contract).
+TESTED_PIN_BINDING_SUBJECT_PIN = "pin"
+# ``standard-aggregate-receipt``: the receipt subject is the Standard lifecycle's
+# aggregate receipt identity, never the pin; the consumer supplies the recomputed
+# aggregate identity.
+TESTED_PIN_BINDING_SUBJECT_STANDARD_AGGREGATE = "standard-aggregate-receipt"
+# ``sample-conformance-subject``: the receipt subject is the framework conformance
+# subject over every sample execution member (Standard and native); the consumer
+# supplies the subject it recomputed from the authenticated report.
+TESTED_PIN_BINDING_SUBJECT_SAMPLE_CONFORMANCE = "sample-conformance-subject"
+TESTED_PIN_BINDING_SUBJECT_CORRESPONDENCES = frozenset(
+    {
+        TESTED_PIN_BINDING_SUBJECT_PIN,
+        TESTED_PIN_BINDING_SUBJECT_STANDARD_AGGREGATE,
+        TESTED_PIN_BINDING_SUBJECT_SAMPLE_CONFORMANCE,
+    }
+)
+# Correspondences whose subject is a recomputed aggregate, never the pin.
+_RECOMPUTED_SUBJECT_CORRESPONDENCES = frozenset(
+    {
+        TESTED_PIN_BINDING_SUBJECT_STANDARD_AGGREGATE,
+        TESTED_PIN_BINDING_SUBJECT_SAMPLE_CONFORMANCE,
+    }
+)
 
 
 def _content_identity(value: Any, path: str) -> ContentIdentity:
@@ -124,7 +175,7 @@ class ProjectTestReceiptPolicy:
                 "ProjectTestReceiptPolicy.required_evidence_kinds",
                 "must be sorted by evidence kind",
             )
-        unknown = set(self.required_evidence_kinds) - PROJECT_TEST_EVIDENCE_KINDS
+        unknown = set(self.required_evidence_kinds) - PROJECT_TEST_POLICY_EVIDENCE_KINDS
         if unknown:
             fail(
                 "ProjectTestReceiptPolicy.required_evidence_kinds",
@@ -754,10 +805,390 @@ class ProjectTestReceiptFinalizedCandidate:
         )
 
 
+def _optional_content_identity(value: Any, path: str) -> ContentIdentity | None:
+    if value is None:
+        return None
+    return _content_identity(value, path)
+
+
+def _optional_content_identity_uri(value: Any, path: str) -> ContentIdentity | None:
+    if value is None:
+        return None
+    return _content_identity_uri(value, path)
+
+
+def _identity_set(values: Any, path: str, label: str) -> tuple[ContentIdentity, ...]:
+    if not isinstance(values, tuple):
+        fail(path, "must be a tuple")
+    if len(values) > MAX_TESTED_PIN_BINDING_MEMBERS:
+        fail(path, f"must contain at most {MAX_TESTED_PIN_BINDING_MEMBERS} {label}")
+    for index, identity in enumerate(values):
+        _content_identity(identity, f"{path}[{index}]")
+    uris = tuple(identity.uri for identity in values)
+    unique(uris, path, label)
+    if uris != tuple(sorted(uris)):
+        fail(path, "must use canonical identity order")
+    return values
+
+
+@dataclass(frozen=True, slots=True)
+class TestedPinBindingParticipant:
+    """One participant pin of a tested-pin binding and its exact lock identity."""
+
+    pin_identity: ContentIdentity
+    lock_identity: ContentIdentity
+
+    def __post_init__(self) -> None:
+        _content_identity(self.pin_identity, "TestedPinBindingParticipant.pin_identity")
+        _content_identity(
+            self.lock_identity, "TestedPinBindingParticipant.lock_identity"
+        )
+
+    def to_dict(self) -> dict[str, str]:
+        return {"pin": self.pin_identity.uri, "lock": self.lock_identity.uri}
+
+    @classmethod
+    def from_dict(
+        cls, value: Any, *, path: str = "TestedPinBindingParticipant"
+    ) -> TestedPinBindingParticipant:
+        data = fields(value, path=path, required=frozenset({"pin", "lock"}))
+        return cls(
+            pin_identity=_content_identity_uri(data["pin"], f"{path}.pin"),
+            lock_identity=_content_identity_uri(data["lock"], f"{path}.lock"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class TestedPinBinding:
+    """Typed correspondence a receipt names as ``tested-pin-binding`` evidence.
+
+    The canonical identity covers every field: the consumer contract, its subject
+    correspondence and the exact tested receipt subject, the tested pin and its
+    ordered plan, the project revision, every participant pin with its
+    lock, the policy, runner, request and command identities, and the exact
+    artifact and resolved-SBOM sets. Native-step coverage is ``unknown``, the only
+    state producible today, so a binding records provenance and never authorizes
+    skipping native work.
+
+    Naming a binding identity in a receipt is not an attestation: it neither
+    signs nor upgrades the receipt, and no existing receipt is rewritten. This
+    document is distinct from the dispatch trust key
+    ``pinned_test_dispatch.tested_pin_binding_identity`` (receipt plus plan).
+    """
+
+    consumer_contract_identity: ContentIdentity
+    subject_correspondence: str
+    tested_subject_identity: ContentIdentity
+    pin_identity: ContentIdentity
+    pin_kind: str
+    pin_coordinate: str
+    plan_identity: ContentIdentity
+    project_id: str
+    project_revision_identity: ContentIdentity
+    participants: tuple[TestedPinBindingParticipant, ...]
+    lifecycle_policy_identity: ContentIdentity | None
+    receipt_policy_identity: ContentIdentity | None
+    runner_identity: ContentIdentity
+    lifecycle_request_identity: ContentIdentity | None
+    lifecycle_command_identity: ContentIdentity | None
+    artifact_identities: tuple[ContentIdentity, ...]
+    resolved_sbom_identities: tuple[ContentIdentity, ...]
+    native_step_coverage: str
+
+    SCHEMA: ClassVar[str] = TESTED_PIN_BINDING_SCHEMA
+
+    def __post_init__(self) -> None:
+        path = "TestedPinBinding"
+        for name in (
+            "consumer_contract_identity",
+            "tested_subject_identity",
+            "pin_identity",
+            "plan_identity",
+            "project_revision_identity",
+            "runner_identity",
+        ):
+            _content_identity(getattr(self, name), f"{path}.{name}")
+        for name in (
+            "lifecycle_policy_identity",
+            "receipt_policy_identity",
+            "lifecycle_request_identity",
+            "lifecycle_command_identity",
+        ):
+            _optional_content_identity(getattr(self, name), f"{path}.{name}")
+        correspondence = string_value(
+            self.subject_correspondence, f"{path}.subject_correspondence"
+        )
+        if correspondence not in TESTED_PIN_BINDING_SUBJECT_CORRESPONDENCES:
+            allowed = ", ".join(sorted(TESTED_PIN_BINDING_SUBJECT_CORRESPONDENCES))
+            fail(f"{path}.subject_correspondence", f"must be one of: {allowed}")
+        subject_is_pin = self.tested_subject_identity == self.pin_identity
+        if correspondence == TESTED_PIN_BINDING_SUBJECT_PIN and not subject_is_pin:
+            fail(
+                f"{path}.tested_subject_identity",
+                "must be the tested pin under the pin subject correspondence",
+            )
+        if correspondence in _RECOMPUTED_SUBJECT_CORRESPONDENCES and subject_is_pin:
+            fail(
+                f"{path}.tested_subject_identity",
+                "must be the aggregate receipt, not the pin, under the Standard "
+                "aggregate subject correspondence",
+            )
+        kind = string_value(self.pin_kind, f"{path}.pin_kind")
+        if kind not in TESTED_PIN_BINDING_PIN_KINDS:
+            allowed = ", ".join(sorted(TESTED_PIN_BINDING_PIN_KINDS))
+            fail(f"{path}.pin_kind", f"must be one of: {allowed}")
+        string_value(self.pin_coordinate, f"{path}.pin_coordinate")
+        string_value(self.project_id, f"{path}.project_id")
+        if not isinstance(self.participants, tuple):
+            fail(f"{path}.participants", "must be a tuple")
+        if len(self.participants) > MAX_TESTED_PIN_BINDING_MEMBERS:
+            fail(
+                f"{path}.participants",
+                f"must contain at most {MAX_TESTED_PIN_BINDING_MEMBERS} participants",
+            )
+        for index, participant in enumerate(self.participants):
+            if not isinstance(participant, TestedPinBindingParticipant):
+                fail(
+                    f"{path}.participants[{index}]",
+                    "must be a TestedPinBindingParticipant",
+                )
+        pins = tuple(item.pin_identity.uri for item in self.participants)
+        unique(pins, f"{path}.participants", "participant pins")
+        if pins != tuple(sorted(pins)):
+            fail(f"{path}.participants", "must use canonical participant-pin order")
+        _identity_set(
+            self.artifact_identities, f"{path}.artifact_identities", "artifacts"
+        )
+        _identity_set(
+            self.resolved_sbom_identities,
+            f"{path}.resolved_sbom_identities",
+            "resolved SBOMs",
+        )
+        coverage = string_value(
+            self.native_step_coverage, f"{path}.native_step_coverage"
+        )
+        if coverage not in TESTED_PIN_BINDING_COVERAGE_STATES:
+            allowed = ", ".join(sorted(TESTED_PIN_BINDING_COVERAGE_STATES))
+            fail(f"{path}.native_step_coverage", f"must be one of: {allowed}")
+
+    @property
+    def identity(self) -> ContentIdentity:
+        return contract_identity(self)
+
+    def to_dict(self) -> dict[str, Any]:
+        def optional(identity: ContentIdentity | None) -> str | None:
+            return None if identity is None else identity.uri
+
+        return {
+            "schema": self.SCHEMA,
+            "consumer_contract": self.consumer_contract_identity.uri,
+            "subject_correspondence": self.subject_correspondence,
+            "tested_subject": self.tested_subject_identity.uri,
+            "pin": {
+                "identity": self.pin_identity.uri,
+                "kind": self.pin_kind,
+                "coordinate": self.pin_coordinate,
+            },
+            "plan": self.plan_identity.uri,
+            "project": self.project_id,
+            "project_revision": self.project_revision_identity.uri,
+            "participants": [item.to_dict() for item in self.participants],
+            "lifecycle_policy": optional(self.lifecycle_policy_identity),
+            "receipt_policy": optional(self.receipt_policy_identity),
+            "runner": self.runner_identity.uri,
+            "lifecycle_request": optional(self.lifecycle_request_identity),
+            "lifecycle_command": optional(self.lifecycle_command_identity),
+            "artifacts": [identity.uri for identity in self.artifact_identities],
+            "resolved_sboms": [
+                identity.uri for identity in self.resolved_sbom_identities
+            ],
+            "native_step_coverage": self.native_step_coverage,
+        }
+
+    @classmethod
+    def from_dict(
+        cls, value: Any, *, path: str = "TestedPinBinding"
+    ) -> TestedPinBinding:
+        data = contract_fields(
+            value,
+            path=path,
+            schema_uri=cls.SCHEMA,
+            required=frozenset(
+                {
+                    "consumer_contract",
+                    "subject_correspondence",
+                    "tested_subject",
+                    "pin",
+                    "plan",
+                    "project",
+                    "project_revision",
+                    "participants",
+                    "lifecycle_policy",
+                    "receipt_policy",
+                    "runner",
+                    "lifecycle_request",
+                    "lifecycle_command",
+                    "artifacts",
+                    "resolved_sboms",
+                    "native_step_coverage",
+                }
+            ),
+        )
+        pin = fields(
+            data["pin"],
+            path=f"{path}.pin",
+            required=frozenset({"identity", "kind", "coordinate"}),
+        )
+
+        def identities(name: str) -> tuple[ContentIdentity, ...]:
+            return tuple(
+                _content_identity_uri(identity, f"{path}.{name}[{index}]")
+                for index, identity in enumerate(
+                    list_value(data[name], f"{path}.{name}")
+                )
+            )
+
+        return cls(
+            consumer_contract_identity=_content_identity_uri(
+                data["consumer_contract"], f"{path}.consumer_contract"
+            ),
+            subject_correspondence=string_value(
+                data["subject_correspondence"], f"{path}.subject_correspondence"
+            ),
+            tested_subject_identity=_content_identity_uri(
+                data["tested_subject"], f"{path}.tested_subject"
+            ),
+            pin_identity=_content_identity_uri(pin["identity"], f"{path}.pin.identity"),
+            pin_kind=string_value(pin["kind"], f"{path}.pin.kind"),
+            pin_coordinate=string_value(pin["coordinate"], f"{path}.pin.coordinate"),
+            plan_identity=_content_identity_uri(data["plan"], f"{path}.plan"),
+            project_id=string_value(data["project"], f"{path}.project"),
+            project_revision_identity=_content_identity_uri(
+                data["project_revision"], f"{path}.project_revision"
+            ),
+            participants=tuple(
+                TestedPinBindingParticipant.from_dict(
+                    item, path=f"{path}.participants[{index}]"
+                )
+                for index, item in enumerate(
+                    list_value(data["participants"], f"{path}.participants")
+                )
+            ),
+            lifecycle_policy_identity=_optional_content_identity_uri(
+                data["lifecycle_policy"], f"{path}.lifecycle_policy"
+            ),
+            receipt_policy_identity=_optional_content_identity_uri(
+                data["receipt_policy"], f"{path}.receipt_policy"
+            ),
+            runner_identity=_content_identity_uri(data["runner"], f"{path}.runner"),
+            lifecycle_request_identity=_optional_content_identity_uri(
+                data["lifecycle_request"], f"{path}.lifecycle_request"
+            ),
+            lifecycle_command_identity=_optional_content_identity_uri(
+                data["lifecycle_command"], f"{path}.lifecycle_command"
+            ),
+            artifact_identities=identities("artifacts"),
+            resolved_sbom_identities=identities("resolved_sboms"),
+            native_step_coverage=string_value(
+                data["native_step_coverage"], f"{path}.native_step_coverage"
+            ),
+        )
+
+
+def require_tested_pin_binding(
+    receipt: ProjectTestReceipt,
+    binding: TestedPinBinding,
+    *,
+    subject_correspondence: str,
+    aggregate_receipt_identity: ContentIdentity | None = None,
+) -> TestedPinBinding:
+    """Require ``binding`` on the explicitly qualified tested-pin-binding path.
+
+    Ordinary receipt reading, policy admission and promotion never call this, so
+    receipts without the evidence stay valid. Here the receipt must name exactly
+    this binding's recomputed identity, its subject must be the binding's tested
+    subject, and the binding must agree with the receipt's project, revision,
+    runner, plan, request and command.
+
+    The caller states the subject correspondence its consumer contract uses; it is
+    never inferred from the binding. Under ``pin`` the subject is the tested pin.
+    Under ``standard-aggregate-receipt`` the caller must also supply the aggregate
+    receipt identity it recomputed, and the subject must equal it. This is a
+    structural correspondence check; it is not signature or trust verification.
+    """
+
+    if not isinstance(receipt, ProjectTestReceipt):
+        fail("require_tested_pin_binding.receipt", "must be a ProjectTestReceipt")
+    if not isinstance(binding, TestedPinBinding):
+        fail("require_tested_pin_binding.binding", "must be a TestedPinBinding")
+    if subject_correspondence not in TESTED_PIN_BINDING_SUBJECT_CORRESPONDENCES:
+        allowed = ", ".join(sorted(TESTED_PIN_BINDING_SUBJECT_CORRESPONDENCES))
+        fail(
+            "require_tested_pin_binding.subject_correspondence",
+            f"must be one of: {allowed}",
+        )
+    evidence = {item.kind: item.identity for item in receipt.evidence}
+    path = (
+        f"ProjectTestReceipt.evidence.{PROJECT_TEST_TESTED_PIN_BINDING_EVIDENCE_KIND}"
+    )
+    named = evidence.get(PROJECT_TEST_TESTED_PIN_BINDING_EVIDENCE_KIND)
+    if named is None:
+        fail(path, "is required on the tested-pin-binding path")
+    if named != binding.identity:
+        fail(path, "does not identify the recomputed tested-pin binding")
+    if binding.subject_correspondence != subject_correspondence:
+        fail(
+            "TestedPinBinding.subject_correspondence",
+            "does not match the consumer contract's subject correspondence",
+        )
+    if subject_correspondence in _RECOMPUTED_SUBJECT_CORRESPONDENCES:
+        _content_identity(
+            aggregate_receipt_identity,
+            "require_tested_pin_binding.aggregate_receipt_identity",
+        )
+        if binding.tested_subject_identity != aggregate_receipt_identity:
+            fail(
+                "TestedPinBinding.tested_subject_identity",
+                "does not match the recomputed Standard aggregate receipt",
+            )
+    elif aggregate_receipt_identity is not None:
+        fail(
+            "require_tested_pin_binding.aggregate_receipt_identity",
+            "applies only to the Standard aggregate subject correspondence",
+        )
+    if receipt.subject_identity != binding.tested_subject_identity:
+        fail(
+            "ProjectTestReceipt.subject_identity",
+            "does not match the binding's tested subject",
+        )
+    if binding.project_id != receipt.project_id:
+        fail("TestedPinBinding.project_id", "does not match the receipt project")
+    if binding.project_revision_identity != receipt.project_revision_identity:
+        fail(
+            "TestedPinBinding.project_revision_identity",
+            "does not match the receipt project revision",
+        )
+    correspondences = {
+        PROJECT_TEST_RUNNER_EVIDENCE_KIND: binding.runner_identity,
+        "lifecycle-plan": binding.plan_identity,
+        "lifecycle-request": binding.lifecycle_request_identity,
+        "lifecycle-command": binding.lifecycle_command_identity,
+    }
+    for kind, expected in correspondences.items():
+        if evidence.get(kind) != expected:
+            fail(
+                f"TestedPinBinding.{kind}",
+                "does not match the receipt's typed evidence",
+            )
+    return binding
+
+
 __all__ = [
     "MAX_PROJECT_TEST_EVIDENCE",
+    "MAX_TESTED_PIN_BINDING_MEMBERS",
     "PROJECT_TEST_EVIDENCE_KINDS",
     "PROJECT_TEST_OUTCOME_PASSED",
+    "PROJECT_TEST_POLICY_EVIDENCE_KINDS",
     "PROJECT_TEST_RECEIPT_POLICY_SCHEMA",
     "PROJECT_TEST_RECEIPT_FINALIZATION_BOUNDARY",
     "PROJECT_TEST_RECEIPT_FINALIZED_CANDIDATE_SCHEMA",
@@ -765,10 +1196,22 @@ __all__ = [
     "PROJECT_TEST_RECEIPT_SCHEMA",
     "PROJECT_TEST_RUNNER_EVIDENCE_KIND",
     "PROJECT_TEST_SUITE_KIND",
+    "PROJECT_TEST_TESTED_PIN_BINDING_EVIDENCE_KIND",
+    "TESTED_PIN_BINDING_COVERAGE_STATES",
+    "TESTED_PIN_BINDING_COVERAGE_UNKNOWN",
+    "TESTED_PIN_BINDING_PIN_KINDS",
+    "TESTED_PIN_BINDING_SCHEMA",
+    "TESTED_PIN_BINDING_SUBJECT_CORRESPONDENCES",
+    "TESTED_PIN_BINDING_SUBJECT_PIN",
+    "TESTED_PIN_BINDING_SUBJECT_SAMPLE_CONFORMANCE",
+    "TESTED_PIN_BINDING_SUBJECT_STANDARD_AGGREGATE",
     "ProjectTestEvidence",
     "ProjectTestReceipt",
     "ProjectTestReceiptFinalizedCandidate",
     "ProjectTestReceiptPolicy",
     "ProjectTestReceiptProvisional",
     "ProjectTestSummary",
+    "TestedPinBinding",
+    "TestedPinBindingParticipant",
+    "require_tested_pin_binding",
 ]
