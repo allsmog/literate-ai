@@ -83,19 +83,27 @@ class ReleasePreflightTests(unittest.TestCase):
             return result, observed, gates, reviews, retired, keys
 
     def test_stale_authority_refuses_before_validate_expensive_gates(self):
+        expensive = {"python-check", "installed-e2e"}
         for jobs in (1, 4):
-            for failing in ("driver-review", "runner-review"):
+            for failing in ("driver-review", "runner-review", "openspec-check"):
                 with self.subTest(jobs=jobs, failing=failing):
-                    result, observed, gates, reviews, _, _ = self._validate(
+                    result, observed, _, _, _, _ = self._validate(
                         failing=failing, jobs=jobs
                     )
                     self.assertNotEqual(result.returncode, 0, result.stdout)
                     self.assertIn(failing, observed, result.stderr)
-                    self.assertFalse(
-                        set(observed) & (set(gates) - set(reviews)), observed
-                    )
+                    self.assertFalse(set(observed) & expensive, observed)
 
     def test_validate_after_preflight_retains_every_original_gate(self):
+        preflight = {
+            "repository-layout-check",
+            "lint",
+            "openspec-check",
+            "documentation-check",
+            "driver-review",
+            "runner-review",
+        }
+        expensive = {"python-check", "installed-e2e"}
         for jobs in (1, 4):
             with self.subTest(jobs=jobs):
                 result, observed, gates, reviews, retired, _ = self._validate(
@@ -105,11 +113,111 @@ class ReleasePreflightTests(unittest.TestCase):
                 self.assertEqual(set(observed), set(gates) | set(reviews))
                 self.assertFalse(set(observed) & set(retired), observed)
                 expensive_start = next(
-                    i for i, gate in enumerate(observed) if gate not in reviews
+                    i for i, gate in enumerate(observed) if gate in expensive
                 )
-                self.assertEqual(set(observed[:expensive_start]), set(reviews))
+                self.assertTrue(
+                    preflight.issubset(set(observed[:expensive_start])), observed
+                )
                 self.assertEqual(observed.count("driver-review"), 2)
                 self.assertEqual(observed.count("runner-review"), 2)
+
+    def test_parallel_validate_waits_for_preflight_and_preserves_standalone_scope(self):
+        root = Path(__file__).resolve().parents[2]
+        preflight = (
+            "repository-layout-check",
+            "lint",
+            "openspec-check",
+            "documentation-check",
+            "driver-review",
+            "runner-review",
+        )
+        expensive = ("python-check", "installed-e2e")
+        for target, failing in (
+            ("validate", "openspec-check"),
+            ("validate", "driver-review"),
+            ("validate", "none"),
+            ("through-validate", "none"),
+            ("python-check", "none"),
+        ):
+            with (
+                self.subTest(target=target, failing=failing),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                directory = Path(temporary)
+                events = directory / "events"
+                events.mkdir()
+                probe = directory / "gate.py"
+                probe.write_text(
+                    "import pathlib,sys\n"
+                    "root=pathlib.Path(__file__).parent/'events'\n"
+                    "gate,failing,enforce=sys.argv[1:]\n"
+                    f"preflight={preflight!r}\n"
+                    "(root/(gate+'.started')).open('a').close()\n"
+                    f"if gate in {expensive!r} and enforce=='1':\n"
+                    "    assert all((root/(n+'.passed')).is_file() "
+                    "for n in preflight)\n"
+                    "if gate==failing: sys.exit(7)\n"
+                    "(root/(gate+'.passed')).open('a').close()\n",
+                    encoding="utf-8",
+                )
+                include = (root / "Makefile").as_posix().replace(" ", "\\ ")
+                bodies = [f"include {include}\n"]
+                for gate in (*preflight, *expensive):
+                    bodies.append(
+                        f'{gate}:\n\t$(PYTHON) "{probe.as_posix()}" '
+                        f"{gate} {failing} {int(target != 'python-check')}\n"
+                    )
+                bodies.append(".PHONY: through-validate\nthrough-validate: validate\n")
+                (directory / "Makefile").write_text("\n".join(bodies), encoding="utf-8")
+                (directory / "scripts").mkdir()
+                (directory / "scripts/stage_node_tool.py").write_text(
+                    "raise SystemExit('unexpected tool installation')\n"
+                )
+                stamps = []
+                for name in (
+                    "NODE_AUDIT_STAMP",
+                    "OPENSPEC_TOOL_STAMP",
+                    "DOCUMENTATION_TOOL_STAMP",
+                ):
+                    path = directory / name
+                    path.write_text("fixture tools already installed\n")
+                    stamps.append(f"{name}={path.as_posix()}")
+                environment = os.environ.copy()
+                for name in ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "PYTHON"):
+                    environment.pop(name, None)
+                result = subprocess.run(
+                    [
+                        shutil.which("make"),
+                        "-j4",
+                        target,
+                        f'PYTHON="{sys.executable}"',
+                        f"OBJ_DIR={directory.as_posix()}/objects",
+                        *stamps,
+                    ],
+                    cwd=directory,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                )
+                if failing != "none":
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertTrue((events / f"{failing}.started").is_file())
+                    self.assertFalse(
+                        any((events / f"{gate}.started").exists() for gate in expensive)
+                    )
+                else:
+                    self.assertEqual(
+                        result.returncode, 0, result.stdout + result.stderr
+                    )
+                    expected = (
+                        {"python-check"}
+                        if target == "python-check"
+                        else set(preflight + expensive)
+                    )
+                    self.assertEqual(
+                        {p.stem for p in events.glob("*.passed")}, expected
+                    )
 
     def test_validate_reuses_managed_environment_identity(self):
         result, _, _, _, _, keys = self._validate(failing=None, jobs=4, managed=True)
