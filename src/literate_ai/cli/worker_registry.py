@@ -237,9 +237,12 @@ def human_registry_result(result):
     else:
         lines.append("WORKER  KIND  OS  ENDPOINT  SLOTS")
         for row in rows:
+            endpoint = row.get("endpoint") or (
+                "reachability" if row.get("reachability") else "-"
+            )
             lines.append(
                 f"{row['worker_id']}  {row['kind']}  "
                 f"{row['requirements']['os_family'] or '-'}  "
-                f"{row['endpoint'] or '-'}  {row.get('slots', 1)}"
+                f"{endpoint}  {row.get('slots', 1)}"
             )
     return "\n".join(lines or ["No workers selected."]) + "\n"
