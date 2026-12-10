@@ -2518,6 +2518,7 @@ def reopen_qualification_run(
         execution=execution,
         component_lock_identity=run.component_lock_identity,
         current_commands=current_commands,
+        current_recipes=current_recipes,
     )
     fields = (
         "source_tree_identities",
@@ -2542,6 +2543,7 @@ def verify_qualification_standard_execution(
     execution: QualificationLifecycleExecution,
     component_lock_identity: ContentIdentity,
     current_commands: Mapping | None = None,
+    current_recipes: Mapping | None = None,
 ):
     """Reopen common Standard stage observations without asserting an origin.
 
