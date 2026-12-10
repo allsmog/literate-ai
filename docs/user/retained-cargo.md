@@ -147,7 +147,25 @@ for custom named registries declared by the reviewed patch graph, and pass
 permitted `excluded` targets.
 
 The same receiving workflow is exposed directly through the public Python
-adapters:
+adapters.
+
+When the provider tools live on a different host, `read_retained_provider_native`
+also accepts the locked projection's explicit `host_platform`,
+`toolchain_discoverer`, `dependency_observer`, `command_phases`,
+`observer_identity` and `dependency_guard` parameters. Select `command_phases=()`
+for custody-only observation; every returned tool and dependency observation must
+have a real currentness guard on its original host, and this mode requires an
+explicit callable `dependency_guard`. Measure the importing worker's actual
+`CargoToolchain` and `RustToolchain` separately and pass both as `consumer_cargo`
+and `consumer_rustc` to `compose_retained_cargo_current_inputs_v2`. Their exact
+identities must match the reviewed importing plan and gate policy; their guards
+remain live in the joined inputs while original provider command contracts keep
+their original tool identities. Omit both arguments to retain the local
+convenience behavior; one-sided or wrong-role arguments refuse. The same measured
+consumer tools can be adapted with
+`LocalComponentToolBinding.from_observed_toolchain` for consumer execution.
+
+Use this operation order:
 
 1. `read_retained_cargo_review_v2` reopens the exact independently reviewed files.
 2. Enter `retained_cargo_wrapper_context_v2(reviewed)`, then enter
