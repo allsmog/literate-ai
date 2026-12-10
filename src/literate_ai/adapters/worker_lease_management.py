@@ -228,7 +228,7 @@ def _lease_lock(lock_path: Path, deadline_monotonic: float | None = None):
     try:
         with exclusive_cache_lock(lock_path, timeout_seconds=min(30.0, remaining)):
             yield
-    except CacheLockError as exc:
+    except CacheLockError:
         refuse(
             "deadline_exceeded",
             "Lease operation could not acquire its journal lock before deadline.",

@@ -730,9 +730,7 @@ def makefile_recipe_is_environment_bound(
     return False
 
 
-_MAKE_DEFAULT_GOAL = re.compile(
-    r"^\s*\.DEFAULT_GOAL\s*(?:::=|:=|\?=|=)\s*(\S+)"
-)
+_MAKE_DEFAULT_GOAL = re.compile(r"^\s*\.DEFAULT_GOAL\s*(?:::=|:=|\?=|=)\s*(\S+)")
 _MAKE_HELP_GOAL_NAMES = frozenset({"help", "usage"})
 _MAKE_PROVISIONING_GOAL_NAMES = frozenset(
     {"setup", "bootstrap", "install-deps", "provision"}
@@ -926,7 +924,9 @@ def validate_explicit_build_command(command: str, *, legacy_root: Path) -> str:
     return normalized
 
 
-def _explicit_build_evidence(command: str, legacy_root: Path, stages: list[dict[str, str]]) -> str:
+def _explicit_build_evidence(
+    command: str, legacy_root: Path, stages: list[dict[str, str]]
+) -> str:
     tokens = shlex.split(command)
     executable = Path(tokens[0]).name if tokens else ""
     if executable in {"make", "gmake", "mingw32-make"}:

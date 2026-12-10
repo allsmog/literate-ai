@@ -8,7 +8,6 @@ import sys
 import tempfile
 import time
 import unittest
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -279,9 +278,7 @@ class WorkerTerminalRunReleaseTests(unittest.TestCase):
             final["dispatch"]["custody_receipt_identity"],
             expected.custody_receipt.identity.uri,
         )
-        self.assertEqual(
-            final["dispatch"]["terminal_outcome"]["status"], "passed"
-        )
+        self.assertEqual(final["dispatch"]["terminal_outcome"]["status"], "passed")
         self.assertEqual(read_registry(self.catalog).workers, ())
 
     def test_default_run_does_not_release_managed_worker(self) -> None:
@@ -396,9 +393,7 @@ class WorkerTerminalRunReleaseTests(unittest.TestCase):
             environment=self.env,
         )
         with self.assertRaises(ExecutionDispatchAdapterError) as err:
-            dispatcher.dispatch(
-                worker, request, cwd=self.root, release_after_run=True
-            )
+            dispatcher.dispatch(worker, request, cwd=self.root, release_after_run=True)
         self.assertEqual(err.exception.code, "worker.provisioner_command_failed")
         saved = self.record()
         self.assertEqual(saved["status"], "releasing")
@@ -453,9 +448,7 @@ class WorkerTerminalRunReleaseTests(unittest.TestCase):
             environment=self.env,
         )
         with self.assertRaises(ExecutionDispatchAdapterError) as err:
-            dispatcher.dispatch(
-                worker, request, cwd=self.root, release_after_run=True
-            )
+            dispatcher.dispatch(worker, request, cwd=self.root, release_after_run=True)
         self.assertEqual(err.exception.code, "worker.provisioner_release_incomplete")
         saved = self.record()
         self.assertEqual(saved["status"], "releasing")
@@ -515,10 +508,10 @@ class WorkerTerminalRunReleaseTests(unittest.TestCase):
             environment=self.env,
         )
         with self.assertRaises(ExecutionDispatchAdapterError) as err:
-            dispatcher.dispatch(
-                worker, request, cwd=self.root, release_after_run=True
-            )
-        self.assertEqual(err.exception.code, "execution.managed_custody_receipt_missing")
+            dispatcher.dispatch(worker, request, cwd=self.root, release_after_run=True)
+        self.assertEqual(
+            err.exception.code, "execution.managed_custody_receipt_missing"
+        )
         self.assertFalse((self.root / "released").exists())
         self.assertEqual(self.record()["dispatch"]["state"], "uncertain")
 
@@ -570,9 +563,7 @@ class WorkerTerminalRunReleaseTests(unittest.TestCase):
             environment=self.env,
         )
         with self.assertRaises(ExecutionDispatchAdapterError) as err:
-            dispatcher.dispatch(
-                worker, request, cwd=self.root, release_after_run=True
-            )
+            dispatcher.dispatch(worker, request, cwd=self.root, release_after_run=True)
         self.assertEqual(err.exception.code, "worker.provisioner_dispatch_cancelled")
 
     def test_single_opt_in_deadline_bounds_observation_lock_and_terminal_release(
@@ -651,7 +642,7 @@ class WorkerTerminalRunReleaseTests(unittest.TestCase):
     def test_cli_release_worker_flag_is_run_only_and_refuses_non_managed_worker(
         self,
     ) -> None:
-        from literate_ai.cli.dispatch import _parser
+        from literate_ai.cli.dispatch import CliFailure, _parser
 
         parser = _parser()
         parsed_run = parser.parse_args(["run", "--release-worker"])
@@ -660,7 +651,7 @@ class WorkerTerminalRunReleaseTests(unittest.TestCase):
         self.assertFalse(parsed_default.release_worker)
         for subcommand in ("build", "test"):
             with self.subTest(subcommand=subcommand):
-                with self.assertRaises(Exception):
+                with self.assertRaises((CliFailure, SystemExit)):
                     parser.parse_args([subcommand, "--release-worker"])
 
 

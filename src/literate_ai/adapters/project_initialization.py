@@ -746,9 +746,7 @@ def plan_convert(
             ),
         }
     try:
-        inventory = inspect_harness(
-            root, explicit_build_command=explicit_build_command
-        )
+        inventory = inspect_harness(root, explicit_build_command=explicit_build_command)
     except HarnessBaselineError as exc:
         raise ProjectInitializationError(exc.code, exc.message) from exc
     languages = source_language_markers(root)

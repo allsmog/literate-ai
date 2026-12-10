@@ -1,4 +1,4 @@
-"""Regression tests for retained Make help-only default detection and explicit build selection (#366)."""
+"""Tests for Make help-default detection and explicit build selection (#366)."""
 
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ class MakeHelpDefaultBuildSelectionTests(unittest.TestCase):
             self.assertEqual(plan["proposed_wrapper_stages"], [])
             self.assertFalse((root / "setup.invoked").exists())
 
-    def test_default_goal_directive_help_is_detected_even_when_build_target_appears_first(
+    def test_default_goal_directive_help_detected_when_build_appears_first(
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -166,9 +166,7 @@ class MakeHelpDefaultBuildSelectionTests(unittest.TestCase):
                 phase for phase in baseline["phases"] if phase["phase"] == "build"
             ]
             self.assertEqual(len(build_phases), 1)
-            self.assertEqual(
-                build_phases[0]["command"], "make -f Makefile build-all"
-            )
+            self.assertEqual(build_phases[0]["command"], "make -f Makefile build-all")
             self.assertEqual(build_phases[0]["exit_code"], 0)
             self.assertFalse(
                 (
@@ -205,7 +203,7 @@ class MakeHelpDefaultBuildSelectionTests(unittest.TestCase):
                         plan_convert(root, explicit_build_command=command)
                     self.assertEqual(init_err.exception.code, expected_code)
 
-    def test_admit_explicit_retained_build_command_preserves_prior_inventory_and_changes_identity(
+    def test_admit_explicit_build_preserves_prior_inventory_and_changes_identity(
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:

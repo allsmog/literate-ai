@@ -68,7 +68,9 @@ def _validate_terminal_outcome(value: object, dispatch: dict) -> None:
         refuse("dispatch_invalid", "Terminal outcome status is invalid.")
     exit_status = value["exit_status"]
     if exit_status is not None and (type(exit_status) is not int):
-        refuse("dispatch_invalid", "Terminal outcome exit_status must be an int or null.")
+        refuse(
+            "dispatch_invalid", "Terminal outcome exit_status must be an int or null."
+        )
     for field in (
         "custody_receipt_identity",
         "evidence_manifest_identity",
