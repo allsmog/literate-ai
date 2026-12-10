@@ -1018,6 +1018,11 @@ the initial publication slice of [ADR 0058](../decisions/0058-hierarchical-retai
 rerender, recovery, per-unit joins, and native/browser qualification remain required
 work. The existing single-file HTML verification gate is unchanged.
 
+A successful initial publication retains its final native index signature in
+both the result and the original journal, alongside the content identity. That
+signature comes from an index snapshot checked against the live publisher; the
+retained JSON grants no ownership or permission for a later write.
+
 Use the same declaration with `--check` to reobserve an existing complete tree
 generation and its current source without writing source, output, cache or
 operator state. A current result returns exit zero; stale or unverifiable data
@@ -1027,6 +1032,113 @@ Source hashing preserves complete namespace and link checks without creating
 temporary payload files. A successful check grants no permission to rerender,
 recover, collect or replace an existing index. `--check` cannot accompany
 `--apply` or `--ack-plan`.
+
+Use `--publication-status` with the same root and declaration to verify a
+completed normal initial publication against its original private operator
+state. It requires the complete original intent and journal, unchanged final
+index signature, every original generation file and current source. The result
+contains read-only facts and grants no ownership or permission to write.
+Missing or replaced original evidence, source drift, extra index links and
+restored-byte metadata changes refuse while preserving retained state. This
+action accepts neither `--ack-plan` nor `--attempt`.
+
+After changing source, use `--rerender-plan` to inspect a proposed new generation
+against a completed normal initial publication. It reopens original publication
+evidence and independently captures the changed source, returning distinct old
+and current source identities plus a fresh plan identity. Planning changes no
+source, output or operator state, grants no write or collection permission, and
+accepts neither acknowledgement nor recovery-attempt flags. An unchanged source
+refuses. Rerender mutation remains pending; `--apply` continues to accept only
+initial publication plans.
+
+For an interrupted initial publication, use the same root and declaration with
+`--recovery-plan`. This read-only command requires the original private operator
+state, complete initial intent and journal, unchanged original output files and
+current source. It supports a fully staged generation or one moved before its
+index commit. The returned plan identity binds those observations and authorizes
+no write. Missing or partial evidence, foreign changes and an existing index
+refuse without cleanup. Finish a fresh recovery plan with `--recover --ack-plan SHA256_URI`. Recovery
+locks the original physical target, verifies the entire plan again, retains a
+new private recovery journal, and publishes the index exclusively after checking
+current source and original output. The original intent and journal stay intact.
+An attempt's index inode is journaled before commit. Foreign or concurrent files
+refuse without replacement. The finite retained-storage budget includes recovery
+evidence; at most 16 preserved attempts can exist for one initial target.
+If recovery stops before creating an index temporary, request and acknowledge a
+fresh recovery plan to retry; the previous attempt remains retained.
+
+Inspect a retained recovery attempt with `--recovery-status ATTEMPT`, using its
+32-character attempt identifier and the original root, declaration and operator
+state. Status reopens the complete original generation and current source, then
+joins the actual index inode and bytes to the retained recovery journal. It
+distinguishes an absent index, a pending temporary, an interrupted two-name link,
+a committed index without its final journal record, and a fully recorded commit.
+An incomplete final record is reported as incomplete; it cannot establish a
+completed commit. Completed publication also requires the recorded final index
+signature, so later metadata drift refuses even if bytes are restored. Foreign
+files and incomplete custody evidence refuse and remain preserved. Status writes
+nothing and cannot restore the former publisher's authorization.
+
+`--apply` still applies only a fresh initial publication plan. `--recover`,
+`--recovery-plan`, `--recovery-status`, `--apply` and `--check` are separate
+operations; only the two mutation operations accept `--ack-plan`.
+
+For an interrupted recovery that retains its index inode, inspect a separate
+continuation plan with `--recovery-plan --attempt ATTEMPT`. Its identity binds
+the current index signature and link count, retained temporary name, original
+generation/source evidence and every selected recovery journal record, including
+an incomplete final record. A pending index plans an exclusive link; a two-name
+link plans removal of its exact temporary name; an unrecorded commit plans
+verification and a completion record. Completed or absent indices refuse this
+plan. For an absent index after temporary cleanup, use the ordinary fresh
+recovery plan instead. This continuation plan is read-only and cannot serve as
+the earlier recovery acknowledgement. Finish it with
+`--recover --attempt ATTEMPT --ack-plan SHA256_URI`, using that fresh
+continuation plan's exact identity. The operation locks the original physical
+target, rechecks the complete plan and retains a new private intent and journal
+before changing output. It links a pending original index exclusively and moves
+its exact temporary into a private cleanup directory before verifying and
+removing that link. An existing committed index is preserved. The original and
+previous journals remain intact; retained intents and journals count against the
+finite storage budget and 16-attempt limit.
+
+Check the returned new attempt with `--recovery-status NEW_ATTEMPT`. This joins
+its original intent signature, complete journal and actual final index signature
+to fresh source/generation evidence. When cleanup stops after its directory identity was durably recorded, status
+also reports that directory's current signature and exact empty or single-file
+membership. It joins a quarantined index link to the original inode and accounts
+for both live names before checking the complete generation and current source.
+Reading this state performs no cleanup. Request a new replay plan with
+`--recovery-plan --attempt CONTINUATION_ATTEMPT`. Its distinct identity binds
+that continuation's actual retained intent and journal, the bootstrap recovery
+references, and the cleanup directory's current signature and membership. Its
+steps distinguish moving the original temporary, removing an already quarantined
+link, removing only an empty directory, and recording an already clean state.
+This plan authorizes no write and the earlier continuation mutator refuses it.
+Submit its exact identity with `--recover --attempt CONTINUATION_ATTEMPT
+--ack-plan REPLAY_PLAN_IDENTITY` to request a fresh cleanup operation. It takes
+the target lock, revalidates the plan and retains a new intent/journal before
+moving the original temporary or removing the exact recorded link/directory.
+An already absent directory requires only closing verification and a completion
+record; the index keeps its original inode and bytes. Original and predecessor
+evidence remains intact, with the same finite storage and 16-attempt limit.
+An unrecorded directory, copied directory, foreign member or substituted file
+refuses without authorizing deletion. Read the returned cleanup-replay attempt
+with `--recovery-status NEW_REPLAY_ATTEMPT`. Completed records bind the actual
+final index signature, complete generation and current source. An interrupted
+attempt reports only its complete prepared/reserved/staged prefix and any
+incomplete final record. Plan it with `--recovery-plan --attempt
+NEW_REPLAY_ATTEMPT`, then separately acknowledge that fresh identity with
+`--recover --attempt NEW_REPLAY_ATTEMPT --ack-plan NEW_PLAN_IDENTITY`.
+The selected intent and all predecessor journal references participate in the
+plan identity; changing partial evidence invalidates an earlier acknowledgement.
+The reader rejects cycles and charges each ancestor before reading it, within
+the same finite history, memory and retained-storage limits. Neither a status
+record nor a copied intent restores a publisher. Complete interruption/rollback
+qualification, rerendering and collection remain unfinished development work.
+`--attempt`
+accompanies `--recovery-plan` or `--recover`; only the latter accepts
+`--ack-plan`.
 
 To include tree artifacts in project verification, add `literate.tree-html.json`
 at the project root. Its declarations are the same versioned files used by

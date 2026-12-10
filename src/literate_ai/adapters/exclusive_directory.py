@@ -27,12 +27,8 @@ def directory_node(path: Path) -> tuple[int, int, int]:
     return node.st_dev, node.st_ino, node.st_mode
 
 
-def _native_rename(
-    parent: int,
-    source: bytes,
-    destination: bytes,
-    destination_parent: int | None = None,
-) -> None:
+def _native_rename_function():
+    """Resolve the platform primitive before an owner mutates publication state."""
     if sys.platform == "darwin":
         symbol, flag = "renameatx_np", 4  # RENAME_EXCL, Darwin sys/stdio.h
     elif sys.platform.startswith("linux"):
@@ -52,6 +48,16 @@ def _native_rename(
         ctypes.c_uint,
     ]
     function.restype = ctypes.c_int
+    return function, flag
+
+
+def _native_rename(
+    parent: int,
+    source: bytes,
+    destination: bytes,
+    destination_parent: int | None = None,
+) -> None:
+    function, flag = _native_rename_function()
     target_parent = parent if destination_parent is None else destination_parent
     if function(parent, source, target_parent, destination, flag) != 0:
         number = ctypes.get_errno()

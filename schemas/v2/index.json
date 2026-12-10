@@ -1147,7 +1147,27 @@
         "literate-ai/retained-tree-html-apply-result@1",
         "literate-ai/retained-tree-html-freshness@1",
         "literate-ai/retained-tree-html-check-result@1",
-        "literate-ai/project-tree-html@1"
+        "literate-ai/project-tree-html@1",
+        "literate-ai/retained-tree-html-recovery-plan@1",
+        "literate-ai/retained-tree-html-recovery-plan-result@1",
+        "literate-ai/retained-tree-html-recovery-result@1",
+        "literate-ai/retained-tree-html-recovery-apply-result@1",
+        "literate-ai/retained-tree-html-recovery-status@1",
+        "literate-ai/retained-tree-html-recovery-status-result@1",
+        "literate-ai/tree-html-recorded-recovery-index-observation@1",
+        "literate-ai/retained-tree-html-continuation-plan@1",
+        "literate-ai/retained-tree-html-continuation-plan-result@1",
+        "literate-ai/retained-tree-html-continuation-result@1",
+        "literate-ai/retained-tree-html-continuation-apply-result@1",
+        "literate-ai/tree-html-cleanup-observation@1",
+        "literate-ai/retained-tree-html-cleanup-replay-plan@1",
+        "literate-ai/retained-tree-html-cleanup-replay-plan-result@1",
+        "literate-ai/retained-tree-html-cleanup-replay-result@1",
+        "literate-ai/retained-tree-html-cleanup-replay-apply-result@1",
+        "literate-ai/retained-tree-html-publication-status@1",
+        "literate-ai/retained-tree-html-publication-status-result@1",
+        "literate-ai/retained-tree-html-rerender-plan@1",
+        "literate-ai/retained-tree-html-rerender-plan-result@1"
       ]
     }
   ]

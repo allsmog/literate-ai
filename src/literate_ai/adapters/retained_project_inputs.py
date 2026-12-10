@@ -436,6 +436,7 @@ def _inventory(
     observe=None,
     excluded_roots: frozenset[str] = frozenset(),
     excluded_regular_files: frozenset[str] = frozenset(),
+    verify_linked_excluded_file=None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     names: list[str] = []
     directories: list[str] = []
@@ -457,8 +458,15 @@ def _inventory(
             observe(name, metadata)
         if name in excluded_regular_files:
             # This private selection comes only from independently held output
-            # custody. It never accepts a symlink or a multiply-linked index.
-            if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            # custody. Multiple names require a separate live verification of
+            # their complete membership; ordinary exclusions remain unlinked.
+            if not stat.S_ISREG(metadata.st_mode) or (
+                metadata.st_nlink != 1
+                and (
+                    verify_linked_excluded_file is None
+                    or verify_linked_excluded_file(name, metadata) is not True
+                )
+            ):
                 raise RetainedProjectInputError("Retained excluded file is unsafe")
             if access is None and path_is_link_or_reparse(path):
                 raise RetainedProjectInputError("Retained excluded file is redirected")

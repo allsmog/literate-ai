@@ -321,6 +321,14 @@ def _capture_native_tree(
                 )
             )
 
+    verify_linked_excluded_file = None
+    if output_custody is not None:
+        from .html_tree_recovery_source import _recovery_source_linked_exclusion_guard
+
+        verify_linked_excluded_file = _recovery_source_linked_exclusion_guard(
+            output_custody, root
+        )
+
     revalidate_owned_output()
     with _directory_access(root) as access:
 
@@ -359,6 +367,7 @@ def _capture_native_tree(
                 observe=inventory_policy() if inventory_policy is not None else None,
                 excluded_roots=excluded_roots,
                 excluded_regular_files=excluded_files,
+                verify_linked_excluded_file=verify_linked_excluded_file,
             )
             revalidate_owned_output(
                 0 if capture_memory is None else capture_memory["pending"]

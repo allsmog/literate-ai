@@ -6,7 +6,10 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import shutil
+import subprocess
+import sys
 import unittest
 from dataclasses import replace
 from unittest.mock import patch
@@ -21,8 +24,17 @@ from tests.support.fixtures_retained_native import author_retained_native_fixtur
 
 @unittest.skipUnless(shutil.which("make"), "the retained fixture needs Make")
 class AcceptedRetainedSourceExportTests(unittest.TestCase):
-    setUp = fixture.ModelFreeRebuildTests.setUp
     rebuild = fixture.ModelFreeRebuildTests.rebuild
+
+    def setUp(self):
+        fixture.ModelFreeRebuildTests.setUp(self)
+        # The bytecode oracle below runs in this interpreter. Select the same
+        # target explicitly when the host also exposes another Python on PATH.
+        self.environment["PYTHON"] = (
+            subprocess.list2cmdline([sys.executable])
+            if os.name == "nt"
+            else shlex.quote(sys.executable)
+        )
 
     def build(self, *, command="build", cache_entries=()):
         output = io.StringIO()

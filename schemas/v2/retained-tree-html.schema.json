@@ -49,6 +49,30 @@
     },
     {
       "$ref": "literate-ai/project-tree-html@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-recovery-plan@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-recovery-plan-result@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-recovery-result@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-recovery-apply-result@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-publication-status@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-publication-status-result@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-rerender-plan@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-rerender-plan-result@1"
     }
   ],
   "$defs": {
@@ -838,6 +862,7 @@
         "generation_manifest",
         "index_path",
         "index_identity",
+        "index_signature",
         "page_count",
         "page_bytes",
         "published"
@@ -880,6 +905,33 @@
         },
         "published": {
           "const": true
+        },
+        "index_signature": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "integer_decimal"
+                ],
+                "properties": {
+                  "integer_decimal": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  }
+                }
+              }
+            ]
+          }
         }
       },
       "description": "Descriptive initial publication facts from actual live owners and an index snapshot joined to the original published inode and bytes. This JSON cannot restore source or output ownership."
@@ -1072,6 +1124,2468 @@
           "description": "Canonical portable project-relative paths to existing versioned tree-view declarations; aliases and file-ancestor collisions refuse."
         }
       }
+    },
+    "recoveryPlan": {
+      "$id": "literate-ai/retained-tree-html-recovery-plan@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "action",
+        "root",
+        "declaration",
+        "original_plan_identity",
+        "request_identity",
+        "renderer_identity",
+        "framework_distribution_identity",
+        "target_identity",
+        "checkpoint_identity",
+        "source_identity",
+        "journal_record_identities",
+        "file_custody",
+        "generation_manifest",
+        "generation_state",
+        "source_member_count",
+        "current_source_verified",
+        "writes_authorized",
+        "requires_acknowledgement"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-recovery-plan@1"
+        },
+        "action": {
+          "const": "finish-initial-publication"
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "declaration": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/declaration"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "renderer_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "framework_distribution_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "checkpoint_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "journal_record_identities": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "file_custody": {
+          "allOf": [
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+            },
+            {
+              "properties": {
+                "size": {
+                  "maximum": 2048
+                }
+              }
+            }
+          ]
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "generation_state": {
+          "enum": [
+            "staged",
+            "generation-visible"
+          ]
+        },
+        "source_member_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807
+        },
+        "current_source_verified": {
+          "const": true
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "requires_acknowledgement": {
+          "const": true
+        }
+      },
+      "description": "Read-only current recovery plan binding original private intent, complete journal, original physical file custody and independent hash-only source capture; no publication permission."
+    },
+    "recoveryPlanResult": {
+      "$id": "literate-ai/retained-tree-html-recovery-plan-result@1",
+      "description": "Read-only recovery planning result; a plan identity requires a separate fresh acknowledgement before publication.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "plan",
+            "plan_identity"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-recovery-plan-result@1"
+            },
+            "status": {
+              "const": "planned"
+            },
+            "plan": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/recoveryPlan"
+            },
+            "plan_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-recovery-plan-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 192,
+                  "pattern": "^[A-Za-z0-9_.-]+$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "recoveryResult": {
+      "$id": "literate-ai/retained-tree-html-recovery-result@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "plan_identity",
+        "original_plan_identity",
+        "request_identity",
+        "source_identity",
+        "index_identity",
+        "index_signature",
+        "generation_manifest",
+        "index_path",
+        "page_count",
+        "page_bytes",
+        "recovery_attempt",
+        "published",
+        "recovered",
+        "original_journal_preserved",
+        "current_state_verified"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-recovery-result@1"
+        },
+        "plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "index_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "index_path": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+        },
+        "page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "page_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "published": {
+          "const": true
+        },
+        "recovered": {
+          "const": true
+        },
+        "original_journal_preserved": {
+          "const": true
+        },
+        "current_state_verified": {
+          "const": true
+        },
+        "index_signature": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "integer_decimal"
+                ],
+                "properties": {
+                  "integer_decimal": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "description": "Descriptive outcome of a freshly authorized recovery operation with actual created-index inode and current original generation/source verification; no future write authorization."
+    },
+    "recoveryApplyResult": {
+      "$id": "literate-ai/retained-tree-html-recovery-apply-result@1",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "publication"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-recovery-apply-result@1"
+            },
+            "status": {
+              "const": "published"
+            },
+            "publication": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/recoveryResult"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-recovery-apply-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/planResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "recoveryStatus": {
+      "$id": "literate-ai/retained-tree-html-recovery-status@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "recovery_attempt",
+        "recorded_phase",
+        "complete_records",
+        "incomplete_record",
+        "index_state",
+        "generation_manifest",
+        "source_identity",
+        "current_source_verified",
+        "original_generation_files_verified",
+        "original_index_inode_verified",
+        "completed_record_verified",
+        "writes_authorized",
+        "grants_output_ownership"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-recovery-status@1"
+        },
+        "recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "recorded_phase": {
+          "enum": [
+            "prepared",
+            "output-reserved",
+            "generation-staged",
+            "published"
+          ]
+        },
+        "complete_records": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "incomplete_record": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "0001.json",
+                "0002.json",
+                "0003.json"
+              ]
+            }
+          ]
+        },
+        "index_state": {
+          "enum": [
+            "absent",
+            "pending",
+            "linked",
+            "committed-unrecorded",
+            "committed"
+          ]
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "current_source_verified": {
+          "const": true
+        },
+        "original_generation_files_verified": {
+          "const": true
+        },
+        "original_index_inode_verified": {
+          "type": "boolean"
+        },
+        "completed_record_verified": {
+          "type": "boolean"
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "grants_output_ownership": {
+          "const": false
+        },
+        "cleanup_observation": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/cleanupObservation"
+        }
+      }
+    },
+    "recoveryStatusResult": {
+      "$id": "literate-ai/retained-tree-html-recovery-status-result@1",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "observation"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-recovery-status-result@1"
+            },
+            "status": {
+              "const": "observed"
+            },
+            "observation": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/recoveryStatus"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-recovery-status-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/planResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "recordedRecoveryIndexObservation": {
+      "$id": "literate-ai/tree-html-recorded-recovery-index-observation@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "index_path",
+        "temporary_name",
+        "node",
+        "original_signature",
+        "current_signature",
+        "identity",
+        "index_state",
+        "link_count",
+        "grants_output_ownership"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/tree-html-recorded-recovery-index-observation@1"
+        },
+        "index_path": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+        },
+        "temporary_name": {
+          "type": "string",
+          "pattern": "^\\.litai-html-[A-Za-z0-9_-]{1,116}$"
+        },
+        "node": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "integer_decimal"
+                ],
+                "properties": {
+                  "integer_decimal": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "original_signature": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "integer_decimal"
+                ],
+                "properties": {
+                  "integer_decimal": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "current_signature": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "integer_decimal"
+                ],
+                "properties": {
+                  "integer_decimal": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "index_state": {
+          "enum": [
+            "pending",
+            "linked",
+            "committed-unrecorded",
+            "committed"
+          ]
+        },
+        "link_count": {
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "grants_output_ownership": {
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "index_state": {
+                "const": "linked"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "link_count": {
+                "const": 2
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "link_count": {
+                "const": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "continuationPlan": {
+      "$id": "literate-ai/retained-tree-html-continuation-plan@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "action",
+        "root",
+        "declaration",
+        "original_plan_identity",
+        "request_identity",
+        "renderer_identity",
+        "framework_distribution_identity",
+        "target_identity",
+        "checkpoint_identity",
+        "source_identity",
+        "journal_record_identities",
+        "file_custody",
+        "generation_manifest",
+        "generation_state",
+        "source_member_count",
+        "current_source_verified",
+        "writes_authorized",
+        "requires_acknowledgement",
+        "recovery_attempt",
+        "recovery_journal_record_identities",
+        "recovery_recorded_phase",
+        "recovery_complete_records",
+        "recovery_incomplete_record",
+        "index_observation",
+        "steps",
+        "preserves_previous_attempt"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-continuation-plan@1"
+        },
+        "action": {
+          "const": "finish-recovery-index"
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "declaration": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/declaration"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "renderer_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "framework_distribution_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "checkpoint_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "journal_record_identities": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "file_custody": {
+          "allOf": [
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+            },
+            {
+              "properties": {
+                "size": {
+                  "maximum": 2048
+                }
+              }
+            }
+          ]
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "generation_state": {
+          "const": "generation-visible"
+        },
+        "source_member_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807
+        },
+        "current_source_verified": {
+          "const": true
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "requires_acknowledgement": {
+          "const": true
+        },
+        "recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "recovery_journal_record_identities": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "recovery_recorded_phase": {
+          "const": "generation-staged"
+        },
+        "recovery_complete_records": {
+          "const": 3
+        },
+        "recovery_incomplete_record": {
+          "enum": [
+            null,
+            "0003.json"
+          ]
+        },
+        "index_observation": {
+          "allOf": [
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/recordedRecoveryIndexObservation"
+            },
+            {
+              "properties": {
+                "index_state": {
+                  "enum": [
+                    "pending",
+                    "linked",
+                    "committed-unrecorded"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "enum": [
+              "publish-index-link-exclusively",
+              "remove-exact-temporary-link",
+              "verify-current-source-and-index",
+              "record-recovery-completion"
+            ]
+          }
+        },
+        "preserves_previous_attempt": {
+          "const": true
+        }
+      },
+      "description": "Read-only continuation intent binding exact current native index custody and frozen initial/recovery journals; it grants no write or restoration of a publisher.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "index_observation": {
+                "properties": {
+                  "index_state": {
+                    "const": "pending"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "steps": {
+                "const": [
+                  "publish-index-link-exclusively",
+                  "remove-exact-temporary-link",
+                  "verify-current-source-and-index",
+                  "record-recovery-completion"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "index_observation": {
+                "properties": {
+                  "index_state": {
+                    "const": "linked"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "steps": {
+                "const": [
+                  "remove-exact-temporary-link",
+                  "verify-current-source-and-index",
+                  "record-recovery-completion"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "index_observation": {
+                "properties": {
+                  "index_state": {
+                    "const": "committed-unrecorded"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "steps": {
+                "const": [
+                  "verify-current-source-and-index",
+                  "record-recovery-completion"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "continuationPlanResult": {
+      "$id": "literate-ai/retained-tree-html-continuation-plan-result@1",
+      "description": "Read-only recovery planning result; a plan identity requires a separate fresh acknowledgement before publication.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "plan",
+            "plan_identity"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-continuation-plan-result@1"
+            },
+            "status": {
+              "const": "planned"
+            },
+            "plan": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/continuationPlan"
+            },
+            "plan_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-continuation-plan-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 192,
+                  "pattern": "^[A-Za-z0-9_.-]+$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "continuationResult": {
+      "$id": "literate-ai/retained-tree-html-continuation-result@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "plan_identity",
+        "original_plan_identity",
+        "request_identity",
+        "source_identity",
+        "index_identity",
+        "index_signature",
+        "generation_manifest",
+        "index_path",
+        "page_count",
+        "page_bytes",
+        "recovery_attempt",
+        "published",
+        "continued",
+        "original_journal_preserved",
+        "current_state_verified",
+        "previous_recovery_attempt",
+        "previous_attempt_preserved"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-continuation-result@1"
+        },
+        "plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "index_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "index_path": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+        },
+        "page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "page_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "published": {
+          "const": true
+        },
+        "original_journal_preserved": {
+          "const": true
+        },
+        "current_state_verified": {
+          "const": true
+        },
+        "index_signature": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "integer_decimal"
+                ],
+                "properties": {
+                  "integer_decimal": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "continued": {
+          "const": true
+        },
+        "previous_recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "previous_attempt_preserved": {
+          "const": true
+        }
+      },
+      "description": "Descriptive result of a fresh acknowledged continuation with actual retained index inode and complete closing source/output verification; no future publication authority."
+    },
+    "continuationApplyResult": {
+      "$id": "literate-ai/retained-tree-html-continuation-apply-result@1",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "publication"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-continuation-apply-result@1"
+            },
+            "status": {
+              "const": "published"
+            },
+            "publication": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/continuationResult"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-continuation-apply-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/planResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "cleanupObservation": {
+      "$id": "literate-ai/tree-html-cleanup-observation@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "name",
+        "node",
+        "file",
+        "state",
+        "directory_signature",
+        "directory_link_count",
+        "grants_output_ownership"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/tree-html-cleanup-observation@1"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^\\.litai-html-cleanup-[0-9a-f]{32}$"
+        },
+        "node": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "integer_decimal"
+                ],
+                "properties": {
+                  "integer_decimal": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "file": {
+          "const": "index"
+        },
+        "state": {
+          "enum": [
+            "absent",
+            "empty",
+            "with-file"
+          ]
+        },
+        "directory_signature": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "minItems": 6,
+              "maxItems": 6,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9223372036854775807
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "integer_decimal"
+                    ],
+                    "properties": {
+                      "integer_decimal": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+$"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "directory_link_count": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 9223372036854775807
+            }
+          ]
+        },
+        "grants_output_ownership": {
+          "const": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "directory_signature": {
+                "type": "null"
+              },
+              "directory_link_count": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "directory_signature": {
+                "type": "array",
+                "minItems": 6,
+                "maxItems": 6,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9223372036854775807
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "integer_decimal"
+                      ],
+                      "properties": {
+                        "integer_decimal": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+$"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "directory_link_count": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 9223372036854775807
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cleanupReplayPlan": {
+      "$id": "literate-ai/retained-tree-html-cleanup-replay-plan@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "action",
+        "root",
+        "declaration",
+        "original_plan_identity",
+        "request_identity",
+        "renderer_identity",
+        "framework_distribution_identity",
+        "target_identity",
+        "checkpoint_identity",
+        "source_identity",
+        "journal_record_identities",
+        "file_custody",
+        "generation_manifest",
+        "generation_state",
+        "source_member_count",
+        "current_source_verified",
+        "writes_authorized",
+        "requires_acknowledgement",
+        "recovery_attempt",
+        "recovery_journal_record_identities",
+        "recovery_recorded_phase",
+        "recovery_complete_records",
+        "recovery_incomplete_record",
+        "index_observation",
+        "steps",
+        "preserves_previous_attempt",
+        "recovery_intent",
+        "bootstrap_recovery_attempt",
+        "bootstrap_recovery_journal_record_identities",
+        "cleanup_observation"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-cleanup-replay-plan@1"
+        },
+        "action": {
+          "const": "finish-interrupted-cleanup"
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "declaration": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/declaration"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "renderer_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "framework_distribution_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "checkpoint_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "journal_record_identities": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "file_custody": {
+          "allOf": [
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+            },
+            {
+              "properties": {
+                "size": {
+                  "maximum": 2048
+                }
+              }
+            }
+          ]
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "generation_state": {
+          "const": "generation-visible"
+        },
+        "source_member_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807
+        },
+        "current_source_verified": {
+          "const": true
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "requires_acknowledgement": {
+          "const": true
+        },
+        "recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "recovery_journal_record_identities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "recovery_recorded_phase": {
+          "enum": [
+            "prepared",
+            "output-reserved",
+            "generation-staged"
+          ]
+        },
+        "recovery_complete_records": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "recovery_incomplete_record": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "enum": [
+                "0001.json",
+                "0002.json",
+                "0003.json"
+              ]
+            }
+          ]
+        },
+        "index_observation": {
+          "allOf": [
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/recordedRecoveryIndexObservation"
+            },
+            {
+              "properties": {
+                "index_state": {
+                  "enum": [
+                    "linked",
+                    "committed-unrecorded"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5,
+          "items": {
+            "enum": [
+              "move-exact-temporary-to-recorded-cleanup",
+              "record-recovery-completion",
+              "remove-exact-empty-cleanup-directory",
+              "remove-exact-quarantined-link",
+              "verify-current-source-and-index"
+            ]
+          }
+        },
+        "preserves_previous_attempt": {
+          "const": true
+        },
+        "recovery_intent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "identity",
+            "signature"
+          ],
+          "properties": {
+            "identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "signature": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "prefixItems": [
+                {
+                  "type": "array",
+                  "minItems": 5,
+                  "maxItems": 5,
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9223372036854775807
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "integer_decimal"
+                        ],
+                        "properties": {
+                          "integer_decimal": {
+                            "type": "string",
+                            "pattern": "^-?[0-9]+$"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "const": 1
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65536
+                },
+                {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9223372036854775807
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "integer_decimal"
+                      ],
+                      "properties": {
+                        "integer_decimal": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+$"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9223372036854775807
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "integer_decimal"
+                      ],
+                      "properties": {
+                        "integer_decimal": {
+                          "type": "string",
+                          "pattern": "^-?[0-9]+$"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "items": false
+            }
+          }
+        },
+        "bootstrap_recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "bootstrap_recovery_journal_record_identities": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "cleanup_observation": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/cleanupObservation"
+        }
+      },
+      "description": "A fresh read-only replay intent bound to current original index and recorded cleanup custody, selected intent/journal and bootstrap references; no write grant or restoration of any earlier transaction.",
+      "oneOf": [
+        {
+          "properties": {
+            "index_observation": {
+              "properties": {
+                "index_state": {
+                  "const": "linked"
+                }
+              }
+            },
+            "cleanup_observation": {
+              "properties": {
+                "state": {
+                  "const": "empty"
+                }
+              }
+            },
+            "steps": {
+              "const": [
+                "move-exact-temporary-to-recorded-cleanup",
+                "remove-exact-quarantined-link",
+                "remove-exact-empty-cleanup-directory",
+                "verify-current-source-and-index",
+                "record-recovery-completion"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "index_observation": {
+              "properties": {
+                "index_state": {
+                  "const": "linked"
+                }
+              }
+            },
+            "cleanup_observation": {
+              "properties": {
+                "state": {
+                  "const": "with-file"
+                }
+              }
+            },
+            "steps": {
+              "const": [
+                "remove-exact-quarantined-link",
+                "remove-exact-empty-cleanup-directory",
+                "verify-current-source-and-index",
+                "record-recovery-completion"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "index_observation": {
+              "properties": {
+                "index_state": {
+                  "const": "committed-unrecorded"
+                }
+              }
+            },
+            "cleanup_observation": {
+              "properties": {
+                "state": {
+                  "const": "empty"
+                }
+              }
+            },
+            "steps": {
+              "const": [
+                "remove-exact-empty-cleanup-directory",
+                "verify-current-source-and-index",
+                "record-recovery-completion"
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "index_observation": {
+              "properties": {
+                "index_state": {
+                  "const": "committed-unrecorded"
+                }
+              }
+            },
+            "cleanup_observation": {
+              "properties": {
+                "state": {
+                  "const": "absent"
+                }
+              }
+            },
+            "steps": {
+              "const": [
+                "verify-current-source-and-index",
+                "record-recovery-completion"
+              ]
+            }
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "recovery_complete_records": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "allOf": [
+              {
+                "properties": {
+                  "recovery_recorded_phase": {
+                    "const": "prepared"
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "recovery_incomplete_record": {
+                      "type": "null"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "recovery_journal_record_identities": {
+                      "minItems": 1,
+                      "maxItems": 1
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "recovery_incomplete_record": {
+                      "const": "0001.json"
+                    },
+                    "recovery_journal_record_identities": {
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "recovery_complete_records": {
+                "const": 2
+              }
+            }
+          },
+          "then": {
+            "allOf": [
+              {
+                "properties": {
+                  "recovery_recorded_phase": {
+                    "const": "output-reserved"
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "recovery_incomplete_record": {
+                      "type": "null"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "recovery_journal_record_identities": {
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "recovery_incomplete_record": {
+                      "const": "0002.json"
+                    },
+                    "recovery_journal_record_identities": {
+                      "minItems": 3,
+                      "maxItems": 3
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "recovery_complete_records": {
+                "const": 3
+              }
+            }
+          },
+          "then": {
+            "allOf": [
+              {
+                "properties": {
+                  "recovery_recorded_phase": {
+                    "const": "generation-staged"
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "recovery_incomplete_record": {
+                      "type": "null"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "recovery_journal_record_identities": {
+                      "minItems": 3,
+                      "maxItems": 3
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "recovery_incomplete_record": {
+                      "const": "0003.json"
+                    },
+                    "recovery_journal_record_identities": {
+                      "minItems": 4,
+                      "maxItems": 4
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "cleanupReplayPlanResult": {
+      "$id": "literate-ai/retained-tree-html-cleanup-replay-plan-result@1",
+      "description": "Read-only recovery planning result; a plan identity requires a separate fresh acknowledgement before publication.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "plan",
+            "plan_identity"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-cleanup-replay-plan-result@1"
+            },
+            "status": {
+              "const": "planned"
+            },
+            "plan": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/cleanupReplayPlan"
+            },
+            "plan_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-cleanup-replay-plan-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 192,
+                  "pattern": "^[A-Za-z0-9_.-]+$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cleanupReplayResult": {
+      "$id": "literate-ai/retained-tree-html-cleanup-replay-result@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "plan_identity",
+        "original_plan_identity",
+        "request_identity",
+        "source_identity",
+        "index_identity",
+        "index_signature",
+        "generation_manifest",
+        "index_path",
+        "page_count",
+        "page_bytes",
+        "recovery_attempt",
+        "published",
+        "original_journal_preserved",
+        "current_state_verified",
+        "previous_recovery_attempt",
+        "previous_attempt_preserved",
+        "cleanup_replayed",
+        "cleanup_removed",
+        "bootstrap_recovery_attempt"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-cleanup-replay-result@1"
+        },
+        "plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "index_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "index_path": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+        },
+        "page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "page_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "published": {
+          "const": true
+        },
+        "original_journal_preserved": {
+          "const": true
+        },
+        "current_state_verified": {
+          "const": true
+        },
+        "index_signature": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "integer_decimal"
+                ],
+                "properties": {
+                  "integer_decimal": {
+                    "type": "string",
+                    "pattern": "^-?[0-9]+$"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "previous_recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "previous_attempt_preserved": {
+          "const": true
+        },
+        "cleanup_replayed": {
+          "const": true
+        },
+        "cleanup_removed": {
+          "const": true
+        },
+        "bootstrap_recovery_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      },
+      "description": "Descriptive result of a fresh acknowledged cleanup replay preserving original index inode and predecessor evidence, with complete closing source/output verification; no future write authority."
+    },
+    "cleanupReplayApplyResult": {
+      "$id": "literate-ai/retained-tree-html-cleanup-replay-apply-result@1",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "publication"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-cleanup-replay-apply-result@1"
+            },
+            "status": {
+              "const": "published"
+            },
+            "publication": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/cleanupReplayResult"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-cleanup-replay-apply-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/planResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "publicationStatus": {
+      "$id": "literate-ai/retained-tree-html-publication-status@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "original_plan_identity",
+        "request_identity",
+        "generation_manifest",
+        "source_identity",
+        "recorded_phase",
+        "complete_records",
+        "index_state",
+        "current_source_verified",
+        "original_generation_files_verified",
+        "original_index_inode_verified",
+        "completed_record_verified",
+        "writes_authorized",
+        "grants_output_ownership"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-publication-status@1"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "recorded_phase": {
+          "const": "published"
+        },
+        "complete_records": {
+          "const": 4
+        },
+        "index_state": {
+          "const": "committed"
+        },
+        "current_source_verified": {
+          "const": true
+        },
+        "original_generation_files_verified": {
+          "const": true
+        },
+        "original_index_inode_verified": {
+          "const": true
+        },
+        "completed_record_verified": {
+          "const": true
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "grants_output_ownership": {
+          "const": false
+        }
+      }
+    },
+    "publicationStatusResult": {
+      "$id": "literate-ai/retained-tree-html-publication-status-result@1",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "observation"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-publication-status-result@1"
+            },
+            "status": {
+              "const": "observed"
+            },
+            "observation": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/publicationStatus"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-publication-status-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/planResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "rerenderPlan": {
+      "$id": "literate-ai/retained-tree-html-rerender-plan@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "action",
+        "root",
+        "declaration",
+        "request_identity",
+        "renderer_identity",
+        "framework_distribution_identity",
+        "target_identity",
+        "original_plan_identity",
+        "source_identity",
+        "source_member_count",
+        "original_intent_signature",
+        "initial_journal_record_identities",
+        "previous_generation_manifest",
+        "previous_source_identity",
+        "previous_index",
+        "current_source_verified",
+        "original_publication_verified",
+        "preserves_previous_generation",
+        "requires_acknowledgement",
+        "writes_authorized",
+        "collection_authorized"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-rerender-plan@1"
+        },
+        "action": {
+          "const": "publish-new-generation"
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "declaration": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/declaration"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "renderer_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "framework_distribution_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_member_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807
+        },
+        "original_intent_signature": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "prefixItems": [
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/localNode"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/localInteger"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/localInteger"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/localInteger"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/localInteger"
+            }
+          ],
+          "items": false
+        },
+        "initial_journal_record_identities": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "previous_generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "previous_source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "previous_index": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "index_path",
+            "node",
+            "signature",
+            "identity",
+            "link_count"
+          ],
+          "properties": {
+            "index_path": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+            },
+            "node": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/localNode"
+            },
+            "signature": {
+              "type": "array",
+              "minItems": 6,
+              "maxItems": 6,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9223372036854775807
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "integer_decimal"
+                    ],
+                    "properties": {
+                      "integer_decimal": {
+                        "type": "string",
+                        "pattern": "^-?[0-9]+$"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "link_count": {
+              "const": 1
+            }
+          }
+        },
+        "current_source_verified": {
+          "const": true
+        },
+        "original_publication_verified": {
+          "const": true
+        },
+        "preserves_previous_generation": {
+          "const": true
+        },
+        "requires_acknowledgement": {
+          "const": true
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "collection_authorized": {
+          "const": false
+        }
+      }
+    },
+    "rerenderPlanResult": {
+      "$id": "literate-ai/retained-tree-html-rerender-plan-result@1",
+      "description": "Read-only recovery planning result; a plan identity requires a separate fresh acknowledgement before publication.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "plan",
+            "plan_identity"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-rerender-plan-result@1"
+            },
+            "status": {
+              "const": "planned"
+            },
+            "plan": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderPlan"
+            },
+            "plan_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-rerender-plan-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 192,
+                  "pattern": "^[A-Za-z0-9_.-]+$"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

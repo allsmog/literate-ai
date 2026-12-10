@@ -86,7 +86,9 @@ def observe_html_tree_inputs(project_root, request, store):
 
 
 @contextmanager
-def observe_owned_html_tree_inputs(project_root, request, store, *, output_owner):
+def observe_owned_html_tree_inputs(
+    project_root, request, store, *, output_owner, retain_payloads=True
+):
     """Observe complete inputs excluding only a separate original output owner.
 
     The source, CAS and selected output remain independently guarded. This view
@@ -98,16 +100,22 @@ def observe_owned_html_tree_inputs(project_root, request, store, *, output_owner
         raise TypeError("html.tree.typed-source-observation-context-required")
     project = _root(Path(project_root))
     _html_tree_capture_exclusions(output_owner, _root(project / request.source_root))
-    with _observe_html_tree_inputs(project, request, store, output_owner) as observed:
+    with _observe_html_tree_inputs(
+        project, request, store, output_owner, retain_payloads=retain_payloads
+    ) as observed:
         yield observed
 
 
 @contextmanager
-def _observe_html_tree_inputs(project_root, request, store, output_owner):
+def _observe_html_tree_inputs(
+    project_root, request, store, output_owner, *, retain_payloads=True
+):
     if not isinstance(request, HtmlTreeRenderRequest) or not isinstance(
         store, FileSystemCAS
     ):
         raise TypeError("html.tree.typed-source-observation-context-required")
+    if type(retain_payloads) is not bool:
+        raise TypeError("html.tree.typed-source-retention-selection-required")
     project = _root(Path(project_root))
     source = _root(project / request.source_root)
     if not source.is_relative_to(project):
@@ -152,7 +160,7 @@ def _observe_html_tree_inputs(project_root, request, store, output_owner):
             raise ValueError("html.tree.source-observation-memory-policy-exceeded")
         tree = _capture_composed_native_tree(
             source,
-            store=store,
+            store=store if retain_payloads else None,
             limits=limits.source,
             case_sensitive=request.case_sensitive,
             max_descriptor_bytes=limits.max_descriptor_bytes,
@@ -162,6 +170,7 @@ def _observe_html_tree_inputs(project_root, request, store, output_owner):
             output_custody=output_owner,
             reserved_memory_bytes=retained,
             budget_capture=True,
+            retain_payloads=retain_payloads,
         )
         require_paths()
         return tree

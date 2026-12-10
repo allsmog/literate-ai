@@ -1570,8 +1570,10 @@ def _parser() -> JsonArgumentParser:
         help="plan a bounded directory metadata view, or apply its initial plan",
         description=(
             "Read-only by default. Initial publication requires --apply and the "
-            "exact current --ack-plan identity. Existing output and interrupted "
-            "namespaces refuse; rerender and recovery are not authorized here."
+            "exact current --ack-plan identity. Use --check for published output "
+            "or --recovery-plan to inspect an interrupted initial publication. "
+            "Recovery planning grants no publication permission. Finish a fresh "
+            "recovery plan with --recover and its exact --ack-plan identity."
         ),
     )
     render_tree.add_argument("--root", default=".", help="physical source project root")
@@ -1586,6 +1588,36 @@ def _parser() -> JsonArgumentParser:
         "--check",
         action="store_true",
         help="check complete existing pages and current source without writing files",
+    )
+    render_tree_actions.add_argument(
+        "--recovery-plan",
+        action="store_true",
+        help="plan recovery from complete original evidence without writing files",
+    )
+    render_tree_actions.add_argument(
+        "--recover",
+        action="store_true",
+        help="finish initial publication using an acknowledged fresh recovery plan",
+    )
+    render_tree_actions.add_argument(
+        "--recovery-status",
+        metavar="ATTEMPT",
+        help="verify a retained recovery attempt and its actual files without writing",
+    )
+    render_tree_actions.add_argument(
+        "--publication-status",
+        action="store_true",
+        help="verify completed initial publication against original private evidence",
+    )
+    render_tree_actions.add_argument(
+        "--rerender-plan",
+        action="store_true",
+        help="plan a new generation from changed source and verified publication",
+    )
+    render_tree.add_argument(
+        "--attempt",
+        metavar="ATTEMPT",
+        help="select a retained recovery index for --recovery-plan or --recover",
     )
     render_tree.add_argument(
         "--ack-plan", help="exact sha256 identity of the current full read-only plan"
