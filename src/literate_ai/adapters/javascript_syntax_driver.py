@@ -181,6 +181,13 @@ def standalone_syntax_source() -> str:
             "adapters._processes",
             package.joinpath("adapters/_processes.py").read_text(encoding="utf-8"),
         ),
+        (
+            "adapters.worker_telemetry_processes",
+            "def register_original_process_launch(_process):\n"
+            "    return None\n"
+            "def retire_original_process_observation(_probe):\n"
+            "    return None\n",
+        ),
         ("adapters.builders.python", python_source),
         (
             "adapters.builders._process",
