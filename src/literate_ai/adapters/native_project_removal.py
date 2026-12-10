@@ -528,7 +528,9 @@ def prepare_native_project_removal(
             revision,
             *(argument for path in selected for argument in ("--only", path)),
         ],
-        "external_files": [],
+        "external_files": sorted(
+            path for path in selected if not path.startswith("litai/")
+        ),
         "coordination": "worktree Git administration and existing lifecycle locks",
         "runtime_state": "preserved; no recursive cleanup",
         "writes": False,
@@ -719,7 +721,9 @@ def apply_native_project_removal(
                 raise failure from exc
     return {
         "schema": SCHEMA,
+        "root": str(root),
         "state": "removed",
+        "external_files": list(prepared.document["external_files"]),
         "staged_deletions": sorted(
             set(prepared.entries)
             & _tree(root, prepared.document["current_head"]).keys()

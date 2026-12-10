@@ -106,6 +106,44 @@ class OperatorCliTests(unittest.TestCase):
         )
         initialize.assert_not_called()
 
+    def test_human_onboard_text_lists_external_files_and_remove_state(self) -> None:
+        from literate_ai.cli.operator import human_onboard_text
+
+        native_plan = human_onboard_text(
+            {
+                "mode": "adopt",
+                "profile": "literate-ai/native-project-bootstrap@1",
+                "path": "/repo",
+                "plan_identity": "sha256:" + "a" * 64,
+                "landing_stage": "original",
+                "external_files": [".cursor/rules/literate-ai.mdc"],
+                "next_commands": ["litai status --project /repo"],
+            }
+        )
+        self.assertIn("Profile: native", native_plan)
+        self.assertIn(
+            "External integration files:\n  - .cursor/rules/literate-ai.mdc",
+            native_plan,
+        )
+        self.assertIn("--expect-plan sha256:" + "a" * 64, native_plan)
+
+        remove_plan = human_onboard_text(
+            {
+                "schema": "literate-ai/native-project-removal@1",
+                "root": "/repo",
+                "plan_identity": "sha256:" + "b" * 64,
+                "effect": "stage-only-owned-deletions-without-commit",
+                "selected": {"litai/literate.project.json": {}},
+                "retained": {},
+                "external_files": [],
+                "writes": False,
+            }
+        )
+        self.assertIn("Literate AI onboard remove: plan", remove_plan)
+        self.assertIn("Project: /repo", remove_plan)
+        self.assertIn("External integration files: none", remove_plan)
+        self.assertIn("--expect-plan sha256:" + "b" * 64, remove_plan)
+
 
 if __name__ == "__main__":
     unittest.main()

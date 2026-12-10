@@ -145,7 +145,7 @@ target, use ordered selectors `--flavor=-lang.* --flavor=+lang-elixir` with
 `scripts/run_samples.py --sample regenerative-roundtrip`, an explicit OS selector,
 provider/model and execution acknowledgement.
 
-Read-only `litai onboard adopt` plans recognize `.ex` and `.exs` files, including
+Read-only `litai onboard adopt --profile convert` plans recognize `.ex` and `.exs` files, including
 `mix.exs`, and propose the shipped Elixir Flavor. Mixed-language plans retain
 Elixir evidence alongside C++ and Python. Mix manifests expose monorepo root
 candidates, but do not supply a supported retained build driver by themselves.

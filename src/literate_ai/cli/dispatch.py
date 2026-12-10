@@ -114,7 +114,7 @@ SDLC catalog (verbs unchanged; grouped for flow):
 
   Adopt / template
     litai doctor
-    litai onboard create | adopt
+    litai onboard create | adopt | remove
     litai onboard orchestrate plan | check | initialize
     litai onboard orchestrate refresh plan | check | apply
     litai status
@@ -547,11 +547,12 @@ def _parser() -> JsonArgumentParser:
         prog="litai",
         description=(
             "Release-engineering and SDLC harness for specification-led software. "
-            "Front door: litai doctor, litai onboard create, and litai onboard "
-            "adopt; then the evidence-gated dev workflow (status, verify, lock, plan, "
-            "rebuild) and versioned release. Build-system Flavors may delegate "
-            "native work to Bazel, Buck, CMake, or another authorized driver "
-            "without making that build tool the specification authority."
+            "Front door: litai doctor, litai onboard create, litai onboard adopt "
+            "(native in-place by default; --profile convert for explicit conversion), "
+            "and litai onboard remove; then the evidence-gated dev workflow (status, "
+            "verify, lock, plan, rebuild) and versioned release. Build-system Flavors "
+            "may delegate native work to Bazel, Buck, CMake, or another authorized "
+            "driver without making that build tool the specification authority."
         ),
         epilog=_CLI_CATALOG_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -693,7 +694,11 @@ def _parser() -> JsonArgumentParser:
         "create", help="plan or create a new canonical project"
     )
     onboard_adopt = onboard_commands.add_parser(
-        "adopt", help="plan or adopt an existing source tree"
+        "adopt",
+        help=(
+            "plan or adopt an existing source tree "
+            "(native in-place by default; --profile convert for explicit conversion)"
+        ),
     )
     onboard_remove = onboard_commands.add_parser(
         "remove", help="plan or stage removal of a committed minimal native profile"

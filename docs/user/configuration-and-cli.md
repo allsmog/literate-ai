@@ -521,7 +521,8 @@ root-integration acceptance still remain.
 | `doctor` | Inspect platform-resolved user paths, native host dependencies, and coding-CLI authentication without requiring a project or invoking a model. |
 | `status [--project PATH]` | Compose project authority, adopted conversion stage, Component locks, the current receipt, tracker state, host preflight, and the next operator verb in one versioned snapshot. |
 | `onboard create PATH [--from URL[#REVISION]] [--refine REQUEST] [--apply --acknowledge] [--expect-plan SHA256]` | Plan creation without writes, then revalidate and call the existing init mutator only after explicit acknowledgement. |
-| `onboard adopt PATH [--profile native\|convert] [--default-branch BRANCH] [--apply --acknowledge] [--expect-plan SHA256]` | Default native adoption creates a contained `litai/` profile, preserving native source/build/CI and establishing no build qualification. Explicit `--profile convert` selects detected Flavors, quarantine and retained runners at `wrapped`; conversion-only options include `--from`, `--root-plan` and `--run-baseline`. |
+| `onboard adopt PATH [--profile native\|convert] [--default-branch BRANCH] [--provider-delegate cursor] [--apply --acknowledge] [--expect-plan SHA256]` | Default native adoption creates a contained `litai/` profile, shows every external integration file before acknowledgement (none unless `--provider-delegate cursor` is chosen), preserves native source/build/CI in place, and establishes no build qualification. Explicit `--profile convert` quarantines existing root entries, installs root framework catalogs, and relocates retained source under `components/legacy-project-wrapper/implementation/` at `wrapped`; conversion-only options include `--from`, `--root-plan` and `--run-baseline`. |
+| `onboard remove PATH [--source COMMIT --only PATH ...] [--apply --acknowledge] [--expect-plan SHA256]` | Plan or stage removal of unchanged owned files from a committed minimal native profile without committing; preserves customized files, untracked files, unrelated staging and runtime caches, and lists any selected external delegate before acknowledgement. |
 | `init [PATH] [--from URL[#REVISION]] [--repository-fetch-total-seconds N] [--repository-fetch-no-progress-seconds N] [--repository-fetch-connect-seconds N]` | Create a canonical project, optionally inheriting a complete repository ancestor DAG under an explicit bounded fetch policy. |
 | `graph [--format text\|json\|mermaid\|dot\|svg] [--output PATH] [--kind KIND] [--provenance PROJECT] [--ownership local\|inherited] [--inheritance inheritable\|private] [--edge-kind KIND]` | Solve effective repository/catalog authority, reject cycles, filter a closed view, and export the provenance DAG. Repeat kind, provenance, and edge-kind filters for unions. |
 | `update [PATH] [--apply] [--adopt-added] [--take-upstream PATH] [--keep-local PATH] [--repository-fetch-*-seconds N]` | Plan or safely apply inherited-catalog and framework-scaffold changes while preserving local authority and reporting the selected bounded fetch policy. Repeat resolution flags only for explicitly reviewed inherited-catalog paths. |
@@ -1465,9 +1466,13 @@ status.
 The target may be absent, empty, or contain only a regular
 `.git` directory and a regular root `README.md`; those repository-bootstrap entries are
 preserved byte-for-byte and are not claimed by the initialization baseline. Any other
-existing content fails before mutation unless you pass `litai init --convert`
-(inspect first with `--convert --plan`). Convert quarantines the live tree and
-wraps recorded operations; it is the adoption path, not a silent merge. Inverse
+existing content fails before mutation unless you adopt in place with
+`litai onboard adopt PATH` or explicitly opt into relocating conversion with
+`litai init --convert` (inspect first with `--convert --plan`, or use
+`litai onboard adopt PATH --profile convert`). Convert quarantines the live tree,
+installs root framework catalogs, and relocates the retained implementation under
+`components/legacy-project-wrapper/implementation/` to wrap recorded operations; it
+is the explicit conversion path, not a silent merge. Inverse
 `spec derive` remains a later authority-transfer tool. It creates no Component
 source or receipt file. Each direct-baseline and wrapper-parity command uses the same
 finite deadline; override the 1,800-second default with
