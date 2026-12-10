@@ -5018,7 +5018,8 @@ def _require_opencode_v1_configuration(
     selection.require_unchanged()
     try:
         result = _run_bounded(
-            [selection.executable, "--pure", "debug", "config"],
+            [_coding_cli_argv0(selection), "--pure", "debug", "config"],
+            selection=selection,
             cwd=workspace,
             environment=probe,
             timeout_seconds=_OPENCODE_PREFLIGHT_TIMEOUT_SECONDS,

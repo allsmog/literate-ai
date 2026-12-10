@@ -167,6 +167,13 @@ class OpenCodeCliTests(unittest.TestCase):
                 def external(
                     command, *, actual_run=actual_run, double=double, **kwargs
                 ):
+                    selection = kwargs.pop("selection", None)
+                    if selection is not None:
+                        self.assertEqual(command[0], "opencode")
+                        self.assertEqual(
+                            selection.executable,
+                            str(Path(sys.executable).resolve()),
+                        )
                     return actual_run(
                         [sys.executable, str(double), *command[1:]], **kwargs
                     )
