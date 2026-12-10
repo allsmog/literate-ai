@@ -21,9 +21,12 @@ STANDARD_PYTHON_RUNTIME_DRIVER = (
     "import pathlib,runpy,sys;"
     "sys.dont_write_bytecode=True;"
     "_artifact,export,layout,relative,*arguments=sys.argv[1:];"
-    "path=pathlib.Path(export) if layout=='file' else "
-    "pathlib.Path(export)/pathlib.PurePosixPath(relative);"
-    "sys.path.insert(0,str(path.parent));"
+    "root=pathlib.Path(export);"
+    "path=root if layout=='file' else root/pathlib.PurePosixPath(relative);"
+    "imports=root/'.litai-python-imports'/'site';"
+    "extra=[str(imports.resolve(strict=True))] "
+    "if layout!='file' and not imports.is_symlink() and imports.is_dir() else [];"
+    "sys.path[:0]=[str(path.parent),*extra];"
     "sys.argv=[str(path),*arguments];runpy.run_path(str(path),run_name='__main__')"
 )
 
@@ -153,6 +156,17 @@ STANDARD_PYTHON_WHEEL_HARNESS_DRIVER = (
     "sys.argv=[harness,*arguments];runpy.run_path(harness,run_name='__main__')"
 )
 
+STANDARD_PYTHON_LIBRARY_HARNESS_DRIVER = (
+    "import pathlib,runpy,sys;"
+    "export,harness,*arguments=sys.argv[1:];"
+    "root=pathlib.Path(export).resolve(strict=True);"
+    "imports=(root/'.litai-python-imports'/'site').resolve(strict=True);"
+    "(root in imports.parents and imports.is_dir()) "
+    "or sys.exit('verified Python library imports are absent');"
+    "sys.path.insert(0,str(imports));"
+    "sys.argv=[harness,*arguments];runpy.run_path(harness,run_name='__main__')"
+)
+
 STANDARD_PYTHON_WHEEL_LIBRARY_IMPORT_DRIVER = """
 import base64,importlib,json,pathlib,sys,zlib
 artifact,export,encoded=sys.argv[1:]
@@ -268,6 +282,7 @@ __all__ = [
     "STANDARD_ELIXIR_RUNTIME_DRIVER",
     "STANDARD_NODE_RUNTIME_DRIVER",
     "STANDARD_PYTHON_RUNTIME_DRIVER",
+    "STANDARD_PYTHON_LIBRARY_HARNESS_DRIVER",
     "STANDARD_PYTHON_SDK_RUNTIME_DRIVER",
     "STANDARD_PYTHON_SDK_LIBRARY_IMPORT_DRIVER",
     "STANDARD_PYTHON_WHEEL_RUNTIME_DRIVER",

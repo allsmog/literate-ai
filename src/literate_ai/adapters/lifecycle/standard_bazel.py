@@ -450,11 +450,19 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
         }
 
     def _write_resolved_sbom(
-        self, plan: StandardComponentBuildPlan, artifact_root: Path
+        self,
+        plan: StandardComponentBuildPlan,
+        artifact_root: Path,
+        *,
+        managed_component_properties=None,
     ) -> CycloneDxBomBinding:
         evidence = self._bazel_resolution_builds.get(plan.identity.uri)
         if evidence is None:
-            return super()._write_resolved_sbom(plan, artifact_root)
+            return super()._write_resolved_sbom(
+                plan,
+                artifact_root,
+                managed_component_properties=managed_component_properties,
+            )
         observation = evidence["dependency_observation"]
         if not isinstance(observation, BuildDependencyObservation):
             raise LocalStandardLifecycleError(

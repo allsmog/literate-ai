@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import keyword
+import re
 from collections.abc import Mapping, Sequence
 from functools import cache
 
@@ -23,6 +25,8 @@ from literate_ai.contracts.sbom import (
     LITERATE_DEPENDENCY_EDGE_PROPERTY,
     LITERATE_DEPENDENCY_KIND_PROPERTY,
     LITERATE_DEPENDENCY_SCOPE_PROPERTY,
+    LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY,
+    LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY,
     LITERATE_REPOSITORY_DEPENDENCY_PROPERTY,
     LITERATE_REPOSITORY_SOURCE_ADMISSION_PROPERTY,
     LITERATE_REPOSITORY_SOURCE_CACHE_PROPERTY,
@@ -147,6 +151,9 @@ def validate_cyclonedx_bom(
     repository_resolutions: (
         Sequence[CycloneDxRepositorySourceResolution] | None
     ) = None,
+    managed_component_properties: (
+        Mapping[str, Sequence[tuple[str, str]]] | None
+    ) = None,
 ) -> CycloneDxBomBinding:
     """Validate canonical JSON with the official library and semantic profile."""
 
@@ -162,6 +169,7 @@ def validate_cyclonedx_bom(
             source_managed_graph=source_managed_graph or managed_graph,
             resolved_managed_graph=managed_graph,
             repository_resolutions=repository_resolutions,
+            managed_component_properties=managed_component_properties,
         )[1]
     if source_content is not None or source_managed_graph is not None:
         raise CycloneDxBomError(
@@ -174,6 +182,7 @@ def validate_cyclonedx_bom(
         managed_graph=managed_graph,
         source_bom_identity=None,
         repository_resolutions=None,
+        managed_component_properties=managed_component_properties,
     )[0]
 
 
@@ -184,6 +193,9 @@ def _validate_cyclonedx_bom_one(
     managed_graph: CycloneDxManagedGraph,
     source_bom_identity: ContentIdentity | None,
     repository_resolutions: (Sequence[CycloneDxRepositorySourceResolution] | None),
+    managed_component_properties: (
+        Mapping[str, Sequence[tuple[str, str]]] | None
+    ) = None,
 ) -> tuple[
     CycloneDxBomBinding,
     dict[str, object],
@@ -278,6 +290,7 @@ def _validate_cyclonedx_bom_one(
         managed_graph,
         lifecycle=lifecycle,
         repository_resolutions=repository_resolutions,
+        managed_component_properties=managed_component_properties,
     )
 
     graph_identity = canonical_identity(
@@ -327,6 +340,9 @@ def validate_resolved_cyclonedx_bom(
     repository_resolutions: (
         Sequence[CycloneDxRepositorySourceResolution] | None
     ) = None,
+    managed_component_properties: (
+        Mapping[str, Sequence[tuple[str, str]]] | None
+    ) = None,
 ) -> tuple[CycloneDxBomBinding, CycloneDxBomBinding]:
     """Validate both lifecycle artifacts and their monotonic graph transition."""
 
@@ -346,6 +362,7 @@ def validate_resolved_cyclonedx_bom(
             managed_graph=source_managed_graph,
             source_bom_identity=None,
             repository_resolutions=None,
+            managed_component_properties=managed_component_properties,
         )
     )
     resolved_binding, _resolved_document, resolved_inventory, resolved_graph = (
@@ -355,6 +372,7 @@ def validate_resolved_cyclonedx_bom(
             managed_graph=resolved_managed,
             source_bom_identity=source_binding.bom_identity,
             repository_resolutions=repository_resolutions,
+            managed_component_properties=managed_component_properties,
         )
     )
     _require_lifecycle_transition(
@@ -378,11 +396,17 @@ def build_cyclonedx_bom(
     source_managed_graph: CycloneDxManagedGraph | None = None,
     repository_resolutions: Sequence[CycloneDxRepositorySourceResolution] = (),
     composition_aggregate: str = "complete",
+    managed_component_properties: (
+        Mapping[str, Sequence[tuple[str, str]]] | None
+    ) = None,
 ) -> tuple[bytes, CycloneDxBomBinding]:
     """Build deterministic standard JSON from caller-supplied exact observations."""
 
     if not isinstance(lifecycle, CycloneDxLifecycle):
         raise TypeError("CycloneDX lifecycle must be explicit")
+    normalized_managed_properties = _normalize_managed_component_properties(
+        managed_graph, managed_component_properties
+    )
     if lifecycle is CycloneDxLifecycle.SOURCE:
         if source_bom is not None or source_managed_graph is not None:
             raise CycloneDxBomError(
@@ -411,6 +435,7 @@ def build_cyclonedx_bom(
             source_bom,
             lifecycle=CycloneDxLifecycle.SOURCE,
             managed_graph=source_graph,
+            managed_component_properties=normalized_managed_properties,
         )
 
     resolution_by_identity = _repository_resolution_map(
@@ -449,6 +474,11 @@ def build_cyclonedx_bom(
         resolution = resolution_by_identity.get(item.identity)
         if resolution is not None:
             properties.extend(_repository_resolution_properties(resolution))
+        if normalized_managed_properties is not None:
+            for prop_name, prop_value in normalized_managed_properties.get(
+                item.bom_ref, ()
+            ):
+                properties.append({"name": prop_name, "value": prop_value})
         component: dict[str, object] = {
             "type": ("application" if item.kind.is_root else "library"),
             "bom-ref": item.bom_ref,
@@ -548,7 +578,10 @@ def build_cyclonedx_bom(
     encoded = canonical_json_bytes(document)
     if lifecycle is CycloneDxLifecycle.SOURCE:
         binding = validate_cyclonedx_bom(
-            encoded, lifecycle=lifecycle, managed_graph=managed_graph
+            encoded,
+            lifecycle=lifecycle,
+            managed_graph=managed_graph,
+            managed_component_properties=normalized_managed_properties,
         )
     else:
         assert source_bom is not None
@@ -558,6 +591,7 @@ def build_cyclonedx_bom(
             source_managed_graph=source_managed_graph or managed_graph,
             resolved_managed_graph=managed_graph,
             repository_resolutions=repository_resolutions,
+            managed_component_properties=normalized_managed_properties,
         )[1]
     return encoded, binding
 
@@ -1030,6 +1064,121 @@ def _require_dependency_classification(
             )
 
 
+_MANAGED_COMPONENT_PROJECTION_PROPERTIES = frozenset(
+    {
+        LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY,
+        LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY,
+    }
+)
+
+
+def _normalized_import_alias(value: str) -> str:
+    return re.sub(r"[-_.]+", "-", value.casefold())
+
+
+def _is_valid_python_import_identifier(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= 128
+        and value.isascii()
+        and value.isidentifier()
+        and not keyword.iskeyword(value)
+    )
+
+
+def _normalize_managed_component_properties(
+    managed_graph: CycloneDxManagedGraph,
+    managed_component_properties: Mapping[str, Sequence[tuple[str, str]]] | None,
+) -> dict[str, tuple[tuple[str, str], ...]] | None:
+    if managed_component_properties is None:
+        return None
+    if not isinstance(managed_component_properties, Mapping):
+        raise CycloneDxBomError(
+            "sbom.component-graph-mismatch",
+            "managed component properties must be a mapping",
+        )
+    managed_by_ref = {item.bom_ref: item for item in managed_graph.components}
+    normalized: dict[str, tuple[tuple[str, str], ...]] = {}
+    claimed_aliases: dict[str, str] = {}
+    for ref, raw_pairs in managed_component_properties.items():
+        component = managed_by_ref.get(ref)
+        if (
+            not isinstance(ref, str)
+            or component is None
+            or component.kind is not ManagedComponentKind.COMPONENT
+        ):
+            raise CycloneDxBomError(
+                "sbom.component-graph-mismatch",
+                "managed library import properties may only bind managed Components",
+            )
+        if isinstance(raw_pairs, (str, bytes)) or not isinstance(raw_pairs, Sequence):
+            raise CycloneDxBomError(
+                "sbom.properties-invalid",
+                "managed component properties must be a sequence of name/value pairs",
+            )
+        pairs: list[tuple[str, str]] = []
+        surfaces: list[str] = []
+        py_imports: list[str] = []
+        for entry in raw_pairs:
+            if (
+                not isinstance(entry, tuple)
+                or len(entry) != 2
+                or not isinstance(entry[0], str)
+                or not isinstance(entry[1], str)
+            ):
+                raise CycloneDxBomError(
+                    "sbom.properties-invalid",
+                    "managed component property entry is malformed",
+                )
+            name, value = entry
+            if name not in _MANAGED_COMPONENT_PROJECTION_PROPERTIES or not value:
+                raise CycloneDxBomError(
+                    "sbom.properties-invalid",
+                    "managed component property name or value is unsupported",
+                )
+            if name == LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY:
+                try:
+                    ContentIdentity.parse_uri(value)
+                except ValueError as exc:
+                    raise CycloneDxBomError(
+                        "sbom.properties-invalid",
+                        "managed library import surface identity is invalid",
+                    ) from exc
+                surfaces.append(value)
+            elif name == LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY:
+                if not _is_valid_python_import_identifier(value):
+                    raise CycloneDxBomError(
+                        "sbom.properties-invalid",
+                        "managed Python top-level import alias is invalid",
+                    )
+                py_imports.append(value)
+            pairs.append((name, value))
+        if not pairs:
+            continue
+        if (
+            len(surfaces) != 1
+            or not py_imports
+            or len(set(pairs)) != len(pairs)
+            or len(set(py_imports)) != len(py_imports)
+        ):
+            raise CycloneDxBomError(
+                "sbom.properties-invalid",
+                "managed Python library properties require one surface and "
+                "unique aliases",
+            )
+        for alias in py_imports:
+            key = _normalized_import_alias(alias)
+            owner = claimed_aliases.get(key)
+            if owner is not None and owner != ref:
+                raise CycloneDxBomError(
+                    "sbom.component-graph-mismatch",
+                    "managed Python library import aliases collide across providers",
+                )
+            claimed_aliases[key] = ref
+        normalized[ref] = tuple(sorted(pairs))
+    return normalized
+
+
 def _require_managed_graph(
     inventory: Mapping[str, dict[str, object]],
     graph: Mapping[str, tuple[str, ...]],
@@ -1038,6 +1187,9 @@ def _require_managed_graph(
     *,
     lifecycle: CycloneDxLifecycle,
     repository_resolutions: (Sequence[CycloneDxRepositorySourceResolution] | None),
+    managed_component_properties: (
+        Mapping[str, Sequence[tuple[str, str]]] | None
+    ) = None,
 ) -> None:
     if root_ref != managed.root_ref:
         raise CycloneDxBomError(
@@ -1071,6 +1223,7 @@ def _require_managed_graph(
             if (
                 any(kind in managed_kinds for kind in kinds)
                 or claims
+                or bool(props.get(LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY, ()))
                 or ref.startswith("urn:literate-ai:component:")
                 or ref.startswith("urn:literate-ai:repository-source:")
                 or ref.startswith("urn:literate-ai:retained-project:")
@@ -1092,6 +1245,10 @@ def _require_managed_graph(
         repository_resolutions,
         required_for_mutable=lifecycle is CycloneDxLifecycle.RESOLVED,
     )
+    expected_managed_properties = _normalize_managed_component_properties(
+        managed, managed_component_properties
+    )
+    observed_managed_python_aliases: dict[str, str] = {}
     expected_edges_by_source: dict[str, list[str]] = {ref: [] for ref in managed_refs}
     for edge in managed.edges:
         expected_edges_by_source[edge.source_ref].append(_managed_edge_value(edge))
@@ -1164,6 +1321,65 @@ def _require_managed_graph(
                     and expected.version_range is not None
                 ),
             )
+        actual_surfaces = props.get(LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY, ())
+        actual_py_imports = props.get(LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY, ())
+        if actual_surfaces or actual_py_imports:
+            if expected.kind is not ManagedComponentKind.COMPONENT:
+                raise CycloneDxBomError(
+                    "sbom.component-graph-mismatch",
+                    "only managed Components may declare library import aliases",
+                )
+            if (
+                len(actual_surfaces) != 1
+                or not actual_py_imports
+                or len(set(actual_py_imports)) != len(actual_py_imports)
+                or list(actual_py_imports) != sorted(actual_py_imports)
+                or any(
+                    not _is_valid_python_import_identifier(alias)
+                    for alias in actual_py_imports
+                )
+            ):
+                raise CycloneDxBomError(
+                    "sbom.component-graph-mismatch",
+                    "managed Component library import properties are malformed",
+                )
+            try:
+                ContentIdentity.parse_uri(actual_surfaces[0])
+            except ValueError as exc:
+                raise CycloneDxBomError(
+                    "sbom.component-graph-mismatch",
+                    "managed Component library import surface identity is invalid",
+                ) from exc
+            for alias in actual_py_imports:
+                key = _normalized_import_alias(alias)
+                owner = observed_managed_python_aliases.get(key)
+                if owner is not None and owner != expected.bom_ref:
+                    raise CycloneDxBomError(
+                        "sbom.component-graph-mismatch",
+                        "managed Component Python import aliases collide",
+                    )
+                observed_managed_python_aliases[key] = expected.bom_ref
+        if expected_managed_properties is not None:
+            actual_pairs = tuple(
+                sorted(
+                    [
+                        *(
+                            (LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY, value)
+                            for value in actual_surfaces
+                        ),
+                        *(
+                            (LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY, value)
+                            for value in actual_py_imports
+                        ),
+                    ]
+                )
+            )
+            if actual_pairs != expected_managed_properties.get(expected.bom_ref, ()):
+                raise CycloneDxBomError(
+                    "sbom.component-graph-mismatch",
+                    "CycloneDX managed component library import properties differ "
+                    "from framework resolution",
+                )
     expected_edges = {(item.source_ref, item.target_ref) for item in managed.edges}
     actual_edges = {
         (source, target)

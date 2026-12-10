@@ -156,6 +156,9 @@ class CycloneDxLifecycleResolver:
         mix_dependency_observer: Callable[[], MixDependencyEvidence] | None = None,
         native_cargo_graph: NativeCargoProviderGraph | None = None,
         native_cargo_manifest: str | None = None,
+        managed_component_properties: (
+            Mapping[str, Sequence[tuple[str, str]]] | None
+        ) = None,
     ) -> None:
         self.managed_graph = managed_graph
         self.observer = observer
@@ -163,6 +166,14 @@ class CycloneDxLifecycleResolver:
         self.additional_components = tuple(dict(item) for item in additional_components)
         self.additional_edges = tuple(additional_edges)
         self.repository_resolutions = tuple(repository_resolutions)
+        self.managed_component_properties: dict[str, tuple[tuple[str, str], ...]] = (
+            {}
+            if managed_component_properties is None
+            else {
+                str(ref): tuple((str(name), str(value)) for name, value in pairs)
+                for ref, pairs in managed_component_properties.items()
+            }
+        )
         self.allow_missing_cargo_lock = allow_missing_cargo_lock
         if native_cargo_graph is not None:
             require_native_cargo_managed_graph(native_cargo_graph, managed_graph)
@@ -200,6 +211,7 @@ class CycloneDxLifecycleResolver:
             source_content,
             lifecycle=CycloneDxLifecycle.SOURCE,
             managed_graph=self.managed_graph,
+            managed_component_properties=self.managed_component_properties,
         )
         bazel_intent = _bazel_module_intent(files)
         if bazel_intent is not None and bazel_intent.dependencies:
@@ -426,12 +438,14 @@ class CycloneDxLifecycleResolver:
             source_bom=source_content,
             source_managed_graph=self.managed_graph,
             repository_resolutions=self.repository_resolutions,
+            managed_component_properties=self.managed_component_properties,
         )
         continuity_source, continuity_resolved = validate_resolved_cyclonedx_bom(
             resolved_content,
             source_content=source_content,
             source_managed_graph=self.managed_graph,
             repository_resolutions=self.repository_resolutions,
+            managed_component_properties=self.managed_component_properties,
         )
         if (
             continuity_source != source_binding

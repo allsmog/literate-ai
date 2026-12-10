@@ -55,6 +55,9 @@ from literate_ai.application.flavor_selection import (
 from literate_ai.application.flavor_selection import (
     apply_flavor_selectors as apply_ordered_flavor_selectors,
 )
+from literate_ai.application.library_artifacts import (
+    python_library_managed_properties,
+)
 from literate_ai.application.skill_closure import (
     SkillClosureError,
     close_specification_to_source_skills,
@@ -71,6 +74,7 @@ from literate_ai.contracts import (
     FlavorAxis,
     FlavorSelectionCandidate,
     LibraryImportSurface,
+    ManagedComponentKind,
     ModelScopeBinding,
     ResolvedSpecificationToSourceSkill,
     StandardBuildSystemCommandProfile,
@@ -78,10 +82,15 @@ from literate_ai.contracts import (
     canonical_identity,
     canonical_json_bytes,
     canonical_relative_posix_paths,
+    component_bom_ref,
     index_backend_ecosystems,
     source_cache_model_selector,
 )
 from literate_ai.contracts.model_scopes import RETAINED_SOURCE_PROVIDER
+from literate_ai.contracts.sbom import (
+    LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY,
+    LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY,
+)
 from literate_ai.diagnostics import (
     inherited_verbose_environment,
     log_operation,
@@ -1118,11 +1127,15 @@ class GenerationRecipe:
                 canonical_json_bytes(self.managed_sbom_graph.to_dict())
             )
             authority_components, authority_edges = _recipe_authority_sbom(self)
+            managed_properties = _recipe_managed_python_library_properties(
+                self, require_managed_join=False
+            )
             minimal_source_bom, _minimal_binding = build_cyclonedx_bom(
                 lifecycle=CycloneDxLifecycle.SOURCE,
                 managed_graph=self.managed_sbom_graph,
                 additional_components=authority_components,
                 additional_edges=authority_edges,
+                managed_component_properties=managed_properties,
                 # The example is an exact minimal graph and therefore complete.
                 # Merely selecting Bazel does not imply a deferred dependency.
                 # A generated literal ``bazel_dep`` is the only supported reason
@@ -1817,11 +1830,99 @@ def _recipe_authority_sbom(
     )
 
 
+def _normalized_python_import_alias(value: str) -> str:
+    return re.sub(r"[-_.]+", "-", value.casefold())
+
+
+def _recipe_managed_python_library_properties(
+    recipe: GenerationRecipe,
+    *,
+    require_managed_join: bool = True,
+) -> dict[str, tuple[tuple[str, str], ...]]:
+    """Derive exact managed Component Python import aliases from typed recipe deps."""
+
+    managed_graph = recipe.managed_sbom_graph
+    python_deps = tuple(
+        item
+        for item in recipe.library_dependencies
+        if item.import_surface.language == "python"
+    )
+    if managed_graph is None:
+        if python_deps and require_managed_join:
+            raise CycloneDxBomError(
+                "sbom.generation-authority-incomplete",
+                "Python library dependencies require a managed CycloneDX graph",
+            )
+        return {}
+    if not python_deps:
+        return {}
+    managed_by_ref = {item.bom_ref: item for item in managed_graph.components}
+    direct_targets = {
+        edge.target_ref
+        for edge in managed_graph.edges
+        if edge.source_ref == managed_graph.root_ref
+    }
+    grouped: dict[str, list[RecipeLibraryDependency]] = {}
+    for dep in python_deps:
+        grouped.setdefault(dep.provider_component_revision.uri, []).append(dep)
+    result: dict[str, tuple[tuple[str, str], ...]] = {}
+    claimed_aliases: dict[str, str] = {}
+    for _provider_uri, deps in sorted(grouped.items()):
+        provider_revision = deps[0].provider_component_revision
+        surface = deps[0].import_surface
+        if any(dep.import_surface.identity != surface.identity for dep in deps):
+            raise CycloneDxBomError(
+                "sbom.generation-authority-incomplete",
+                "Python library provider has conflicting import surfaces",
+            )
+        provider_ref = component_bom_ref(provider_revision)
+        managed = managed_by_ref.get(provider_ref)
+        if (
+            managed is None
+            or managed.kind is not ManagedComponentKind.COMPONENT
+            or managed.identity != provider_revision
+            or provider_ref not in direct_targets
+        ):
+            if not require_managed_join:
+                continue
+            raise CycloneDxBomError(
+                "sbom.generation-authority-incomplete",
+                "Python library dependency is absent from direct managed SBOM graph",
+            )
+        try:
+            pairs = python_library_managed_properties(
+                provider_revision,
+                surface,
+                selected_capabilities=tuple(
+                    (dep.capability, dep.interface_identity) for dep in deps
+                ),
+            )
+        except (TypeError, ValueError, ContractValidationError) as exc:
+            raise CycloneDxBomError(
+                "sbom.generation-authority-incomplete",
+                "Python library import alias authority is invalid",
+            ) from exc
+        for name, value in pairs:
+            if name == LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY:
+                key = _normalized_python_import_alias(value)
+                owner = claimed_aliases.get(key)
+                if owner is not None and owner != provider_ref:
+                    raise CycloneDxBomError(
+                        "sbom.generation-authority-incomplete",
+                        "managed Python library import aliases collide across "
+                        "providers",
+                    )
+                claimed_aliases[key] = provider_ref
+        result[provider_ref] = pairs
+    return result
+
+
 def _require_recipe_authority_sbom(content: bytes, recipe: GenerationRecipe) -> None:
-    """Reject generated BOMs that omit or rewrite selected Flavor/skill authority."""
+    """Reject BOMs omitting or rewriting selected Flavor/skill/library authority."""
 
     components, edges = _recipe_authority_sbom(recipe)
-    if not components:
+    managed_properties = _recipe_managed_python_library_properties(recipe)
+    if not components and recipe.managed_sbom_graph is None:
         return
     document = json.loads(content)
     inventory = {
@@ -1844,6 +1945,67 @@ def _require_recipe_authority_sbom(content: bytes, recipe: GenerationRecipe) -> 
             "sbom.generation-authority-incomplete",
             "CycloneDX BOM omits a selected Flavor or skill dependency edge",
         )
+    managed_graph = recipe.managed_sbom_graph
+    if managed_graph is not None:
+        managed_refs = {item.bom_ref for item in managed_graph.components}
+        claimed_managed_aliases = {
+            _normalized_python_import_alias(value)
+            for pairs in managed_properties.values()
+            for name, value in pairs
+            if name == LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY
+        }
+        for managed_item in managed_graph.components:
+            if managed_item.kind.is_root:
+                continue
+            actual = inventory.get(managed_item.bom_ref)
+            if not isinstance(actual, dict):
+                raise CycloneDxBomError(
+                    "sbom.generation-authority-incomplete",
+                    "CycloneDX BOM omits a managed Component dependency",
+                )
+            actual_pairs = tuple(
+                sorted(
+                    (item["name"], item["value"])
+                    for item in actual.get("properties", [])
+                    if isinstance(item, dict)
+                    and item.get("name")
+                    in {
+                        LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY,
+                        LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY,
+                    }
+                    and isinstance(item.get("value"), str)
+                )
+            )
+            if actual_pairs != managed_properties.get(managed_item.bom_ref, ()):
+                raise CycloneDxBomError(
+                    "sbom.generation-authority-incomplete",
+                    "CycloneDX BOM managed Python library import aliases differ "
+                    "from selected recipe authority",
+                )
+        for ref, actual in inventory.items():
+            if ref in managed_refs:
+                continue
+            for prop in actual.get("properties", []):
+                if not isinstance(prop, dict):
+                    continue
+                prop_name = prop.get("name")
+                prop_value = prop.get("value")
+                if prop_name == LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY:
+                    raise CycloneDxBomError(
+                        "sbom.managed-identity-claimed",
+                        "unmanaged CycloneDX component claims managed library surface",
+                    )
+                if (
+                    prop_name == LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY
+                    and isinstance(prop_value, str)
+                    and _normalized_python_import_alias(prop_value)
+                    in claimed_managed_aliases
+                ):
+                    raise CycloneDxBomError(
+                        "sbom.managed-identity-claimed",
+                        "unmanaged CycloneDX component shadows a managed Python "
+                        "library import alias",
+                    )
 
 
 def _reconcile_authoritative_source_sbom(
@@ -1858,11 +2020,19 @@ def _reconcile_authoritative_source_sbom(
     if existing is None:
         return
     authority_components, authority_edges = _recipe_authority_sbom(recipe)
+    managed_properties = _recipe_managed_python_library_properties(recipe)
+    claimed_managed_aliases = {
+        _normalized_python_import_alias(value)
+        for pairs in managed_properties.values()
+        for name, value in pairs
+        if name == LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY
+    }
     canonical_bytes, _binding = build_cyclonedx_bom(
         lifecycle=CycloneDxLifecycle.SOURCE,
         managed_graph=managed_graph,
         additional_components=authority_components,
         additional_edges=authority_edges,
+        managed_component_properties=managed_properties,
         composition_aggregate="complete",
     )
     try:
@@ -1901,6 +2071,7 @@ def _reconcile_authoritative_source_sbom(
             "literate-ai:flavor-revision",
             "literate-ai:skill-revision",
             "literate-ai:dependency-edge",
+            LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY,
         }
         reserved_ref_prefixes = (
             "urn:literate-ai:component:",
@@ -1943,6 +2114,12 @@ def _reconcile_authoritative_source_sbom(
                 )
                 or any(
                     name == "literate-ai:dependency-kind" and value in reserved_kinds
+                    for name, value in property_pairs
+                )
+                or any(
+                    name == LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY
+                    and _normalized_python_import_alias(value)
+                    in claimed_managed_aliases
                     for name, value in property_pairs
                 )
             ):
@@ -3669,6 +3846,9 @@ class CodingCliSourceGenerator:
                 sbom_content.encode("utf-8"),
                 lifecycle=CycloneDxLifecycle.SOURCE,
                 managed_graph=recipe.managed_sbom_graph,
+                managed_component_properties=_recipe_managed_python_library_properties(
+                    recipe
+                ),
             )
             _require_recipe_authority_sbom(sbom_content.encode("utf-8"), recipe)
         except CycloneDxBomError as exc:

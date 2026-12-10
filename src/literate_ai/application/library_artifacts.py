@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import keyword
+
 from literate_ai.contracts import ContentIdentity, CppLibraryLayout
 from literate_ai.contracts.elixir_libraries import elixir_namespace
 from literate_ai.contracts.executable_components.commands import (
@@ -9,6 +11,10 @@ from literate_ai.contracts.executable_components.commands import (
     LibraryImportSurface,
 )
 from literate_ai.contracts.library_imports import AuthoredLibraryImport
+from literate_ai.contracts.sbom import (
+    LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY,
+    LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY,
+)
 
 
 def project_library_import_surface(
@@ -111,7 +117,65 @@ def project_cpp_library_layout(
     return CppLibraryLayout(kind, headers, (link,), runtime)
 
 
-__all__ = ["project_library_import_surface", "project_cpp_library_layout"]
+__all__ = [
+    "project_library_import_surface",
+    "project_cpp_library_layout",
+    "python_library_managed_properties",
+]
+
+
+def _require_python_identifier(value: object, *, label: str) -> str:
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value) <= 128
+        or not value.isascii()
+        or not value.isidentifier()
+        or keyword.iskeyword(value)
+    ):
+        raise ValueError(f"{label} must be a portable ASCII Python identifier")
+    return value
+
+
+def python_library_managed_properties(
+    provider_revision: ContentIdentity,
+    surface: LibraryImportSurface,
+    *,
+    selected_capabilities: tuple[tuple[str, ContentIdentity], ...] | None = None,
+) -> tuple[tuple[str, str], ...]:
+    """Derive exact managed-component SBOM properties for a Python library provider."""
+
+    if (
+        not isinstance(provider_revision, ContentIdentity)
+        or not isinstance(surface, LibraryImportSurface)
+        or surface.language != "python"
+    ):
+        raise ValueError(
+            "Python managed library properties require typed Python import authority"
+        )
+    package = _require_python_identifier(surface.package, label="Python package")
+    for capability in surface.capabilities:
+        parts = capability.module.split(".")
+        if not parts or parts[0] != package:
+            raise ValueError("Python library module leaves its declared package")
+        for part in parts:
+            _require_python_identifier(part, label="Python module segment")
+    if selected_capabilities is not None:
+        if not isinstance(selected_capabilities, tuple) or not selected_capabilities:
+            raise ValueError(
+                "Python managed library properties require selected capabilities"
+            )
+        for capability_name, interface_identity in selected_capabilities:
+            if not isinstance(interface_identity, ContentIdentity):
+                raise ValueError("Python library capability interface is invalid")
+            mapping = surface.capability(capability_name)
+            if mapping.interface_identity != interface_identity:
+                raise ValueError(
+                    "Python library capability interface differs from import surface"
+                )
+    return (
+        (LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY, surface.identity.uri),
+        (LITERATE_PYTHON_TOP_LEVEL_IMPORT_PROPERTY, package),
+    )
 
 
 def javascript_library_source_component(
