@@ -455,6 +455,18 @@ selects the exact root source tree from typed per-Component generation custody w
 flattening the retained workspaces, recovers its three logical Components and two edges,
 promotes them, composes the promoted catalog, and regenerates a passing root binary.
 
+## Native Cargo library provider projection
+
+When a Rust Standard Component depends on qualified Rust library Components, the
+authorized Cargo builder projects the exact admitted provider closure into its
+disposable build workspace from immutable package bytes and joins the resulting
+`Cargo.lock`, `cargo metadata`, and managed SBOM evidence without mutating
+authored or sealed source. See the
+[native Cargo provider projection contract](../roadmap/native-cargo-provider-projection.md).
+With Cargo command profile v3 (`shared-siblings`), each qualified library export
+occupies a full Component-revision directory beneath one shared sibling parent so
+incoming diamond edges resolve one physical package without rewriting manifests.
+
 ## This is not an external repository dependency
 
 A source-only OSS dependency stays a `RepositorySourceDependency`: resolve it to an
