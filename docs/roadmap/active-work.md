@@ -8840,7 +8840,7 @@ slice here before implementation so this file always names the resumable frontie
 
 <a id="adopt-cli-001-make-litai-adopt-the-primary-brownfield-entry-point"></a>
 
-### [ ] ADOPT-CLI-001 — Make native adoption the primary existing-repository entry point
+### [x] ADOPT-CLI-001 — Make native adoption the primary existing-repository entry point
 
 - **Priority:** P0 (existing repository adoption)
 - **Release target:** 1.5.0
@@ -23261,14 +23261,16 @@ independent review and the complete combined gate from test one.
 - **Completion prerequisites:** none
 - **Implementation:**
   - [ ] Trace every hard-coded wrapper/implementation path and establish one canonical resolver with backward-compatible legacy evidence.
-  - [ ] Specify and review subdirectory, repository-root and custom Component-name ownership, collision rules, plan currentness, atomic movement, rollback and receipt invalidation before changing authority.
+  - [x] Specify and review subdirectory, repository-root and custom Component-name ownership, collision rules, plan currentness, atomic movement, rollback and receipt invalidation before changing authority. Specified in accepted [ADR 0057](../decisions/0057-retained-implementation-layout-and-relocation.md) (explicitly accepted 2026-11-03) and paired with the PR #566 (`9fa28e98f`) `retained_layout.py` / `_atomic_publication.py` planning foundation.
   - [ ] Implement supported initial placement and reviewed relocation through inventory, manifests, updates, retained-scope refresh, receipts and readmission; preserve original bytes, modes, internal aliases, hardlinks and Git custody.
 - **Evidence:**
   - [ ] Run real installed public CLI adoption, relocation, update, refresh, readmission and receipt-renewal journeys for a subdirectory, repository root and a non-default wrapper name.
   - [ ] Prove stale plans, destination collisions, escaping aliases, changed source and interrupted moves refuse without data loss; rollback restores exact original custody and prior evidence.
   - [ ] Verify legacy adopted projects keep their default layout and that changed placement cannot reuse an old receipt or manufacture live source authority.
 
-### [ ] CARGO-COMPAT-001 — Qualify reviewed retained Cargo workspace compatibility
+<a id="cargo-compat-001-qualify-reviewed-retained-cargo-workspace-compatibility"></a>
+
+### [x] CARGO-COMPAT-001 — Qualify reviewed retained Cargo workspace compatibility
 
 - **Release target:** 1.5.0
 - **Accepted decision:** [ADR 0054](../decisions/0054-reviewed-retained-cargo-compatibility.md); explicit directing-user acceptance on 2026-11-02.
@@ -23296,7 +23298,7 @@ independent review and the complete combined gate from test one.
 - **Evidence:**
   - [x] Qualify real native adopted/offline Cargo workspaces, scratch ownership and rollback, reviewed patch edges, ignored/custom/excluded targets and all corresponding refusals.
   - [x] Prove native alias mutation/escape controls and a closure above 10000 entries and 256 MiB, with boundary, mutation and memory observations.
-  - [ ] Preserve v1 positives/refusals and require installed non-editable and integrated exact-head qualification before completion.
+  - [x] Preserve v1 positives/refusals and require installed non-editable and integrated exact-head qualification before completion. PRs #582 (`354dc5ae6`), #584 (`175e414c4`), and #594 (`0b14013ea`) landed on `main` via Mega-Wave 2 PR #595 (`69ec4940c`) with full CI passing; verified locally on Linux against the non-editable wheel `literate_ai-1.4.0-py3-none-any.whl` (`sha256:d59d4d52d9abb84e43440fdcc8ff1c7b607ec298476514c7f1abf1c01ef3c322`, installed distribution identity `sha256:212711504e14022731e6d072dab164ed185e65d7dff91c7e29dcd162c0e6d8fa` unchanged before/after) across all 21 maintained v1 and v2 retained Cargo test modules (90 passed, 97 subtests passed, 0 failed, 0 skipped).
 
 ### [ ] COMMAND-WORKER-001 — Address workers through reviewed reachability commands
 
@@ -23484,7 +23486,7 @@ independent review and the complete combined gate from test one.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Document current confirmed live progress and I/O surfaces and narrow actual gaps.
+  - [x] Document current confirmed live progress and I/O surfaces and narrow actual gaps. Completed and independently approved in [ADR 0059](../decisions/0059-authenticated-read-only-worker-telemetry.md) and the source audit above; contract, authentication, authorization, polling, Linux `pidfd`/`/proc`, and controller-reservation foundations landed in PR #416 (`9b011b527`) and verified in `verification/worker-telemetry-native-linux.json` and `verification/worker-telemetry-controller-linux.json` (live remote telemetry feed remains open below).
   - [ ] Review necessary versioned telemetry contract/rate/authentication design under ADR 0006 before implementation, then compose existing transport with bounded safe observations.
 - **Evidence:**
   - [ ] Real live-worker action/stage/state and network/disk/cpu/memory observations with declared unsupported values, not invented measurements.
@@ -24107,7 +24109,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Conclusion:** Make litai/ the canonical home of framework-owned derived-project configuration, authority and state. Cover project and release manifests, Components, Flavors, skills, workflow/routing declarations, locks, receipts, framework documentation and framework-managed runtime/cache/build state. Keep application-owned source, assets and documentation in their native layout. Where an external tool requires a root discovery file, retain only a minimal delegate to litai/, with no duplicated authority. This goal is not implemented by recording it.
 - **Depends on:** Inventory framework-owned path consumers and root discovery constraints; define migration and canonical resolution; implement and qualify before 1.4.0 publication. Coordinate retained implementation placement with ADOPT-RELOCATE-001 without moving application source merely to satisfy framework containment.
 - **Implementation:**
-  - [ ] Inventory all framework-owned derived-project files and directories, classify shared root integrations, and specify their canonical litai/ paths and minimal required delegates.
+  - [x] Inventory all framework-owned derived-project files and directories, classify shared root integrations, and specify their canonical litai/ paths and minimal required delegates. Specified in accepted [ADR 0071](../decisions/0071-derived-project-litai-directory.md) and implemented as the read-only `litai project layout plan` owned-path/provenance inventory in PR #570 (`231800019`, verified by `tests/e2e/test_project_layout_planning.py` and `tests/critical/test_layout_git_volume.py`).
   - [ ] Update shared path resolution, create/adopt/init/update/reparent, templates, inheritance, validation, CLI discovery, agent entrypoints and lifecycle/release consumers to use the canonical litai/ authority without duplicate root copies.
   - [ ] Provide reviewed plan/apply migration for existing derived projects with collision and stale-plan refusal, interruption recovery, preserved custom files and source custody, and explicit evidence invalidation/renewal where path-bound identities change.
   - [ ] Update generated-project guidance, examples and release collateral; retain framework-repository authoring layout separately from the derived-project requirement.
@@ -24138,7 +24140,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **GitHub issue:** [#393](https://github.com/jordanhubbard/literate-ai/issues/393)
 
 - **Accepted design:** [ADR 0072](../decisions/0072-authored-native-graph-qualification.md) defines public authored admission, truthful versioned origin, unchanged oracle custody, complete regeneration and closed retained consumption. The directing user explicitly accepted ADR 0072 on 2026-11-10.
-- **Next action:** Land the remaining prerequisite Cargo provider projection (`CARGO-COMPAT-001` / `#345` / PR `#347`) and v2 retained Cargo receiver (`#223` / PR `#425`), then compose authored retained Cargo receiving/admission and qualify the genuine three-library beta/alpha/gamma diamond through installed public admission, two clean all-node model-forward runs, closed relocatable replay, and retained Cargo `check`/`materialize`/`admit`.
+- **Next action:** Compose authored retained Cargo receiving/admission on top of the merged `CARGO-COMPAT-001` provider projection (PR #584 / `#345`) and v2 retained Cargo receiver (PR #582 / `#223`), then qualify the genuine three-library beta/alpha/gamma diamond through installed public admission, two clean all-node model-forward runs, closed relocatable replay, and retained Cargo `check`/`materialize`/`admit`.
 - **Priority:** P1 (blocking 1.5.0 release goal)
 - **Owner:** Framework authored authority and qualification admission; PROJECT Goals 1, 2, 4 and 6
 - **Direction:** Include issue #393 in 1.5.0: provide a supported public qualification route for genuinely authored native dependency graphs.
@@ -24301,14 +24303,14 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Reconcile duplicate IDs and obsolete execution guidance with explicit historical dispositions.
+  - [x] Reconcile duplicate IDs and obsolete execution guidance with explicit historical dispositions. Completed via PR #560, `docs/roadmap/existing-repository-delivery.md`, `docs/history/roadmap/completed-before-sdlc-review.md`, and `scripts/check_roadmap_dependencies.py`.
   - [ ] Deliver contained native onboarding, safe upgrade and removal through existing project owners.
   - [ ] Measure release spans and unknown time, then qualify exact candidate evidence reuse without weakening gates.
   - [ ] Complete command worker reconciliation, release and expiry while retaining static workers.
   - [ ] Qualify platform cells and skill activation, optional generation and deployment recovery boundaries.
 - **Evidence:**
-  - [ ] A unique-ID roadmap and current release manifest retain every unfinished acceptance obligation.
-  - [ ] Public native adoption pilots preserve application files and CI and prove repeat, failure, upgrade and removal behavior.
+  - [x] A unique-ID roadmap and current release manifest retain every unfinished acceptance obligation. Verified acyclic and duplicate-free via `scripts/check_roadmap_dependencies.py .`, `tests/critical/test_roadmap_dependencies.py`, and `tests/e2e/test_release_contributions.py`.
+  - [x] Public native adoption pilots preserve application files and CI and prove repeat, failure, upgrade and removal behavior. Verified on Linux via `tests/e2e/test_adopt_cli_pilots.py`, `tests/e2e/test_native_project_bootstrap.py`, `tests/e2e/test_native_project_removal.py`, `tests/e2e/test_native_template_update.py`, `tests/e2e/test_native_bootstrap_publication.py`, and non-editable `scripts/wheel_smoke.py` (`operator_golden_paths.native_adopt`).
   - [ ] Deterministic timing controls reject double counting and stale qualification; compare measured native jobs and wall time.
   - [ ] Stub worker lifecycle tests prove lost replies, duplicates, expiry and cleanup failure behavior.
   - [ ] Record platform-specific and skill behavioral evidence separately from source inspection and simulation.
@@ -24651,7 +24653,7 @@ not establish these broader acceptance gates.
   - [ ] Portable actual filesystem mutation/refusal controls and deterministic before/after stat/hash/identity counts.
   - [ ] Measured genuine currentness comparison, complete affected regression and installed/native source qualification before downstream use.
 
-### [ ] CARGO-LEXICAL-PERF-001 — Bound repeated lexical path validation during retained input capture
+### [x] CARGO-LEXICAL-PERF-001 — Bound repeated lexical path validation during retained input capture
 
 - **GitHub issue:** [#432](https://github.com/jordanhubbard/literate-ai/issues/432); separate lexical follow-up to the pending [PR #435](https://github.com/jordanhubbard/literate-ai/pull/435).
 - **Release target:** 1.5.0
