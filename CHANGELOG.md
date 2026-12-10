@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Isolate OpenCode state before its first child, including V1. Project only the
+  selected provider/model API configuration and credentials; exclude ambient
+  instructions, MCP, plugins and unrelated models. Refuse unsupported refreshing
+  logins and SDKs before prompting while preserving original user state. Set a
+  fixed V1 session title to avoid a separate title-generation model request.
+
 - Bounded coding CLI invocations retire descendant helpers before removing private
   state, retaining the launcher exit code and captured streams (#365).
 
