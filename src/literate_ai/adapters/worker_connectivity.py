@@ -61,7 +61,7 @@ def test_worker_connection(
             else "output-limit"
             if "output_limit" in exc.code
             else "client-unavailable"
-            if "launch_failed" in exc.code
+            if "launch_failed" in exc.code or "client_unavailable" in exc.code
             else "transport"
         )
         result.update(
