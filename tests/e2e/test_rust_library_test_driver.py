@@ -120,6 +120,130 @@ class RustLibraryTestDriverTests(unittest.TestCase):
         self.assertIn("wrong_expected_value", result.stderr)
         self.assertIn("FAILED", result.stderr)
 
+    def test_v1_rust_library_acceptance_positive_and_incorrect_result_refusal(self):
+        import hashlib
+
+        from literate_ai.adapters.component_acceptance import (
+            LIBRARY_SCHEMA,
+            ComponentAcceptanceError,
+            load_versioned_library_acceptance,
+        )
+        from literate_ai.contracts import (
+            LibraryCapabilityImport,
+            LibraryImportSurface,
+            canonical_identity,
+        )
+
+        authority = self.root / "v1-oracle"
+        authority.mkdir()
+        harness = (
+            b'fn main() { println!(r#"{{"schema":'
+            b'"literate-ai/library-acceptance-results@1",'
+            b'"cases":[{{"case_id":"v1","capability":"fixture.value",'
+            b'"result":{}}}]}}"#, fixture_library::value()); }\n'
+        )
+        (authority / "harness.rs").write_bytes(harness)
+        interface = canonical_identity("v1-rust-interface")
+        surface = LibraryImportSurface(
+            "rust",
+            "fixture_library",
+            (
+                LibraryCapabilityImport(
+                    "fixture.value", interface, "fixture_library", ("value",)
+                ),
+            ),
+        )
+        document = {
+            "schema": LIBRARY_SCHEMA,
+            "component": "fixture-library",
+            "specification_set_identity": canonical_identity("v1-spec").uri,
+            "public_interface_identities": [interface.uri],
+            "import_surface_identity": surface.identity.uri,
+            "language": "rust",
+            "harness": "harness.rs",
+            "harness_identity": "sha256:" + hashlib.sha256(harness).hexdigest(),
+            "cases": [
+                {
+                    "case_id": "v1",
+                    "capability": "fixture.value",
+                    "arguments": [],
+                    "expected_result": 7,
+                }
+            ],
+        }
+        oracle_path = authority / "fixture-library.json"
+        oracle_path.write_text(json.dumps(document, sort_keys=True), encoding="utf-8")
+        oracle = load_versioned_library_acceptance(oracle_path, "fixture-library")
+
+        # Unknown v2 field remains refused on v1.
+        bad_path = authority / "bad-v1.json"
+        bad_path.write_text(
+            json.dumps({**document, "rust_harness": {}}, sort_keys=True),
+            encoding="utf-8",
+        )
+        with self.assertRaises(ComponentAcceptanceError):
+            load_versioned_library_acceptance(bad_path, "fixture-library")
+
+        # Real offline Cargo build and run for v1 harness: pass on 7, refuse on 8.
+        stage = self.root / "v1-stage"
+        (stage / "src").mkdir(parents=True)
+        (stage / "src/main.rs").write_bytes(oracle.harness_content)
+        (stage / "Cargo.toml").write_text(
+            '[package]\nname="litai-library-acceptance"\nversion="0.0.0"\n'
+            'edition="2021"\n[workspace]\n[dependencies]\nfixture_library='
+            '{package="fixture-library",path=' + json.dumps(str(self.package)) + "}\n",
+            encoding="utf-8",
+        )
+        completed = subprocess.run(
+            [
+                self.cargo,
+                "run",
+                "--quiet",
+                "--offline",
+                "--manifest-path",
+                str(stage / "Cargo.toml"),
+                "--target-dir",
+                str(stage / "target"),
+            ],
+            capture_output=True,
+            text=True,
+            env=self.environment,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        observed = json.loads(completed.stdout)
+        self.assertEqual(
+            observed["cases"][0]["result"], oracle.cases[0].expected_result
+        )
+
+        # Mutating the library return value causes exact v1 result mismatch.
+        (self.package / "src/lib.rs").write_text(
+            "pub fn value() -> u8 { 8 }\n", encoding="utf-8"
+        )
+        wrong = subprocess.run(
+            [
+                self.cargo,
+                "run",
+                "--quiet",
+                "--offline",
+                "--manifest-path",
+                str(stage / "Cargo.toml"),
+                "--target-dir",
+                str(stage / "target"),
+            ],
+            capture_output=True,
+            text=True,
+            env=self.environment,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(wrong.returncode, 0, wrong.stderr)
+        self.assertNotEqual(
+            json.loads(wrong.stdout)["cases"][0]["result"],
+            oracle.cases[0].expected_result,
+        )
+
 
 class RustVerifierDependencyExecutionTests(unittest.TestCase):
     """Native adapter controls; public installed Standard qualification is separate."""
@@ -834,6 +958,136 @@ class RustVerifierDependencyExecutionTests(unittest.TestCase):
         )
         self.assertEqual(configuration.read_bytes(), configuration_bytes)
         succeeded[0] = True
+
+    def test_real_serde_json_verifier_refuses_incorrect_result_and_rustup_shim(self):
+        from literate_ai.adapters.builders.cargo import discover_cargo_toolchain
+        from literate_ai.adapters.builders.python import BuildError
+        from literate_ai.adapters.component_acceptance import ComponentAcceptanceError
+        from literate_ai.adapters.lifecycle.standard_local import (
+            LocalComponentToolBinding,
+            local_tree_identity,
+        )
+        from literate_ai.adapters.qualification_capture import (
+            QualificationEvidenceRecorder,
+        )
+        from literate_ai.adapters.rust_library_harness_execution import (
+            execute_rust_library_harness,
+        )
+        from literate_ai.contracts.identity import canonical_json_bytes
+        from literate_ai.contracts.product_json import product_json_bytes
+        from tests.support.fixtures_rust_library_harness import (
+            NativeRustVerifierFixture,
+        )
+
+        with tempfile.TemporaryDirectory(prefix="native Rust verifier ") as temporary:
+            root = Path(temporary).resolve()
+            fixture = NativeRustVerifierFixture(root, self.seed, self.cargo, self.rustc)
+            (fixture.export / "src/lib.rs").write_text(
+                '#[cfg(feature="checked")] pub fn answer(input: &str) -> String {\n'
+                ' format!(r#"{{"answer":41,"echo":{}}}"#, input)\n}\n',
+                encoding="utf-8",
+            )
+            expected_library = local_tree_identity(fixture.export)
+            recorder = QualificationEvidenceRecorder(
+                max_bytes=32 * 1024**2, max_records=64
+            )
+            stage = root / "stage"
+            stage.mkdir()
+            with (
+                self.assertRaises(ComponentAcceptanceError) as refused,
+                execute_rust_library_harness(
+                    fixture.oracle,
+                    stage=stage,
+                    export=fixture.export,
+                    library_manifest=fixture.export / "Cargo.toml",
+                    library_alias=fixture.surface.package,
+                    cargo=self.cargo,
+                    rustc=self.rustc,
+                    cases_document=product_json_bytes(
+                        [
+                            {
+                                "case_id": case.case_id,
+                                "capability": case.capability,
+                                "arguments": case.arguments,
+                            }
+                            for case in fixture.oracle.cases
+                        ]
+                    ).decode(),
+                    surface_document=canonical_json_bytes(
+                        fixture.surface.to_dict()
+                    ).decode(),
+                    environment=self.environment,
+                    require_library_current=lambda: self.assertEqual(
+                        local_tree_identity(fixture.export), expected_library
+                    ),
+                    record_bytes=recorder.remember_bytes,
+                    evidence_root=root / "evidence",
+                    allow_host_execution=True,
+                ),
+            ):
+                self.fail("incorrect serde_json verifier result admitted acceptance")
+            self.assertEqual(
+                refused.exception.code,
+                "component_acceptance.rust_harness_result_mismatch",
+            )
+
+        # If PATH exposes a rustup shim distinct from direct native cargo,
+        # isolated HOME refuses fail-closed instead of leaking ambient rustup.
+        path_cargo = shutil.which("cargo")
+        if (
+            path_cargo is not None
+            and Path(path_cargo).resolve() != Path(self.cargo.command[0]).resolve()
+            and os.environ.get("RUSTUP_HOME")
+        ):
+            with tempfile.TemporaryDirectory(
+                prefix="native Rust verifier "
+            ) as temporary:
+                root = Path(temporary).resolve()
+                shim_cargo = LocalComponentToolBinding.from_observed_toolchain(
+                    discover_cargo_toolchain(os.environ, pinned_command=(path_cargo,))
+                )
+                fixture = NativeRustVerifierFixture(
+                    root, self.seed, shim_cargo, self.rustc
+                )
+                expected_library = local_tree_identity(fixture.export)
+                recorder = QualificationEvidenceRecorder(
+                    max_bytes=32 * 1024**2, max_records=64
+                )
+                stage = root / "stage"
+                stage.mkdir()
+                with (
+                    self.assertRaises((ComponentAcceptanceError, BuildError)),
+                    execute_rust_library_harness(
+                        fixture.oracle,
+                        stage=stage,
+                        export=fixture.export,
+                        library_manifest=fixture.export / "Cargo.toml",
+                        library_alias=fixture.surface.package,
+                        cargo=shim_cargo,
+                        rustc=self.rustc,
+                        cases_document=product_json_bytes(
+                            [
+                                {
+                                    "case_id": case.case_id,
+                                    "capability": case.capability,
+                                    "arguments": case.arguments,
+                                }
+                                for case in fixture.oracle.cases
+                            ]
+                        ).decode(),
+                        surface_document=canonical_json_bytes(
+                            fixture.surface.to_dict()
+                        ).decode(),
+                        environment=self.environment,
+                        require_library_current=lambda: self.assertEqual(
+                            local_tree_identity(fixture.export), expected_library
+                        ),
+                        record_bytes=recorder.remember_bytes,
+                        evidence_root=root / "evidence",
+                        allow_host_execution=True,
+                    ),
+                ):
+                    self.fail("rustup shim succeeded under isolated HOME")
 
 
 if __name__ == "__main__":

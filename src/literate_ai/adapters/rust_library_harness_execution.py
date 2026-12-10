@@ -14,6 +14,7 @@ import tomllib
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from types import MethodType
 
 from literate_ai._filesystem import ensure_safe_directory, require_safe_directory
 from literate_ai.adapters.builders._process import run_bounded_process
@@ -69,7 +70,8 @@ def _json(raw):
     )
 
 
-def _require_results(raw, oracle):
+def _result_values_differ(raw, oracle):
+    """Classify values only after the complete protocol and inventory agree."""
     from literate_ai.contracts.product_json import product_json_values_equal
 
     result = _json(raw)
@@ -92,12 +94,19 @@ def _require_results(raw, oracle):
             _refuse("result_protocol")
         observed[case["case_id"]] = case
     if set(observed) != {case.case_id for case in oracle.cases} or any(
-        observed[case.case_id]["capability"] != case.capability
-        or not product_json_values_equal(
+        observed[case.case_id]["capability"] != case.capability for case in oracle.cases
+    ):
+        _refuse("result_mismatch")
+    return any(
+        not product_json_values_equal(
             observed[case.case_id]["result"], case.expected_result
         )
         for case in oracle.cases
-    ):
+    )
+
+
+def _require_results(raw, oracle):
+    if _result_values_differ(raw, oracle):
         _refuse("result_mismatch")
 
 
@@ -361,15 +370,58 @@ def execute_rust_library_harness(
         or not callable(rustc._authority_guard)
         or cargo.command != cargo_owner.command
         or rustc.command != rust_owner.command
-        or cargo.toolchain_identity != declaration.cargo_toolchain
-        or rustc.toolchain_identity != declaration.rust_toolchain
+        or cargo.authority_identity != declaration.cargo_toolchain
+        or cargo.authority_identity.uri != cargo_owner.identity
+        or rustc.authority_identity != declaration.rust_toolchain
+        or rustc.authority_identity.uri != rust_owner.identity
         or cargo.arguments
         or rustc.arguments
     ):
         _refuse("tool_mismatch")
+    cargo_guard, rust_guard = cargo._authority_guard, rustc._authority_guard
+    cargo_observer = cargo_owner.require_unchanged
+    rust_observer = rust_owner.require_unchanged
+    original_tools = (
+        (cargo, cargo_owner, cargo_guard, cargo_observer, declaration.cargo_toolchain),
+        (rustc, rust_owner, rust_guard, rust_observer, declaration.rust_toolchain),
+    )
+
+    def require_observer_pairing():
+        for tool, owner, guard, observer, authority in original_tools:
+            current_observer = owner.require_unchanged
+            if (
+                tool._authority_guard is not guard
+                or type(guard) is not MethodType
+                or type(observer) is not MethodType
+                or type(current_observer) is not MethodType
+                or guard.__self__ is not owner
+                or observer.__self__ is not owner
+                or current_observer.__self__ is not owner
+                or guard.__func__ is not observer.__func__
+                or current_observer.__func__ is not observer.__func__
+                or tool.command != owner.command
+                or tool.authority_identity != authority
+                or owner.identity != authority.uri
+            ):
+                _refuse("tool_mismatch")
+
+    def paired_call(callback, *args, **kwargs):
+        require_observer_pairing()
+        try:
+            return callback(*args, **kwargs)
+        finally:
+            require_observer_pairing()
+
+    def retain_callback(content):
+        return paired_call(record_bytes, content)
+
+    require_observer_pairing()
+    cargo.require_command_unchanged()
+    rustc.require_command_unchanged()
     expires = time.monotonic() + declaration.timeout_seconds
     commands = []
     with capture_loaded_rust_library_verifier_inputs(oracle) as inputs:
+        require_observer_pairing()
         roots = inputs.roots
         selected = dict(roots)
         # No output or sealed library is adopted as a provisioned input owner.
@@ -393,7 +445,7 @@ def execute_rust_library_harness(
         def retain(content):
             reference = evidence.put_bytes(content)
             identity = ContentIdentity.parse_uri("sha256:" + reference.digest)
-            if record_bytes(content) != identity:
+            if retain_callback(content) != identity:
                 _refuse("evidence_identity")
             return identity
 
@@ -478,30 +530,35 @@ def execute_rust_library_harness(
                 stage / path, boundary=stage, label=path, expected_content=content
             )
 
+        def remaining():
+            seconds = expires - time.monotonic()
+            if seconds <= 0:
+                _refuse("deadline")
+            return seconds
+
         def current():
-            inputs.require_current()
-            require_library_current()
-            cargo.require_unchanged()
-            rustc.require_unchanged()
+            require_observer_pairing()
+            if time.monotonic() >= expires:
+                _refuse("deadline")
+            paired_call(inputs.require_current)
+            paired_call(require_library_current)
+            cargo.require_command_unchanged()
+            rustc.require_command_unchanged()
 
             # A route measured under the caller's home can become unusable or
             # select differently under isolated verifier inputs (notably rustup).
             # Reuse the genuine native observers with the ACTUAL child values;
             # never restore ambient selection files or substitute commands.
-            def remaining():
-                seconds = expires - time.monotonic()
-                if seconds <= 0:
-                    _refuse("deadline")
-                return seconds
-
-            cargo_owner.require_unchanged(
+            paired_call(
+                cargo_observer,
                 values,
                 timeout_seconds=min(DEFAULT_CARGO_VERSION_TIMEOUT_SECONDS, remaining()),
             )
             # Rust's canonical observer runs two bounded native subprobes.
             # Give each at most half the remaining operation budget, rather
             # than allowing two full default timeouts after the deadline.
-            rust_owner.require_unchanged(
+            paired_call(
+                rust_observer,
                 values,
                 timeout_seconds=min(
                     DEFAULT_RUST_VERSION_TIMEOUT_SECONDS, remaining() / 2
@@ -513,18 +570,21 @@ def execute_rust_library_harness(
                 _refuse("ambient_configuration")
             # Version/selection probes are real native commands too. Close the
             # source bracket after them before compiling any reviewed input.
-            require_library_current()
-            inputs.require_current()
+            paired_call(require_library_current)
+            paired_call(inputs.require_current)
+            cargo.require_command_unchanged()
+            rustc.require_command_unchanged()
             if time.monotonic() >= expires:
                 _refuse("deadline")
 
         def run(argv, phase):
             current()
-            result = run_bounded_process(
+            result = paired_call(
+                run_bounded_process,
                 argv,
                 cwd=workspace,
                 environment=values,
-                timeout_seconds=expires - time.monotonic(),
+                timeout_seconds=remaining(),
                 stdout_limit_bytes=declaration.stdout_limit_bytes,
                 stderr_limit_bytes=declaration.stderr_limit_bytes,
                 terminate_descendants=True,
@@ -625,12 +685,12 @@ def execute_rust_library_harness(
             "declaration_identity": canonical_identity(declaration.to_dict()).uri,
             "verifier_inputs_identity": inputs.identity.uri,
             "input_owners_identity": declaration.inputs.owners_identity.uri,
-            "lockfile_identity": record_bytes(inputs.lockfile).uri,
-            "manifest_identity": record_bytes(manifest).uri,
+            "lockfile_identity": retain_callback(inputs.lockfile).uri,
+            "manifest_identity": retain_callback(manifest).uri,
             "resolution": resolution.to_dict(),
-            "cargo_toolchain_identity": cargo.toolchain_identity.uri,
-            "rust_toolchain_identity": rustc.toolchain_identity.uri,
-            "native_verifier_identity": record_bytes(native_bytes).uri,
+            "cargo_toolchain_identity": cargo.authority_identity.uri,
+            "rust_toolchain_identity": rustc.authority_identity.uri,
+            "native_verifier_identity": retain_callback(native_bytes).uri,
             "execution_roots": {
                 "harness": str(stage),
                 "library": str(export),
@@ -650,9 +710,12 @@ def execute_rust_library_harness(
             },
             "commands": commands,
         }
-        yield result, observation
-        native.require_unchanged()
-        current()
+        try:
+            require_observer_pairing()
+            yield result, observation
+        finally:
+            native.require_unchanged()
+            current()
 
 
 def verify_rust_harness_execution(reader, identity, *, oracle, library_alias, surface):

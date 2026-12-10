@@ -70,22 +70,43 @@ def main():
     from tests.support.fixtures_rust_library_harness import prepare_seed
 
     require_installed()
-    cache = Path.home() / ".cargo/registry/cache"
+    import stat
+
+    def _real_dir(path: Path) -> Path:
+        if not path.is_absolute() or ".." in path.parts:
+            raise RuntimeError("fixture archive directory must be an absolute path")
+        current = Path(path.anchor)
+        for part in path.parts[1:]:
+            current /= part
+            if not stat.S_ISDIR(current.lstat().st_mode):
+                raise RuntimeError("fixture archive ancestry must be real directories")
+        return path
+
     archives = None
-    if cache.is_dir():
-        with os.scandir(cache) as entries:
-            for count, entry in enumerate(entries, 1):
-                if count > 64:
-                    raise RuntimeError(
-                        "bounded explicit fixture cache selection required"
-                    )
-                if entry.is_dir(follow_symlinks=False):
-                    candidate = Path(entry.path)
-                    if all(
-                        (candidate / (name + ".crate")).is_file() for name in CRATES
-                    ):
-                        archives = candidate
-                        break
+    configured = os.environ.get("LITAI_TEST_RUST_ARCHIVES")
+    if configured is not None:
+        candidate = _real_dir(Path(configured))
+        if all(
+            stat.S_ISREG((candidate / (name + ".crate")).lstat().st_mode)
+            for name in CRATES
+        ):
+            archives = candidate
+    else:
+        cache = Path.home() / ".cargo/registry/cache"
+        if cache.is_dir():
+            with os.scandir(cache) as entries:
+                for count, entry in enumerate(entries, 1):
+                    if count > 64:
+                        raise RuntimeError(
+                            "bounded explicit fixture cache selection required"
+                        )
+                    if entry.is_dir(follow_symlinks=False):
+                        candidate = Path(entry.path)
+                        if all(
+                            (candidate / (name + ".crate")).is_file() for name in CRATES
+                        ):
+                            archives = candidate
+                            break
     if archives is None:
         print(
             json.dumps(
@@ -126,7 +147,16 @@ def main():
         }
     }
     # Probes select an already installed toolchain; they do not provision one.
-    observed_rust = discover_rust_toolchain({**values, "RUSTUP_AUTO_INSTALL": "0"})
+    discovery_env = {
+        **values,
+        **{
+            name: value
+            for name, value in os.environ.items()
+            if name in {"RUSTUP_HOME", "RUSTUP_TOOLCHAIN"}
+        },
+        "RUSTUP_AUTO_INSTALL": "0",
+    }
+    observed_rust = discover_rust_toolchain(discovery_env)
     native_rust = Path(observed_rust.compiler_executable)
     native_cargo = native_rust.with_name("cargo")
     if not native_cargo.is_file():
