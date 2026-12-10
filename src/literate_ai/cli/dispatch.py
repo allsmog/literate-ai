@@ -106,6 +106,7 @@ _TOP_LEVEL_COMMANDS = frozenset(
         "prompt",
         "flavor",
         "design",
+        "shadow",
         "video",
     }
 )
@@ -159,6 +160,12 @@ SDLC catalog (verbs unchanged; grouped for flow):
     litai component migrate
     litai learn
     litai design refine | explain | accept
+    litai shadow plan | create | pr-plan | pr-capture | pr-status | status
+    litai shadow pr-operations | pr-source-plan | pr-source-stage | pr-source-status
+    litai shadow sync plan | apply
+    litai shadow qualify plan | apply
+    litai shadow repair plan | apply | export-plan | export
+    litai shadow reconcile accept | reject
 
   Operator
     litai config paths | migrate [--apply]
@@ -243,6 +250,10 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         from .design import design_from_args
 
         return design_from_args(args)
+    if args.command == "shadow":
+        from .shadow import shadow_from_args
+
+        return shadow_from_args(args), 0
     if args.command == "release":
         from .release import release_from_args
 
@@ -542,6 +553,7 @@ def _parser() -> JsonArgumentParser:
     from .flavor import add_flavor_parser
     from .package import add_package_parser
     from .release import add_release_parser
+    from .shadow import add_shadow_parser
 
     parser = JsonArgumentParser(
         prog="litai",
@@ -767,6 +779,7 @@ def _parser() -> JsonArgumentParser:
     onboard_adopt.add_argument("--baseline-diagnostic-chars", type=int)
     onboard_adopt.add_argument("--harness-workspace-link", action="append", default=[])
     add_design_parser(commands)
+    add_shadow_parser(commands)
     add_release_parser(commands)
     add_package_parser(commands)
     add_flavor_parser(commands)
@@ -3474,7 +3487,7 @@ def main(
         )
     )
     if (
-        command not in {"verify", "lock", "plan", "update"}
+        command not in {"verify", "lock", "plan", "update", "shadow"}
         and not scoped_orchestration
         and not scoped_evidence
         and not scoped_retained_cargo
@@ -3542,7 +3555,7 @@ def main(
                 "or debug-file output",
             )
         if (
-            args.command not in {"config", "help", "verify"}
+            args.command not in {"config", "help", "verify", "shadow"}
             and not scoped_orchestration
         ):
             try:
@@ -3553,7 +3566,7 @@ def main(
                 )
             except UserConfigError as exc:
                 raise CliFailure(exc.code, exc.message) from exc
-        if not scoped_orchestration:
+        if not scoped_orchestration and args.command != "shadow":
             _run_operator_mcp_discovery(args, errors)
         if args.command == "help":
             topic = tuple(args.topic)
@@ -3593,7 +3606,7 @@ def main(
             if (
                 getattr(args, "project_command", None) in ("retained-scope", "identity")
                 or scoped_orchestration
-                or args.command in ("render", "verify")
+                or args.command in ("render", "verify", "shadow")
                 # A read-only onboard plan must not create OBJ_DIR in the tree
                 # it inventories, invalidating its own reviewed plan identity.
                 or (command == "onboard" and not getattr(args, "apply", False))
@@ -3665,7 +3678,7 @@ def main(
                     }
                 )
             )
-        if status == 0 and not scoped_orchestration:
+        if status == 0 and not scoped_orchestration and args.command != "shadow":
             read_only_lock = command == "lock" and (
                 bool(getattr(args, "check", False))
                 or bool(getattr(args, "diff", False))
