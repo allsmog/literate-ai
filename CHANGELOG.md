@@ -5,11 +5,39 @@
 - Generated project agent instructions lead to a standard-library bootstrap check
   before requiring LitAI, preserving the pinned runtime and custom instructions (#332).
 
+- Add truthful versioned authored qualification origin, profile, acceptance,
+  plan, request, run, comparison, product, and reference contracts under
+  accepted ADR 0072, together with read-only `litai project qualify plan`,
+  exact-plan-acknowledged `litai project qualify apply`, shared Standard
+  regeneration/reopening hooks, bounded authored archive capture, and
+  original-identity POSIX/Darwin/Windows scratch retirement (#393).
+
+- Convert all six standalone conference labs to progressively composed canonical
+  multi-Component graphs (`1 -> 2 -> 2 -> 3 -> 3 -> 5` locked Components, `0 -> 8`
+  `generation`/`build` dependency edges, JavaScript + Python + macOS + Make + Zip
+  Flavors, 2 to 4 pinned skills, and `sample-host` through `production` workflows),
+  with lock-derived tiered authority graphs, locked SHA-256 verification across
+  root/dependency specs and interfaces, 10 tamper/refusal regressions, and desktop/mobile
+  offline browser verification (`LAB-AUTHORITY-001`, #159).
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers
   adopt these controls and preserve owned package context. Full qualification and
   delivery remain open under #536.
+
+- Enable an operation-local bounded lexical path-parsing cache in
+  `verify_retained_project_inputs` (capped at the smaller of 32 MiB or
+  `max_entries * 4096`) while preserving fresh filesystem, namespace, mode, and
+  payload checks (refs #117).
+
+- Preflight active authority checks (`driver-review` and `runner-review`) before
+  scheduling expensive `make validate` gates, including under parallel Make,
+  forwarding `LITAI_SESSION_KEY` to reuse the managed Python environment while
+  retaining the complete gate list and later drift checks (#535).
+
+- Make parallel checkpoint repair test fixtures wait for module B's actual
+  persisted checkpoint in `state.json` and add delayed-startup coverage (#533).
 
 - Failed native qualification now retains bounded original plan, run, case, and
   process diagnostics in a separate diagnostic-only archive without polluting

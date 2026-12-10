@@ -293,13 +293,13 @@ and acceptance. The [roadmap item](docs/roadmap/active-work.md#a2a-001-guide-age
 is open, with no release assigned or native A2A implementation implied.
 
 LAB-AUTHORITY-001 extends Goals 2 and 4 with an independent, progressively richer
-canonical lab curriculum. Each lab must use actual Components, selected Flavors,
+canonical lab curriculum. Each lab uses actual Components, selected Flavors,
 locks, skills/workflows and truthful lifecycle evidence from this framework,
-without depending on earlier labs or external repositories. The initial authored
-browser demos are retained teaching fixtures, not proof of that complete flow.
-The corrected source inspector and surrounding-harness panel expose their actual
-inputs; canonical conversion and final multi-Component/multi-Flavor capstone remain
-in progress.
+without depending on earlier labs or external repositories. All six labs resolve
+progressive canonical graphs (1 -> 2 -> 2 -> 3 -> 3 -> 5 locked Components, 3 to 5
+selected Flavors, and `sample-host` through `production` workflows) whose offline
+previews derive their authority graphs directly from `component.lock.json`, verify
+locked SHA-256 digests, and refuse fabricated receipts or source drift.
 
 RICH-HTML5-PRESENTATIONS-001 extends Goals 2, 4, and 7. The conference evolution deck
 is the first concrete standalone HTML5 artifact and is usable before the generalized

@@ -2,7 +2,7 @@
   "level": "01",
   "title": "Orbital Teapot (Teapot Pending)",
   "subtitle": "Deterministic gravity circles an aggressively absent household object.",
-  "learning": "Explore deterministic state and reset behavior, then inspect the actual lock and independently checked browser interaction.",
+  "learning": "Compose two resolved Components (browser application + orbital integrator) under the dev workflow and inspect their public interface boundary.",
   "stage": "A respectable vacuum with no crockery",
   "media": [
     "html",

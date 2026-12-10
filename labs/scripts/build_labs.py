@@ -6,7 +6,9 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import re
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = """<!doctype html>
@@ -34,46 +36,183 @@ TEMPLATE = """<!doctype html>
 """
 
 
-def source_paths(lab: Path) -> list[Path]:
-    if (lab / "project/literate.project.json").exists():
-        project = lab / "project"
-        manifest = json.loads((project / "literate.project.json").read_text())
-        component = project / manifest["repository_policy"]["default_component"]
-        lock = json.loads((component / "component.lock.json").read_text())
-        inputs = [
-            component / "component.md",
-            lab / "lab.json",
-            lab / "main.js",
-            ROOT / "shared/lab.css",
-            ROOT / "shared/lab-runtime.js",
-            ROOT / "scripts/build_labs.py",
-            project / "literate.project.json",
-            component / "component.lock.json",
-        ]
-        for node in lock["nodes"]:
-            revision = node["revision"]
-            for ref in revision["authoring_inputs"] + [
-                revision["workflow_definition"],
-                revision["routing_policy"],
-            ]:
-                inputs.append(project / ref["uri"])
-        # These are exactly the explicitly selected catalog Flavors, not every
-        # catalog entry. The lock and rendered selection are verified separately.
-        for selector in manifest["default_flavor_selectors"]:
-            inputs.append(
-                project / "flavors" / selector.rsplit("/", 1)[-1] / "flavor.md"
-            )
-        return list(dict.fromkeys(inputs))
-    return [
-        lab / "component.md",
+class CanonicalLab(NamedTuple):
+    project: Path
+    component: Path
+    manifest_bytes: bytes
+    lock_bytes: bytes
+    manifest: dict
+    lock: dict
+
+
+def _project_file(root: Path, uri: str) -> Path:
+    relative = Path(uri)
+    path = root / relative
+    if (
+        relative.is_absolute()
+        or ".." in relative.parts
+        or "\\" in uri
+        or path.is_symlink()
+        or not path.resolve(strict=True).is_relative_to(root.resolve(strict=True))
+        or not path.is_file()
+    ):
+        raise ValueError(
+            f"project input must be a regular file inside its owner: {uri}"
+        )
+    return path
+
+
+def _canonical_lab(lab: Path) -> CanonicalLab:
+    manifest_path = _project_file(lab, "project/literate.project.json")
+    project = manifest_path.parent
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
+    declared = manifest["repository_policy"]["default_component"]
+    lock_path = _project_file(project, f"{declared}/component.lock.json")
+    lock_bytes = lock_path.read_bytes()
+    return CanonicalLab(
+        project,
+        lock_path.parent,
+        manifest_bytes,
+        lock_bytes,
+        manifest,
+        json.loads(lock_bytes),
+    )
+
+
+def _component_directories(
+    project: Path, manifest: dict
+) -> dict[tuple[str, str], Path]:
+    found: dict[tuple[str, str], Path] = {}
+    project_resolved = project.resolve(strict=True)
+    for root_rel in manifest.get("component_roots", []):
+        root_dir = project / root_rel
+        if root_dir.is_symlink() or not root_dir.resolve(strict=True).is_relative_to(
+            project_resolved
+        ):
+            raise ValueError(f"component root escapes project: {root_rel}")
+        for comp_md in sorted(root_dir.rglob("component.md")):
+            if comp_md.is_symlink() or not comp_md.is_file():
+                continue
+            text = comp_md.read_text(encoding="utf-8")
+            match = re.search(r"(?m)^namespace:\s*[\"']?([^\"'\s]+)", text)
+            if not match:
+                continue
+            coord = (match.group(1), comp_md.parent.name)
+            if coord in found and found[coord] != comp_md.parent:
+                raise ValueError(f"ambiguous component coordinate: {coord}")
+            found[coord] = comp_md.parent
+    return found
+
+
+def _authoring_references(revision: dict) -> list[dict]:
+    return revision["authoring_inputs"] + [
+        revision["workflow_definition"],
+        revision["routing_policy"],
+    ]
+
+
+def _matching_receipt_present(project: Path, lock_bytes: bytes) -> bool:
+    receipt_path = project / "verification/current.json"
+    if not receipt_path.is_file() or receipt_path.is_symlink():
+        return False
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    lock_identity = "sha256:" + hashlib.sha256(lock_bytes).hexdigest()
+    identities = receipt.get("component_lock_identities", [])
+    return isinstance(identities, list) and lock_identity in identities
+
+
+def source_records(lab: Path, authority: CanonicalLab | None = None) -> list[dict]:
+    if authority is None and (lab / "project/literate.project.json").exists():
+        authority = _canonical_lab(lab)
+    common = [
         lab / "lab.json",
         lab / "main.js",
         ROOT / "shared/lab.css",
         ROOT / "shared/lab-runtime.js",
         ROOT / "scripts/build_labs.py",
-        ROOT.parent / "literate.project.json",
-        ROOT.parent / "flavors/lang-javascript/flavor.md",
     ]
+    if authority is None:
+        paths = [
+            lab / "component.md",
+            *common,
+            ROOT.parent / "literate.project.json",
+            ROOT.parent / "flavors/lang-javascript/flavor.md",
+        ]
+        bound: dict[Path, str] = {}
+        observed: dict[Path, bytes] = {}
+    else:
+        project, component = authority.project, authority.component
+        manifest_path = project / "literate.project.json"
+        lock_path = component / "component.lock.json"
+        comp_dirs = _component_directories(project, authority.manifest)
+        paths = [
+            _project_file(component, "component.md"),
+            *common,
+            manifest_path,
+            lock_path,
+        ]
+        observed = {
+            manifest_path: authority.manifest_bytes,
+            lock_path: authority.lock_bytes,
+        }
+        bound = {}
+        for node in authority.lock["nodes"]:
+            revision = node["revision"]
+            coord = (
+                revision["coordinate"]["namespace"],
+                revision["coordinate"]["name"],
+            )
+            node_dir = comp_dirs.get(coord)
+            if node_dir is None:
+                raise ValueError(
+                    f"locked component directory missing: {coord[0]}/{coord[1]}"
+                )
+            references: list[tuple[Path, dict]] = [
+                (node_dir, ref) for ref in revision["specifications"]
+            ]
+            references.extend(
+                (node_dir, ref) for ref in revision.get("public_interfaces", [])
+            )
+            references.extend((project, ref) for ref in _authoring_references(revision))
+            for base, ref in references:
+                path = _project_file(base, ref["uri"])
+                identity = ref["identity"]
+                digest = identity["digest"]
+                if (
+                    identity["algorithm"] != "sha256"
+                    or bound.get(path, digest) != digest
+                ):
+                    raise ValueError(f"invalid locked content reference: {ref['uri']}")
+                bound[path] = digest
+                paths.append(path)
+        # Flavor revisions identify resolved definitions, not raw Markdown bytes.
+        # Display the explicitly selected Flavor documents as source context.
+        for selector in authority.manifest["default_flavor_selectors"]:
+            paths.append(
+                _project_file(
+                    project, f"flavors/{selector.rsplit('/', 1)[-1]}/flavor.md"
+                )
+            )
+
+    records = []
+    for path in dict.fromkeys(paths):
+        relative = path.relative_to(ROOT.parent).as_posix()
+        raw = observed[path] if path in observed else path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        if path in bound and bound[path] != digest:
+            raise ValueError(f"locked content drift: {relative}")
+        records.append(
+            {"path": relative, "sha256": digest, "content": raw.decode("utf-8")}
+        )
+    return records
+
+
+def source_paths(lab: Path) -> list[Path]:
+    return [ROOT.parent / record["path"] for record in source_records(lab)]
 
 
 def build_page(lab: Path) -> str:
@@ -100,14 +239,7 @@ def build_page(lab: Path) -> str:
         "language_selection": "Authored JavaScript; chosen manually, not resolved from a Flavor.",
         "available_flavor": "flavors/lang-javascript/flavor.md",
     }
-    config["sources"] = [
-        {
-            "path": path.relative_to(ROOT.parent).as_posix(),
-            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            "content": path.read_bytes().decode("utf-8"),
-        }
-        for path in source_paths(lab)
-    ]
+    config["sources"] = source_records(lab)
     # JSON is data, never executable code; escape script end tags in source text.
     serialized = json.dumps(config, separators=(",", ":")).replace("<", "\\u003c")
     return TEMPLATE.format(
@@ -121,28 +253,54 @@ def build_page(lab: Path) -> str:
 
 
 def build_canonical_page(lab: Path, config: dict) -> str:
-    project = lab / "project"
-    manifest = json.loads((project / "literate.project.json").read_text())
-    component = project / manifest["repository_policy"]["default_component"]
-    lock = json.loads((component / "component.lock.json").read_text())
-    config["spec"] = (component / "component.md").read_text()
+    authority = _canonical_lab(lab)
+    manifest, lock = authority.manifest, authority.lock
+    sources = source_records(lab, authority)
+    config["sources"] = sources
+    config["spec"] = sources[0]["content"]
     config["canonical"] = True
-    nodes, edges, known = [], [], set()
+    nodes: list[dict] = []
+    edges: list[list[str]] = []
+    dependency_edges: list[dict] = []
+    known: set[str] = set()
+    seen_edges: set[tuple[str, str]] = set()
+    root_digest = lock["root_revision"]["digest"]
 
-    def add(identity: str, label: str, detail: str) -> None:
+    def add(
+        identity: str,
+        label: str,
+        detail: str,
+        *,
+        kind: str,
+        is_root: bool = False,
+    ) -> None:
         if identity not in known:
-            nodes.append({"id": identity, "label": label, "detail": detail})
+            entry: dict[str, object] = {
+                "id": identity,
+                "label": label,
+                "detail": detail,
+                "kind": kind,
+            }
+            if is_root:
+                entry["root"] = True
+            nodes.append(entry)
             known.add(identity)
+
+    def add_edge(source: str, target: str) -> None:
+        pair = (source, target)
+        if pair not in seen_edges:
+            edges.append([source, target])
+            seen_edges.add(pair)
 
     def key(identity: dict) -> str:
         return identity["digest"]
 
     for node in lock["nodes"]:
         revision = node["revision"]
-        # Canonical JSON hashing is not needed: root/edge identity fields in the
-        # lock already bind the Component revision.
         identity = key(node["target_flavor_selection"]["component_revision"])
         coordinate = revision["coordinate"]
+        is_root = identity == root_digest
+        role_note = "root application" if is_root else "dependency provider"
         add(
             identity,
             coordinate["name"],
@@ -150,8 +308,10 @@ def build_canonical_page(lab: Path, config: dict) -> str:
             + coordinate["namespace"]
             + "/"
             + coordinate["name"]
-            + "; specification "
+            + f" ({role_note}); specification set "
             + revision["specification_set_identity"]["digest"],
+            kind="component",
+            is_root=is_root,
         )
         for slot in node["target_flavor_selection"]["slots"]:
             for selection in slot["selected"]:
@@ -163,23 +323,51 @@ def build_canonical_page(lab: Path, config: dict) -> str:
                     + slot["slot"]["axis"]
                     + "; revision "
                     + selected,
+                    kind="flavor",
                 )
-                edges.append([selected, identity])
-        for ref in revision["authoring_inputs"] + [
-            revision["workflow_definition"],
-            revision["routing_policy"],
-        ]:
+                add_edge(selected, identity)
+        for ref in _authoring_references(revision):
             ref_id = key(ref["identity"])
-            label = (
-                ref["uri"].split("/")[-2]
-                if ref["uri"].endswith("SKILL.md")
-                else Path(ref["uri"]).stem
+            if ref["uri"].endswith("SKILL.md"):
+                label = ref["uri"].split("/")[-2]
+            elif ref["kind"] in {"workflow", "routing-policy"}:
+                parts = Path(ref["uri"]).parts
+                stem = Path(ref["uri"]).stem
+                label = (
+                    f"{parts[-2]} ({stem})"
+                    if stem in {"workflow", "routing"} and len(parts) >= 2
+                    else stem
+                )
+            else:
+                label = Path(ref["uri"]).stem
+            add(
+                ref_id,
+                label,
+                ref["kind"] + ": " + ref["uri"] + "; content SHA-256 " + ref_id,
+                kind="input",
             )
-            add(ref_id, label, ref["kind"] + ": " + ref["uri"] + "; SHA-256 " + ref_id)
-            edges.append([ref_id, identity])
+            add_edge(ref_id, identity)
     for edge in lock["edges"]:
-        edges.append([key(edge["source_revision"]), key(edge["target_revision"])])
-    config["nodes"], config["edges"] = nodes, edges
+        provider = key(edge["provider_revision"])
+        consumer = key(edge["consumer_revision"])
+        add_edge(provider, consumer)
+        dependency_edges.append(
+            {
+                "provider": provider,
+                "consumer": consumer,
+                "requirement_id": edge["requirement_id"],
+                "capability": edge["capability"],
+                "kind": edge["kind"],
+                "public_interface_identity": (
+                    None
+                    if edge.get("public_interface_identity") is None
+                    else key(edge["public_interface_identity"])
+                ),
+            }
+        )
+    config["nodes"] = nodes
+    config["edges"] = edges
+    config["dependency_edges"] = dependency_edges
     selected = sorted(
         {
             selection["value"]
@@ -188,26 +376,36 @@ def build_canonical_page(lab: Path, config: dict) -> str:
             for selection in slot["selected"]
         }
     )
+    workflows = sorted(
+        {node["revision"]["workflow_definition"]["uri"] for node in lock["nodes"]}
+    )
+    routing_policies = sorted(
+        {node["revision"]["routing_policy"]["uri"] for node in lock["nodes"]}
+    )
+    skills = sorted(
+        {
+            ref["uri"]
+            for node in lock["nodes"]
+            for ref in node["revision"]["authoring_inputs"]
+        }
+    )
     config["harness"] = {
         "project": manifest["project_id"],
         "version": manifest["version"],
         "component_count": len(lock["nodes"]),
+        "dependency_edge_count": len(lock["edges"]),
         "selected_flavors": selected,
+        "workflows": workflows,
+        "routing_policies": routing_policies,
+        "skills": skills,
         "component_root": True,
         "documentation_root": True,
         "framework_version": "1.3.1",
-        "lock_sha256": hashlib.sha256(
-            (component / "component.lock.json").read_bytes()
-        ).hexdigest(),
+        "lock_sha256": hashlib.sha256(authority.lock_bytes).hexdigest(),
+        "receipt_present": _matching_receipt_present(
+            authority.project, authority.lock_bytes
+        ),
     }
-    config["sources"] = [
-        {
-            "path": path.relative_to(ROOT.parent).as_posix(),
-            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            "content": path.read_bytes().decode("utf-8"),
-        }
-        for path in source_paths(lab)
-    ]
     serialized = json.dumps(config, separators=(",", ":")).replace("<", "\\u003c")
     template = (
         TEMPLATE.replace("Lesson flow (illustrative)", "Resolved authority graph")
@@ -217,11 +415,11 @@ def build_canonical_page(lab: Path, config: dict) -> str:
         )
         .replace(
             "Authored JavaScript and CSS bundled into one offline file. This diagram is not a resolved Component DAG; this artifact has no lifecycle acceptance receipt.",
-            "Canonical Literate AI 1.3.1 project. This preview is authored retained input; inspect the separate project receipt for actual lifecycle qualification.",
+            "Canonical Literate AI project. This preview is authored retained input; inspect the separate project receipt for actual lifecycle qualification.",
         )
         .replace(
             "The lesson flow above describes lab responsibilities. These are the external authoring inputs and the harness boundaries for this actual bundle.",
-            "The graph comes from the Component lock. Components, selected Flavors and pinned authoring inputs have distinct responsibilities.",
+            "The graph comes directly from the Component lock. Components, dependency edges, selected Flavors and pinned authoring inputs have distinct responsibilities.",
         )
     )
     return template.format(
@@ -236,8 +434,12 @@ def build_canonical_page(lab: Path, config: dict) -> str:
 
 def main() -> None:
     labs = sorted(ROOT.glob("[0-9][0-9]-*/lab.json"))
-    for manifest in labs:
-        (manifest.parent / "index.html").write_text(build_page(manifest.parent))
+    pages = [
+        (manifest.parent / "index.html", build_page(manifest.parent))
+        for manifest in labs
+    ]
+    for destination, page in pages:
+        destination.write_text(page, encoding="utf-8")
     print(f"built {len(labs)} standalone labs with exact source inspection")
 
 

@@ -7,4 +7,4 @@ independent browser acceptance are required; the UI must not invent generated
 provenance, dependencies or receipts. All runtime inputs are local to this project.
 
 
-<!-- literate-ai:authority-reviewed sha256:03e6478d38ef5289ec925c70c6bfd4c33d4a06a0f48cb03db4e3e64c8a2a513b -->
+<!-- literate-ai:authority-reviewed sha256:8c1e389b07b442106fb24155f7c4aaa32bc177a589513315e21b9da851f458a0 -->

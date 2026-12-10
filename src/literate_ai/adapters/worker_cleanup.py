@@ -16,6 +16,7 @@ from pathlib import Path
 from literate_ai import worker_cleanup_probe
 from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.remote_transport import remote_execute_arguments
+from literate_ai.adapters.ssh_transport import SshTransportError
 from literate_ai.adapters.worker_storage import (
     _command_environment,
     _run_probe,
@@ -166,12 +167,15 @@ def investigate_worker_cleanup(
         remote_command = (
             subprocess.list2cmdline(receiver) if windows else shlex.join(receiver)
         )
-        command = remote_execute_arguments(
-            bindings.worker,
-            remote_command,
-            timeout,
-            login_shell=bindings.os_family not in {"freebsd", "windows"},
-        )
+        try:
+            command = remote_execute_arguments(
+                bindings.worker,
+                remote_command,
+                timeout,
+                login_shell=bindings.os_family not in {"freebsd", "windows"},
+            )
+        except SshTransportError:
+            return _failed("unsupported")
         if "SSH_AUTH_SOCK" in os.environ:
             environment["SSH_AUTH_SOCK"] = os.environ["SSH_AUTH_SOCK"]
     elif bindings.worker.kind is ExecutionWorkerKind.COMMAND:

@@ -20738,7 +20738,7 @@ complete; final 1.3.1 candidate and broader FreeBSD qualification remain separat
   artifact, five-unit PACKAGE and original-byte cold VERIFY; no expired PACKAGE phase
   or three-hour recovery is inferred from the earlier instrumented plan profile.
 - **Implementation:**
-  - [ ] Measure the installed public SDK route and reduce redundant observation without weakening drift detection.
+  - [ ] Measure the installed public SDK route and reduce redundant observation without weakening drift detection. (Operation-local bounded lexical path-parsing reuse in `verify_retained_project_inputs`, capped at `min(32 MiB, max_entries * 4096)` with fresh filesystem/namespace/payload checks preserved, is landed on `main` alongside portable lexical/drift controls; installed FreeBSD before/after measurement and full SDK route optimization remain open.)
 - **Evidence:**
   - [ ] Compare equivalent profiles and uninstrumented native timings; prove changed, redirected, missing or altered members fail closed during commands and qualify independent consumer acceptance.
 
@@ -21571,7 +21571,7 @@ No software release or native success is claimed.
 - **Depends on:** current 1.4.0 main authority; existing HTML explorer and presentation toolchain
 - **Historical completion:** [Preserved implementation and evidence](../history/roadmap/completed-before-sdlc-review.md#x-docs-labs-001-modernize-14-documentation-conference-evolution-deck-and-visual-labs). Current-release qualification remains separate.
 
-### [ ] LAB-AUTHORITY-001 — Make lab diagrams, specifications and source provenance accurate
+### [x] LAB-AUTHORITY-001 — Make lab diagrams, specifications and source provenance accurate
 
 **Unprompted AI delivery direction:** Update the labs on main to work as independent Literate AI 1.3.1 projects, with actual canonical authority and verifiable lifecycle boundaries. Give first-time session attendees a stand-alone README welcome and a from-zero checklist covering machines, tools, emailed OpenRouter keys and supported coding assistants. Keep the frozen framework distribution qualification separate from this conference curriculum; qualify the labs using the exact 1.3.1 wheel and do not label browser demos as canonical projects.
 
@@ -21588,23 +21588,33 @@ No software release or native success is claimed.
 - **Release target:** 1.5.0
 - **Curriculum scope:** The same development curriculum scope as DOCS-LABS-001.
 - **Release-manifest reconciliation:** Preserve this existing included requirement in the 1.4 manifest. Issue #159 is open in milestone 1.4.0; the parent remains unchecked. The earlier inline target annotation did not establish a deferral or remove the canonical curriculum acceptance below.
-- **Next action:** Convert every lab to independently resolvable canonical Components and explicit Flavor selections, then qualify actual locks, generation and browser lifecycle evidence in increasing complexity.
+- **Next action:** Completed for 1.5.0; retain standalone 1.3.1 + `main` validation and offline browser checks in CI.
 - **User clarification:** Self-contained means no dependency on earlier labs or external repositories; all labs must use Literate AI. Start small, progressively add real Components/Flavors and other harness dimensions, and finish with a visually substantial composed capstone. A labels-only correction is not completion.
 - **Implementation:**
   - [x] Distinguish lesson roles from resolved Components across the shared lab shell; expose exact bundled sources and provenance.
-  - [ ] Convert all six lessons to standalone canonical lab graphs with full UI specifications and progressively richer real Flavor/skill/workflow selections; derive displayed graphs from exact framework resolution, never hand-authored role counts.
+  - [x] Convert all six lessons to standalone canonical lab graphs with full UI specifications and progressively richer real Flavor/skill/workflow selections; derive displayed graphs from exact framework resolution, never hand-authored role counts.
   - [x] Complete Grumpy Counter layout, labeled modulus control, rendering, input behavior and acceptance contract; align implementation.
   - [x] Separate lab behavior from color-keyed surrounding inputs and harness context; distinguish manual selection from actual canonical bindings.
 - **Evidence:**
-  - [ ] Rebuild and structurally verify all six offline artifacts; reject changed embedded source or false graph/custody claims.
-  - [ ] Actual desktop/mobile browser checks verify Grumpy Counter default, bounds, keyboard/pointer input, source parity, graph selection and offline behavior; authority and required repository checks pass.
+  - [x] Rebuild and structurally verify all six offline artifacts; reject changed embedded source or false graph/custody claims.
+  - [x] Actual desktop/mobile browser checks verify Grumpy Counter default, bounds, keyboard/pointer input, source parity, graph selection and offline behavior; authority and required repository checks pass.
 
-LAB-AUTHORITY-001 development checkpoint: six offline bundles and five tamper/refusal
-checks pass. Actual offline Chromium at 1440 and 390 pixels verifies pointer/keyboard
-input, 239 rendered arithmetic dots, eight exact source/context records, graph role
-activation, six shared shells and no page errors or network fetches. The canvas is
-positioned independently of its backing-store size to prevent intrinsic sizing
-feedback. Canonical curriculum and generated lifecycle admission remain open.
+LAB-AUTHORITY-001 completion evidence: all six self-contained lab projects resolve
+progressively richer canonical graphs (`1 -> 2 -> 2 -> 3 -> 3 -> 5` locked Components,
+`0 -> 2 -> 2 -> 4 -> 4 -> 8` `generation`/`build` dependency edges, `javascript`,
+`python`, `macos`, `make`, and `zip` Flavors, 2 to 4 pinned skills, and `sample-host`,
+`dev`, `staging`, and `production` workflows) and pass `litai project validate`,
+`litai lock --check`, and `litai plan` under both published 1.3.1 and current `main`.
+Stale receipts are omitted rather than fabricated. `labs/scripts/build_labs.py` and
+`labs/scripts/verify_labs.py` derive tiered SVG authority graphs directly from
+`component.lock.json`, verify on-disk locked SHA-256 digests across root/dependency
+Components, public interfaces, skills, workflows, and routing policies, and pass all
+10 tamper/refusal tests in `labs/scripts/test_lab_sources.py`. Actual offline Chromium
+checks (`labs/scripts/test_labs_browser.cjs` and `labs/scripts/test_lab_media.cjs`)
+pass at 1440px and 390px for Grumpy Counter interactions (default, bounds, pointer/keyboard,
+239 arithmetic dots), source parity, interactive dependency/graph selection across all
+six labs, real Web Audio/canvas/video capture media cases, and zero page errors or
+network fetches.
 
 ### [ ] RICH-HTML5-PRESENTATIONS-001 — Rich HTML5 presentation authoring and delivery
 
@@ -23187,13 +23197,14 @@ independent review and the complete combined gate from test one.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Add strict versioned remote descriptors with literal complete placeholders, finite argument budgets and unchanged v1 codecs and defaults.
-  - [ ] Implement the shared execution/upload/download owner and adapt every connectivity, capability, storage, health, alignment, bootstrap, lifecycle and cleanup caller.
-  - [ ] Expose operator CLI registration and diagnostics, then document private adapters and scope-specific discovery without direct-network fallback.
+  - [x] Add strict versioned remote descriptors with literal complete placeholders, finite argument budgets and unchanged v1 codecs and defaults.
+  - [x] Implement the shared execution/upload/download owner and adapt every connectivity, capability, storage, health, alignment, bootstrap, lifecycle and cleanup caller.
+  - [x] Expose operator CLI registration and diagnostics, then document private adapters and scope-specific discovery without direct-network fallback.
 - **Evidence:**
   - [ ] Use an actual private command-addressed POSIX worker for nonce handshake, native platform/storage observations, alignment, source upload, native Component execution and evidence download through the same route.
   - [ ] Try both applicable connector scopes, distinguish authentication failures from absence, and qualify jump/scheduler routing, quoting, configuration drift, transfer corruption/collision, output limits, deadlines and descendant cleanup.
   - [ ] Require complete v1 compatibility, installed non-editable and integrated exact-head checks; obtain native Windows evidence before claiming a Windows connector supported.
+- **Linux reachability hardening and remaining blockers:** Fixed interactive human `litai worker list`/`show` rendering for v2 `remote` descriptors lacking an SSH `endpoint` (`src/literate_ai/cli/worker_registry.py`), classified unavailable transfer executables as `client-unavailable` in `test_worker_connection` (`src/literate_ai/adapters/worker_connectivity.py`), and caught `SshTransportError` cleanly in `observe_worker_pressure` and `investigate_worker_cleanup` (`src/literate_ai/adapters/worker_pressure.py`, `src/literate_ai/adapters/worker_cleanup.py`). Added `tests/critical/test_command_worker_reachability.py` exercising strict v2 descriptor/placeholder/budget codecs, v1 compatibility, jump/scheduler argv quoting, interactive CLI CRUD/diagnostics, shared command-route execution across connectivity, capability, storage, pressure and cleanup probes, upload mutation refusal, stdout overflow limits and 131072-byte transfer roundtrip custody. Remaining Evidence checkboxes stay open pending external hardware/environment qualification not available in this Linux cloud environment: (1) a fresh installed non-editable public TEST → RUN journey against an external private command-addressed POSIX worker, (2) probing both applicable external organization connector scopes, and (3) native Windows connector qualification.
 
 - **Capability deadline qualification repair:** Included [#420](https://github.com/jordanhubbard/literate-ai/issues/420) records the exact PR417 macOS/Python3.14 failure: the one-second case incorrectly requires a receiver PID file even if caller expiry precedes launch or the first Python write. Preserve the original deadline and real admission/runner operations, capture actual original Popen handles through the existing process-factory seam, require every launched child to retire, and accept no launch only for typed prelaunch expiry. Keep the long real receiver success and exact whole/integrated gates; the original failed CI remains failed. The [controlled native comparison and current source record](../../verification/capability-deadline-startup-linux.json) reproduces the predecessor assertion and passes the correction without bypassing fresh identity measurement or the actual runner. Current source `fb4d80ac9` passes 2,683 cases with 100 declared skips and no failures; every selected instance reconciles across all 599 worker groups. The original macOS failure is retained; exact confirming native CI remains required.
 
@@ -23906,20 +23917,21 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Release target:** 1.5.0
 - **GitHub issue:** [#393](https://github.com/jordanhubbard/literate-ai/issues/393)
 
-- **Accepted design:** [ADR 0072](../decisions/0072-authored-native-graph-qualification.md) defines public authored admission, truthful versioned origin, unchanged oracle custody, complete regeneration and closed retained consumption. The directing user explicitly accepted ADR 0072 on 2026-11-10; implementation and qualification remain open.
-- **Next action:** Implement the origin-specific authored authority owner and versioned qualification contracts, then compose the public plan/apply route with the shared Standard runner and retained receiving validation. Preserve the source-derived front door and coordinate provider/inventory contributions without duplicating them.
-- **Priority:** P1 (blocking 1.4.0 release goal)
+- **Accepted design:** [ADR 0072](../decisions/0072-authored-native-graph-qualification.md) defines public authored admission, truthful versioned origin, unchanged oracle custody, complete regeneration and closed retained consumption. The directing user explicitly accepted ADR 0072 on 2026-11-10.
+- **Next action:** Land the remaining prerequisite Cargo provider projection (`CARGO-COMPAT-001` / `#345` / PR `#347`) and v2 retained Cargo receiver (`#223` / PR `#425`), then compose authored retained Cargo receiving/admission and qualify the genuine three-library beta/alpha/gamma diamond through installed public admission, two clean all-node model-forward runs, closed relocatable replay, and retained Cargo `check`/`materialize`/`admit`.
+- **Priority:** P1 (blocking 1.5.0 release goal)
 - **Owner:** Framework authored authority and qualification admission; PROJECT Goals 1, 2, 4 and 6
-- **Direction:** Include issue #393 in 1.4.0: provide a supported public qualification route for genuinely authored native dependency graphs.
-- **Conclusion:** Define reviewed authored admission independently of source-derived authority; never fabricate source promotion, inverse evidence or historical audits. A significant public admission design needs an ADR and directing-user acceptance before implementation. Preserve complete two-clean-run all-node generation, unchanged independent oracle, typed shared-provider identity and closed retained replay.
+- **Direction:** Include issue #393 in 1.5.0: provide a supported public qualification route for genuinely authored native dependency graphs.
+- **Conclusion:** Define reviewed authored admission independently of source-derived authority; never fabricate source promotion, inverse evidence or historical audits. Preserve complete two-clean-run all-node generation, unchanged independent oracle, typed shared-provider identity and closed retained replay.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
   - [x] Draft and obtain directing-user acceptance of ADR 0072 (2026-11-10).
-  - [ ] Implement truthful origin-specific authority, versioned profiles/plans/requests/results and the public acknowledged plan/apply route with current authored/lock/export custody.
+  - [x] Implement truthful origin-specific authority, versioned profiles/plans/requests/results and the public acknowledged plan/apply route with current authored/lock/export custody.
   - [ ] Compose complete shared Standard regeneration, unchanged independent-oracle custody, recoverable publication, closed capture/replay and ordinary retained Cargo receiving/admission.
 - **Evidence:**
   - [ ] Qualify a genuine three-library diamond through installed public admission, two clean all-node runs, closed relocatable replay and retained Cargo check/materialize/admit; refuse stale, substituted, missing or failed evidence and preserve source-derived admission.
+- **Landed foundation and exact remaining blockers:** Truthful versioned `QualificationOrigin` (`authored` vs `source-derived`), all 11 v2 authored-qualification schemas and contracts, current authored/lock/export custody (including contained `litai/literate.project.json` manifests), private all-node independent-oracle custody, per-node native verifier composition, shared Standard runner/capture/semantic-reopening hooks, recoverable publication with original-identity POSIX/Darwin (`kqueue` `KQ_NOTE_DELETE`)/Windows scratch retirement, and public `litai project qualify plan` / `litai project qualify apply` CLI routes are implemented and verified. Remaining open scope: (1) ordinary authored retained Cargo receiving/admission depends on unmerged prerequisite `CARGO-COMPAT-001` (`#345` / draft PR `#347` for Cargo provider dependency projection and `shared-siblings` layout) and `#223` (PR `#425` for v2 retained Cargo receiver foundations); (2) genuine three-library beta/alpha/gamma diamond qualification through installed public admission, two live model-forward clean all-node runs, closed relocatable replay, and retained Cargo `check`/`materialize`/`admit` awaits those prerequisites and live coding-CLI model execution.
 
 ### [x] CUDA-SIGNAL-001 — Keep vendor-only source attribution out of CUDA requirements
 
