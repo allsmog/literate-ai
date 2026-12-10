@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import json
 import secrets
+import time
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from literate_ai._cache_lock import exclusive_cache_lock
+from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
 from literate_ai.contracts import ExecutionWorkerCatalog
 from literate_ai.contracts._validation import contract_fields, string_value
 from literate_ai.contracts.identity import canonical_identity
@@ -211,6 +213,40 @@ def _configuration(config_path, environment, record):
     return config, child
 
 
+@contextmanager
+def _lease_lock(lock_path: Path, deadline_monotonic: float | None = None):
+    if deadline_monotonic is None:
+        with exclusive_cache_lock(lock_path):
+            yield
+        return
+    remaining = deadline_monotonic - time.monotonic()
+    if remaining <= 0:
+        refuse(
+            "deadline_exceeded",
+            "Lease operation deadline expired before acquiring its journal lock.",
+        )
+    try:
+        with exclusive_cache_lock(lock_path, timeout_seconds=min(30.0, remaining)):
+            yield
+    except CacheLockError as exc:
+        refuse(
+            "deadline_exceeded",
+            "Lease operation could not acquire its journal lock before deadline.",
+        )
+
+
+def _remaining_seconds(deadline_monotonic: float | None) -> float | None:
+    if deadline_monotonic is None:
+        return None
+    remaining = deadline_monotonic - time.monotonic()
+    if remaining <= 0:
+        refuse(
+            "deadline_exceeded",
+            "Lease management deadline expired before provider completion.",
+        )
+    return remaining
+
+
 def manage_lease(
     config_path,
     state,
@@ -220,6 +256,8 @@ def manage_lease(
     operation,
     expired_only=False,
     cancel_attempt=None,
+    deadline_monotonic=None,
+    expected_attempt=None,
 ):
     if operation not in ("observe", "release") or (
         expired_only and operation != "release"
@@ -228,8 +266,15 @@ def manage_lease(
     if cancel_attempt is not None and operation != "release":
         raise ValueError("attempt cancellation requires release")
     path = operation_path(state, worker_id)
-    with exclusive_cache_lock(path.with_suffix(".lock")):
+    with _lease_lock(path.with_suffix(".lock"), deadline_monotonic):
         record = read_record(path)
+        if expected_attempt is not None:
+            dispatch = record.get("dispatch")
+            if dispatch is None or dispatch["attempt"] != expected_attempt:
+                refuse(
+                    "dispatch_changed",
+                    "Admitted dispatch attempt changed before terminal release.",
+                )
         if record["status"] == "released":
             from .worker_lease_dispatch import release_dispatch
 
@@ -291,7 +336,10 @@ def manage_lease(
                     "the active attempt finishes, or cancel its exact attempt ID.",
                 )
         output = invoke(
-            replace(config, command=config.management_command), child, request=request
+            replace(config, command=config.management_command),
+            child,
+            request=request,
+            timeout_seconds=_remaining_seconds(deadline_monotonic),
         )
         response = _response(json.loads(output), request, record)
         current = WorkerProvisioner.from_dict(read_private(config_path))

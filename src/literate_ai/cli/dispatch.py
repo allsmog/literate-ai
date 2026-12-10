@@ -1844,6 +1844,16 @@ def _parser() -> JsonArgumentParser:
     )
     add_execution_worker_arguments(run_command)
     run_command.add_argument(
+        "--release-worker",
+        action="store_true",
+        default=False,
+        help=(
+            "after an admitted managed SSH run completes with verified custody, "
+            "release the selected managed worker lease; refuses static, local, "
+            "or non-managed workers before running"
+        ),
+    )
+    run_command.add_argument(
         "--flavor",
         action="append",
         default=[],
