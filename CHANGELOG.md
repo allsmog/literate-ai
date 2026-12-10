@@ -66,6 +66,15 @@
   and promotion, expose the read-only runner diagnostic on `--retained-project-plan`,
   and bound full authority re-checks to historical phase edges.
 
+- Isolate OpenCode state before its first child, including V1. Project only the
+  selected provider/model API configuration and credentials; exclude ambient
+  instructions, MCP, plugins and unrelated models. Refuse unsupported refreshing
+  logins and SDKs before prompting while preserving original user state. Set a
+  fixed V1 session title to avoid a separate title-generation model request.
+
+- Bounded coding CLI invocations retire descendant helpers before removing private
+  state, retaining the launcher exit code and captured streams (#365).
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers
