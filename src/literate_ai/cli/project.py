@@ -1375,6 +1375,12 @@ def project_test_receipt_from_args(args) -> dict[str, Any]:
 
         return publish_evidence_from_args(args)
 
+    if args.test_receipt_command == "promote-retained":
+        from literate_ai.adapters.readonly_authority import strict_readonly_authority
+
+        with strict_readonly_authority():
+            return _project_test_receipt_from_args(args)
+
     if args.test_receipt_command in {"run-retained", "update"}:
         from literate_ai.adapters.lifecycle_lock import (
             ProjectLifecycleLockError,

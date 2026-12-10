@@ -1235,6 +1235,27 @@
       "file": "authored-qualification-reference.schema.json",
       "root_id": "urn:literate-ai:schema:v2:authored-qualification-reference",
       "public_ids": []
+    },
+    {
+      "file": "retained-project-promotion-evidence.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:retained-project-promotion-evidence-contracts",
+      "public_ids": [
+        "literate-ai/retained-project-promotion-evidence@1"
+      ]
+    },
+    {
+      "file": "retained-project-historical-admission.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:retained-project-historical-admission-contracts",
+      "public_ids": [
+        "literate-ai/retained-project-historical-admission@1"
+      ]
+    },
+    {
+      "file": "retained-project-test-runner.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:retained-project-test-runner-contracts",
+      "public_ids": [
+        "literate-ai/retained-project-test-runner@2"
+      ]
     }
   ]
 }
