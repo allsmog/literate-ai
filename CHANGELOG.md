@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Scope contained roadmap lifecycle and dependency validation to the declared
+  framework namespace (`litai/docs/roadmap`) while keeping separately declared
+  application-root roadmaps independent (#492).
+
+- Add read-only `litai project layout plan` and acknowledged
+  `litai project layout plan --migration` / `apply` / `recover` commands for
+  legacy derived-project placement under `litai/`, including forward-skill and
+  imported-catalog provenance, contained release-policy binding, and explicit
+  rollback/recovery (PROJECT-LAYOUT-001).
+
 - Centralize retained implementation layout resolution (`retained_layout.py`) with
   canonical declaration ancestry/completeness custody, read-only selected-placement
   planning (`--implementation-directory` and `--wrapper-component` under
