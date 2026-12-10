@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Reviewed offline Rust library verifier dependencies (`RUST-HARNESS-DEPS-001`,
+  #217): enforce owned-command guard budgets without ambient tool re-probes,
+  pair native tool observers across callbacks, isolate inventory/capability
+  mismatches from candidate repair, retain original verifier completion-file
+  sessions, and verify real offline `serde_json`, v1/v2 positive and refusal,
+  and isolated-home rustup-shim behavior through fresh installed-wheel smoke.
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers
