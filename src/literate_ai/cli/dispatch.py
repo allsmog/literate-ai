@@ -807,6 +807,7 @@ def _parser() -> JsonArgumentParser:
     onboard_adopt.add_argument("--baseline-timeout-seconds", type=int)
     onboard_adopt.add_argument("--baseline-diagnostic-chars", type=int)
     onboard_adopt.add_argument("--harness-workspace-link", action="append", default=[])
+    onboard_adopt.add_argument("--retained-build-command", default=None)
     add_design_parser(commands)
     add_shadow_parser(commands)
     add_release_parser(commands)
@@ -1372,6 +1373,15 @@ def _parser() -> JsonArgumentParser:
         ),
     )
     initialize.add_argument(
+        "--retained-build-command",
+        default=None,
+        metavar="COMMAND",
+        help=(
+            "with --convert, explicitly admit one reviewed non-provisioning build "
+            "command (for example when a Makefile default target is help-only)"
+        ),
+    )
+    initialize.add_argument(
         "--allow-unready",
         action="store_true",
         help=(
@@ -1833,6 +1843,16 @@ def _parser() -> JsonArgumentParser:
         help="generation/Flavor target profile (distinct from --worker)",
     )
     add_execution_worker_arguments(run_command)
+    run_command.add_argument(
+        "--release-worker",
+        action="store_true",
+        default=False,
+        help=(
+            "after an admitted managed SSH run completes with verified custody, "
+            "release the selected managed worker lease; refuses static, local, "
+            "or non-managed workers before running"
+        ),
+    )
     run_command.add_argument(
         "--flavor",
         action="append",

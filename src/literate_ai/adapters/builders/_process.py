@@ -39,13 +39,27 @@ def remote_cleanup_wait_seconds(*, platform_name: str | None = None) -> float:
     has two termination calls, two process waits and two reader joins. Native
     calls and blocking stream.close are not bounded by this wait arithmetic.
     """
+    return bounded_process_cleanup_wait_seconds(
+        has_stdin=False, platform_name=platform_name
+    )
+
+
+def bounded_process_cleanup_wait_seconds(
+    *, has_stdin: bool = False, platform_name: str | None = None
+) -> float:
+    """Conservative configured cleanup wait derived from this process owner."""
     terminate = process_tree_termination_wait_seconds(platform_name=platform_name)
+    stdin_join = _STREAM_JOIN_SECONDS if has_stdin else 0
     return max(
         3 * terminate
         + 2 * _PIPE_CLOSE_TIMEOUT_SECONDS
         + 2 * _STREAM_JOIN_SECONDS
+        + stdin_join
         + _PROCESS_EXIT_WAIT_SECONDS,
-        2 * terminate + 2 * _PROCESS_EXIT_WAIT_SECONDS + 2 * _STREAM_JOIN_SECONDS,
+        2 * terminate
+        + 2 * _PROCESS_EXIT_WAIT_SECONDS
+        + 2 * _STREAM_JOIN_SECONDS
+        + stdin_join,
     )
 
 

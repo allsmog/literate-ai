@@ -32,6 +32,7 @@ from literate_ai.adapters.conversion_failure_evidence import conversion_failure_
 from literate_ai.adapters.harness_inventory import (
     HARNESS_COMMAND_TIMEOUT_SECONDS,
     HARNESS_DIAGNOSTIC_CHARS,
+    HarnessBaselineError,
     has_bazel_markers,
     inspect_harness,
     repo_driver_locations,
@@ -689,6 +690,7 @@ def plan_convert(
     root_plan: Path | None = None,
     implementation_directory: str | None = None,
     wrapper_component: str | None = None,
+    explicit_build_command: str | None = None,
 ) -> dict[str, object]:
     """Inspect a live tree and report convert readiness without writing files."""
 
@@ -743,7 +745,10 @@ def plan_convert(
                 if original_source_occupies_coordinate(root, coordinate)
             ),
         }
-    inventory = inspect_harness(root)
+    try:
+        inventory = inspect_harness(root, explicit_build_command=explicit_build_command)
+    except HarnessBaselineError as exc:
+        raise ProjectInitializationError(exc.code, exc.message) from exc
     languages = source_language_markers(root)
     language_flavors = detected_language_flavors(root, languages=languages)
     proposed = detect_repo_flavors(root, language_flavors=language_flavors)
@@ -2777,6 +2782,7 @@ class FilesystemProjectInitializationAdapter:
         parent_selection: RepositoryParentSelection | None = None,
         default_branch: str | None = None,
         root_plan: Path | None = None,
+        explicit_build_command: str | None = None,
     ) -> dict[str, Any]:
         try:
             baseline_timeout_seconds = validate_harness_command_timeout(
@@ -2893,6 +2899,11 @@ class FilesystemProjectInitializationAdapter:
                 "project.root_plan_requires_convert",
                 "a refined root plan requires conversion",
             )
+        if explicit_build_command is not None and not convert:
+            raise ProjectInitializationError(
+                "project.convert_build_command_requires_convert",
+                "an explicit retained build command requires conversion",
+            )
         if root_plan is not None and not run_baseline:
             raise ProjectInitializationError(
                 "project.convert_monorepo_baseline_required",
@@ -2924,6 +2935,7 @@ class FilesystemProjectInitializationAdapter:
                 resolved_target,
                 default_branch=default_branch,
                 root_plan=root_plan,
+                explicit_build_command=explicit_build_command,
             )
             repository_policy, _repository_default_branch = (
                 _conversion_repository_policy(resolved_target, default_branch)
@@ -3185,7 +3197,8 @@ class FilesystemProjectInitializationAdapter:
             )
 
             harness_inventory_document = inspect_harness(
-                resolved_target / str(quarantine["directory"])
+                resolved_target / str(quarantine["directory"]),
+                explicit_build_command=explicit_build_command,
             )
             try:
                 harness_inventory_document = single_root_baseline_inventory(

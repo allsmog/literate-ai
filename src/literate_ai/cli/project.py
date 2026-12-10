@@ -332,6 +332,12 @@ def init_project_from_args(args) -> dict[str, Any]:
         )
     except HarnessWorkspaceError as exc:
         raise CliFailure(exc.code, exc.message) from exc
+    explicit_build_command = getattr(args, "retained_build_command", None)
+    if explicit_build_command is not None and not convert:
+        raise CliFailure(
+            "project.convert_build_command_requires_convert",
+            "--retained-build-command requires --convert",
+        )
     allow_unready = getattr(args, "allow_unready", False)
     source_intelligence_provider = getattr(args, "source_intelligence_provider", "none")
     from literate_ai.diagnostics import debug_stage
@@ -353,6 +359,7 @@ def init_project_from_args(args) -> dict[str, Any]:
                 report = plan_convert(
                     Path(args.path),
                     default_branch=getattr(args, "default_branch", None),
+                    explicit_build_command=explicit_build_command,
                 )
                 if harness_workspace_links:
                     report["workspace_links"] = harness_workspace_link_evidence(
@@ -431,6 +438,7 @@ def init_project_from_args(args) -> dict[str, Any]:
                     if getattr(args, "root_plan", None) is not None
                     else None
                 ),
+                explicit_build_command=explicit_build_command,
             )
     except ProjectInitializationError as exc:
         if convert and exc.code in {

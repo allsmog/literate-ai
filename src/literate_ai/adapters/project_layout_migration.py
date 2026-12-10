@@ -16,7 +16,12 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 from literate_ai._cache_lock import exclusive_cache_lock
-from literate_ai._filesystem import require_safe_directory, stat_is_link_or_reparse
+from literate_ai._filesystem import (
+    is_stat_identity_value,
+    require_safe_directory,
+    stat_identity_value,
+    stat_is_link_or_reparse,
+)
 from literate_ai.adapters.catalog_import import _contained_catalog_records
 from literate_ai.adapters.conversion_authority import FilesystemConversionAuthorityStore
 from literate_ai.adapters.exclusive_directory import (
@@ -138,7 +143,23 @@ def _identity(content: bytes) -> str:
     return "sha256:" + hashlib.sha256(content).hexdigest()
 
 
-def _file(path: Path) -> tuple[list[int], bytes, int]:
+def _encode_node(node: tuple[int, int, int]) -> list[int | str]:
+    return [stat_identity_value(node[0]), stat_identity_value(node[1]), node[2]]
+
+
+def _decode_node(value: object) -> tuple[int, int, int]:
+    if (
+        not isinstance(value, list)
+        or len(value) != 3
+        or not is_stat_identity_value(value[0])
+        or not is_stat_identity_value(value[1])
+        or type(value[2]) is not int
+    ):
+        raise ValueError("recorded native node identity is invalid")
+    return (int(value[0]), int(value[1]), value[2])
+
+
+def _file(path: Path) -> tuple[tuple[int, int, int], bytes, int]:
     require_safe_directory(path.parent)
     before = path.lstat()
     if (
@@ -158,7 +179,7 @@ def _file(path: Path) -> tuple[list[int], bytes, int]:
     if _stamp(path.lstat()) != _stamp(before) or len(content) != before.st_size:
         _fail("plan_stale", f"migration file changed during observation: {path.name}")
     return (
-        [before.st_dev, before.st_ino, before.st_mode],
+        (before.st_dev, before.st_ino, before.st_mode),
         content,
         stat.S_IMODE(before.st_mode),
     )
@@ -443,7 +464,7 @@ def _read_selection(
         "applicable": not required_references,
         "project": str(root),
         "project_id": snapshot.definition.project_id,
-        "root_node": list(directory_node(root)),
+        "root_node": _encode_node(directory_node(root)),
         "inventory_identity": inventory["plan_identity"],
         "git_state": inventory["git_state"],
         "scope": (
@@ -629,14 +650,16 @@ def _guard_application(root: Path, plan: dict, *, placed: bool) -> None:
 def _move_file(source: Path, target: Path, item: dict, *, edited: bool = False) -> None:
     node, content, mode = _file(source)
     expected = (
-        (item["edited_node"], item["to"]) if edited else (item["node"], item["from"])
+        (_decode_node(item["edited_node"]), item["to"])
+        if edited
+        else (_decode_node(item["node"]), item["from"])
     )
     if (node, _identity(content), mode) != (*expected, item["mode"]):
         _fail("recovery_conflict", f"legacy producer record changed: {source.name}")
     move_file_between_owned_parents_exclusive(
         source,
         target,
-        expected_source=tuple(node),
+        expected_source=node,
         expected_source_parent=directory_node(source.parent),
         expected_destination_parent=directory_node(target.parent),
     )
@@ -646,11 +669,11 @@ def _move_file(source: Path, target: Path, item: dict, *, edited: bool = False) 
     _flush(target.parent)
 
 
-def _move_directory(source: Path, target: Path, node: list[int]) -> None:
+def _move_directory(source: Path, target: Path, node: tuple[int, int, int]) -> None:
     publish_directory_between_owned_parents_exclusive(
         source,
         target,
-        expected_source=tuple(node),
+        expected_source=node,
         expected_source_parent=directory_node(source.parent),
         expected_destination_parent=directory_node(target.parent),
     )
@@ -676,7 +699,7 @@ def _journal(root: Path, git_dir: Path, plan: dict, content: dict) -> tuple[Path
             (incoming / "original" / path).parent.mkdir(parents=True, exist_ok=True)
             (future / path).parent.mkdir(parents=True, exist_ok=True)
             _write(future / path, staged, mode)
-            files[path] = {**item, "node": node}
+            files[path] = {**item, "node": _encode_node(node)}
         edits = {}
         for path, item in plan["reference_edits"].items():
             node, old, mode = _file(root / path)
@@ -686,26 +709,30 @@ def _journal(root: Path, git_dir: Path, plan: dict, content: dict) -> tuple[Path
             edited = incoming / "edited" / path
             edited.parent.mkdir(parents=True, exist_ok=True)
             _write(edited, content["edits"][path], mode)
-            edits[path] = {**item, "node": node, "edited_node": _file(edited)[0]}
+            edits[path] = {
+                **item,
+                "node": _encode_node(node),
+                "edited_node": _encode_node(_file(edited)[0]),
+            }
         intent = {
             "schema": JOURNAL_SCHEMA,
             "edits": edits,
             "plan": plan,
             "files": files,
-            "future_node": list(directory_node(future)),
+            "future_node": _encode_node(directory_node(future)),
         }
         intent["identity"] = canonical_identity(intent).uri
         _write(incoming / "intent.json", canonical_json_bytes(intent) + b"\n")
         for directory, _, _ in os.walk(incoming, topdown=False):
             _flush(Path(directory))
         target = git_dir / _JOURNAL
-        _move_directory(incoming, target, list(directory_node(incoming)))
+        _move_directory(incoming, target, directory_node(incoming))
         return target, intent
 
 
 def _guard_git(root: Path, plan: dict) -> None:
     if (
-        list(directory_node(root)) != plan["root_node"]
+        directory_node(root) != _decode_node(plan["root_node"])
         or _git_state(root) != plan["git_state"]
     ):
         _fail(
@@ -760,6 +787,13 @@ def _load_journal(git_dir: Path, expected: str) -> tuple[Path, dict]:
             )
         ):
             raise ValueError("journal bindings differ")
+        _decode_node(plan["root_node"])
+        _decode_node(intent["future_node"])
+        for row in files.values():
+            _decode_node(row["node"])
+        for row in edits.values():
+            _decode_node(row["node"])
+            _decode_node(row["edited_node"])
     except (KeyError, TypeError, ValueError, RecursionError) as exc:
         raise ProjectLayoutPlanError(
             "recovery_conflict", "journal does not bind the acknowledged migration"
@@ -793,7 +827,8 @@ def _rollback(root: Path, directory: Path, intent: dict) -> None:
     placed = root / "litai"
     visible = os.path.lexists(placed)
     current = placed if visible else future
-    if list(directory_node(current)) != intent["future_node"]:
+    future_node = _decode_node(intent["future_node"])
+    if directory_node(current) != future_node:
         _fail("recovery_conflict", "contained directory has foreign custody")
     _inspect(root, current, files)
     with _reserve(root, current):
@@ -805,7 +840,7 @@ def _rollback(root: Path, directory: Path, intent: dict) -> None:
                 _fail("recovery_conflict", f"cannot select one original at {path}")
             node, data, mode = _file(old if old_present else backup)
             if (node, _identity(data), mode) != (
-                item["node"],
+                _decode_node(item["node"]),
                 item["from"],
                 item["mode"],
             ):
@@ -831,21 +866,21 @@ def _rollback(root: Path, directory: Path, intent: dict) -> None:
             original = backup if backup_present else live
             node, data, mode = _file(original)
             if (node, _identity(data), mode) != (
-                item["node"],
+                _decode_node(item["node"]),
                 item["from"],
                 item["mode"],
             ):
                 _fail("recovery_conflict", f"original reference changed: {path}")
             node, data, mode = _file(edited if staged_present else live)
             if (node, _identity(data), mode) != (
-                item["edited_node"],
+                _decode_node(item["edited_node"]),
                 item["to"],
                 item["mode"],
             ):
                 _fail("recovery_conflict", f"edited reference changed: {path}")
         if visible:
             _inspect(root, placed, files)
-            _move_directory(placed, future, intent["future_node"])
+            _move_directory(placed, future, future_node)
         for path, item in edits.items():
             live, backup, edited = (
                 root / path,
@@ -914,7 +949,9 @@ def apply_legacy_layout_migration(
                 _guard_git(root, plan)
                 _inspect(root, future, intent["files"])
                 _require_framework_git_boundary(root, root / "litai")
-                _move_directory(future, root / "litai", intent["future_node"])
+                _move_directory(
+                    future, root / "litai", _decode_node(intent["future_node"])
+                )
                 for path, item in intent["edits"].items():
                     _move_file(root / path, journal / "original" / path, item)
                     _move_file(
@@ -958,7 +995,7 @@ def recover_legacy_layout_migration(
             _fail("recovery_conflict", "journal belongs to another worktree")
         _rollback(root, journal, intent)
         archive = git_dir / f"{_JOURNAL}-rolled-back-{journal.stat().st_ino}"
-        _move_directory(journal, archive, list(directory_node(journal)))
+        _move_directory(journal, archive, directory_node(journal))
     return {
         **intent["plan"],
         "writes": True,

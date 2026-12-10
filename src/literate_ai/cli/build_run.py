@@ -482,6 +482,15 @@ def run_from_args(args: Any) -> tuple[dict[str, Any], int]:
         application_arguments=tuple(supplied),
         entrypoint=requested_entrypoint,
     )
+    release_worker = bool(getattr(args, "release_worker", False))
+    if release_worker and (
+        selected_worker.worker.kind is not ExecutionWorkerKind.SSH
+        or selected_worker.worker.provisioning_identity is None
+    ):
+        raise CliFailure(
+            "execution.release_requires_managed_ssh",
+            "--release-worker requires a selected managed SSH worker allocation",
+        )
     health = admit_execution_worker_health(
         args, selected_worker, dispatch_request.identity
     )
@@ -496,22 +505,38 @@ def run_from_args(args: Any) -> tuple[dict[str, Any], int]:
         ExecutionWorkerKind.SSH,
         ExecutionWorkerKind.REMOTE,
     }:
+        pending_release = None
         try:
             dispatcher = (
                 CommandExecutionDispatcher()
                 if selected_worker.worker.kind is ExecutionWorkerKind.COMMAND
                 else SshExecutionDispatcher(SshLifecycleRequestHandler())
             )
-            dispatched, health_polls = dispatch_with_worker_health_poll(
-                args,
-                selected_worker,
-                dispatch_request.identity,
-                lambda: dispatcher.dispatch(
-                    selected_worker.worker,
-                    dispatch_request,
-                    cwd=root,
-                ),
-            )
+            if release_worker:
+                assert isinstance(dispatcher, SshExecutionDispatcher)
+                (dispatched, pending_release), health_polls = (
+                    dispatch_with_worker_health_poll(
+                        args,
+                        selected_worker,
+                        dispatch_request.identity,
+                        lambda: dispatcher.dispatch_run_for_release(
+                            selected_worker.worker,
+                            dispatch_request,
+                            cwd=root,
+                        ),
+                    )
+                )
+            else:
+                dispatched, health_polls = dispatch_with_worker_health_poll(
+                    args,
+                    selected_worker,
+                    dispatch_request.identity,
+                    lambda: dispatcher.dispatch(
+                        selected_worker.worker,
+                        dispatch_request,
+                        cwd=root,
+                    ),
+                )
         except ExecutionDispatchAdapterError as exc:
             admit_execution_worker_health(
                 args, selected_worker, dispatch_request.identity
@@ -521,6 +546,11 @@ def run_from_args(args: Any) -> tuple[dict[str, Any], int]:
             admit_execution_worker_health(
                 args, selected_worker, dispatch_request.identity
             )
+        if pending_release is not None:
+            try:
+                pending_release()
+            except ExecutionDispatchAdapterError as exc:
+                raise CliFailure(exc.code, exc.message) from exc
         if dispatched.stderr:
             sys.stderr.write(dispatched.stderr)
         response = {

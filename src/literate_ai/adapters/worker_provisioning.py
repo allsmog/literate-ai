@@ -129,15 +129,23 @@ def admitted(path, environment, *, allow_disabled=False):
     return config, inherited, secrets
 
 
-def invoke(config, environment, *, help_mode=False, request=None):
+def invoke(config, environment, *, help_mode=False, request=None, timeout_seconds=None):
+    effective_timeout = (
+        min(config.timeout_seconds, 30) if help_mode else config.timeout_seconds
+    )
+    if timeout_seconds is not None:
+        if timeout_seconds <= 0:
+            refuse(
+                "deadline_exceeded",
+                "Provisioner deadline expired before invocation.",
+            )
+        effective_timeout = min(effective_timeout, timeout_seconds)
     try:
         result = run_bounded_process(
             (*config.command, config.help_argument) if help_mode else config.command,
             cwd=None,
             environment=environment,
-            timeout_seconds=min(config.timeout_seconds, 30)
-            if help_mode
-            else config.timeout_seconds,
+            timeout_seconds=effective_timeout,
             stdout_limit_bytes=LIMIT,
             stderr_limit_bytes=LIMIT,
             error_prefix="worker.provisioner",

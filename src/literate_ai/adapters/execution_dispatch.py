@@ -6,7 +6,7 @@ import json
 import os
 import subprocess
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -375,7 +375,21 @@ class SshExecutionDispatcher:
         request: ExecutionDispatchRequest,
         *,
         cwd: Path,
+        release_after_run: bool = False,
+        release_deadline_monotonic: float | None = None,
+        before_release: Callable[[ExecutionDispatchResult], None] | None = None,
     ) -> ExecutionDispatchResult:
+        if release_after_run:
+            result, complete_release = self.dispatch_run_for_release(
+                worker,
+                request,
+                cwd=cwd,
+                release_deadline_monotonic=release_deadline_monotonic,
+            )
+            if before_release is not None:
+                before_release(result)
+            complete_release()
+            return result
         if not worker.is_remote:
             raise ExecutionDispatchAdapterError(
                 "execution.worker_kind_invalid",
@@ -421,6 +435,78 @@ class SshExecutionDispatcher:
             request,
             self.handler.execute(worker, request, cwd=working_directory),
         )
+
+    def dispatch_run_for_release(
+        self,
+        worker: ExecutionWorker,
+        request: ExecutionDispatchRequest,
+        *,
+        cwd: Path,
+        release_deadline_monotonic: float | None = None,
+    ) -> tuple[ExecutionDispatchResult, Callable[[], dict]]:
+        """Execute an admitted managed SSH RUN and commit durable release intent.
+
+        Returns the original validated dispatch result together with the fenced
+        terminal release callable so callers can finish active health polling and
+        final diagnostics before provider termination runs.
+        """
+        if not worker.is_remote:
+            raise ExecutionDispatchAdapterError(
+                "execution.worker_kind_invalid",
+                "SSH dispatcher requires an SSH worker",
+            )
+        if request.action is not LifecycleDispatchAction.RUN:
+            raise ExecutionDispatchAdapterError(
+                "execution.release_requires_run",
+                "terminal worker release is only supported for RUN dispatches",
+            )
+        if (
+            worker.kind is not ExecutionWorkerKind.SSH
+            or worker.provisioning_identity is None
+        ):
+            raise ExecutionDispatchAdapterError(
+                "execution.release_requires_managed_ssh",
+                "terminal worker release requires a selected managed SSH worker "
+                "allocation",
+            )
+        working_directory = _dispatch_context(worker, request, cwd)
+        from .user_paths import resolve_user_paths
+        from .worker_lease_dispatch import admitted_lease_dispatch
+
+        paths = resolve_user_paths(environment=self.environment)
+        with admitted_lease_dispatch(
+            Path(paths.worker_provisioner),
+            Path(paths.worker_provisioning),
+            worker,
+            request,
+            self.environment,
+            release_after_run=True,
+            deadline_monotonic=release_deadline_monotonic,
+        ) as lease:
+            result = _validated_result(
+                worker,
+                request,
+                self.handler.execute(
+                    worker,
+                    request,
+                    cwd=working_directory,
+                    deadline_monotonic=lease.deadline_monotonic,
+                ),
+            )
+            if (
+                result.evidence_manifest is not None
+                or result.evidence_reference is not None
+            ) and result.custody_receipt is None:
+                raise ExecutionDispatchAdapterError(
+                    "execution.managed_custody_receipt_missing",
+                    "managed worker evidence requires a verified custody "
+                    "receipt before completing dispatch",
+                )
+            if result.custody_receipt is not None:
+                lease.record_custody_receipt(result.custody_receipt)
+            lease.record_terminal_outcome(result)
+            complete_release = lease.complete_release
+        return result, complete_release
 
 
 class CommandExecutionDispatcher:
