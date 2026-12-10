@@ -6,6 +6,7 @@
     {"$ref": "urn:literate-ai:schema:v1:project-test-receipt-provisional"},
     {"$ref": "urn:literate-ai:schema:v1:project-test-receipt-finalized-candidate"},
     {"$ref": "urn:literate-ai:schema:v1:project-test-receipt-policy"},
+    {"$ref": "urn:literate-ai:schema:v2:tested-pin-binding"},
     {"$ref": "urn:literate-ai:schema:v1:generated-test-suite"},
     {"$ref": "urn:literate-ai:schema:v2:known-test-failure-annotation"},
     {"$ref": "urn:literate-ai:schema:v2:known-test-failure-report"},
@@ -273,6 +274,101 @@
         "minimum_test_count": {"type": "integer", "minimum": 1}
       }
     },
+    "nullableIdentityUri": {
+      "oneOf": [
+        {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
+        {"type": "null"}
+      ]
+    },
+    "identityUriSet": {
+      "description": "Distinct identities in canonical ascending order.",
+      "type": "array",
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"}
+    },
+    "testedPinBinding": {
+      "$id": "urn:literate-ai:schema:v2:tested-pin-binding",
+      "description": "Typed correspondence named by a receipt's tested-pin-binding evidence. Its canonical identity covers every field. Native-step coverage is unknown, the only producible state; the document records provenance and never authorizes skipping native work.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "consumer_contract",
+        "subject_correspondence",
+        "tested_subject",
+        "pin",
+        "plan",
+        "project",
+        "project_revision",
+        "participants",
+        "lifecycle_policy",
+        "receipt_policy",
+        "runner",
+        "lifecycle_request",
+        "lifecycle_command",
+        "artifacts",
+        "resolved_sboms",
+        "native_step_coverage"
+      ],
+      "properties": {
+        "schema": {"const": "urn:literate-ai:schema:v2:tested-pin-binding"},
+        "consumer_contract": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
+        "subject_correspondence": {
+          "description": "How the receipt subject relates to the pin for this consumer contract: the pin itself, or the Standard aggregate receipt identity. There is no global rule.",
+          "enum": ["pin", "standard-aggregate-receipt", "sample-conformance-subject"]
+        },
+        "tested_subject": {
+          "description": "The exact receipt subject this binding covers.",
+          "$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"
+        },
+        "pin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["identity", "kind", "coordinate"],
+          "properties": {
+            "identity": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
+            "kind": {
+              "enum": [
+                "component",
+                "composition",
+                "documentation-authority",
+                "flavor",
+                "framework-tcb",
+                "skill"
+              ]
+            },
+            "coordinate": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/text"}
+          }
+        },
+        "plan": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
+        "project": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/text"},
+        "project_revision": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
+        "participants": {
+          "description": "Every participant pin with its lock identity, in ascending pin order, each pin at most once.",
+          "type": "array",
+          "maxItems": 4096,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pin", "lock"],
+            "properties": {
+              "pin": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
+              "lock": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"}
+            }
+          }
+        },
+        "lifecycle_policy": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/nullableIdentityUri"},
+        "receipt_policy": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/nullableIdentityUri"},
+        "runner": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
+        "lifecycle_request": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/nullableIdentityUri"},
+        "lifecycle_command": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/nullableIdentityUri"},
+        "artifacts": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUriSet"},
+        "resolved_sboms": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUriSet"},
+        "native_step_coverage": {"const": "unknown"}
+      }
+    },
     "generatedCase": {
       "type": "object",
       "additionalProperties": false,
@@ -368,6 +464,10 @@
             "source-sbom": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
             "test-report": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
             "test-runner": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"},
+            "tested-pin-binding": {
+              "description": "Canonical identity of a typed tested-pin-binding document. Optional: receipts without it remain valid, and naming it is not an attestation.",
+              "$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"
+            },
             "workspace-admission": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"}
           }
         }
