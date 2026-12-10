@@ -29,6 +29,28 @@ from pathlib import Path, PurePosixPath
 
 _MAX_WHEEL_BYTES = 256 * 1024 * 1024
 _MAX_MEMBERS = 100_000
+_MAX_RESOLVER_STDERR_BYTES = 65_536
+_MAX_RESOLVER_DIAGNOSTIC_CHARS = 1024
+_URL_CREDENTIALS = re.compile(r"(?i)([a-z][a-z0-9+.-]*://)([^\s/@'\"]+)@")
+_URL_SECRET_QUERY = re.compile(
+    r"(?i)([?&](?:access_token|api_key|apikey|auth|credential|key|password|passwd|"
+    r"secret|sig|signature|token)=)([^&#\s'\"`]+)"
+)
+_AUTH_HEADER = re.compile(
+    r"(?i)\b(authorization|proxy-authorization)\s*:\s*"
+    r"(?:bearer|basic|token|digest)?\s*([^\r\n,;'\"`]+)"
+)
+_SECRET_VALUE = re.compile(
+    r"(?i)\b(authorization|cookie|credential|password|passwd|secret|token|"
+    r"api[_-]?key)([\"'\s:=]+)([^\s,\"'`]+)"
+)
+_KNOWN_SECRET_TOKEN = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|"
+    r"sk-[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{16})\b"
+)
+_WINDOWS_PATH = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:\\[^\r\n\t\"']+")
+_POSIX_PATH = re.compile(r"(?<![A-Za-z0-9_.-:])/(?!/)(?:[^/\s\"']+/)+[^/\s\"']*")
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _IDENTITY_SCHEMA = "literate-ai/installed-framework-distribution@1"
 _WHEELHOUSE_SCHEMA = "literate-ai/worker-wheelhouse-manifest@1"
 _BOOTSTRAP_EVIDENCE_SCHEMA = "literate-ai/worker-bootstrap-evidence@2"
@@ -1009,6 +1031,42 @@ def _wheelhouse_downloader(parent: Path) -> tuple[Path, tuple[str, ...]]:
     return resolver, (os.fspath(python), "-m", "pip")
 
 
+def _format_resolver_diagnostic(
+    raw: object, *, limit: int = _MAX_RESOLVER_DIAGNOSTIC_CHARS
+) -> str:
+    if isinstance(raw, (bytes, bytearray)):
+        text = bytes(raw[-_MAX_RESOLVER_STDERR_BYTES:]).decode(
+            "utf-8", errors="replace"
+        )
+    elif isinstance(raw, str):
+        text = raw[-_MAX_RESOLVER_STDERR_BYTES:]
+    else:
+        return ""
+    cleaned = _CONTROL_CHARS.sub(" ", text).replace("\r\n", "\n").replace("\r", "\n")
+    lines: list[str] = []
+    for raw_line in cleaned.splitlines():
+        line = " ".join(raw_line.split())
+        if not line:
+            continue
+        line = _URL_CREDENTIALS.sub(r"\1<redacted>@", line)
+        line = _URL_SECRET_QUERY.sub(r"\1<redacted>", line)
+        line = _AUTH_HEADER.sub(r"\1: <redacted>", line)
+        line = _SECRET_VALUE.sub(r"\1\2<redacted>", line)
+        line = _KNOWN_SECRET_TOKEN.sub("<redacted>", line)
+        line = _WINDOWS_PATH.sub("<private-path>", line)
+        line = _POSIX_PATH.sub("<private-path>", line)
+        lines.append(line)
+    if not lines:
+        return ""
+    combined = "; ".join(lines)
+    if len(combined) <= limit:
+        return combined
+    if limit <= 4:
+        return combined[-limit:]
+    # Retain the tail so pip's final ERROR/HINT diagnosis survives long stderr.
+    return "... " + combined[-(limit - 4) :].lstrip()
+
+
 def _download_wheels(command: tuple[str, ...]) -> None:
     try:
         _run_with_tree_kill(
@@ -1025,10 +1083,16 @@ def _download_wheels(command: tuple[str, ...]) -> None:
             "binary wheel download exceeded the five-minute deadline",
         ) from exc
     except subprocess.CalledProcessError as exc:
+        detail = _format_resolver_diagnostic(exc.stderr if exc.stderr else exc.output)
+        message = (
+            "binary wheel download failed; verify package-index access and target "
+            "wheel availability"
+        )
+        if detail:
+            message = f"{message}: {detail}"
         raise WorkerBootstrapError(
             "worker.wheelhouse_download_failed",
-            "binary wheel download failed; verify package-index access and target "
-            "wheel availability",
+            message,
         ) from exc
     except OSError as exc:
         raise WorkerBootstrapError(

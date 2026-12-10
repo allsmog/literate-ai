@@ -415,6 +415,8 @@ class GlibcWheelhouseTests(unittest.TestCase):
                     wheel_directory=source,
                 )
             self.assertEqual(caught.exception.code, "worker.wheelhouse_download_failed")
+            self.assertIn("native-dep", caught.exception.message)
+            self.assertNotIn(str(root), caught.exception.message)
             self.assertFalse((root / "export").exists())
 
     def test_invalid_expansion_refuses_before_acquiring_resolver(self):
@@ -605,3 +607,98 @@ class OfflineWheelLinkTests(unittest.TestCase):
                     )
             downloader.assert_not_called()
             self.assertFalse((root / "export").exists())
+
+
+class WheelhouseResolverDiagnosticTests(unittest.TestCase):
+    def test_download_failure_redacts_secrets_and_paths_while_keeping_cause(self):
+        from literate_ai.remote_worker_bootstrap import _download_wheels
+
+        stderr = (
+            b"Looking in indexes: "
+            b"https://ci-user:s3cr3t-pass@private.example.invalid/simple/"
+            b"?token=querysecret123&api_key=keysecret456\n"
+            b"Authorization: Bearer eyJtopsecretjwt\n"
+            b"WARNING: Retrying with password=hunter2 and ghp_0123456789abcdef0123\n"
+            b"Looking in links: /tmp/private-host/wheel-stage, "
+            b"C:\\Users\\alice\\wheels\n"
+            b"ERROR: Could not find a version that satisfies the requirement "
+            b"cryptography==44.0.0 (from versions: none)\n"
+            b"ERROR: No matching distribution found for cryptography==44.0.0\n"
+        )
+        error = subprocess.CalledProcessError(1, ("pip", "download"), stderr=stderr)
+        with patch(
+            "literate_ai.remote_worker_bootstrap._run_with_tree_kill",
+            side_effect=error,
+        ):
+            with self.assertRaises(WorkerBootstrapError) as caught:
+                _download_wheels(("pip", "download", "cryptography==44.0.0"))
+        self.assertEqual(caught.exception.code, "worker.wheelhouse_download_failed")
+        message = caught.exception.message
+        self.assertIn("cryptography==44.0.0", message)
+        self.assertIn("No matching distribution found", message)
+        self.assertIn("https://<redacted>@private.example.invalid/simple/", message)
+        for secret in (
+            "ci-user",
+            "s3cr3t-pass",
+            "querysecret123",
+            "keysecret456",
+            "eyJtopsecretjwt",
+            "hunter2",
+            "ghp_0123456789abcdef0123",
+            "/tmp/private-host/wheel-stage",
+            "C:\\Users\\alice\\wheels",
+        ):
+            self.assertNotIn(secret, message)
+
+    def test_download_failure_bounds_oversized_stderr_and_preserves_tail(self):
+        from literate_ai.remote_worker_bootstrap import (
+            _MAX_RESOLVER_DIAGNOSTIC_CHARS,
+            _download_wheels,
+        )
+
+        noise = ("WARNING: verbose candidate skipped for wheel tag\n" * 4000).encode(
+            "utf-8"
+        )
+        tail = b"ERROR: No matching distribution found for freebsd-native-dep==1.2.3\n"
+        error = subprocess.CalledProcessError(
+            1, ("pip", "download"), stderr=noise + tail
+        )
+        with patch(
+            "literate_ai.remote_worker_bootstrap._run_with_tree_kill",
+            side_effect=error,
+        ):
+            with self.assertRaises(WorkerBootstrapError) as caught:
+                _download_wheels(("pip", "download", "freebsd-native-dep==1.2.3"))
+        self.assertEqual(caught.exception.code, "worker.wheelhouse_download_failed")
+        message = caught.exception.message
+        self.assertIn("freebsd-native-dep==1.2.3", message)
+        self.assertIn("... ", message)
+        self.assertLessEqual(len(message), _MAX_RESOLVER_DIAGNOSTIC_CHARS + 128)
+
+    def test_download_failure_without_stderr_keeps_base_message(self):
+        from literate_ai.remote_worker_bootstrap import _download_wheels
+
+        error = subprocess.CalledProcessError(1, ("pip", "download"), stderr=b"   \n")
+        with patch(
+            "literate_ai.remote_worker_bootstrap._run_with_tree_kill",
+            side_effect=error,
+        ):
+            with self.assertRaises(WorkerBootstrapError) as caught:
+                _download_wheels(("pip", "download"))
+        self.assertEqual(caught.exception.code, "worker.wheelhouse_download_failed")
+        self.assertEqual(
+            caught.exception.message,
+            "binary wheel download failed; verify package-index access and target "
+            "wheel availability",
+        )
+
+    def test_download_timeout_preserves_timeout_error_code(self):
+        from literate_ai.remote_worker_bootstrap import _download_wheels
+
+        with patch(
+            "literate_ai.remote_worker_bootstrap._run_with_tree_kill",
+            side_effect=subprocess.TimeoutExpired(("pip", "download"), 300),
+        ):
+            with self.assertRaises(WorkerBootstrapError) as caught:
+                _download_wheels(("pip", "download"))
+        self.assertEqual(caught.exception.code, "worker.wheelhouse_download_timeout")
