@@ -24371,3 +24371,50 @@ not establish these broader acceptance gates.
   - [x] Initialization, adoption and update retain the bootstrap route and preserve custom agent instructions. Focused generated-project and update tests pass at `1ec47f356`, with the installed-wheel adoption check preserving the original AGENTS.md.
   - [x] Bootstrap-environment custody controls pass locally: 26 bootstrap/source-inventory/conversion tests and six project-index/materialization/OVA tests, including the no-Git source exclusion. This source change still needs exact-head installed and platform qualification.
   - [ ] Independent review, exact-head CI and noneditable installed distribution checks pass before closure.
+
+### [ ] CARGO-CUSTODY-PERF-001 — Bound redundant native Cargo input custody work
+
+- **GitHub issue:** [#432](https://github.com/jordanhubbard/literate-ai/issues/432)
+- **Related program:** [#117](https://github.com/jordanhubbard/literate-ai/issues/117); completed traversal prior art [#86](https://github.com/jordanhubbard/literate-ai/issues/86).
+- **Current source evidence:** Eight actual filesystem controls give five passes
+  and three expected failures on unchanged main, then eight passes on the
+  candidate. A deterministic 1,024-file/64-directory corpus retains every fresh
+  payload hash and identical semantic identity while reducing anchored metadata
+  calls from 7,552 to 6,464 per capture. Alternating capture times improve from
+  0.438–0.469 seconds to 0.382–0.389; guard times overlap (baseline 0.454–0.488,
+  candidate 0.401–0.495), so no broad currentness or consumer-budget improvement
+  is inferred. Relevant input/materialization controls give fifteen passes and
+  one declared Windows-only skip. Whole-provider performance, full regression,
+  installed and native receiving/admission qualification remain pending.
+- **Native scope controls:** Five counted orchestration cases use real project and
+  Flavor files: unchanged main gives one pass/four expected failures, candidate
+  five passes. Two calls still invoke all four provider, four toolchain and four
+  input guards and produce four independent graphs; Flavor parsing drops from
+  four loads to two operation-local loads. Late Flavor/project-discovery changes,
+  next-call drift and exception cleanup refuse correctly. Twenty-seven combined
+  parsing/Flavor/native-scope controls pass; an initial test expected the wrong
+  existing membership-refusal exception and was corrected without changing
+  production behavior. A separate installed historical-reader comparison with
+  these two runtime changes measured 15.706 seconds before and 16.064 seconds
+  after, so no full-guard speedup was demonstrated. That diagnostic does not
+  qualify this maintained source checkpoint. The first full local run passed
+  layout, lint and formatting, then correctly refused a stale lifecycle-driver
+  review marker before the full Python, wheel or installed gates ran. Independent
+  review of the two changed adapters permits refreshing that marker; complete
+  maintained qualification remains pending.
+- **Qualification prerequisite:** The next full run reached 1,705 tests and failed the already tracked mixed-interpreter oracle defect [#424](https://github.com/jordanhubbard/literate-ai/issues/424), with 84 declared skips. Reuse the exact reviewed test correction from `5895a62ad6b97a8d3288324cf68348f728e441b5` / PR #425; preserve full byte equality and actual admitted compiler identity. This is a test-only prerequisite, not a new production optimization. The previously failing accepted-source case and the successive-revision control now both pass on the same mixed-interpreter host in 117.259 seconds; the source remains unchanged and the owned test unit has exited. Full maintained qualification remains pending.
+- **Current Linux qualification:** [Source and installed proof](../../verification/retained-cargo-observation-linux.json) binds `8dd7ff04524bc0c2a1c99102f61d669b470ed56b`: 2,682 Python cases pass, 114 retain declared skips, and none fail. Layout, lint, formatting, driver/runner review, installed/offline, wheel, private-prefix installation, specification/documentation/skills and public-export checks pass. The independently collected wheel is SHA256 `7c706eb65964b8b5fc2257ea2dbf588ff8ab40a2aa765f932ce43cf3b8109f13`; all 5,330 source members and eight tools remain unchanged and owned processes have exited. This supersedes the pending source/installed gate status above; complete native receiving, downstream consumer acceptance and whole-guard speedup remain unproven. The original two failed attempts remain historical evidence.
+- **Priority:** P1
+- **Owner:** Framework core; native retained Cargo input observation
+- **Direction:** Keep genuine per-process currentness feasible for complete native inventories without stale observations or relaxed coverage.
+- **Conclusion:** Track issue #432 as the Cargo receiving/verifier facet of existing retained-observation performance work (#117); preserve completed ancestor-traversal contract #86. Optimize only redundant semantic serialization and metadata already freshly observed in the same bounded census, retaining every fresh content hash and closing custody check.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Link #432 and establish exact profiled/current-source projection before source edits.
+  - [x] Reuse initial inventory metadata within one capture; compare complete fresh semantic tree fields without redundant canonical serialization.
+  - [x] Use existing bounded read-only project/Flavor parsing scopes within one native guard, retaining all callbacks and fresh/closing input checks.
+  - [ ] Retain changed-then-restored, path/mode/namespace/descriptor and process-boundary refusals; do not skip target protocols or cache guard success.
+- **Evidence:**
+  - [ ] Portable actual filesystem mutation/refusal controls and deterministic before/after stat/hash/identity counts.
+  - [ ] Measured genuine currentness comparison, complete affected regression and installed/native source qualification before downstream use.
