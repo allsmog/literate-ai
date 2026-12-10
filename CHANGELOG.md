@@ -27,6 +27,14 @@
   sessions, and verify real offline `serde_json`, v1/v2 positive and refusal,
   and isolated-home rustup-shim behavior through fresh installed-wheel smoke.
 
+- Bind declared runtime capability variables to the consumer's locked provider
+  artifacts during node and packaged execution, refusing missing or ambiguous
+  providers, escaped package paths and ambient capability overrides (#422).
+
+- Identify the published 1.3.1 lab curriculum as historical at its front door and
+  route current readers to current setup guidance while retaining the open 1.4
+  multi-Component curriculum requirements.
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers
