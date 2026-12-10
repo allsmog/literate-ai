@@ -19,17 +19,28 @@ from literate_ai.cache_directories import (
     require_cache_directory_current,
 )
 from literate_ai.contracts.html_trees import HtmlTreeViewDeclaration
-from literate_ai.contracts.identity import ContentIdentity, canonical_identity
+from literate_ai.contracts.identity import (
+    ContentIdentity,
+    canonical_identity,
+    canonical_json_bytes,
+)
 from literate_ai.storage import FileSystemCAS
 
 from .html_publication import read_output
+from .html_tree_file_custody import custody_reservations, retain_html_tree_file_custody
 from .html_tree_generation import stage_html_tree_generation
 from .html_tree_inputs import observe_owned_html_tree_inputs
+from .html_tree_intent import (
+    HTML_TREE_INTENT_MEMORY_RESERVATION,
+    MAX_HTML_TREE_INTENT_BYTES,
+    retain_initial_html_tree_intent,
+)
 from .html_tree_journal import (
     JOURNAL_MEMORY_RESERVATION,
     JOURNAL_STORAGE_RESERVATION,
     initial_html_tree_journal,
 )
+from .html_tree_output_checkpoint import snapshot_html_tree_output_checkpoint
 from .html_tree_output_initialization import initialize_html_tree_output
 from .html_tree_render import _framework, _renderer_identity, plan_html_tree_render
 from .repository_refresh import _local_identity_wire
@@ -141,6 +152,7 @@ def apply_initial_html_tree(
     with exclusive_cache_lock(lock, timeout_seconds=0, on_locked=locked):
         managed_nodes = {}
         journal_guard = None
+        intent_guard = None
 
         def require_paths():
             require_declaration_current()
@@ -175,6 +187,8 @@ def apply_initial_html_tree(
 
         def require_current():
             require_paths()
+            if intent_guard is not None:
+                intent_guard()
             if journal_guard is not None:
                 journal_guard()
             framework = _framework()
@@ -197,102 +211,152 @@ def apply_initial_html_tree(
         if os.path.lexists(cas_root):
             raise ValueError("html.tree.initial-cas-already-exists")
         if (
-            JOURNAL_MEMORY_RESERVATION + 65536
+            JOURNAL_MEMORY_RESERVATION + HTML_TREE_INTENT_MEMORY_RESERVATION + 65536
             >= request.limits.max_metadata_memory_bytes
-            or JOURNAL_STORAGE_RESERVATION + 4096
+            or 2 * JOURNAL_STORAGE_RESERVATION + 4096
             >= request.limits.max_retained_generation_bytes
         ):
             raise ValueError("html.tree.journal-reservation-policy-exceeded")
         require_current()
-        with (
-            initial_html_tree_journal(
-                target / "journal",
-                prepared_data={
-                    "plan_identity": acknowledged_plan_identity.uri,
-                    "request_identity": request.identity.uri,
-                    "target_identity": target_identity.uri,
-                },
-                require_current=require_paths,
-            ) as (record, current_journal),
-            initialize_html_tree_output(
-                root,
-                request,
-                acknowledged_plan_identity=canonical_identity(plan["output_plan"]),
-                reserved_external_memory_bytes=JOURNAL_MEMORY_RESERVATION,
-                reserved_external_storage_bytes=JOURNAL_STORAGE_RESERVATION,
-            ) as owner,
+        plan_bytes = canonical_json_bytes(plan)
+        if (
+            len(plan_bytes) > MAX_HTML_TREE_INTENT_BYTES
+            or 2 * JOURNAL_STORAGE_RESERVATION + len(plan_bytes) + 4096
+            >= request.limits.max_retained_generation_bytes
         ):
-            journal_guard = current_journal
-            # The identifiable output owner exists before any retained payload.
+            raise ValueError("html.tree.journal-reservation-policy-exceeded")
+        with retain_initial_html_tree_intent(
+            target / "intent.json",
+            plan_bytes,
+            expected_identity=acknowledged_plan_identity,
+            require_current=require_paths,
+        ) as (intent, current_intent):
+            intent_guard = current_intent
             require_current()
-            record(
-                "output-reserved",
-                {"namespace_node": _local_identity_wire(_node(owner.path.lstat()))},
-            )
-            os.mkdir(cas_root, 0o700)
-            cas_node = _private_directory(cas_root)
-            ensure_cache_directory(cas_root, kind="object", project_root=state)
-            if _private_directory(cas_root) != cas_node:
-                raise ValueError("html.tree.initial-cas-changed")
-            managed_nodes[cas_root] = cas_node
-            require_current()
-            store = FileSystemCAS(cas_root)
-            require_current()
-            with observe_owned_html_tree_inputs(
-                root, request, store, output_owner=owner
-            ) as observed:
-                require_current()
-                staged = stage_html_tree_generation(
-                    observed.tree,
+            with (
+                initial_html_tree_journal(
+                    target / "journal",
+                    prepared_data={
+                        "plan_identity": acknowledged_plan_identity.uri,
+                        "request_identity": request.identity.uri,
+                        "target_identity": target_identity.uri,
+                        "intent_signature": _local_identity_wire(intent.signature),
+                    },
+                    require_current=require_paths,
+                ) as (record, current_journal),
+                initialize_html_tree_output(
+                    root,
                     request,
-                    store,
-                    reserved_memory_bytes=owner.retained_memory_bytes,
-                )
-                require_current()
-                observed.require_current()
-                require_current()
-                owner.stage_generation(observed.tree, store, staged)
+                    acknowledged_plan_identity=canonical_identity(plan["output_plan"]),
+                    reserved_external_memory_bytes=(
+                        JOURNAL_MEMORY_RESERVATION + HTML_TREE_INTENT_MEMORY_RESERVATION
+                    ),
+                    reserved_external_storage_bytes=(
+                        2 * JOURNAL_STORAGE_RESERVATION + len(intent.content)
+                    ),
+                ) as owner,
+            ):
+                journal_guard = current_journal
+                # The identifiable output owner exists before any retained payload.
                 require_current()
                 record(
-                    "generation-staged",
-                    {
+                    "output-reserved",
+                    {"namespace_node": _local_identity_wire(_node(owner.path.lstat()))},
+                )
+                os.mkdir(cas_root, 0o700)
+                cas_node = _private_directory(cas_root)
+                ensure_cache_directory(cas_root, kind="object", project_root=state)
+                if _private_directory(cas_root) != cas_node:
+                    raise ValueError("html.tree.initial-cas-changed")
+                managed_nodes[cas_root] = cas_node
+                require_current()
+                store = FileSystemCAS(cas_root)
+                require_current()
+                with observe_owned_html_tree_inputs(
+                    root, request, store, output_owner=owner, retain_payloads=False
+                ) as observed:
+                    require_current()
+                    staged = stage_html_tree_generation(
+                        observed.tree,
+                        request,
+                        store,
+                        reserved_memory_bytes=owner.retained_memory_bytes,
+                    )
+                    require_current()
+                    observed.require_current()
+                    require_current()
+                    _maximum, custody_storage, custody_memory = custody_reservations(
+                        staged
+                    )
+                    provisional = owner.stage_generation(
+                        observed.tree,
+                        store,
+                        staged,
+                        reserved_checkpoint_storage_bytes=(
+                            custody_storage + staged.page_bytes + staged.metadata_bytes
+                        ),
+                        reserved_checkpoint_memory_bytes=custody_memory,
+                    )
+                    require_current()
+                    checkpoint = snapshot_html_tree_output_checkpoint(
+                        owner, provisional
+                    )
+                    custody = retain_html_tree_file_custody(
+                        owner,
+                        provisional,
+                        store,
+                        staged,
+                        request_identity=request.identity,
+                        checkpoint=checkpoint,
+                        require_current=require_paths,
+                    )
+                    require_current()
+                    record(
+                        "generation-staged",
+                        {
+                            "source_identity": observed.tree.identity.uri,
+                            "generation_manifest": staged.manifest.to_dict(),
+                            "output_checkpoint": checkpoint,
+                            "file_custody": custody.to_dict(),
+                        },
+                    )
+                    owner.publish_generation(
+                        source_observation=observed,
+                        require_publication_current=require_current,
+                    )
+                    require_current()
+                    owner.require_current()
+                    snapshot = read_output(
+                        root / request.index_path,
+                        maximum_bytes=min(65536, request.limits.max_page_bytes),
+                    )
+                    if snapshot is None:
+                        raise ValueError("html.tree.published-index-missing")
+                    owner.require_published_index(snapshot)
+                    observed.require_current(
+                        reserved_memory_bytes=16 * len(snapshot.content)
+                    )
+                    require_current()
+                    result = {
+                        "schema": "literate-ai/retained-tree-html-initial-result@1",
+                        "plan_identity": acknowledged_plan_identity.uri,
+                        "request_identity": request.identity.uri,
                         "source_identity": observed.tree.identity.uri,
                         "generation_manifest": staged.manifest.to_dict(),
-                    },
-                )
-                owner.publish_generation(
-                    source_observation=observed,
-                    require_publication_current=require_current,
-                )
+                        "index_path": request.index_path,
+                        "index_identity": "sha256:"
+                        + hashlib.sha256(snapshot.content).hexdigest(),
+                        "index_signature": _local_identity_wire(snapshot.signature),
+                        "page_count": staged.page_count,
+                        "page_bytes": staged.page_bytes,
+                        "published": True,
+                    }
+                    record("published", result)
+                    del snapshot
                 require_current()
-                owner.require_current()
-                snapshot = read_output(
-                    root / request.index_path,
-                    maximum_bytes=min(65536, request.limits.max_page_bytes),
-                )
-                if snapshot is None:
-                    raise ValueError("html.tree.published-index-missing")
-                owner.require_published_index(snapshot)
-                observed.require_current(
-                    reserved_memory_bytes=16 * len(snapshot.content)
-                )
-                require_current()
-                result = {
-                    "schema": "literate-ai/retained-tree-html-initial-result@1",
-                    "plan_identity": acknowledged_plan_identity.uri,
-                    "request_identity": request.identity.uri,
-                    "source_identity": observed.tree.identity.uri,
-                    "generation_manifest": staged.manifest.to_dict(),
-                    "index_path": request.index_path,
-                    "index_identity": "sha256:"
-                    + hashlib.sha256(snapshot.content).hexdigest(),
-                    "page_count": staged.page_count,
-                    "page_bytes": staged.page_bytes,
-                    "published": True,
-                }
-                record("published", result)
-                del snapshot
+            journal_guard = None
             require_current()
-        journal_guard = None
+        intent_guard = None
         require_current()
+
     return result

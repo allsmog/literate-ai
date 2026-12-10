@@ -52,7 +52,6 @@ class _PublishedGenerationCAS(FileSystemCAS):
         self._record_limit = maximum
 
     def observe_page(self, page):
-        self._guard()
         reference = BlobRef(
             hashlib.sha256(page.content).hexdigest(),
             len(page.content),
@@ -80,7 +79,6 @@ class _PublishedGenerationCAS(FileSystemCAS):
         ):
             raise ValueError("html.tree.published-file-changed")
         self._records[key] = record
-        self._guard()
         return content
 
     def get_bytes(self, reference):
@@ -166,10 +164,9 @@ def observe_published_html_tree_generation(
         stack.callback(os.close, metadata_fd)
         metadata_node = _node(os.fstat(metadata_fd))
 
-        def current():
+        def local_current():
             if not active or os.getpid() != process:
                 raise ValueError("html.tree.published-observation-ended")
-            revalidate_parent_paths()
             if (
                 _node(_root(path).lstat()) != original_node
                 or _node(os.fstat(root_fd)) != original_node
@@ -179,11 +176,19 @@ def observe_published_html_tree_generation(
             ):
                 raise ValueError("html.tree.published-generation-custody-changed")
 
+        def current():
+            if not active or os.getpid() != process:
+                raise ValueError("html.tree.published-observation-ended")
+            revalidate_parent_paths()
+            local_current()
+
         def read(group, name, maximum):
-            current()
-            return _read_at(
+            local_current()
+            result = _read_at(
                 metadata_fd if group == "metadata" else root_fd, name, maximum
             )
+            local_current()
+            return result
 
         store = _PublishedGenerationCAS(path, manifest, read, current, limits)
         try:

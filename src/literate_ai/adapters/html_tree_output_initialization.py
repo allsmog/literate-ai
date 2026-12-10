@@ -8,6 +8,7 @@ A saved plan or owner.json cannot recreate the context yielded here.
 
 from __future__ import annotations
 
+import hashlib
 import html
 import os
 import secrets
@@ -166,6 +167,7 @@ class InitialHtmlTreeOutput:
         *,
         retained_memory,
         published_index_guard,
+        checkpoint,
         _issuer,
     ):
         if _issuer is not _ISSUER:
@@ -173,7 +175,15 @@ class InitialHtmlTreeOutput:
         object.__setattr__(
             self,
             "_values",
-            (path, guard, stage, publish, retained_memory, published_index_guard),
+            (
+                path,
+                guard,
+                stage,
+                publish,
+                retained_memory,
+                published_index_guard,
+                checkpoint,
+            ),
         )
 
     def __setattr__(self, name, value):
@@ -192,10 +202,24 @@ class InitialHtmlTreeOutput:
         """Descriptive original-context allocation estimate, not output custody."""
         return self._values[4]()
 
-    def stage_generation(self, tree, store, staged):
+    def stage_generation(
+        self,
+        tree,
+        store,
+        staged,
+        *,
+        reserved_checkpoint_storage_bytes=0,
+        reserved_checkpoint_memory_bytes=0,
+    ):
         """Reserve and retain one actual provisional generation, not publish it."""
         self.require_current()
-        return self._values[2](tree, store, staged)
+        return self._values[2](
+            tree,
+            store,
+            staged,
+            reserved_checkpoint_storage_bytes,
+            reserved_checkpoint_memory_bytes,
+        )
 
     def publish_generation(
         self,
@@ -215,6 +239,10 @@ class InitialHtmlTreeOutput:
         if type(self) is not InitialHtmlTreeOutput or self not in _CAPTURE_OWNERS:
             raise TypeError("html.tree.original-output-owner-required")
         self._values[5](snapshot)
+
+    def checkpoint_controls(self, provisional):
+        """Describe the original held namespace and exact current stage."""
+        return self._values[6](provisional)
 
     def __copy__(self):
         raise TypeError("output custody cannot be copied")
@@ -237,9 +265,17 @@ def _html_tree_capture_exclusions(owner, source, *, reserved_memory_bytes=0):
         ReadOnlyHtmlTreeOutput,
         _readonly_html_tree_capture_exclusions,
     )
+    from .html_tree_recovery_source import (
+        RecoveryHtmlTreeSource,
+        _recovery_source_capture_exclusions,
+    )
 
     if type(owner) is ReadOnlyHtmlTreeOutput:
         return _readonly_html_tree_capture_exclusions(
+            owner, source, reserved_memory_bytes=reserved_memory_bytes
+        )
+    if type(owner) is RecoveryHtmlTreeSource:
+        return _recovery_source_capture_exclusions(
             owner, source, reserved_memory_bytes=reserved_memory_bytes
         )
     if type(owner) is not InitialHtmlTreeOutput:
@@ -284,6 +320,8 @@ def initialize_html_tree_output(
     project, output, namespace, index = _selection(project_root, request)
     project_node = _node(project.lstat())
     output_node = _node(output.lstat())
+    source_path = _root(project / request.source_root)
+    source_node = _node(source_path.lstat())
     if (
         _local_identity_wire(project_node) != plan["project_node"]
         or _local_identity_wire(output_node) != plan["output_node"]
@@ -377,6 +415,7 @@ def initialize_html_tree_output(
             if (
                 _node(_root(project).lstat()) != project_node
                 or _node(_root(output).lstat()) != output_node
+                or _node(_root(source_path).lstat()) != source_node
                 or _node(os.fstat(output_fd)) != output_node
                 or _node(
                     os.stat(namespace.name, dir_fd=output_fd, follow_symlinks=False)
@@ -475,9 +514,19 @@ def initialize_html_tree_output(
             require_namespace(reserved_memory_bytes)
             require_paths()
 
-        def stage_generation(tree, store, staged):
+        def stage_generation(
+            tree, store, staged, checkpoint_storage, checkpoint_memory
+        ):
             nonlocal staging_started, provisional, generation_inputs
             require_current()
+            if (
+                type(checkpoint_storage) is not int
+                or checkpoint_storage < 0
+                or type(checkpoint_memory) is not int
+                or checkpoint_memory < 0
+                or checkpoint_memory > request.limits.max_metadata_memory_bytes
+            ):
+                raise ValueError("html.tree.checkpoint-reservation-invalid")
             if staging_started:
                 raise ValueError("html.tree.initial-generation-already-reserved")
             if not isinstance(staged, StagedHtmlTreeGeneration) or any(
@@ -499,6 +548,7 @@ def initialize_html_tree_output(
             reserved = (
                 len(owner)
                 + reserved_external_storage_bytes
+                + checkpoint_storage
                 + 4096
                 + staged.page_bytes
                 + staged.metadata_bytes
@@ -529,7 +579,9 @@ def initialize_html_tree_output(
                     store,
                     staged,
                     revalidate_output=revalidate,
-                    reserved_memory_bytes=65536,
+                    reserved_memory_bytes=(
+                        65536 + reserved_external_memory_bytes + checkpoint_memory
+                    ),
                 )
             )
             if observed is not provisional:
@@ -708,6 +760,34 @@ def initialize_html_tree_output(
             )
             return directories, files, require_current
 
+        def checkpoint_controls(candidate):
+            require_current()
+            if (
+                provisional is None
+                or candidate is not provisional
+                or generation is not None
+            ):
+                raise ValueError("html.tree.actual-unpublished-stage-required")
+            signature, content = _read_at(namespace_fd, "owner.json", 4096)
+            if signature[0] != owner_node or content != owner:
+                raise ValueError("html.tree.checkpoint-output-control-changed")
+            result = {
+                "schema": "literate-ai/tree-html-output-checkpoint@1",
+                "project_node": _local_identity_wire(project_node),
+                "source_node": _local_identity_wire(source_node),
+                "output_node": _local_identity_wire(output_node),
+                "namespace_node": _local_identity_wire(namespace_node),
+                "namespace_owner": {
+                    "signature": _local_identity_wire(signature),
+                    "identity": "sha256:" + hashlib.sha256(content).hexdigest(),
+                },
+                "stage": provisional.checkpoint_controls(),
+                "grants_output_ownership": False,
+                "descendant_file_custody_verified_after_restart": False,
+            }
+            require_current()
+            return result
+
         issued_owner = InitialHtmlTreeOutput(
             namespace,
             require_current,
@@ -715,6 +795,7 @@ def initialize_html_tree_output(
             publish_generation,
             retained_memory=retained_memory,
             published_index_guard=require_published_index,
+            checkpoint=checkpoint_controls,
             _issuer=_ISSUER,
         )
         _CAPTURE_OWNERS[issued_owner] = capture_selection

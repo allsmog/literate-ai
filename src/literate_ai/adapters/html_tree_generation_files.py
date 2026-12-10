@@ -177,10 +177,9 @@ def observe_html_tree_generation_files(
         stack.callback(os.close, metadata_fd)
         metadata_signature = _signature(os.fstat(metadata_fd))
 
-        def paths_current():
+        def local_paths_current():
             if not active or os.getpid() != process:
                 raise ValueError("html.tree.generation-file-observation-ended")
-            revalidate_parent_paths()
             if (
                 _signature(_root(path).lstat()) != root_signature
                 or _signature(os.fstat(root_fd)) != root_signature
@@ -191,6 +190,12 @@ def observe_html_tree_generation_files(
                 or _signature(os.fstat(metadata_fd)) != metadata_signature
             ):
                 raise ValueError("html.tree.generation-file-directory-changed")
+
+        def paths_current():
+            if not active or os.getpid() != process:
+                raise ValueError("html.tree.generation-file-observation-ended")
+            revalidate_parent_paths()
+            local_paths_current()
 
         def observe(additional_memory_bytes=0):
             if (
@@ -209,7 +214,7 @@ def observe_html_tree_generation_files(
 
             def file(group, name, content):
                 nonlocal observed_bytes
-                paths_current()
+                local_paths_current()
                 key = group, name
                 expected_digest = hashlib.sha256(content).hexdigest()
                 if key not in records:
@@ -275,7 +280,7 @@ def observe_html_tree_generation_files(
                     records[key] = record
                 finally:
                     os.close(fd)
-                paths_current()
+                local_paths_current()
 
             class PhysicalCAS(_ExistingGenerationCAS):
                 def put_bytes(self, content, *, media_type="application/octet-stream"):
