@@ -739,5 +739,190 @@ class WindowsArm64HostInstallTests(unittest.TestCase):
                     )
 
 
+class ManagedArchiveLinkTests(unittest.TestCase):
+    def _node_artifact(
+        self, archive: Path, *, strip_prefix: str
+    ) -> HostManagedArtifact:
+        return HostManagedArtifact(
+            "urn:test:node",
+            "fixture node",
+            "24.19.0",
+            ("node", "npm"),
+            "https://example.invalid/node.tar.xz",
+            "sha256",
+            hashlib.sha256(archive.read_bytes()).hexdigest(),
+            "tar.xz",
+            strip_prefix,
+            ("bin",),
+            "bin/node",
+            "node",
+        )
+
+    def test_contained_relative_symlinks_and_hardlinks_extract_and_preserve_resolution(
+        self,
+    ) -> None:
+        prefix = "node-v24.19.0-linux-arm64"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "node.tar.xz"
+            node_payload = b"#!/bin/sh\necho v24.19.0\n"
+            cli_payload = (
+                f"#!{sys.executable}\n"
+                "import pathlib\n"
+                "here = pathlib.Path(__file__).resolve().parent\n"
+                "print((here.parent / 'lib' / 'cli.txt').read_text().strip())\n"
+            ).encode()
+            lib_payload = b"npm-relative-module-ok\n"
+
+            with tarfile.open(archive, "w:xz") as bundle:
+                # Forward-chained symlink appearing before both target and link.
+                npx = tarfile.TarInfo(f"{prefix}/bin/npx")
+                npx.type = tarfile.SYMTYPE
+                npx.linkname = "npm"
+                bundle.addfile(npx)
+
+                npm = tarfile.TarInfo(f"{prefix}/bin/npm")
+                npm.type = tarfile.SYMTYPE
+                npm.linkname = "../lib/node_modules/npm/bin/npm-cli.js"
+                bundle.addfile(npm)
+
+                hardlink = tarfile.TarInfo(f"{prefix}/bin/node-hardlink")
+                hardlink.type = tarfile.LNKTYPE
+                hardlink.linkname = f"{prefix}/bin/node"
+                bundle.addfile(hardlink)
+
+                node = tarfile.TarInfo(f"{prefix}/bin/node")
+                node.size = len(node_payload)
+                node.mode = 0o755
+                bundle.addfile(node, io.BytesIO(node_payload))
+
+                npm_cli = tarfile.TarInfo(
+                    f"{prefix}/lib/node_modules/npm/bin/npm-cli.js"
+                )
+                npm_cli.size = len(cli_payload)
+                npm_cli.mode = 0o755
+                bundle.addfile(npm_cli, io.BytesIO(cli_payload))
+
+                cli_lib = tarfile.TarInfo(f"{prefix}/lib/node_modules/npm/lib/cli.txt")
+                cli_lib.size = len(lib_payload)
+                cli_lib.mode = 0o644
+                bundle.addfile(cli_lib, io.BytesIO(lib_payload))
+
+            artifact = self._node_artifact(archive, strip_prefix=prefix)
+            installed = host_install._install_managed_artifact(
+                artifact,
+                tool_root=root / "tools",
+                downloader=lambda _url, dest: shutil.copy2(archive, dest),
+            )
+            npm_path = installed / "bin" / "npm"
+            npx_path = installed / "bin" / "npx"
+            hardlink_path = installed / "bin" / "node-hardlink"
+            self.assertTrue(npm_path.is_file())
+            self.assertTrue(npx_path.is_file())
+            self.assertEqual(hardlink_path.read_bytes(), node_payload)
+            if os.name != "nt":
+                self.assertTrue(npm_path.is_symlink())
+                self.assertEqual(
+                    os.readlink(npm_path), "../lib/node_modules/npm/bin/npm-cli.js"
+                )
+                self.assertTrue(npx_path.is_symlink())
+                self.assertEqual(os.readlink(npx_path), "npm")
+                # Executing through the relative symlink must resolve modules relative
+                # to lib/node_modules/npm/bin rather than bin/.
+                ran = subprocess.run(
+                    [sys.executable, str(npm_path)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(ran.stdout.strip(), "npm-relative-module-ok")
+
+    def test_escaping_absolute_cyclic_and_unresolved_links_are_rejected(self) -> None:
+        prefix = "node-v24.19.0-linux-arm64"
+        cases = (
+            (
+                "escaping-relative-symlink",
+                ((f"{prefix}/bin/npm", tarfile.SYMTYPE, "../../etc/passwd"),),
+            ),
+            (
+                "intermediate-escape-reentering-prefix",
+                (
+                    (
+                        f"{prefix}/bin/npm",
+                        tarfile.SYMTYPE,
+                        f"../../{prefix}/bin/node",
+                    ),
+                ),
+            ),
+            (
+                "absolute-posix-symlink",
+                ((f"{prefix}/bin/npm", tarfile.SYMTYPE, "/usr/bin/node"),),
+            ),
+            (
+                "absolute-windows-symlink",
+                (
+                    (
+                        f"{prefix}/bin/npm",
+                        tarfile.SYMTYPE,
+                        "C:\\Windows\\System32\\cmd.exe",
+                    ),
+                ),
+            ),
+            (
+                "self-symlink",
+                ((f"{prefix}/bin/npm", tarfile.SYMTYPE, "npm"),),
+            ),
+            (
+                "mutual-cycle",
+                (
+                    (f"{prefix}/bin/a", tarfile.SYMTYPE, "b"),
+                    (f"{prefix}/bin/b", tarfile.SYMTYPE, "a"),
+                ),
+            ),
+            (
+                "unresolved-target",
+                ((f"{prefix}/bin/npm", tarfile.SYMTYPE, "../lib/missing.js"),),
+            ),
+            (
+                "escaping-hardlink",
+                ((f"{prefix}/bin/hard", tarfile.LNKTYPE, "../outside"),),
+            ),
+            (
+                "target-root-symlink",
+                ((f"{prefix}/bin/rootlink", tarfile.SYMTYPE, ".."),),
+            ),
+        )
+        for name, links in cases:
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                archive = root / f"{name}.tar.xz"
+                with tarfile.open(archive, "w:xz") as bundle:
+                    node = tarfile.TarInfo(f"{prefix}/bin/node")
+                    node.size = 1
+                    node.mode = 0o755
+                    bundle.addfile(node, io.BytesIO(b"x"))
+                    for member_name, member_type, linkname in links:
+                        info = tarfile.TarInfo(member_name)
+                        info.type = member_type
+                        info.linkname = linkname
+                        bundle.addfile(info)
+                artifact = self._node_artifact(archive, strip_prefix=prefix)
+                tool_root = root / "tools"
+                with self.assertRaises(HostInstallError) as raised:
+                    host_install._install_managed_artifact(
+                        artifact,
+                        tool_root=tool_root,
+                        downloader=lambda _url, dest, src=archive: shutil.copy2(
+                            src, dest
+                        ),
+                    )
+                self.assertEqual(
+                    raised.exception.code, "host-install.archive-link-invalid"
+                )
+                self.assertFalse(
+                    host_install._artifact_destination(tool_root, artifact).exists()
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

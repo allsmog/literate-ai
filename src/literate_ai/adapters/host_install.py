@@ -1226,7 +1226,7 @@ def _extract_tar(
 ) -> None:
     count = 0
     total = 0
-    deferred: list[tuple[Path, Path]] = []
+    deferred: list[tuple[bool, PurePosixPath, PurePosixPath]] = []
     try:
         with tarfile.open(archive, mode) as bundle:
             for member in bundle:
@@ -1241,8 +1241,8 @@ def _extract_tar(
                     target.mkdir(parents=True, exist_ok=True)
                     continue
                 if member.issym() or member.islnk():
-                    link = _tar_link_target(member, strip_prefix)
-                    deferred.append((target, destination.joinpath(*link.parts)))
+                    link = _tar_link_target(member, relative, strip_prefix)
+                    deferred.append((member.issym(), relative, link))
                     continue
                 if not member.isfile():
                     raise HostInstallError(
@@ -1269,42 +1269,148 @@ def _extract_tar(
         ) from exc
 
 
-def _tar_link_target(member: tarfile.TarInfo, strip_prefix: str) -> PurePosixPath:
-    raw = (
-        str(PurePosixPath(member.name).parent / member.linkname)
-        if member.issym()
-        else member.linkname
-    )
-    relative = _stripped_archive_path(raw, strip_prefix)
+def _normalize_contained_link(
+    base: PurePosixPath, linkname: str, member_name: str
+) -> PurePosixPath:
+    normalized = linkname.replace("\\", "/")
+    if (
+        not normalized
+        or normalized.startswith("/")
+        or (len(normalized) >= 2 and normalized[1] == ":")
+    ):
+        raise HostInstallError(
+            "host-install.archive-link-invalid",
+            f"archive link {member_name!r} uses an absolute target {linkname!r}",
+        )
+    stack = [part for part in base.parts if part not in {"", "."}]
+    for part in PurePosixPath(normalized).parts:
+        if part in {"", "."}:
+            continue
+        if part == "..":
+            if not stack:
+                raise HostInstallError(
+                    "host-install.archive-link-invalid",
+                    f"archive link {member_name!r} escapes the extraction root",
+                )
+            stack.pop()
+            continue
+        stack.append(part)
+    if not stack:
+        raise HostInstallError(
+            "host-install.archive-link-invalid",
+            f"archive link {member_name!r} targets the extraction root",
+        )
+    return PurePosixPath(*stack)
+
+
+def _tar_link_target(
+    member: tarfile.TarInfo, member_relative: PurePosixPath, strip_prefix: str
+) -> PurePosixPath:
+    if member.issym():
+        return _normalize_contained_link(
+            member_relative.parent, member.linkname, member.name
+        )
+    raw = member.linkname.replace("\\", "/")
+    if not raw or raw.startswith("/") or (len(raw) >= 2 and raw[1] == ":"):
+        raise HostInstallError(
+            "host-install.archive-link-invalid",
+            f"archive hardlink {member.name!r} uses an absolute target "
+            f"{member.linkname!r}",
+        )
+    try:
+        relative = _stripped_archive_path(raw, strip_prefix)
+    except HostInstallError as exc:
+        raise HostInstallError(
+            "host-install.archive-link-invalid",
+            f"archive hardlink {member.name!r} escapes the declared strip prefix",
+        ) from exc
     if relative is None:
         raise HostInstallError(
             "host-install.archive-link-invalid",
-            f"archive link {member.name!r} escapes the declared strip prefix",
+            f"archive hardlink {member.name!r} targets the extraction root",
         )
     return relative
 
 
 def _materialize_archive_links(
-    pending: Sequence[tuple[Path, Path]], destination: Path
+    pending: Sequence[tuple[bool, PurePosixPath, PurePosixPath]], destination: Path
 ) -> None:
+    resolved_destination = destination.resolve(strict=True)
     unresolved = list(pending)
     while unresolved:
-        remaining: list[tuple[Path, Path]] = []
+        remaining: list[tuple[bool, PurePosixPath, PurePosixPath]] = []
         progressed = False
-        for target, source in unresolved:
+        for is_symlink, target_relative, source_relative in unresolved:
+            target = destination.joinpath(*target_relative.parts)
+            source = destination.joinpath(*source_relative.parts)
             try:
+                target.relative_to(destination)
                 source.relative_to(destination)
             except ValueError as exc:
                 raise HostInstallError(
                     "host-install.archive-link-invalid",
                     "archive link escapes the extraction root",
                 ) from exc
-            if source.is_file():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(source, target)
-                progressed = True
+            if target_relative == source_relative:
+                raise HostInstallError(
+                    "host-install.archive-link-invalid",
+                    f"archive link {str(target_relative)!r} references itself",
+                )
+            if not source.exists():
+                remaining.append((is_symlink, target_relative, source_relative))
+                continue
+            resolved_source = source.resolve(strict=True)
+            try:
+                resolved_source.relative_to(resolved_destination)
+            except ValueError as exc:
+                raise HostInstallError(
+                    "host-install.archive-link-invalid",
+                    "archive link escapes the extraction root",
+                ) from exc
+            if target.exists() or target.is_symlink():
+                raise HostInstallError(
+                    "host-install.archive-link-invalid",
+                    f"archive link target already exists: {str(target_relative)!r}",
+                )
+            current = destination
+            for part in target_relative.parent.parts:
+                current = current / part
+                if current.is_symlink():
+                    raise HostInstallError(
+                        "host-install.archive-link-invalid",
+                        "archive link traverses a symbolic link parent: "
+                        f"{str(target_relative)!r}",
+                    )
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if is_symlink:
+                relative_link = os.path.relpath(source, start=target.parent)
+                if os.name != "nt":
+                    target.symlink_to(relative_link)
+                else:
+                    try:
+                        target.symlink_to(
+                            relative_link,
+                            target_is_directory=resolved_source.is_dir(),
+                        )
+                    except OSError as exc:
+                        if not resolved_source.is_file():
+                            raise HostInstallError(
+                                "host-install.archive-link-invalid",
+                                "archive directory symlink cannot be materialized: "
+                                f"{exc}",
+                            ) from exc
+                        shutil.copy2(resolved_source, target)
             else:
-                remaining.append((target, source))
+                if not resolved_source.is_file():
+                    raise HostInstallError(
+                        "host-install.archive-link-invalid",
+                        "archive hardlink must reference a regular file",
+                    )
+                try:
+                    os.link(resolved_source, target)
+                except OSError:
+                    shutil.copy2(resolved_source, target)
+            progressed = True
         if not progressed:
             raise HostInstallError(
                 "host-install.archive-link-invalid",
