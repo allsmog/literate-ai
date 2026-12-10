@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,108 @@ from pathlib import Path
 
 @unittest.skipUnless(shutil.which("make"), "requires the native Make entry point")
 class ReleasePreflightTests(unittest.TestCase):
+    def _validate(self, *, failing: str | None, jobs: int, managed: bool = False):
+        root = Path(__file__).resolve().parents[2]
+        gates = (
+            "repository-layout-check",
+            "python-check",
+            "lint",
+            "openspec-check",
+            "documentation-check",
+            "driver-review",
+            "runner-review",
+            "installed-e2e",
+        )
+        reviews = ("driver-review", "runner-review")
+        retired = ("documentation-review", "format-check", "skills-check")
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            override = directory / "gates.mk"
+            trace = directory / "trace"
+            bodies = []
+            for gate in dict.fromkeys((*reviews, *gates, *retired)):
+                exit_code = 7 if (gate == failing or gate in retired) else 0
+                code = (
+                    "import pathlib,sys;"
+                    f"p=pathlib.Path(bytes.fromhex('{str(trace).encode().hex()}').decode());"
+                    f"p.open('a').write('{gate}|$(LITAI_SESSION_KEY)\\n');"
+                    f"sys.exit({exit_code})"
+                )
+                bodies.append(f'{gate}:\n\t$(PYTHON_COMMAND) -c "{code}"\n')
+            override.write_text("\n".join(bodies), encoding="utf-8")
+            make = shutil.which("make")
+            environment = os.environ.copy()
+            for name in (
+                "MAKEFLAGS",
+                "MFLAGS",
+                "MAKEOVERRIDES",
+                "LITAI_SESSION_ID",
+                "PYTHON",
+            ):
+                environment.pop(name, None)
+            result = subprocess.run(
+                [
+                    make,
+                    "-j",
+                    str(jobs),
+                    "-f",
+                    str(root / "Makefile"),
+                    "-f",
+                    str(override),
+                    "validate",
+                    *([] if managed else [f'PYTHON="{sys.executable}"']),
+                    f"OBJ_DIR={directory}",
+                    "RUNTIME_PREREQUISITE=",
+                    "DEV_PREREQUISITE=",
+                    "OPENSPEC_TOOL_STAMP=",
+                    f'MAKE="{make}" -f "{root / "Makefile"}" -f "{override}"',
+                ],
+                cwd=root,
+                env=environment,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            rows = trace.read_text().splitlines() if trace.exists() else []
+            observed = [row.split("|", 1)[0] for row in rows]
+            keys = {row.split("|", 1)[1] for row in rows}
+            return result, observed, gates, reviews, retired, keys
+
+    def test_stale_authority_refuses_before_validate_expensive_gates(self):
+        for jobs in (1, 4):
+            for failing in ("driver-review", "runner-review"):
+                with self.subTest(jobs=jobs, failing=failing):
+                    result, observed, gates, reviews, _, _ = self._validate(
+                        failing=failing, jobs=jobs
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(failing, observed, result.stderr)
+                    self.assertFalse(
+                        set(observed) & (set(gates) - set(reviews)), observed
+                    )
+
+    def test_validate_after_preflight_retains_every_original_gate(self):
+        for jobs in (1, 4):
+            with self.subTest(jobs=jobs):
+                result, observed, gates, reviews, retired, _ = self._validate(
+                    failing=None, jobs=jobs
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(set(observed), set(gates) | set(reviews))
+                self.assertFalse(set(observed) & set(retired), observed)
+                expensive_start = next(
+                    i for i, gate in enumerate(observed) if gate not in reviews
+                )
+                self.assertEqual(set(observed[:expensive_start]), set(reviews))
+                self.assertEqual(observed.count("driver-review"), 2)
+                self.assertEqual(observed.count("runner-review"), 2)
+
+    def test_validate_reuses_managed_environment_identity(self):
+        result, _, _, _, _, keys = self._validate(failing=None, jobs=4, managed=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(keys), 1, keys)
+        self.assertNotIn("", keys)
+
     def test_stale_authority_refuses_before_release_gate_runner(self):
         root = Path(__file__).resolve().parents[2]
         for failing in ("driver-review", "runner-review"):

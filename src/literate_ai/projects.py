@@ -53,6 +53,10 @@ DEFAULT_MAXIMUM_PROJECT_CONFIGURATION_BYTES = 1024 * 1024
 DEFAULT_MAXIMUM_PINNED_INPUT_FILES = 1024
 DEFAULT_MAXIMUM_PINNED_INPUT_BYTES = 2 * 1024 * 1024
 DEFAULT_MAXIMUM_PINNED_INPUT_TOTAL_BYTES = 64 * 1024 * 1024
+# One read may allocate its requested size. Keep that request at 1 MiB even when
+# the capability ceiling is much larger, and keep reading until EOF or the
+# ceiling-plus-witness so a later growth is not hidden by an earlier size.
+_PINNED_INPUT_READ_CHUNK_BYTES = 1024 * 1024
 DEFAULT_MAXIMUM_DOCUMENTATION_FILES = 1_024
 DEFAULT_MAXIMUM_DOCUMENTATION_ENTRIES = 4_096
 # Rich literate assets such as editable slide decks must fit without turning the
@@ -1264,7 +1268,7 @@ class PinnedInputClosure:
             )
         try:
             with resolved.open("rb") as stream:
-                content = stream.read(self.maximum_file_bytes + 1)
+                content = self._consume_bounded(stream)
         except OSError as exc:
             raise PinnedInputClosureError(
                 "inputs.closure_unavailable",
@@ -1281,6 +1285,26 @@ class PinnedInputClosure:
                 "generation authority changed while it was read",
             )
         return resolved, content
+
+    def _consume_bounded(self, stream) -> bytes:
+        """Read complete bytes without allocating the per-file capability ceiling.
+
+        The witness byte past ``maximum_file_bytes`` is still consumed. A short
+        read is not treated as the end of the file, and no stat size is used as
+        a truncation point, so growth during the read can still trip the limit.
+        """
+
+        limit = self.maximum_file_bytes + 1
+        buffer = bytearray()
+        while len(buffer) < limit:
+            remaining = limit - len(buffer)
+            piece = stream.read(min(_PINNED_INPUT_READ_CHUNK_BYTES, remaining))
+            if not piece:
+                break
+            if len(piece) > remaining:
+                piece = piece[:remaining]
+            buffer.extend(piece)
+        return bytes(buffer)
 
 
 @dataclass(frozen=True, slots=True)

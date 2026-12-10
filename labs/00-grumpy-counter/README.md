@@ -19,11 +19,11 @@ selection.
 
 Read [the complete specification](project/components/frontend-application/grumpy-counter/component.md)
 and [the actual lock](project/components/frontend-application/grumpy-counter/component.lock.json).
-The graph distinguishes the real application Component, selected Flavors and
-pinned skills/workflow/routing. Its drawing/audio roles are not separate Components.
+The graph resolves 1 locked Component (`unprompted/grumpy-counter`), 3 selected
+Flavors (`javascript`, `macos`, `make`), 2 pinned skills, and the `sample-host`
+workflow and routing policy. Internal drawing roles are not separate Components.
 
 Try one behavior change in the specification, relock and inspect the plan before
 rebuilding. Compare the resulting page, tests and independent browser evidence.
 The initial authored source is retained input; it does not claim a model generation
-that did not occur. Progressive multi-Component composition remains open under
-LAB-AUTHORITY-001.
+that did not occur.

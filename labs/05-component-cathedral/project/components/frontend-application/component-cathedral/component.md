@@ -14,16 +14,64 @@ provides:
   - name: application.web-frontend
     version: 1.0.0
     interface: null
-requires: []
+requires:
+  - requirement_id: particle-swarm-interface
+    capability: unprompted.particle-swarm
+    version_range: ">=1,<2"
+    dependency_kind: generation
+    optional: false
+    constraints: []
+  - requirement_id: particle-swarm
+    capability: unprompted.particle-swarm
+    version_range: ">=1,<2"
+    dependency_kind: build
+    optional: false
+    constraints: []
+  - requirement_id: rose-projection-interface
+    capability: unprompted.rose-projection
+    version_range: ">=1,<2"
+    dependency_kind: generation
+    optional: false
+    constraints: []
+  - requirement_id: rose-projection
+    capability: unprompted.rose-projection
+    version_range: ">=1,<2"
+    dependency_kind: build
+    optional: false
+    constraints: []
+  - requirement_id: choir-score-interface
+    capability: unprompted.choir-score
+    version_range: ">=1,<2"
+    dependency_kind: generation
+    optional: false
+    constraints: []
+  - requirement_id: choir-score
+    capability: unprompted.choir-score
+    version_range: ">=1,<2"
+    dependency_kind: build
+    optional: false
+    constraints: []
+  - requirement_id: capture-bottle-interface
+    capability: unprompted.capture-bottle
+    version_range: ">=1,<2"
+    dependency_kind: generation
+    optional: false
+    constraints: []
+  - requirement_id: capture-bottle
+    capability: unprompted.capture-bottle
+    version_range: ">=1,<2"
+    dependency_kind: build
+    optional: false
+    constraints: []
 authoring_inputs:
   - kind: specification-to-source-skill
     uri: skills/specification-to-source/frontend-application/SKILL.md
   - kind: specification-to-source-skill
     uri: skills/specification-to-source/portable-specification-planning/SKILL.md
 workflow_definition:
-  uri: workflows/sample-host.md
+  uri: workflows/production/workflow.md
 routing_policy:
-  uri: routing/sample-host.json
+  uri: routing/production/staging/routing.json
 flavor_slots:
   - slot_id: language
     axis: implementation.language-ecosystem
@@ -60,11 +108,13 @@ source_dependencies: []
 
 ## Canonical authority and interface
 
-This lesson is a self-contained Literate AI 1.3.1 project. Its browser application
-is a real Component. JavaScript, Make and the selected host OS are real Flavors;
-workflow, routing and authoring skills are pinned by its Component lock. The
-resolved Component graph and selected inputs come from that lock. Lesson roles
-from the earlier demonstration are not additional Components.
+This capstone is a self-contained canonical Literate AI project resolving a
+five-Component DAG: `unprompted/component-cathedral` composes four independent
+subsystem Components (`unprompted/particle-swarm`, `unprompted/rose-projection`,
+`unprompted/choir-score` and `unprompted/capture-bottle`) through explicit
+`generation` (public interface) and `build` edges. Five real Flavors
+(`javascript`, `python`, `macos`, `make`, `zip`) and the strictest `production`
+workflow and strict no-fallback `staging` routing policy are pinned by the lock.
 
 Use a dark two-column desktop layout with a 280–360 CSS pixel lesson sidebar and
 a flexible canvas stage. At widths up to 820 pixels, stack the sidebar and stage
@@ -115,5 +165,6 @@ it does not claim the synthesized audio is muxed into the exported video.
 Independently observe ninety particle arcs and ten spokes per frame, start/stop/
 restart of the real audio timer, and a real nonempty five-second recording. Verify
 unsupported capture, keyboard controls, source parity, desktop/mobile and offline
-behavior. A composed drawing inside one application is not proof of a multi-
-Component graph; progressive Component decomposition remains a separate task.
+behavior. Verify that all five resolved Components, eight phase-specific dependency edges,
+five selected Flavors and the pinned `production` workflow/routing are derived
+directly from `component.lock.json` with exact on-disk source parity.

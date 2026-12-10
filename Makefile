@@ -306,7 +306,10 @@ runner-review: python-version $(RUNTIME_PREREQUISITE) ## Require a current sampl
 runner-review-record: python-version $(RUNTIME_PREREQUISITE) ## Re-pin the reviewed sample test-runner source closure.
 	$(RUN_PYTHON_COMMAND) scripts/review_test_runner.py --record
 
-validate: repository-layout-check python-check lint openspec-check documentation-check driver-review runner-review installed-e2e ## Run every current repository gate.
+# Complete authority preflight before scheduling any costly gates, even under -j.
+# A separate Make invocation retains the later driver/runner drift checks.
+validate: driver-review runner-review ## Preflight authority, then run every current repository gate.
+	+$(MAKE) LITAI_SESSION_KEY="$(LITAI_SESSION_KEY)" repository-layout-check python-check lint openspec-check documentation-check driver-review runner-review installed-e2e
 
 release: python-version $(RUNTIME_PREREQUISITE) ## Check the exact plan in RELEASE_PLAN; publication remains an explicit litai release publish command.
 	PYTHONPATH=src $(RUN_PYTHON_COMMAND) -m literate_ai.cli release check "$(RELEASE_PLAN)" --project . --output "$(RELEASE_PREPARED)"

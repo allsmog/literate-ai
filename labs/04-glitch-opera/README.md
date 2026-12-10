@@ -17,13 +17,16 @@ your configured coding assistant. [Project instructions](project/README.md) cove
 exact accepted-source reuse, explicit retained-source admission and host Flavor
 selection.
 
-Read [the complete specification](project/components/frontend-application/glitch-opera/component.md)
+Read [the complete specification](project/components/frontend-application/glitch-opera/component.md),
+[the rehearsal stage dependency](project/components/data/rehearsal-stage/component.md),
+[the Python capture envelope dependency](project/components/data/capture-envelope/component.md),
 and [the actual lock](project/components/frontend-application/glitch-opera/component.lock.json).
-The graph distinguishes the real application Component, selected Flavors and
-pinned skills/workflow/routing. Its drawing/audio roles are not separate Components.
+The graph resolves a 3-Component fan-out (`glitch-opera` -> `rehearsal-stage`,
+`capture-envelope`, 4 `generation`/`build` dependency edges), 5 selected Flavors
+(`javascript`, `python`, `macos`, `make`, `zip`), 4 pinned skills, and the `staging`
+workflow and routing policy.
 
-Try one behavior change in the specification, relock and inspect the plan before
+Try one behavior change in any specification, relock and inspect the plan before
 rebuilding. Compare the resulting page, tests and independent browser evidence.
 The initial authored source is retained input; it does not claim a model generation
-that did not occur. Progressive multi-Component composition remains open under
-LAB-AUTHORITY-001.
+that did not occur.

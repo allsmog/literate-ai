@@ -18,6 +18,8 @@ import zlib
 from dataclasses import replace
 from pathlib import Path
 
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+
 from literate_ai.application.packaging import (
     PackageBlobReader,
     PackagingError,
@@ -32,6 +34,7 @@ from literate_ai.contracts.executable_components.packages import (
     PackagePlan,
     PackageResult,
 )
+from literate_ai.contracts.flavors import ToolchainConstraint
 from literate_ai.contracts.identity import canonical_identity
 from literate_ai.contracts.retained_project_package import (
     RetainedProjectPackagePlan,
@@ -800,32 +803,80 @@ def _wheel_info(path: str, *, executable: bool = False) -> zipfile.ZipInfo:
     return information
 
 
+def requires_python_specifier(constraint: ToolchainConstraint) -> str | None:
+    """Project a locked Python toolchain constraint to a PEP 440 specifier."""
+
+    if constraint.toolchain != "python":
+        return None
+    clauses: list[str] = []
+    if constraint.minimum_version is not None:
+        minimum = ".".join(str(part) for part in constraint.minimum_version)
+        clauses.append(f">={minimum}")
+    if constraint.maximum_exclusive_version is not None:
+        maximum = ".".join(str(part) for part in constraint.maximum_exclusive_version)
+        clauses.append(f"<{maximum}")
+    if constraint.required_version is not None:
+        required = ".".join(str(part) for part in constraint.required_version)
+        suffix = ".*" if len(constraint.required_version) < 3 else ""
+        clauses.append(f"=={required}{suffix}")
+    if not clauses:
+        return None
+    specifier = ",".join(clauses)
+    SpecifierSet(specifier)
+    return specifier
+
+
 class WheelPackageAdapter:
     """Construct and independently verify one deterministic native wheel."""
 
-    def __init__(self, distribution: str, version: str, tag: str = "py3-none-any"):
+    def __init__(
+        self,
+        distribution: str,
+        version: str,
+        tag: str = "py3-none-any",
+        *,
+        requires_python: str | None = None,
+    ):
         if not _WHEEL_COMPONENT.fullmatch(distribution):
             raise ValueError("wheel distribution name is invalid")
         if not _WHEEL_COMPONENT.fullmatch(version):
             raise ValueError("wheel version is invalid")
         if not _WHEEL_TAG.fullmatch(tag):
             raise ValueError("wheel compatibility tag is invalid")
+        validated_requires: str | None = None
+        if requires_python is not None:
+            if (
+                not isinstance(requires_python, str)
+                or "\r" in requires_python
+                or "\n" in requires_python
+            ):
+                raise ValueError("wheel Requires-Python specifier is invalid")
+            stripped = requires_python.strip()
+            if not stripped:
+                raise ValueError("wheel Requires-Python specifier is invalid")
+            try:
+                SpecifierSet(stripped)
+            except InvalidSpecifier as exc:
+                raise ValueError("wheel Requires-Python specifier is invalid") from exc
+            validated_requires = stripped
         self.distribution = distribution.replace("-", "_")
         self.version = version.replace("-", "_")
         self.tag = tag
+        self.requires_python = validated_requires
         self._created: dict[str, bytes] = {}
 
     @property
     def packager_identity(self):
-        return canonical_identity(
-            {
-                "schema": "literate-ai/wheel-packager@1",
-                "distribution": self.distribution,
-                "version": self.version,
-                "tag": self.tag,
-                "wheel_version": "1.0",
-            }
-        )
+        payload: dict[str, object] = {
+            "schema": "literate-ai/wheel-packager@1",
+            "distribution": self.distribution,
+            "version": self.version,
+            "tag": self.tag,
+            "wheel_version": "1.0",
+        }
+        if self.requires_python is not None:
+            payload["requires_python"] = self.requires_python
+        return canonical_identity(payload)
 
     def package(self, plan: PackagePlan, *, materialized_root: Path) -> PackageResult:
         if plan.package_kind is not PackageKind.ARCHIVE:
@@ -858,13 +909,16 @@ class WheelPackageAdapter:
             ),
             False,
         )
+        metadata_lines = [
+            "Metadata-Version: 2.4",
+            f"Name: {self.distribution}",
+            f"Version: {self.version}",
+            "Summary: Exact accepted Literate AI Component package",
+        ]
+        if self.requires_python is not None:
+            metadata_lines.append(f"Requires-Python: {self.requires_python}")
         entries[f"{dist_info}/METADATA"] = (
-            (
-                "Metadata-Version: 2.4\n"
-                f"Name: {self.distribution}\n"
-                f"Version: {self.version}\n"
-                "Summary: Exact accepted Literate AI Component package\n\n"
-            ).encode(),
+            ("\n".join(metadata_lines) + "\n\n").encode(),
             False,
         )
         entries[f"{dist_info}/WHEEL"] = (
@@ -960,12 +1014,24 @@ class WheelPackageAdapter:
                 if names != sorted(names) or len(names) != len(set(names)):
                     raise PackagingError("wheel entries are not unique and canonical")
                 dist_info = f"{self.distribution}-{self.version}.dist-info"
+                metadata_path = f"{dist_info}/METADATA"
                 record_path = f"{dist_info}/RECORD"
                 wheel_path = f"{dist_info}/WHEEL"
-                if record_path not in names or wheel_path not in names:
+                if (
+                    metadata_path not in names
+                    or record_path not in names
+                    or wheel_path not in names
+                ):
                     raise PackagingError("wheel metadata is incomplete")
                 if f"Tag: {self.tag}\n" not in archive.read(wheel_path).decode("utf-8"):
                     raise PackagingError("wheel compatibility tag differs")
+                if self.requires_python is not None and (
+                    f"Requires-Python: {self.requires_python}\n"
+                    not in archive.read(metadata_path).decode("utf-8")
+                ):
+                    raise PackagingError(
+                        "wheel METADATA omits declared Requires-Python"
+                    )
                 rows = list(
                     csv.reader(io.StringIO(archive.read(record_path).decode("utf-8")))
                 )
@@ -1096,5 +1162,6 @@ __all__ = [
     "native_metadata_resource",
     "npm_archive_package_plan",
     "package_result_for",
+    "requires_python_specifier",
     "validate_materialized_package_root",
 ]
