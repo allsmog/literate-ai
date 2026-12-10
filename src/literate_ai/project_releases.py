@@ -6,12 +6,12 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
 import time
 import tomllib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext
 from contextvars import ContextVar, copy_context
@@ -30,7 +30,6 @@ from literate_ai.adapters.execution_dispatch import (
     load_execution_worker_catalog,
 )
 from literate_ai.adapters.live_test_selection import (
-    posix_export_prefix,
     remote_live_gate_overlay,
     try_resolve_live_test_selection,
 )
@@ -39,21 +38,24 @@ from literate_ai.adapters.release_readme import (
     ReleaseReadmeError,
     verify_remote_release_readme,
 )
+from literate_ai.adapters.release_worker_checkout import (
+    BUSY_CHECKOUT,
+    DIRTY_CHECKOUT,
+    UNSAFE_CHECKOUT,
+    ReleaseWorkerCheckout,
+    release_worker_origin,
+)
 from literate_ai.adapters.remote_transport import (
     BoundedRemoteProcessRunner,
     RemoteWorkerTransport,
     remote_execute_arguments,
 )
-from literate_ai.adapters.ssh_transport import (
-    SshTransportError,
-    powershell_command,
-    powershell_home_path,
-    powershell_literal,
-)
+from literate_ai.adapters.ssh_transport import SshTransportError
 from literate_ai.adapters.user_assets import (
     UserAssetPathError,
     resolve_worker_config_path,
 )
+from literate_ai.application.project_tracker import exact_git_revision
 from literate_ai.contracts import (
     ExecutionWorker,
     ExecutionWorkerKind,
@@ -2933,12 +2935,6 @@ def _select_release_workers(
     return posix_workers, excluded
 
 
-def _posix_ssh_path(value: str) -> str:
-    if value.startswith("~/"):
-        return '"$HOME"/' + value.removeprefix("~/")
-    return shlex.quote(value)
-
-
 def _redact_worker_dialog(text: str, endpoint: str | None) -> str:
     return text.replace(endpoint, "<worker-endpoint>") if endpoint else text
 
@@ -2964,12 +2960,6 @@ def _remote_live_gate_overlay(root: Path) -> dict[str, str]:
 
 
 _WORKER_SYNC_TIMEOUT_SECONDS = 1800
-_SYNC_BUNDLE = ".git/litai-sync.bundle"
-
-
-def _release_checkout_name(root: Path, policy: ReleasePolicy) -> str:
-    name = (policy.provider_repository or "").rpartition("/")[2] or root.name
-    return re.sub(r"[^A-Za-z0-9._-]", "-", name).strip(".-") or "project"
 
 
 def _sync_worker_checkout(
@@ -2981,99 +2971,37 @@ def _sync_worker_checkout(
     *,
     windows: bool,
     evidence_node: EvidenceNode | None,
-) -> str:
-    """Bring the worker's dedicated release checkout to ``revision``.
-
-    The checkout lives at ``<workspace>/release/<repository>``, apart from any
-    operator checkout and from SSH dispatch's request, work and cache roots.
-    Only commits the worker lacks are sent, as a git bundle over SCP. Ignored
-    caches such as ``_build`` survive; every tracked or untracked source file is
-    reset to the revision. Returns the checkout path as a remote shell
-    expression. A failure leaves the worker unavailable, never half-qualified.
-    """
-
+) -> ReleaseWorkerCheckout:
+    """Verify ownership and transfer exactly the missing committed source."""
     assert worker.is_remote and worker.workspace is not None
-    base = worker.workspace.rstrip("/\\")
-    relative = f"release/{_release_checkout_name(root, policy)}"
-    # Gates record the repository's origin (e.g. wheel build metadata). A bundle
-    # carries no remotes, so mirror the controller's URL; nothing fetches from it.
-    origin = _git(root, "remote", "get-url", policy.remote, check=False).stdout.strip()
-    if windows:
-        checkout = powershell_home_path(f"{base}/{relative}")
-
-        def checked(command: str) -> str:
-            return f"{command}; if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}"
-
-        prepare = powershell_command(
-            "; ".join(
-                (
-                    f"$d = {checkout}",
-                    "New-Item -ItemType Directory -Force -Path $d -ErrorAction Stop "
-                    "| Out-Null",
-                    "Set-Location -LiteralPath $d -ErrorAction Stop",
-                    "if (-not (Test-Path -LiteralPath '.git')) { "
-                    + checked("git init -q")
-                    + " }",
-                    checked("git config core.autocrlf false"),
-                    "$known = git rev-parse -q --verify 'refs/litai/release^{commit}' "
-                    "2>$null",
-                    "if ($known) { $known }",
-                    "$global:LASTEXITCODE = 0",
-                )
-            )
+    try:
+        revision = exact_git_revision(revision)
+        remote_origin = _git(
+            root, "remote", "get-url", policy.remote, check=False
+        ).stdout.strip()
+        origin = release_worker_origin(root, remote_origin)
+        identity_origin = release_worker_origin(
+            root, remote_origin, include_ssh_user=True
         )
-        apply = powershell_command(
-            "; ".join(
-                (
-                    f"Set-Location -LiteralPath {checkout} -ErrorAction Stop",
-                    f"if (Test-Path -LiteralPath '{_SYNC_BUNDLE}') {{ "
-                    + checked(
-                        f"git fetch -q --no-tags {_SYNC_BUNDLE} "
-                        "'+HEAD:refs/litai/incoming'"
-                    )
-                    + " }",
-                    checked(
-                        "git -c advice.detachedHead=false checkout -q --detach "
-                        f"--force {revision}"
-                    ),
-                    checked("git clean -fdq"),
-                    *(
-                        (
-                            checked(
-                                "git config remote.origin.url "
-                                + powershell_literal(origin)
-                            ),
-                        )
-                        if origin
-                        else ()
-                    ),
-                    checked(f"git update-ref refs/litai/release {revision}"),
-                    f"Remove-Item -Force -ErrorAction SilentlyContinue "
-                    f"'{_SYNC_BUNDLE}'",
-                    "git rev-parse HEAD",
-                )
-            )
-        )
-    else:
-        checkout = _posix_ssh_path(f"{base}/{relative}")
-        prepare = (
-            f"set -e; mkdir -p {checkout}; cd {checkout}; "
-            "[ -d .git ] || git init -q; git config core.autocrlf false; "
-            "git rev-parse -q --verify 'refs/litai/release^{commit}' || true"
-        )
-        apply = (
-            f"set -e; cd {checkout}; "
-            f"if [ -f {_SYNC_BUNDLE} ]; then git fetch -q --no-tags "
-            f"{_SYNC_BUNDLE} '+HEAD:refs/litai/incoming'; fi; "
-            "git -c advice.detachedHead=false checkout -q --detach --force "
-            f"{revision}; git clean -fdq; "
-            + (
-                f"git config remote.origin.url {shlex.quote(origin)}; "
-                if origin
-                else ""
-            )
-            + f"git update-ref refs/litai/release {revision}; "
-            f"rm -f {_SYNC_BUNDLE}; git rev-parse HEAD"
+    except (OSError, ValueError) as exc:
+        raise ProjectReleaseError(
+            "release.worker_checkout_unsafe", "worker release provenance is invalid"
+        ) from exc
+    identity = canonical_identity(
+        {
+            "provider": policy.provider_kind,
+            "repository": (policy.provider_repository or "").casefold(),
+            "origin": identity_origin,
+            "local_root": str(root.resolve()) if not origin else None,
+        }
+    ).digest
+    checkout = ReleaseWorkerCheckout.create(worker.workspace, identity, windows=windows)
+    if evidence_node is not None:
+        evidence_node.add_pins(
+            release_checkout=checkout.directory,
+            checkout_identity=identity,
+            checkout_reservation=checkout.token,
+            checkout_state="uncertain",
         )
     timeout = min(_WORKER_SYNC_TIMEOUT_SECONDS, policy.gate_timeout_seconds)
     transcript: list[str] = []
@@ -3099,6 +3027,18 @@ def _sync_worker_checkout(
         stdout = completed.stdout.decode("utf-8", errors="replace")
         stderr = completed.stderr.decode("utf-8", errors="replace")
         transcript.append(f"{step} exit={completed.returncode}\n{stdout}{stderr}")
+        custody_error = {
+            UNSAFE_CHECKOUT: "release.worker_checkout_unsafe",
+            BUSY_CHECKOUT: "release.worker_checkout_busy",
+            DIRTY_CHECKOUT: "release.worker_checkout_dirty",
+        }.get(completed.returncode)
+        if custody_error is not None:
+            if step == "prepare" and evidence_node is not None:
+                evidence_node.add_pins(checkout_state="refused")
+            raise ProjectReleaseError(
+                custody_error,
+                f"worker {worker.worker_id!r} checkout custody requires review",
+            )
         if completed.returncode:
             raise ProjectReleaseError(
                 "release.worker_sync_failed",
@@ -3108,7 +3048,7 @@ def _sync_worker_checkout(
         return lines[-1] if lines else ""
 
     try:
-        known = remote(prepare, "prepare")
+        known = remote(checkout.prepare(), "prepare")
         if known != revision:
             local_head = _git(root, "rev-parse", "HEAD").stdout.strip()
             if local_head != revision:
@@ -3127,11 +3067,9 @@ def _sync_worker_checkout(
             with tempfile.TemporaryDirectory(prefix="litai-release-sync-") as raw:
                 bundle = Path(raw) / "sync.bundle"
                 _git(root, "bundle", "create", "-q", str(bundle), "HEAD", *exclusions)
-                destination = (
-                    f"{base[2:]}/{relative}/{_SYNC_BUNDLE}"
-                    if base.startswith(("~/", "~\\"))
-                    else f"{base}/{relative}/{_SYNC_BUNDLE}"
-                )
+                destination = f"{checkout.directory}/{checkout.bundle}"
+                if destination.startswith(("~/", "~\\")):
+                    destination = destination[2:]
                 try:
                     uploaded = RemoteWorkerTransport(worker).upload(
                         bundle,
@@ -3151,7 +3089,9 @@ def _sync_worker_checkout(
                         "release.worker_sync_failed",
                         f"worker {worker.worker_id!r} rejected the revision bundle",
                     )
-        observed = remote(apply, "check out")
+        observed = remote(
+            checkout.apply(revision, origin, uploaded=known != revision), "check out"
+        )
         if observed != revision:
             raise ProjectReleaseError(
                 "release.worker_revision_mismatch",
@@ -3165,7 +3105,8 @@ def _sync_worker_checkout(
                 _redact_worker_dialog("\n".join(transcript), worker.endpoint),
                 role="sync",
             )
-            evidence_node.add_pins(release_checkout=f"{base}/{relative}")
+    if evidence_node is not None:
+        evidence_node.add_pins(checkout_state="reserved")
     return checkout
 
 
@@ -3214,7 +3155,8 @@ def _run_release_gate_on_one_worker(
         # Windows OpenSSH workers have no POSIX shell; they run PowerShell.
         windows = worker.requirements.os_family == "windows"
         started = time.monotonic()
-        workspace = _sync_worker_checkout(
+        overlay = _remote_live_gate_overlay(root)
+        checkout = _sync_worker_checkout(
             root,
             policy,
             worker,
@@ -3225,27 +3167,9 @@ def _run_release_gate_on_one_worker(
                 evidence_node if isinstance(evidence_node, EvidenceNode) else None
             ),
         )
-        overlay = _remote_live_gate_overlay(root)
-        if windows:
-            gate_command = powershell_command(
-                "; ".join(
-                    (
-                        *(
-                            f"$env:{name} = {powershell_literal(value)}"
-                            for name, value in overlay.items()
-                        ),
-                        f"Set-Location -LiteralPath {workspace} -ErrorAction Stop",
-                        "& " + " ".join(powershell_literal(item) for item in argv),
-                    )
-                )
-            )
-        else:
-            gate_command = (
-                posix_export_prefix(overlay)
-                + " && "
-                + f"cd {workspace} && "
-                + shlex.join(argv)
-            )
+        gate_command = checkout.gate(revision, argv, overlay)
+        if isinstance(evidence_node, EvidenceNode):
+            evidence_node.add_pins(checkout_state="uncertain")
         try:
             completed = runner.run(
                 remote_execute_arguments(
@@ -3276,7 +3200,10 @@ def _run_release_gate_on_one_worker(
                 f"{exc.message}",
             ) from exc
         stdout_text = completed.stdout.decode("utf-8", errors="replace")
-        stderr_text = completed.stderr.decode("utf-8", errors="replace")
+        receipt = checkout.terminal_receipt
+        released = completed.stderr.endswith(receipt)
+        stderr = completed.stderr.removesuffix(receipt)
+        stderr_text = stderr.decode("utf-8", errors="replace")
         if isinstance(evidence_node, EvidenceNode):
             evidence_node.attach_text(
                 "gate-stdout.log",
@@ -3289,7 +3216,13 @@ def _run_release_gate_on_one_worker(
                 role="stderr",
             )
             evidence_node.add_pins(
-                control_envelope_bytes=len(completed.stdout) + len(completed.stderr)
+                control_envelope_bytes=len(completed.stdout) + len(completed.stderr),
+                checkout_state="released" if released else "uncertain",
+            )
+        if not released:
+            raise ProjectReleaseError(
+                "release.worker_checkout_uncertain",
+                f"worker {worker.worker_id!r} did not confirm the reservation closed",
             )
         duration_ms = round((time.monotonic() - started) * 1000)
         if completed.returncode:
@@ -3400,8 +3333,25 @@ def _run_release_gate_on_workers(
         if isinstance(outcome, ProjectReleaseError)
     }
     if failures:
-        first_id = min(failures)
-        raise failures[first_id]
+        first = failures[min(failures)]
+        if evidence_run is None:
+            raise first
+        checkout_states = Counter(
+            node.get("pins", {}).get("checkout_state", "unavailable")
+            for node in evidence_run.reduced()["nodes"]
+            if isinstance(node, dict)
+            and node.get("operation") == "release.target.local.worker"
+            and node.get("parent_id") == evidence_parent
+            and node.get("state") != "skipped"
+        )
+        summary = ", ".join(
+            f"{state}={count}" for state, count in sorted(checkout_states.items())
+        )
+        raise ProjectReleaseError(
+            first.code,
+            f"Worker evidence run {evidence_run.run_id} "
+            f"records all checkout states ({summary}). {first.message}",
+        ) from first
     per_worker = [outcomes[worker.worker_id] for worker in workers]
     gate = {
         "argv": list(policy.gate_argv),
