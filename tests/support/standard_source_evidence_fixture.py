@@ -38,6 +38,9 @@ def register_strict_source(
     additional_components: Sequence[Mapping[str, object]] = (),
     root_dependency_refs: Sequence[str] = (),
     additional_edges: Sequence[tuple[str, str]] = (),
+    managed_component_properties: (
+        Mapping[str, Sequence[tuple[str, str]]] | None
+    ) = None,
 ) -> GeneratedSourceCandidate:
     projection = LockedComponentNodePreparationAdapter().project(
         snapshot, generation_plan
@@ -83,6 +86,7 @@ def register_strict_source(
             for reference in root_dependency_refs
         )
         + tuple(additional_edges),
+        managed_component_properties=managed_component_properties,
     )
     source_bom_path = source.joinpath(*Path(CYCLONEDX_SOURCE_SBOM_PATH).parts)
     source_bom_path.parent.mkdir(parents=True, exist_ok=True)
