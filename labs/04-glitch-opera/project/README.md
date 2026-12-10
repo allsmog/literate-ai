@@ -72,9 +72,11 @@ normal assistant-backed `litai build`, or re-author and review the seed rather
 than copying an old receipt. Only the harness writes `verification/current.json`.
 The independent browser contract is verifier-owned under `verification/acceptance/`.
 
-This project currently has one application Component with three selected Flavors.
-It does not claim that its internal drawing/audio roles are separate Components.
-Progressive multi-Component curriculum work remains tracked by LAB-AUTHORITY-001.
+This project resolves a three-Component fan-out (`unprompted/glitch-opera` ->
+`unprompted/rehearsal-stage`, `unprompted/capture-envelope`, four `generation`/`build`
+dependency edges) with five selected Flavors (`javascript`, `python`, `macos`, `make`, `zip`),
+four pinned skills, and the `staging` workflow and routing policy. No stale single-Component
+receipt is carried forward; run `litai build --update-receipt` to qualify the current graph.
 
 <!-- literate-ai:parent-repositories -->
 - Parent repository: [github.com/jordanhubbard/literate-ai](<https://github.com/jordanhubbard/literate-ai>)

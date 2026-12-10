@@ -1,6 +1,6 @@
 {
   "schema": "literate-ai/browser-interaction-acceptance@1",
-  "specification_set_identity": "sha256:8b88b9249a7274ff1543631f22a01828c68d81152bb1e0fce4e2ff5125bf827e",
+  "specification_set_identity": "sha256:7cb24a22ec0f9a0ab57ba5d95b64341471d13145f7a5a34a0a3c4cd8a84f1046",
   "process": {
     "arguments": [
       "{port}"

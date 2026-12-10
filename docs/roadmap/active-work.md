@@ -21571,7 +21571,7 @@ No software release or native success is claimed.
 - **Depends on:** current 1.4.0 main authority; existing HTML explorer and presentation toolchain
 - **Historical completion:** [Preserved implementation and evidence](../history/roadmap/completed-before-sdlc-review.md#x-docs-labs-001-modernize-14-documentation-conference-evolution-deck-and-visual-labs). Current-release qualification remains separate.
 
-### [ ] LAB-AUTHORITY-001 — Make lab diagrams, specifications and source provenance accurate
+### [x] LAB-AUTHORITY-001 — Make lab diagrams, specifications and source provenance accurate
 
 **Unprompted AI delivery direction:** Update the labs on main to work as independent Literate AI 1.3.1 projects, with actual canonical authority and verifiable lifecycle boundaries. Give first-time session attendees a stand-alone README welcome and a from-zero checklist covering machines, tools, emailed OpenRouter keys and supported coding assistants. Keep the frozen framework distribution qualification separate from this conference curriculum; qualify the labs using the exact 1.3.1 wheel and do not label browser demos as canonical projects.
 
@@ -21588,23 +21588,33 @@ No software release or native success is claimed.
 - **Release target:** 1.5.0
 - **Curriculum scope:** The same development curriculum scope as DOCS-LABS-001.
 - **Release-manifest reconciliation:** Preserve this existing included requirement in the 1.4 manifest. Issue #159 is open in milestone 1.4.0; the parent remains unchecked. The earlier inline target annotation did not establish a deferral or remove the canonical curriculum acceptance below.
-- **Next action:** Convert every lab to independently resolvable canonical Components and explicit Flavor selections, then qualify actual locks, generation and browser lifecycle evidence in increasing complexity.
+- **Next action:** Completed for 1.5.0; retain standalone 1.3.1 + `main` validation and offline browser checks in CI.
 - **User clarification:** Self-contained means no dependency on earlier labs or external repositories; all labs must use Literate AI. Start small, progressively add real Components/Flavors and other harness dimensions, and finish with a visually substantial composed capstone. A labels-only correction is not completion.
 - **Implementation:**
   - [x] Distinguish lesson roles from resolved Components across the shared lab shell; expose exact bundled sources and provenance.
-  - [ ] Convert all six lessons to standalone canonical lab graphs with full UI specifications and progressively richer real Flavor/skill/workflow selections; derive displayed graphs from exact framework resolution, never hand-authored role counts.
+  - [x] Convert all six lessons to standalone canonical lab graphs with full UI specifications and progressively richer real Flavor/skill/workflow selections; derive displayed graphs from exact framework resolution, never hand-authored role counts.
   - [x] Complete Grumpy Counter layout, labeled modulus control, rendering, input behavior and acceptance contract; align implementation.
   - [x] Separate lab behavior from color-keyed surrounding inputs and harness context; distinguish manual selection from actual canonical bindings.
 - **Evidence:**
-  - [ ] Rebuild and structurally verify all six offline artifacts; reject changed embedded source or false graph/custody claims.
-  - [ ] Actual desktop/mobile browser checks verify Grumpy Counter default, bounds, keyboard/pointer input, source parity, graph selection and offline behavior; authority and required repository checks pass.
+  - [x] Rebuild and structurally verify all six offline artifacts; reject changed embedded source or false graph/custody claims.
+  - [x] Actual desktop/mobile browser checks verify Grumpy Counter default, bounds, keyboard/pointer input, source parity, graph selection and offline behavior; authority and required repository checks pass.
 
-LAB-AUTHORITY-001 development checkpoint: six offline bundles and five tamper/refusal
-checks pass. Actual offline Chromium at 1440 and 390 pixels verifies pointer/keyboard
-input, 239 rendered arithmetic dots, eight exact source/context records, graph role
-activation, six shared shells and no page errors or network fetches. The canvas is
-positioned independently of its backing-store size to prevent intrinsic sizing
-feedback. Canonical curriculum and generated lifecycle admission remain open.
+LAB-AUTHORITY-001 completion evidence: all six self-contained lab projects resolve
+progressively richer canonical graphs (`1 -> 2 -> 2 -> 3 -> 3 -> 5` locked Components,
+`0 -> 2 -> 2 -> 4 -> 4 -> 8` `generation`/`build` dependency edges, `javascript`,
+`python`, `macos`, `make`, and `zip` Flavors, 2 to 4 pinned skills, and `sample-host`,
+`dev`, `staging`, and `production` workflows) and pass `litai project validate`,
+`litai lock --check`, and `litai plan` under both published 1.3.1 and current `main`.
+Stale receipts are omitted rather than fabricated. `labs/scripts/build_labs.py` and
+`labs/scripts/verify_labs.py` derive tiered SVG authority graphs directly from
+`component.lock.json`, verify on-disk locked SHA-256 digests across root/dependency
+Components, public interfaces, skills, workflows, and routing policies, and pass all
+10 tamper/refusal tests in `labs/scripts/test_lab_sources.py`. Actual offline Chromium
+checks (`labs/scripts/test_labs_browser.cjs` and `labs/scripts/test_lab_media.cjs`)
+pass at 1440px and 390px for Grumpy Counter interactions (default, bounds, pointer/keyboard,
+239 arithmetic dots), source parity, interactive dependency/graph selection across all
+six labs, real Web Audio/canvas/video capture media cases, and zero page errors or
+network fetches.
 
 ### [ ] RICH-HTML5-PRESENTATIONS-001 — Rich HTML5 presentation authoring and delivery
 

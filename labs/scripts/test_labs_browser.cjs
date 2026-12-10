@@ -8,6 +8,15 @@ const {chromium} = require(process.env.LAB_PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '..');
 const evidence = process.env.LAB_EVIDENCE_DIR || path.resolve(root, '../_build/lab-browser');
 
+const EXPECTED_LABS = {
+  '00-grumpy-counter': {components: 1, deps: 0, flavors: 3, inspectNode: 'grumpy-counter', match: /Component unprompted\/grumpy-counter/},
+  '01-orbital-teapot': {components: 2, deps: 2, flavors: 3, inspectNode: 'orbital-integrator', match: /Component unprompted\/orbital-integrator/},
+  '02-unlicensed-birdsong': {components: 2, deps: 2, flavors: 4, inspectNode: 'pentatonic-score', match: /Component unprompted\/pentatonic-score/},
+  '03-impossible-furniture': {components: 3, deps: 4, flavors: 5, inspectNode: 'chair-geometry', match: /Component unprompted\/chair-geometry/},
+  '04-glitch-opera': {components: 3, deps: 4, flavors: 5, inspectNode: 'capture-envelope', match: /Component unprompted\/capture-envelope/},
+  '05-component-cathedral': {components: 5, deps: 8, flavors: 5, inspectNode: 'choir-score', match: /Component unprompted\/choir-score/},
+};
+
 (async () => {
   fs.mkdirSync(evidence, {recursive: true});
   const browser = await chromium.launch({headless: true,
@@ -101,18 +110,33 @@ const evidence = process.env.LAB_EVIDENCE_DIR || path.resolve(root, '../_build/l
       results.push({width, dots: 239, sourceFiles: records.length, errors, network});
       await context.close();
     }
-    // Shared-shell compatibility and offline loading for every lesson.
+    // Shared-shell compatibility, resolved multi-Component graph inspection, and offline loading for every lesson.
+    const labChecks = [];
     for (const name of fs.readdirSync(root).filter(n => /^\d\d-/.test(n)).sort()) {
-      const context = await browser.newContext({offline: true});
-      const page = await context.newPage(), errors = [];
+      const expect = EXPECTED_LABS[name];
+      const context = await browser.newContext({viewport: {width: 1440, height: 1000}, offline: true});
+      const page = await context.newPage(), errors = [], network = [];
       page.on('pageerror', e => errors.push(String(e)));
+      page.on('console', m => {if (m.type() === 'error') errors.push(m.text());});
+      page.on('request', r => {if (!r.url().startsWith('file:')) network.push(r.url());});
       await page.goto(pathToFileURL(path.join(root, name, 'index.html')).href);
       assert.ok(await page.locator('[data-source-path]').count() >= 14);
-      assert.match(await page.locator('[data-inventory]').textContent(), /1 resolved Component/);
-      assert.deepEqual(errors, []);
+      const inventory = await page.locator('[data-inventory]').textContent();
+      assert.match(inventory, new RegExp(`${expect.components} resolved Component\\(s\\)`));
+      assert.match(inventory, new RegExp(`${expect.flavors} selected Flavors`));
+      if (expect.deps > 0) {
+        assert.match(inventory, new RegExp(`${expect.deps} dependency edge\\(s\\)`));
+        assert.ok(await page.locator('.edge.dep-edge').count() >= 1);
+      }
+      assert.equal(await page.locator('.node[data-kind="component"]').count(), expect.components);
+      await page.getByRole('button', {name: expect.inspectNode, exact: true}).click();
+      assert.match(await page.locator('[data-authority]').textContent(), expect.match);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.deepEqual(errors, []); assert.deepEqual(network, []);
+      labChecks.push({lab: name, components: expect.components, dependencyEdges: expect.deps, flavors: expect.flavors});
       await context.close();
     }
-    fs.writeFileSync(path.join(evidence, 'results.json'), JSON.stringify({status: 'passed', viewports: results, sharedLabs: 6}, null, 2));
-    console.log('PASS: actual offline Chromium, desktop/mobile Grumpy interactions, 239-dot arithmetic, source parity, six shared shells');
+    fs.writeFileSync(path.join(evidence, 'results.json'), JSON.stringify({status: 'passed', viewports: results, sharedLabs: labChecks}, null, 2));
+    console.log('PASS: actual offline Chromium, desktop/mobile Grumpy interactions, 239-dot arithmetic, source parity, six progressive canonical lab graphs');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

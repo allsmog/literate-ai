@@ -14,16 +14,28 @@ provides:
   - name: application.web-frontend
     version: 1.0.0
     interface: null
-requires: []
+requires:
+  - requirement_id: pentatonic-score-interface
+    capability: unprompted.pentatonic-score
+    version_range: ">=1,<2"
+    dependency_kind: generation
+    optional: false
+    constraints: []
+  - requirement_id: pentatonic-score
+    capability: unprompted.pentatonic-score
+    version_range: ">=1,<2"
+    dependency_kind: build
+    optional: false
+    constraints: []
 authoring_inputs:
   - kind: specification-to-source-skill
     uri: skills/specification-to-source/frontend-application/SKILL.md
   - kind: specification-to-source-skill
     uri: skills/specification-to-source/portable-specification-planning/SKILL.md
 workflow_definition:
-  uri: workflows/sample-host.md
+  uri: workflows/production/staging/dev/workflow.md
 routing_policy:
-  uri: routing/sample-host.json
+  uri: routing/production/staging/dev/routing.json
 flavor_slots:
   - slot_id: language
     axis: implementation.language-ecosystem
@@ -60,11 +72,11 @@ source_dependencies: []
 
 ## Canonical authority and interface
 
-This lesson is a self-contained Literate AI 1.3.1 project. Its browser application
-is a real Component. JavaScript, Make and the selected host OS are real Flavors;
-workflow, routing and authoring skills are pinned by its Component lock. The
-resolved Component graph and selected inputs come from that lock. Lesson roles
-from the earlier demonstration are not additional Components.
+This lesson is a self-contained canonical Literate AI project with two resolved
+Components (`unprompted/unlicensed-birdsong` requiring `unprompted/pentatonic-score`
+via `generation` and `build` edges) and four selected Flavors: JavaScript, Make,
+the selected host OS and `package-zip` filling the optional `packages` slot. The
+`dev` workflow, `dev` routing policy and authoring skills are pinned by the lock.
 
 Use a dark two-column desktop layout with a 280–360 CSS pixel lesson sidebar and
 a flexible canvas stage. At widths up to 820 pixels, stack the sidebar and stage

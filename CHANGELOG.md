@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Convert all six standalone conference labs to progressively composed canonical
+  multi-Component graphs (`1 -> 2 -> 2 -> 3 -> 3 -> 5` locked Components, `0 -> 8`
+  `generation`/`build` dependency edges, JavaScript + Python + macOS + Make + Zip
+  Flavors, 2 to 4 pinned skills, and `sample-host` through `production` workflows),
+  with lock-derived tiered authority graphs, locked SHA-256 verification across
+  root/dependency specs and interfaces, 10 tamper/refusal regressions, and desktop/mobile
+  offline browser verification (`LAB-AUTHORITY-001`, #159).
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers

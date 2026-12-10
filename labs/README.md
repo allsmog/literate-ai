@@ -5,26 +5,35 @@ Welcome, Unprompted AI attendees—welcome aboard! These labs accompany Jordan H
 From zero, have a Mac, Linux computer or Windows 11/WSL 2 machine; a current browser and terminal; Python 3.11+, Git/Git LFS, Node.js 20+ and GNU Make; Literate AI 1.3.1; and the OpenRouter key in your session email. Choose OpenCode or Claude Code for the documented emailed-key path. Codex CLI and Cursor Agent are also framework adapters with separate authentication/configuration requirements. Follow the [attendee setup guide](../docs/conference/attendee-setup.md) for exact installation and assistant steps.
 
 These labs teach Literate AI by making increasingly unreasonable little machines.
-Each numbered directory contains a self-contained canonical `project`, with an
-application Component, selected JavaScript/Make/host Flavors, a lock and pinned
-skills/workflow/routing. Its complete UI specification is under that project’s
-`components/frontend-application` directory.
+Each numbered directory contains a self-contained canonical `project` whose local
+catalog inherits from the historical Literate AI 1.3.1 conference snapshot
+(`87506c804210c46835723e11d1ca1c6cae0f496c`) and validates under both the published
+1.3.1 wheel and current `main`. Across the six labs, the resolved authority graph
+grows progressively from 1 to 5 locked Components, 0 to 8 `generation`/`build`
+dependency edges, 3 to 5 selected Flavors (`javascript`, `python`, `macos`, `make`,
+`zip`), 2 to 4 pinned skills, and `sample-host` through `dev`, `staging`, and
+`production` workflows. Each lab’s complete UI specification lives under its
+`components/frontend-application` directory, alongside its dependency Component
+specifications and public interfaces under `components/data`.
 
-The offline `index.html` is the authored initial preview. Its graph is derived
-from the actual Component lock and distinguishes Components from selected Flavors
-and other authority. The initial source is explicitly retained authoring input;
-only an actual Standard rebuild can issue lifecycle acceptance and a receipt.
-The [qualification record](../verification/unprompted-ai-labs-1.3.1.json) records
-actual 1.3.1 rebuilds, accepted-source builds and HTTP runs for all six projects.
+The offline `index.html` is the authored initial preview. Its authority graph is
+derived directly from the actual `component.lock.json`, verifies locked SHA-256
+digests for every root and dependency Component, public interface, skill, workflow,
+and routing policy, and separates Components, dependency edges, selected Flavors,
+and pinned authoring inputs. The initial source is explicitly retained authoring
+input; only an actual Standard rebuild can issue lifecycle acceptance and a receipt.
+The historical [1.3.1 qualification record](../verification/unprompted-ai-labs-1.3.1.json)
+records the original single-Component 1.3.1 rebuilds, accepted-source builds, and
+HTTP runs; the updated projects omit stale receipts so admission is never fabricated.
 
-| Lab | New idea | Media |
-| --- | --- | --- |
-| [00 — Grumpy counter](00-grumpy-counter/README.md) | Specification, component and acceptance | Math, canvas |
-| [01 — Orbital teapot](01-orbital-teapot/README.md) | Composition and state | Physics, canvas |
-| [02 — Unlicensed birdsong](02-unlicensed-birdsong/README.md) | Capability selection | Music, Web Audio |
-| [03 — Impossible furniture](03-impossible-furniture/README.md) | Replaceable realization | 3D projection |
-| [04 — Glitch opera](04-glitch-opera/README.md) | Evidence capture | Video, audio |
-| [05 — Cathedral of tiny disasters](05-component-cathedral/README.md) | Composed media; Component decomposition exercise | Math, physics, 3D, music, video |
+| Lab | Resolved graph | Flavors | Workflow / routing | Media |
+| --- | --- | --- | --- | --- |
+| [00 — Grumpy counter](00-grumpy-counter/README.md) | 1 Component, 0 edges | `javascript`, `macos`, `make` | `sample-host` / `sample-host` | Math, canvas |
+| [01 — Orbital teapot](01-orbital-teapot/README.md) | 2 Components, 2 edges | `javascript`, `macos`, `make` | `dev` / `dev` | Physics, canvas |
+| [02 — Unlicensed birdsong](02-unlicensed-birdsong/README.md) | 2 Components, 2 edges | `javascript`, `macos`, `make`, `zip` | `dev` / `dev` | Music, Web Audio |
+| [03 — Impossible furniture](03-impossible-furniture/README.md) | 3 Components (chain), 4 edges | `javascript`, `python`, `macos`, `make`, `zip` | `staging` / `staging` | 3D projection |
+| [04 — Glitch opera](04-glitch-opera/README.md) | 3 Components (fan-out), 4 edges | `javascript`, `python`, `macos`, `make`, `zip` | `staging` / `staging` | Video, audio |
+| [05 — Cathedral of tiny disasters](05-component-cathedral/README.md) | 5 Components (capstone), 8 edges | `javascript`, `python`, `macos`, `make`, `zip` | `production` / `staging` | Math, physics, 3D, music, video |
 
 Build and run through Literate AI (starting at the repository root):
 
@@ -59,13 +68,14 @@ use its default Component. The checked-in host selection is macOS; the project
 README describes selecting another host Flavor and rebuilding.
 
 For a quick preview, open a lab’s `index.html` directly. The source inspector
-shows complete authored and selected authority bytes with SHA-256. These hashes
-identify content; the separate project receipt records what the lifecycle tested.
+shows complete authored and selected authority bytes with SHA-256, including
+dependency Component specifications and public interfaces. These hashes identify
+content; the separate project receipt records what the lifecycle tested.
 
-LAB-AUTHORITY-001 also requires progressively richer multi-Component composition.
-The initial conversion has one application Component per project; its internal
-physics/audio/drawing roles are not mislabeled as additional Components. That
-composition requirement remains open until it is implemented and qualified.
+All six labs now resolve as standalone canonical projects with progressive
+multi-Component composition (1 -> 2 -> 2 -> 3 -> 3 -> 5 locked Components),
+verified lock-derived graphs, and desktop/mobile browser evidence under
+LAB-AUTHORITY-001. Internal drawing/audio roles are never mislabeled as Components.
 
 The shared authoring inputs are [the visual system](shared/lab.css) and
 [the shared lab runtime](shared/lab-runtime.js). The
