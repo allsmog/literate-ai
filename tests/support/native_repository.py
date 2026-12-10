@@ -9,7 +9,96 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
+
+_CHECKOUT_SOURCE_ROOT = (Path(__file__).resolve().parents[2] / "src").resolve()
+
+
+def _source_checkout_root(package_file: str | os.PathLike[str] | None) -> Path | None:
+    if not package_file:
+        return None
+    package_root = Path(package_file).resolve().parent.parent
+    if (
+        package_root.name == "src"
+        and (package_root.parent / "pyproject.toml").is_file()
+    ):
+        return package_root
+    return None
+
+
+def _resolve_pythonpath(raw: str, base_cwd: Path) -> list[str]:
+    entries: list[str] = []
+    for entry in raw.split(os.pathsep):
+        if not entry:
+            continue
+        candidate = Path(entry)
+        resolved = str(
+            candidate.resolve()
+            if candidate.is_absolute()
+            else (base_cwd / candidate).resolve()
+        )
+        if resolved not in entries:
+            entries.append(resolved)
+    return entries
+
+
+def cli_subprocess_environment(
+    base_env: Mapping[str, str] | None = None,
+    *,
+    base_cwd: Path | None = None,
+    imported_package_file: str | os.PathLike[str] | None = None,
+    checkout_source_root: Path | None = None,
+) -> dict[str, str]:
+    """Build a child CLI environment bound to the intended checkout or wheel.
+
+    In source-test mode, resolves relative ``PYTHONPATH`` entries before
+    changing ``cwd`` so an editable interpreter reused from another worktree
+    cannot redirect child CLIs to that worktree's checkout. In installed-wheel
+    mode (``PYTHONPATH`` unset and ``literate_ai`` imported from site-packages),
+    preserves isolated wheel imports without injecting ``PYTHONPATH``.
+    """
+
+    environment = {
+        **(os.environ if base_env is None else base_env),
+        "LITAI_NO_SELF_UPDATE": "1",
+    }
+    cwd = Path.cwd().resolve() if base_cwd is None else Path(base_cwd).resolve()
+    expected_source = (
+        _CHECKOUT_SOURCE_ROOT
+        if checkout_source_root is None
+        else Path(checkout_source_root).resolve()
+    )
+    if imported_package_file is None:
+        module = sys.modules.get("literate_ai")
+        if module is None:
+            import literate_ai as module
+        imported_package_file = getattr(module, "__file__", None)
+    imported_source = _source_checkout_root(imported_package_file)
+
+    raw_pythonpath = environment.get("PYTHONPATH", "")
+    if raw_pythonpath:
+        entries = _resolve_pythonpath(raw_pythonpath, cwd)
+        if imported_source is not None:
+            source_text = str(imported_source)
+            if source_text in entries:
+                entries.remove(source_text)
+            entries.insert(0, source_text)
+        environment["PYTHONPATH"] = os.pathsep.join(entries)
+        return environment
+
+    if imported_source is not None:
+        if (
+            expected_source / "literate_ai" / "__init__.py"
+        ).is_file() and imported_source != expected_source:
+            raise RuntimeError(
+                "source-test interpreter imported literate_ai from a different "
+                f"editable checkout ({imported_source}) than this checkout "
+                f"({expected_source}); set PYTHONPATH to the target checkout or use "
+                "its own Python environment"
+            )
+        environment["PYTHONPATH"] = str(imported_source)
+    return environment
 
 
 class NativeRepositoryFixture(unittest.TestCase):
@@ -67,7 +156,7 @@ class NativeRepositoryFixture(unittest.TestCase):
         ).stdout.strip()
 
     def cli(self, *args, success=True):
-        environment = {**os.environ, "LITAI_NO_SELF_UPDATE": "1"}
+        environment = cli_subprocess_environment()
         result = subprocess.run(
             [sys.executable, "-m", "literate_ai.cli", "--json", *map(str, args)],
             cwd=self.root,

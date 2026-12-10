@@ -2,13 +2,31 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 
 def _bootstrap() -> None:
     root = Path(__file__).resolve().parents[1]
-    sys.path.insert(0, str(root / "src"))
+    source = str((root / "src").resolve())
+    if source not in sys.path:
+        sys.path.insert(0, source)
+    raw = os.environ.get("PYTHONPATH", "")
+    cwd = Path.cwd().resolve()
+    entries = [source]
+    for entry in raw.split(os.pathsep):
+        if not entry:
+            continue
+        candidate = Path(entry)
+        resolved = str(
+            candidate.resolve()
+            if candidate.is_absolute()
+            else (cwd / candidate).resolve()
+        )
+        if resolved not in entries:
+            entries.append(resolved)
+    os.environ["PYTHONPATH"] = os.pathsep.join(entries)
 
 
 _bootstrap()
