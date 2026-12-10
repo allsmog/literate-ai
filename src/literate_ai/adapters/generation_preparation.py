@@ -32,7 +32,10 @@ from literate_ai.adapters.models import (
     portable_source_entrypoint,
     validate_portable_application,
 )
-from literate_ai.application.component_generation_context import PromptSegmentInput
+from literate_ai.application.component_generation_context import (
+    PromptSegmentInput,
+    canonical_direct_interface_sources,
+)
 from literate_ai.application.component_generation_preparation import (
     ComponentGenerationWorkspaceDescriptor,
     LockedNodeGenerationProjection,
@@ -103,7 +106,11 @@ from literate_ai.contracts.native_sdks import (
     NativeSdkBuildRecipe,
 )
 from literate_ai.models import Locality, ModelEndpoint
-from literate_ai.projects import PinnedInputClosure, project_boundary
+from literate_ai.projects import (
+    PinnedInputClosure,
+    configured_catalog_path,
+    project_boundary,
+)
 from literate_ai.spec_map import (
     with_debug_skill_identities,
 )
@@ -168,7 +175,9 @@ def _read_reference(
     boundary: Path,
     label: str,
 ) -> bytes:
-    configured = root / reference.uri
+    configured = configured_catalog_path(
+        boundary, root, reference.uri, kind=reference.kind
+    )
     try:
         path = configured.resolve(strict=True)
     except OSError as exc:
@@ -1474,6 +1483,8 @@ def _node_authority_segments(
             )
         )
     nodes = {item.revision.identity.uri: item for item in snapshot.authority.lock.nodes}
+    sources = canonical_direct_interface_sources(plan)
+    interfaces: dict[str, tuple[ContentIdentity, bytes, int, str]] = {}
     for edge in plan.direct_generation_edges:
         provider = nodes[edge.provider_revision.uri]
         references = tuple(
@@ -1487,15 +1498,46 @@ def _node_authority_segments(
                 "direct dependency does not expose its exact planned public interface",
             )
         reference = references[0]
+        # Read EVERY selected origin before deduplicating shared public bytes.
+        # The original snapshot owns reference/file custody independently.
+        content = snapshot.component_content(
+            provider.revision.authoring_identity, reference
+        )
+        prior = interfaces.get(reference.identity.uri)
+        if prior is None:
+            interfaces[reference.identity.uri] = (
+                reference.identity,
+                content,
+                1,
+                edge.requirement_id,
+            )
+        else:
+            if content != prior[1]:
+                _error(
+                    "component_preparation.direct_interface_drift",
+                    "selected origins disagree on exact shared public-interface bytes",
+                )
+            interfaces[reference.identity.uri] = (
+                prior[0],
+                prior[1],
+                prior[2] + 1,
+                prior[3],
+            )
+    for identity, content, count, requirement in interfaces.values():
         segments.append(
             PromptSegmentInput(
                 ContextAuthorityKind.DIRECT_PUBLIC_INTERFACE,
-                provider.revision.identity,
-                f"direct public interface for requirement {edge.requirement_id}",
-                reference.identity,
-                snapshot.component_content(
-                    provider.revision.authoring_identity, reference
+                sources[identity.uri],
+                (
+                    f"direct public interface for requirement {requirement}"
+                    if count == 1
+                    else (
+                        f"direct public interface shared by {count} selected "
+                        "dependency requirements; canonical source representative"
+                    )
                 ),
+                identity,
+                content,
             )
         )
     return tuple(segments)

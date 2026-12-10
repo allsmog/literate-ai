@@ -95,6 +95,9 @@ litai render tree
 litai project validate
 litai project qualify plan
 litai project qualify apply
+litai project layout plan
+litai project layout apply
+litai project layout recover
 litai project lifecycle rebind-standard
 litai project documentation-update
 litai project documentation-review
@@ -104,8 +107,17 @@ litai project tracker inspect
 litai project peer-work
 litai project worktree location
 litai project worktree discover
+litai project worktree create
+litai project worktree enforce-placement
+litai project worktree audit
+litai project worktree migrate
+litai project worktree dispose
+litai project worktree authorize
+litai project worktree retire
+litai project worktree report
 litai project parent checkout
 litai project ci-plan
+litai project ci verify
 litai project guidance
 litai project mac-contract
 litai project adopt-original
@@ -114,6 +126,11 @@ litai project convert-stage advance
 litai project source-intelligence sync
 litai project source-intelligence check
 litai project identity migrate
+litai project native-child plan-add
+litai project native-child plan-revise
+litai project native-child apply
+litai project native-child status
+litai project native-child recover
 litai project retained-scope refresh
 litai project retained-harness readmit
 litai project retained-cargo check
@@ -209,6 +226,28 @@ litai spec refresh
 litai spec conformance
 litai spec coverage
 litai spec diff
+
+# Continuous upstream shadow qualification (ADR 0063)
+litai shadow plan
+litai shadow create
+litai shadow status
+litai shadow sync plan
+litai shadow sync apply
+litai shadow pr-plan
+litai shadow pr-capture
+litai shadow pr-status
+litai shadow pr-operations
+litai shadow pr-source-plan
+litai shadow pr-source-stage
+litai shadow pr-source-status
+litai shadow qualify plan
+litai shadow qualify apply
+litai shadow repair plan
+litai shadow repair apply
+litai shadow repair export-plan
+litai shadow repair export
+litai shadow reconcile accept
+litai shadow reconcile reject
 ```
 
 `litai run COMPONENT --entrypoint NAME` selects one surface of a previously built
@@ -523,7 +562,9 @@ root-integration acceptance still remain.
 | `doctor` | Inspect platform-resolved user paths, native host dependencies, and coding-CLI authentication without requiring a project or invoking a model. |
 | `status [--project PATH]` | Compose project authority, adopted conversion stage, Component locks, the current receipt, tracker state, host preflight, and the next operator verb in one versioned snapshot. |
 | `onboard create PATH [--from URL[#REVISION]] [--refine REQUEST] [--apply --acknowledge] [--expect-plan SHA256]` | Plan creation without writes, then revalidate and call the existing init mutator only after explicit acknowledgement. |
-| `onboard adopt PATH [--profile native\|convert] [--default-branch BRANCH] [--apply --acknowledge] [--expect-plan SHA256]` | Default native adoption creates a contained `litai/` profile, preserving native source/build/CI and establishing no build qualification. Explicit `--profile convert` selects detected Flavors, quarantine and retained runners at `wrapped`; conversion-only options include `--from`, `--root-plan` and `--run-baseline`. |
+| `onboard adopt PATH [--profile native\|convert] [--default-branch BRANCH] [--provider-delegate cursor] [--apply --acknowledge] [--expect-plan SHA256]` | Default native adoption creates a contained `litai/` profile, shows every external integration file before acknowledgement (none unless `--provider-delegate cursor` is chosen), preserves native source/build/CI in place, and establishes no build qualification. Explicit `--profile convert` quarantines existing root entries, installs root framework catalogs, and relocates retained source under `components/legacy-project-wrapper/implementation/` at `wrapped`; conversion-only options include `--from`, `--root-plan` and `--run-baseline`. |
+| `onboard remove PATH [--source COMMIT --only PATH ...] [--apply --acknowledge] [--expect-plan SHA256]` | Plan or stage removal of unchanged owned files from a committed minimal native profile without committing; preserves customized files, untracked files, unrelated staging and runtime caches, and lists any selected external delegate before acknowledgement. |
+| `project ci verify [PATH] --pr NUMBER` | Read the accepted base policy's configured native GitHub Actions jobs for an open same-repository PR. Refuse missing, skipped, failed, ambiguous or stale results; start no jobs and grant no merge or release authority. See [native adoption](getting-started.md). |
 | `init [PATH] [--from URL[#REVISION]] [--repository-fetch-total-seconds N] [--repository-fetch-no-progress-seconds N] [--repository-fetch-connect-seconds N]` | Create a canonical project, optionally inheriting a complete repository ancestor DAG under an explicit bounded fetch policy. |
 | `graph [--format text\|json\|mermaid\|dot\|svg] [--output PATH] [--kind KIND] [--provenance PROJECT] [--ownership local\|inherited] [--inheritance inheritable\|private] [--edge-kind KIND]` | Solve effective repository/catalog authority, reject cycles, filter a closed view, and export the provenance DAG. Repeat kind, provenance, and edge-kind filters for unions. |
 | `update [PATH] [--apply] [--adopt-added] [--take-upstream PATH] [--keep-local PATH] [--repository-fetch-*-seconds N]` | Plan or safely apply inherited-catalog and framework-scaffold changes while preserving local authority and reporting the selected bounded fetch policy. Repeat resolution flags only for explicitly reviewed inherited-catalog paths. |
@@ -541,8 +582,8 @@ root-integration acceptance still remain.
 | `video build MANIFEST --output DIR --font FILE [--narration recorded\|say\|espeak]` | Render a new MP4, embedded subtitles, SRT, VTT, and integrity receipt; see [instructional videos](instructional-videos.md). |
 | `video verify RECEIPT [--manifest MANIFEST]` | Verify media integrity, caption timing, and optionally current source identity. |
 | `skills evaluate CORPUS [--project PATH] [--fire-threshold N] [--fragile-threshold N]` | Run a synthetic prompt corpus against the real skill catalog and classify each outcome as correct/misroute/over_greedy/fragile_pass -- a behavioral check that a skill's own description would distinguish it, distinct from validate's structural checks. |
-| `catalog graph [--project PATH]` | Inspect the repository provenance DAG rooted at Literate AI. |
-| `catalog copy SOURCE ITEM [ITEM ...] [--project PATH]` | Copy selected Flavor, Skill, or Component catalog items from another Literate AI project. Exact Git commit pins fetch shallow ancestry and selected catalog directories, requesting blob filtering from the server; initialize only relevant submodules at the selected snapshot. Servers without filtering may transfer extra bytes. Provenance retains the resolved commit. |
+| `catalog graph [--project PATH]` | Inspect the repository provenance DAG rooted at Literate AI. For a declared contained layout, discovery from an application subdirectory resolves the catalog provenance under `litai/.literate`. |
+| `catalog copy SOURCE ITEM [ITEM ...] [--project PATH]` | Copy selected Flavor, Skill, or Component catalog items from another Literate AI project. Exact Git commit pins fetch shallow ancestry and selected catalog directories, requesting blob filtering from the server; initialize only relevant submodules at the selected snapshot. Servers without filtering may transfer extra bytes. Provenance retains the resolved commit. A declared contained source uses `litai/.literate` for its provenance and the existing catalog paths relative to the application. Copy validates contained ancestry and checks any selected import against its recorded file identities using portable paths. The destination uses the legacy root layout. |
 | `clean [--project PATH]` | Remove only the marked host-specific `OBJ_DIR`. |
 | `really-clean [--project PATH]` | Ensure marked `OBJ_DIR` and generated-source `BUILD_DIR` are absent. This also removes deliberately tracked or uncommitted entries beneath `BUILD_DIR`. |
 | `component migrate COMPONENT\|PROJECT [--check\|--diff]` | Non-destructively project legacy `component.json` into readable `component.md`; project mode is one preflighted transaction, preserves every legacy file, and never overwrites authored prose. |
@@ -553,12 +594,20 @@ root-integration acceptance still remain.
 | `project qualify apply COMPONENT --acknowledge-plan sha256:… --allow-host-execution [planning options] [--scratch-parent PATH] [--max-parallelism N] [--max-bytes N] [--recover-attempt KEY]` | Reopen and acknowledge the exact current authored plan before executing two or more clean all-node runs. Capture and replay bounded evidence, retire transaction-owned temporary runs, and atomically publish an authored reference. Private attempts and archives remain below the planned output root and are ignored by Git. Recovery verifies staged bytes under fresh current authority; it never deletes a directory from a saved path and refuses until earlier run resources are retired. A committed provider reference grants no importer permission. Ordinary retained Cargo receiving and genuine three-library diamond qualification remain tracked under #393. |
 | `project tracker inspect [PATH]` | Read Git remotes and name `gh` or `glab` plus issue/review/CI/land argv. Unknown hosts skip tracker work fail closed. |
 | `project lifecycle rebind-standard [PLAN] [--project PATH] [--registered-parent PATH] [--output FILE] [--apply --authorize-rebind]` | Plan an exact installed-wheel Standard first binding or update without mutation, or compare-and-swap an explicitly reviewed plan while preserving project-owned receipt authority and coordinating a registered parent. |
+| `project layout plan [--project PATH] [--migration] [--place-forward-skills \| --place-imported-catalogs] [--place-release-policy] [--rewrite-reference PATH]` | Inventory legacy and contained project placement. Use `--migration` in a retained legacy Git project to inspect the supported manifest and producer-record moves, held paths, and unresolved references. Review each proposed reference edit by repository-relative Markdown path. |
+| `project layout apply --project PATH --plan-identity SHA256 --acknowledge [--place-forward-skills \| --place-imported-catalogs] [--place-release-policy] [--rewrite-reference PATH]` | Apply the exact reviewed migration plan. Repeat the same reference approvals. The operation retains rollback data in the project's Git administration directory. |
+| `project layout recover --project APPLICATION_ROOT --plan-identity SHA256 --acknowledge` | Roll back a placement using exact original bytes, modes, and file identities. Recovery requires the application Git root and refuses changed or foreign files. |
+| `project native-child plan-add CHILD --selection FILE [--project PATH] [--output FILE]` | Inspect existing parent qualification and complete current child evidence, then plan an addition without building or registering the candidate. A saved plan must be outside the bound trees. |
+| `project native-child plan-revise ACTIVE_CHILD CHILD --selection FILE [--project PATH] [--output FILE]` | Plan switching active membership to a distinct qualified physical revision with the same logical Component identity and changed accepted intent. Preserve the original child tree. |
+| `project native-child apply PLAN --acknowledge PLAN_IDENTITY [--project PATH]` | Reopen the complete reviewed inputs and publish the registry and qualified conversion membership together. Missing or stale acknowledgement refuses. Policies requiring further execution refuse publication; no build, test receipt or consumer acceptance is manufactured. |
+| `project native-child status [PUBLICATION] [--plan-identity PLAN_IDENTITY] [--attempt HANDLE] [--project PATH]` | Inspect a retained operation and its current metadata without mutation. Discovery is bounded and requires unambiguous owned records. |
+| `project native-child recover PUBLICATION --acknowledge PLAN_IDENTITY --action finish\|rollback [--attempt HANDLE] [--project PATH]` | Resume an owned metadata transaction under fresh parent and child checks, or restore the original files. Foreign or mixed state remains unavailable to canonical readers until recovery succeeds. |
 | `project adopt-original [--project PATH] [--apply --acknowledge --expected-plan-identity SHA256]` | Review a validated canonical project's clean Git commit/tree and explicitly select original source authority with metadata-only writes. Preserve source layout; refuse stale plans, dirty or unsafe roots, existing evidence/authority and legacy conversion transitions. This grants no execution or release admission. |
 | `project convert-stage show [--project PATH]` | Read the canonical evidence-bound conversion authority state for an adopted project. |
 | `project convert-stage advance --to retained\|drafted\|qualified [--project PATH]` | Advance exactly one adjacent stage after independently verifying the current receipt or Component-promotion evidence. No command silently promotes a tree. |
 | `project retained-scope refresh [--project PATH] [--apply --acknowledge --expected-plan-identity SHA256]` | Review exact added/removed retained-source paths and input identities, then revalidate and rebind scope and receipt policy without changing source or historical conversion evidence. |
 | `project identity migrate --from-project-id OLD [--project PATH] [--apply --acknowledge --expected-plan-identity SHA256]` | Reconcile an explicitly authored new project ID with original-source conversion authority, preserving hash-linked rename history and requiring fresh qualification. |
-| `project retained-harness readmit [--project PATH] [--retain-stage STAGE_ID ...] [--apply --acknowledge --expected-plan-identity SHA256] [--worker-id ID] [--worker-config PATH] [--timeout-seconds N]` | Re-inspect a retained implementation while original source still owns release authority, including at the `retained` conversion stage. A repeated `--retain-stage` carries the exact named stage from the current admitted inventory when inspection cannot rediscover it; the stage IDs and complete records are part of the reviewed plan and must be repeated unchanged on apply. The command binds the selected worker, timeout, and supported pinned runtime-tool requirements into that plan, then qualifies the corrected direct commands and generated wrapper locally or on one exact POSIX SSH worker before atomically replacing inventory, baseline, parity, wrapper/shim authority, Component lock, and receipt policy. Prior lift-and-shift and conversion evidence and the current conversion stage remain immutable. Specification-authoritative projects fail closed. |
+| `project retained-harness readmit [--project PATH] [--retain-stage STAGE_ID ...] [--apply --acknowledge --expected-plan-identity SHA256] [--worker-id ID] [--worker-config PATH] [--timeout-seconds N]` | Re-inspect a retained implementation while original source still owns release authority, including at the `retained` conversion stage. A repeated `--retain-stage` carries the exact named stage from the current admitted inventory when inspection cannot rediscover it; the stage IDs and complete records are part of the reviewed plan and must be repeated unchanged on apply. The command binds the selected worker, timeout, and supported pinned runtime-tool requirements into that plan, then qualifies the corrected direct commands and generated wrapper locally or on one exact POSIX SSH worker before atomically updating inventory, baseline, parity, generated delegation wrapper, Component lock, and receipt policy. Existing authored shim authority is preserved byte-for-byte except for one recognized generated baseline-summary paragraph; the reviewed plan exposes that paragraph's before/after facts and all shim identities. Missing or ambiguous ownership, including a summary present only in a quoted example, refuses before qualification. The plan also pins referenced authored inputs; drift after review or during qualification/publication refuses without adopting or overwriting the changed inputs. Prior lift-and-shift and conversion evidence and the current conversion stage remain immutable. Specification-authoritative projects fail closed. |
 | `project retained-cargo check --binding PATH --plan PATH --gates PATH ...` | Verify reviewed Cargo bindings, current provider authority, an explicit local or HTTPS archive, and any present packages. Report missing packages without provisioning them. See [retained Cargo provisioning](retained-cargo.md) for required review and delivery inputs. |
 | `project retained-cargo materialize --binding PATH --plan PATH --gates PATH ...` | Verify the same authority and exclusively publish or reuse exact retained packages under the reviewed disposable paths. This command does not execute consumer gates or admit a receipt. |
 | `project retained-cargo admit --binding PATH --plan PATH --gates PATH --test-inventory PATH --retirement PATH --reviewer-review ID --reviewed-at TIMESTAMP --acknowledge-source-retirement --allow-host-execution ...` | Reverify and materialize the reviewed package set, run the exact consumer gates and tests, require an already-absent retired source tree, and return a canonical admission receipt without deleting source. |
@@ -568,6 +617,14 @@ root-integration acceptance still remain.
 | `project peer-work gc [--apply --authorize-delete]` | Plan safe local branch/worktree collection by default; apply only after exact-marker, PR, ancestry, protected-branch, and cleanliness checks pass. |
 | `project worktree location [PATH]` | Resolve the canonical repository-owned `.worktrees/` root from exact Git common-directory and registered-checkout custody. |
 | `project worktree discover [PATH] [--maximum-peer-entries N]` | Read-only classification of registered checkouts and immediate canonical-checkout peers using actual Git common-directory ownership. Defaults to 256 peer entries, with a hard ceiling of 4096 and one bounded observation deadline. Distinguishes independent repositories, external registrations, missing checkouts, and contradictory or unverifiable custody. Refuses observation drift; does not audit source/history/processes, authorize retirement, create directories, move checkouts, prune registration, or delete data. |
+| `project worktree create [PATH] --purpose NAME --ref REF [--branch NEW_BRANCH] [--detach]` | Atomically reserve and create a linked Git worktree strictly beneath the canonical `.worktrees/` root, ensuring `/.worktrees/` is excluded via `.git/info/exclude` without using temporary or peer directories. |
+| `project worktree enforce-placement [PATH] [--maximum-peer-entries N]` | Fail closed when legacy or unregistered peer-directory worktrees exist outside the canonical `.worktrees/` placement policy. |
+| `project worktree audit [PATH] --checkout DIR [--target-branch BRANCH] [--journal-root DIR]` | Perform a bounded, filter-free, double-observed semantic audit of one registered worktree (commits, ancestry/patch equivalence, staged/modified/untracked/ignored files, submodules, nested repos, locks, and active process/session custody). Grants no retirement authority. |
+| `project worktree migrate [PATH] --journal-root DIR [--target-branch BRANCH] [--maximum-peer-entries N] [--include-project-worktrees]` | Discover and audit legacy worktrees into a private, immutable, resumable journal strictly outside captured source trees and Git metadata without removing any directory. |
+| `project worktree dispose [PATH] --checkout DIR --journal-root DIR --decision retire\|defer\|keep --reviewer NAME --rationale TEXT [--dispositions-file FILE] [--retention-root DIR] [--target-branch BRANCH]` | Record a reviewed, digest-bound terminal disposition for one audited worktree. Verifies landed commits/files, copies retained items with SHA-256 verification outside the retiring worktree, and rejects trivial age/name-only rationales. Never retires independent clones or blocked worktrees. |
+| `project worktree authorize [PATH] --checkout DIR --journal-root DIR --actor NAME --reason TEXT --audit-identity SHA256 --disposition-identity SHA256` | Bind explicit operator removal authorization to exact audited and dispositioned identities. |
+| `project worktree retire [PATH] --checkout DIR --journal-root DIR` | Freshly revalidate the authorized worktree (refusing any concurrent drift, new lock, active process, or missing retained custody), perform non-force `git worktree remove`, verify post-removal absence and retained custody, and record the terminal outcome. Idempotent on resume. |
+| `project worktree report [PATH] --journal-root DIR [--no-redact] [--output FILE]` | Export a redacted (by default) per-worktree migration report summarizing removed, kept, deferred, pending, refused, failed, and report-only candidates and proving every removed worktree was revalidated with all useful state accounted for. |
 | `project parent checkout URL[#REVISION] [--project PATH] [--repository-fetch-*-seconds N]` | Clone or update a parent under `parents/<id>/` with submodules and Git LFS under the shared progress-aware Git deadline policy. Not lineage resolution. |
 | `project ci-plan [PATH] [--mode shard\|impact\|compose]` | Detect test frameworks and emit a fail-closed shard and impact-selection plan. Unavailable mechanisms are named; missing impact maps select the full suite. |
 | `project source-intelligence sync [PATH] [--binary COMMAND]` | Synchronize and verify the bounded project-local artifact for an explicitly configured external provider. |
@@ -577,7 +634,7 @@ root-integration acceptance still remain.
 | `project agent-entrypoints [PATH]` | Audit owned coding-agent delegates against the declared onboarding skill without writes; exit 1 reports missing, stale or unsafe entries requiring reviewed authored repair. |
 | `project parent-readme [PATH] [--apply] [--browser-url REPOSITORY=URL]` | Plan or reconcile root README links to validated direct parents using the installed framework runtime; preserve authored content and require explicit browser identity for local-only parents. |
 | `spec scxml-review CHART [--trace SIDECAR ...]` | Read-only bounded structural validation and supported-subset trace replay for one exact SCXML 1.0 chart and its explicit JSON sidecars. |
-| `project test-receipt promote-retained CANDIDATE --retained-project MANIFEST --retained-project-profile PROFILE --custody-root DIR --retained-receipt IDENTITY --promotion-evidence IDENTITY [--plan IDENTITY] [--target ID] [--worker ID] [--dry-run] [--project PATH]` | Re-verify one admitted original-source retained-project run (custody, current plan, inputs, policies, SBOM, test and acceptance observations) against the project's exact `test_receipt_policy` and write a finalized candidate for `project test-receipt update`. Promotion runs no build, test, acceptance, SDK, model or worker actions; only trusted bounded read-only metadata helpers may run. Current promotion is local-only: remote/imported evidence refuses until authenticated ingress exists. Reads remain bounded by the promotion read policy. Refuses stale plans, changed inputs or policy, tampered custody, skipped tests, a policy runner that is not the runner derived from the run (the message names it), the retained-harness suite, unsupplyable evidence kinds, and too few tests. |
+| `project test-receipt promote-retained CANDIDATE --retained-project MANIFEST --retained-project-profile PROFILE --custody-root DIR --retained-receipt IDENTITY --promotion-evidence IDENTITY [--plan IDENTITY] [--target ID] [--worker ID] [--dry-run] [--project PATH]` | Reopen one completed original-source retained-project run through the canonical readers and verify its live-captured promotion evidence, exact commands, observations, runner, current inputs, policies and SBOM. Execute nothing; write only an exclusively created finalized candidate after currentness checks. `--dry-run` creates no candidate, locks, caches or temporary files. Refuse missing facts, stale or changed authority, skipped tests, runner/suite mismatches, insufficient evidence/counts and required operational-cache evidence that the run cannot supply. Keep `project test-receipt update` as the separate admission step. |
 | `project test-receipt run-retained CANDIDATE [--project PATH] [--evidence PATH] [--worker-id ID] [--worker-config PATH] [--timeout-seconds N] [--known-failure-report PATH] [--harness-workspace-link DESTINATION=SOURCE ...]` | Execute a qualified converted project's exact admitted harness in a disposable authored-source copy and emit one outer-finalized candidate plus external run evidence. `local` remains controller-local; every other ID must select an exact configured POSIX SSH worker. Explicit Linux, macOS and FreeBSD SSH workers preserve their native OS identity; the receiver checks that OS and any configured CPU architecture before executing commands. Admitted `uv` stages and Ninja declarations in their evidence scripts require a native optional tool provider. The current provider requires Linux with an explicit `x86_64` or `amd64` CPU architecture and supplies pinned, digest-verified binaries without changing the worker installation. Unsupported OS/architecture combinations refuse before transfer, and receivers independently reject foreign tool archives. Source-only harnesses require no optional provider. External sibling projections remain local-only in this first remote slice. |
 | `project test-receipt update CANDIDATE [--project PATH]` | Atomically replace the configured receipt with an exact passing candidate. |
 | `project test-receipt check CANDIDATE [--project PATH]` | Require the configured receipt to equal an exact tested candidate. |
@@ -628,6 +685,28 @@ root-integration acceptance still remain.
 | `attest SOURCE --signer ID --machine ID --key FILE` | Sign the exact local source inventory. |
 | `skills [--skills-root DIR]` | List an explicit inverse-skill catalog, or packaged reviewed skills by default. |
 | `format CORPUS --id-prefix ID [--check\|--write]` | Preview canonical layered-spec formatting by default, check without mutation, or explicitly write canonical Markdown frontmatter and line endings. Supporting JSON remains byte-exact. |
+
+
+Before the authorized retained-project run, request `--retained-project-plan`
+to inspect the validated runner identity and schema when a test policy is present.
+For promotion, explicitly add `--retain-promotion-evidence` to the authorized live
+run and retain its returned `promotion_evidence` identity. Historical runs without
+those genuine captured facts cannot acquire them through promotion. No grant,
+reservation or live admission is reconstructed from saved records.
+
+Promotion capture and historical reads accept optional tighter
+`--promotion-maximum-metadata-bytes`, `--promotion-maximum-memory-bytes`,
+`--promotion-maximum-document-bytes`, `--promotion-maximum-payload-bytes`,
+`--promotion-max-closure-steps` and `--promotion-timeout-seconds` limits. The
+canonical ceilings remain 128 MiB metadata, 2 GiB accounted memory, 64 MiB per
+document, 8 GiB aggregate streamed payload, one million closure steps and 300
+seconds. Source/output manifests and auxiliary custody keep their existing,
+possibly tighter limits. These options grant no execution or new scope.
+
+Retained-project planning and promotion use strict read-only authority observation.
+A required source-intelligence provider without a supported pure-read path refuses
+before provider execution; an advisory provider remains unavailable and an off
+provider remains off. Ordinary provider synchronization keeps its existing behavior.
 
 
 For source-built SDK inputs, the explicit
@@ -850,6 +929,13 @@ then inspects again. Secret contents never appear in reports; only hash prefixes
 Align never deletes worker data; low disk points to `litai worker health` and
 `litai worker cleanup`.
 
+Local alignment files must be regular files of at most 64 MiB. Each capture has
+its own ten-second read deadline, including opening the source. A stalled source
+is reported as `source-timeout`; it never establishes alignment. Synchronization
+captures the source before preparing or backing up the worker destination and
+copies only that private capture. File contents are omitted from diagnostics.
+
+
 `BUILD_DIR` defaults to `generated/` beneath the project. `OBJ_DIR` defaults to
 `_build/` beneath the project. Export either to place its cache elsewhere; relative values remain
 project-relative. Explicit values travel through the lifecycle driver's allowlisted
@@ -1022,6 +1108,11 @@ the initial publication slice of [ADR 0058](../decisions/0058-hierarchical-retai
 rerender, recovery, per-unit joins, and native/browser qualification remain required
 work. The existing single-file HTML verification gate is unchanged.
 
+A successful initial publication retains its final native index signature in
+both the result and the original journal, alongside the content identity. That
+signature comes from an index snapshot checked against the live publisher; the
+retained JSON grants no ownership or permission for a later write.
+
 Use the same declaration with `--check` to reobserve an existing complete tree
 generation and its current source without writing source, output, cache or
 operator state. A current result returns exit zero; stale or unverifiable data
@@ -1031,6 +1122,113 @@ Source hashing preserves complete namespace and link checks without creating
 temporary payload files. A successful check grants no permission to rerender,
 recover, collect or replace an existing index. `--check` cannot accompany
 `--apply` or `--ack-plan`.
+
+Use `--publication-status` with the same root and declaration to verify a
+completed normal initial publication against its original private operator
+state. It requires the complete original intent and journal, unchanged final
+index signature, every original generation file and current source. The result
+contains read-only facts and grants no ownership or permission to write.
+Missing or replaced original evidence, source drift, extra index links and
+restored-byte metadata changes refuse while preserving retained state. This
+action accepts neither `--ack-plan` nor `--attempt`.
+
+After changing source, use `--rerender-plan` to inspect a proposed new generation
+against a completed normal initial publication. It reopens original publication
+evidence and independently captures the changed source, returning distinct old
+and current source identities plus a fresh plan identity. Planning changes no
+source, output or operator state, grants no write or collection permission, and
+accepts neither acknowledgement nor recovery-attempt flags. An unchanged source
+refuses. Rerender mutation remains pending; `--apply` continues to accept only
+initial publication plans.
+
+For an interrupted initial publication, use the same root and declaration with
+`--recovery-plan`. This read-only command requires the original private operator
+state, complete initial intent and journal, unchanged original output files and
+current source. It supports a fully staged generation or one moved before its
+index commit. The returned plan identity binds those observations and authorizes
+no write. Missing or partial evidence, foreign changes and an existing index
+refuse without cleanup. Finish a fresh recovery plan with `--recover --ack-plan SHA256_URI`. Recovery
+locks the original physical target, verifies the entire plan again, retains a
+new private recovery journal, and publishes the index exclusively after checking
+current source and original output. The original intent and journal stay intact.
+An attempt's index inode is journaled before commit. Foreign or concurrent files
+refuse without replacement. The finite retained-storage budget includes recovery
+evidence; at most 16 preserved attempts can exist for one initial target.
+If recovery stops before creating an index temporary, request and acknowledge a
+fresh recovery plan to retry; the previous attempt remains retained.
+
+Inspect a retained recovery attempt with `--recovery-status ATTEMPT`, using its
+32-character attempt identifier and the original root, declaration and operator
+state. Status reopens the complete original generation and current source, then
+joins the actual index inode and bytes to the retained recovery journal. It
+distinguishes an absent index, a pending temporary, an interrupted two-name link,
+a committed index without its final journal record, and a fully recorded commit.
+An incomplete final record is reported as incomplete; it cannot establish a
+completed commit. Completed publication also requires the recorded final index
+signature, so later metadata drift refuses even if bytes are restored. Foreign
+files and incomplete custody evidence refuse and remain preserved. Status writes
+nothing and cannot restore the former publisher's authorization.
+
+`--apply` still applies only a fresh initial publication plan. `--recover`,
+`--recovery-plan`, `--recovery-status`, `--apply` and `--check` are separate
+operations; only the two mutation operations accept `--ack-plan`.
+
+For an interrupted recovery that retains its index inode, inspect a separate
+continuation plan with `--recovery-plan --attempt ATTEMPT`. Its identity binds
+the current index signature and link count, retained temporary name, original
+generation/source evidence and every selected recovery journal record, including
+an incomplete final record. A pending index plans an exclusive link; a two-name
+link plans removal of its exact temporary name; an unrecorded commit plans
+verification and a completion record. Completed or absent indices refuse this
+plan. For an absent index after temporary cleanup, use the ordinary fresh
+recovery plan instead. This continuation plan is read-only and cannot serve as
+the earlier recovery acknowledgement. Finish it with
+`--recover --attempt ATTEMPT --ack-plan SHA256_URI`, using that fresh
+continuation plan's exact identity. The operation locks the original physical
+target, rechecks the complete plan and retains a new private intent and journal
+before changing output. It links a pending original index exclusively and moves
+its exact temporary into a private cleanup directory before verifying and
+removing that link. An existing committed index is preserved. The original and
+previous journals remain intact; retained intents and journals count against the
+finite storage budget and 16-attempt limit.
+
+Check the returned new attempt with `--recovery-status NEW_ATTEMPT`. This joins
+its original intent signature, complete journal and actual final index signature
+to fresh source/generation evidence. When cleanup stops after its directory identity was durably recorded, status
+also reports that directory's current signature and exact empty or single-file
+membership. It joins a quarantined index link to the original inode and accounts
+for both live names before checking the complete generation and current source.
+Reading this state performs no cleanup. Request a new replay plan with
+`--recovery-plan --attempt CONTINUATION_ATTEMPT`. Its distinct identity binds
+that continuation's actual retained intent and journal, the bootstrap recovery
+references, and the cleanup directory's current signature and membership. Its
+steps distinguish moving the original temporary, removing an already quarantined
+link, removing only an empty directory, and recording an already clean state.
+This plan authorizes no write and the earlier continuation mutator refuses it.
+Submit its exact identity with `--recover --attempt CONTINUATION_ATTEMPT
+--ack-plan REPLAY_PLAN_IDENTITY` to request a fresh cleanup operation. It takes
+the target lock, revalidates the plan and retains a new intent/journal before
+moving the original temporary or removing the exact recorded link/directory.
+An already absent directory requires only closing verification and a completion
+record; the index keeps its original inode and bytes. Original and predecessor
+evidence remains intact, with the same finite storage and 16-attempt limit.
+An unrecorded directory, copied directory, foreign member or substituted file
+refuses without authorizing deletion. Read the returned cleanup-replay attempt
+with `--recovery-status NEW_REPLAY_ATTEMPT`. Completed records bind the actual
+final index signature, complete generation and current source. An interrupted
+attempt reports only its complete prepared/reserved/staged prefix and any
+incomplete final record. Plan it with `--recovery-plan --attempt
+NEW_REPLAY_ATTEMPT`, then separately acknowledge that fresh identity with
+`--recover --attempt NEW_REPLAY_ATTEMPT --ack-plan NEW_PLAN_IDENTITY`.
+The selected intent and all predecessor journal references participate in the
+plan identity; changing partial evidence invalidates an earlier acknowledgement.
+The reader rejects cycles and charges each ancestor before reading it, within
+the same finite history, memory and retained-storage limits. Neither a status
+record nor a copied intent restores a publisher. Complete interruption/rollback
+qualification, rerendering and collection remain unfinished development work.
+`--attempt`
+accompanies `--recovery-plan` or `--recover`; only the latter accepts
+`--ack-plan`.
 
 To include tree artifacts in project verification, add `literate.tree-html.json`
 at the project root. Its declarations are the same versioned files used by
@@ -1469,9 +1667,13 @@ status.
 The target may be absent, empty, or contain only a regular
 `.git` directory and a regular root `README.md`; those repository-bootstrap entries are
 preserved byte-for-byte and are not claimed by the initialization baseline. Any other
-existing content fails before mutation unless you pass `litai init --convert`
-(inspect first with `--convert --plan`). Convert quarantines the live tree and
-wraps recorded operations; it is the adoption path, not a silent merge. Inverse
+existing content fails before mutation unless you adopt in place with
+`litai onboard adopt PATH` or explicitly opt into relocating conversion with
+`litai init --convert` (inspect first with `--convert --plan`, or use
+`litai onboard adopt PATH --profile convert`). Convert quarantines the live tree,
+installs root framework catalogs, and relocates the retained implementation under
+`components/legacy-project-wrapper/implementation/` to wrap recorded operations; it
+is the explicit conversion path, not a silent merge. Inverse
 `spec derive` remains a later authority-transfer tool. It creates no Component
 source or receipt file. Each direct-baseline and wrapper-parity command uses the same
 finite deadline; override the 1,800-second default with
@@ -1547,6 +1749,19 @@ ceiling. Connect may not exceed no-progress, and no-progress may not exceed tota
 Results identify the canonical policy plus per-field `framework-default`,
 `project-policy`, or `cli` provenance; this operational evidence does not change the
 exact repository-lineage identity.
+
+The lineage provider reuses a locally available full commit object from
+`OBJ_DIR/repository-lineage` for an exact pinned revision. Mutable branches and
+tags still refresh, and a missing commit uses the bounded fetch policy above.
+Project and catalog identity checks still run; missing authority or catalog
+content refuses. A different object directory selects a different cache.
+Local object reads disable replacement and implicit transport. Reuse requires
+a direct object store without redirected backing files, borrowed objects,
+partial-clone configuration or delegated configuration. Its no-follow object
+metadata inventory is bounded to 131,072 entries; packed object contents are not
+expanded for that count. Unsafe or unsupported inputs report
+`repository_lineage.cache_unsafe`. Selecting a fresh object directory permits
+ordinary bounded reconstruction without changing project authority.
 
 `litai update [PATH]` is an initialized-project migration planner. Planning is always
 read-only; writing requires an explicit flag. It reads the canonical initialization
@@ -1668,6 +1883,103 @@ child definition. Apply coordinates both files under the registry lock, retains 
 before/after metadata as history, and rolls back both if validation or retention fails.
 An uncoordinated registered-child rebind refuses. Concurrent metadata changes are never
 silently registered or overwritten during rollback.
+
+#### Qualified child addition and revision
+
+`project native-child` implements the accepted designs in
+[ADR 0062](../decisions/0062-qualified-native-child-addition.md) and
+[ADR 0066](../decisions/0066-qualified-native-child-revision.md) for adding or
+revising independently qualified native children under an already-qualified
+retained parent.
+
+The retained parent must already be qualified with a current retained-harness
+receipt and canonical wrapper lock. Original-source-authoritative `retained`
+parents remain explicitly unsupported; the CLI refuses them with
+`native_child.parent_unqualified` without escalating parent authority or
+editing the registry directly. Every active child and the candidate must have
+current independently qualified Component evidence. Select each Component's
+actual current provider, target, qualification profile, model and Flavors
+explicitly:
+
+```json
+{
+  "schema": "literate-ai/native-child-qualification-selection@1",
+  "components": [
+    {
+      "project": ".literate/native-projects/a",
+      "component": "components/library",
+      "target": "host",
+      "provider": "codex",
+      "profile": "qualification.json",
+      "model": null,
+      "flavors": []
+    },
+    {
+      "project": ".literate/native-projects/b",
+      "component": "components/library",
+      "target": "host",
+      "provider": "codex",
+      "profile": "qualification.json",
+      "model": null,
+      "flavors": []
+    }
+  ],
+  "limits": {}
+}
+```
+
+Profile and Component paths are relative to their child. Repeat entries for every
+qualified Component; selection must cover exactly the full active membership and
+candidate. Capture includes ignored and untracked child files under finite budgets;
+exceeding a budget refuses the plan rather than omitting files. Plans bind these
+physical trees as well as their reopened locks, verifier, policy and evidence.
+
+```console
+litai project native-child plan-add .literate/native-projects/b \
+  --project PARENT --selection selection.json --output /outside/parent/add.json
+# Review the complete plan, including renewal.required_work and identity.
+litai project native-child apply /outside/parent/add.json \
+  --project PARENT --acknowledge PLAN_ID
+litai project native-child status PUBLICATION_ID --project PARENT --attempt ATTEMPT
+litai project native-child status --project PARENT --plan-identity PLAN_ID
+```
+
+Revision uses `plan-revise ACTIVE_CHILD CANDIDATE` with the same options. Its
+selection also includes the old active tree. The candidate must preserve logical
+project identity and Component coordinates at a distinct direct physical path,
+with changed accepted intent (including reviewed public contract changes) and
+independent new qualification runs. Both trees remain intact. Store the
+publication identity and attempt handle from the result. If apply stops before
+returning its handle, `status --project PARENT` discovers the owned pending
+operation. After completion, `--plan-identity PLAN_ID` finds its retained record
+through a bounded scan of at most 4,096 attempts. Repeating apply with the same
+reviewed plan finishes its owned pending publication or verifies its completed
+result without replaying writes. A rolled-back operation requires a fresh plan
+before another apply.
+
+```console
+litai project native-child recover PUBLICATION_ID --project PARENT \
+  --attempt ATTEMPT --acknowledge PLAN_ID --action finish
+# Choose --action rollback instead to restore an incomplete attempt's old state.
+```
+
+Apply reopens the complete plan under the parent lock before activation. Recovery
+reopens the retained full plan and current evidence before each move, then verifies
+the complete parent through normal readers. Incomplete publication blocks ordinary
+registry, conversion and receipt readers. Recovery preserves foreign changes and
+refuses ambiguous custody; a completed transition cannot be reversed by recovery.
+A repeated recovery of the same completed outcome verifies the current state
+without replaying writes. Inspection refuses if a later transition replaced its
+bound metadata, and rechecks journal custody after reopening qualification.
+Corrupt, ambiguous and incomplete unactivated attempts require operator review;
+discovery preserves them and does not turn staging into an active publication.
+The journal alone never establishes current qualification.
+
+Only the built-in retained-harness policy currently supports receipt-preserving
+membership composition. Other policies report required renewed execution in the
+plan and refuse apply before publication. Parent-local promoted Components are
+currently unsupported. Publication preserves the actual retained receipt; consumer
+behavior, fresh application acceptance and release authorization remain separate.
 
 For a custom (non-Standard) receipt suite, rebind preserves its suite ID/version,
 required evidence kinds, and minimum test count. An independent harness runner stays
@@ -2159,6 +2471,22 @@ litai project convert-stage advance --to retained --project .
 litai status --project .
 ```
 
+The retained receipt producer reads its inventory, baseline, parity, and
+lift-and-shift records from the selected framework directory's `.literate/`
+directory. In a partially placed legacy project that declares `litai/`, it
+still resolves the existing wrapper, retained implementation, and configured
+receipt path from the application root. An old root copy cannot supply a missing
+record. A declared retained layout still requires its own transition and
+requalification before legacy receipt production can proceed.
+
+A framework-directory change updates project authority. Renew the reviewed
+documentation and use the retained receipt producer to earn current evidence
+from the unchanged native commands. The prior receipt stays stale until the
+normal publication step. Component lock renewal, catalog provenance and update
+bases, scope refresh and readmission, shared host references, cache coordinates,
+and a recoverable migration transaction have separate owners. There is no
+public writer for canonical relocation.
+
 Failures preserve the harness's 8,192-character combined diagnostic budget through
 the CLI, plus a bounded headline allowance. Reported ENOSPC, disk-full and quota
 errors are prioritized ahead of ordinary output; both stream tails remain visible.
@@ -2381,6 +2709,60 @@ The command supports wrapped, retained and drafted converted projects. It refuse
 original-unconverted and specification-qualified authority. After migration,
 refresh retained membership below and run/adopt a fresh retained receipt under
 the new project identity. The rename itself never proves qualification.
+
+### Place retained legacy project metadata
+
+Run the read-only migration plan from the application root or a subdirectory.
+The supported migration places the canonical manifest and recognized retained
+producer records under `litai/`. Native commands still resolve from the
+application root. Review the plan's `held` and `remaining` entries for catalog
+and documentation references, evidence renewal, and paths that need an
+ownership decision. The result reports whether placement is complete.
+
+An ordinary inline Markdown link to a moved file requires explicit approval
+before the migration may rewrite it. Use the same repository-relative
+`--rewrite-reference` values to plan and apply. Shared root integrations and
+native implementation remain under their existing owners.
+
+```sh
+litai project layout plan --migration --project PATH
+litai project layout plan --migration --project PATH --rewrite-reference docs/user/project-layout.md
+litai project layout apply --project PATH --plan-identity sha256:REVIEWED_DIGEST --acknowledge --rewrite-reference docs/user/project-layout.md
+```
+
+Use `--place-forward-skills` with the migration plan and apply to also place
+specification-to-source Skill files owned by the recorded upstream imports.
+Review the exact destinations in `forward_skill_placements`. The migration keeps
+imported contents and source identities while updating their physical catalog
+and update coordinates. Existing typed Skill references select their recorded
+contained files. A competing old-root copy or mixed import owner blocks
+selection. Local-only Skills and host-managed files remain where they are.
+
+Use `--place-imported-catalogs` to include imported Agent Skills,
+source-to-specification Skills, Flavors, Components, samples, workflows, and
+routing files in the same transaction. Review
+`catalog_placements` for the exact destinations and `catalog_placement_blockers`
+for files with known literal commands or host references. Use
+`--rewrite-reference` to approve exact catalog-path edits in root onboarding
+and project documentation. Select the same paths for plan and apply. Imported
+authoring retains its original logical references and bytes.
+
+Use `--place-release-policy` to move an explicitly selected converted project's
+`literate.release.json` into `litai/`. The policy keeps its bytes and identity.
+Release planning binds the effective manifest and sample Component coordinates
+and requires a new plan after placement. Host changelog and release engineer
+files retain their application paths. Native bootstrap projects keep release
+execution with native tooling.
+
+After an interruption, use `project layout recover` from the application Git
+root with the same reviewed digest. If recovery reports a conflict, inspect the
+named changed file and retained Git journal before retrying. The placement writer
+requires an exclusive same-filesystem rename on a supported POSIX host.
+
+Refresh retained scope and earn a new native test receipt after placement.
+Verification reports the current authority and receipt gates. During partial
+placement, update reports root template additions and dependent Markdown changes
+that need a contained destination under `layout-pending`.
 
 ### Refreshing retained source membership
 
@@ -2924,6 +3306,48 @@ DNS, connection refusal, timeout, unknown/changed host keys and authentication f
 remain distinct. One failure never suppresses peer results. A nonzero exit status means
 at least one worker failed or was unsupported. Tests do not alter host-key policy,
 install credentials, mutate workspaces, or publish hardware observations.
+
+### Shadow qualification (`litai shadow`)
+
+`litai shadow` continuously qualifies an existing upstream Git repository through a
+separate Literate AI shadow repository without converting or mutating the upstream
+checkout (see [ADR 0063](../decisions/0063-continuous-upstream-shadow-qualification.md)).
+
+- **Custody and synchronization:** `litai shadow plan` and `create` bind a local
+  upstream checkout, its forge identity, and explicit branch refs into a versioned
+  shadow registry (`.literate-shadow/registry.json`), bounded source bundle, and
+  restart-safe sync journal. `litai shadow sync plan` / `apply` advance tracked
+  branches (with optional `--add-branch`, `--remote`, and `--resume`).
+- **PR lanes and staging:** `litai shadow pr-plan`, `pr-capture`, `pr-status`,
+  `pr-operations`, `pr-source-plan`, `pr-source-stage`, and `pr-source-status`
+  custody exact GitHub pull-request base and head commits in isolated bare lanes
+  and verify staged source inventories without executing untrusted upstream code.
+- **Mapped lifecycle qualification:** `litai shadow qualify plan` / `apply` map
+  declared upstream operations (`build`, `test`, `execute`, `accept`, `package`,
+  `retained-harness`) into isolated credential-stripped attempts, enforce
+  containment policy (`--require-isolation process-limited|os-sandboxed`), report
+  unsupported stages or unbound requirements as explicit gaps (never claiming
+  `admitted_green` on partial runs), refuse incomplete green results (empty test
+  inventories, unexplained skips, missing outputs, or failed acceptance oracles),
+  and classify failures deterministically (`code_defect`, `test_defect`,
+  `environment_failure`, `timeout`, `nondeterminism`, `projection_defect`,
+  `incomplete_green`, `unsupported_operation`) with optional `--base-branch`
+  head-vs-base regression attribution.
+- **Targeted shadow repair and upstream-layout export:** `litai shadow repair plan`
+  / `apply` test targeted fixes for repair-eligible findings in isolated shadow
+  lanes while refusing test-weakening edits and stale base digests. `litai shadow
+  repair export-plan` / `export` inverse-map the repair back to upstream layout,
+  three-way rebase onto the live upstream target branch in a fresh isolated Git
+  checkout (reporting conflict files on drift), and rerun actual upstream gates
+  without modifying the operator's upstream working tree.
+- **Outcome reconciliation and unified status:** `litai shadow reconcile accept`
+  verifies exact or squashed/adapted upstream merges via synchronized content and
+  fresh execution to prevent duplicate repair. `litai shadow reconcile reject`
+  retains rejection rationale, links, and optional local divergence, and when
+  `--upstream-claims-green` is given contests incomplete or invalid upstream
+  green-test claims instead of dismissing findings. `litai shadow status` exposes
+  the unified read-only summary across all verified lifecycle buckets without
+  restoring live admission from JSON alone.
 
 ### Standard lifecycle parallelism
 

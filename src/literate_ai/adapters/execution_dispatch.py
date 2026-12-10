@@ -393,17 +393,29 @@ class SshExecutionDispatcher:
                 worker,
                 request,
                 self.environment,
-            ) as deadline:
-                return _validated_result(
+            ) as lease:
+                result = _validated_result(
                     worker,
                     request,
                     self.handler.execute(
                         worker,
                         request,
                         cwd=working_directory,
-                        deadline_monotonic=deadline,
+                        deadline_monotonic=lease.deadline_monotonic,
                     ),
                 )
+                if (
+                    result.evidence_manifest is not None
+                    or result.evidence_reference is not None
+                ) and result.custody_receipt is None:
+                    raise ExecutionDispatchAdapterError(
+                        "execution.managed_custody_receipt_missing",
+                        "managed worker evidence requires a verified custody "
+                        "receipt before completing dispatch",
+                    )
+                if result.custody_receipt is not None:
+                    lease.record_custody_receipt(result.custody_receipt)
+                return result
         return _validated_result(
             worker,
             request,

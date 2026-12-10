@@ -106,6 +106,7 @@ _TOP_LEVEL_COMMANDS = frozenset(
         "prompt",
         "flavor",
         "design",
+        "shadow",
         "video",
     }
 )
@@ -114,7 +115,7 @@ SDLC catalog (verbs unchanged; grouped for flow):
 
   Adopt / template
     litai doctor
-    litai onboard create | adopt
+    litai onboard create | adopt | remove
     litai onboard orchestrate plan | check | initialize
     litai onboard orchestrate refresh plan | check | apply
     litai status
@@ -148,6 +149,7 @@ SDLC catalog (verbs unchanged; grouped for flow):
     litai graph [show | rebalance]
     litai project validate | documentation-update | documentation-review
     litai project agent-entrypoints [PATH]
+    litai project layout plan [--project PATH]
     litai project tracker inspect | peer-work | parent checkout | ci-plan
     litai project retained-cargo check | materialize | admit
     litai project test-receipt run-retained | promote-retained | update | check
@@ -159,6 +161,12 @@ SDLC catalog (verbs unchanged; grouped for flow):
     litai component migrate
     litai learn
     litai design refine | explain | accept
+    litai shadow plan | create | pr-plan | pr-capture | pr-status | status
+    litai shadow pr-operations | pr-source-plan | pr-source-stage | pr-source-status
+    litai shadow sync plan | apply
+    litai shadow qualify plan | apply
+    litai shadow repair plan | apply | export-plan | export
+    litai shadow reconcile accept | reject
 
   Operator
     litai config paths | migrate [--apply]
@@ -243,6 +251,10 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         from .design import design_from_args
 
         return design_from_args(args)
+    if args.command == "shadow":
+        from .shadow import shadow_from_args
+
+        return shadow_from_args(args), 0
     if args.command == "release":
         from .release import release_from_args
 
@@ -377,7 +389,9 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             parent_checkout_from_args,
             parent_readme_from_args,
             project_ci_plan_from_args,
+            project_ci_verify_from_args,
             project_guidance_from_args,
+            project_layout_from_args,
             project_lifecycle_from_args,
             project_peer_work_from_args,
             project_source_intelligence_from_args,
@@ -392,10 +406,22 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         if args.project_command == "agent-entrypoints":
             report = agent_entrypoints_from_args(args)
             return report, 0 if report["ready"] else 1
+        if args.project_command == "layout":
+            report = project_layout_from_args(args)
+            if args.layout_command != "plan" or args.migration:
+                return report, 0
+            return report, 0 if report["planning_complete"] else 1
         if args.project_command == "ci-plan":
             return project_ci_plan_from_args(args), 0
+        if args.project_command == "ci":
+            report = project_ci_verify_from_args(args)
+            return report, 0 if report["observation_status"] == "verified" else 1
         if args.project_command == "guidance":
             return project_guidance_from_args(args), 0
+        if args.project_command == "native-child":
+            from .native_child import native_child_from_args
+
+            return native_child_from_args(args), 0
         if args.project_command == "lifecycle":
             return project_lifecycle_from_args(args), 0
         if args.project_command == "source-intelligence":
@@ -519,15 +545,18 @@ def _add_retained_project_arguments(parser, *, execution_options=False) -> None:
         help="validate retained project and inputs read-only; grants no admission",
     )
     parser.add_argument(
+        "--retain-promotion-evidence",
+        action="store_true",
+        help=(
+            "capture additive historical receipt-promotion facts "
+            "during the authorized live run"
+        ),
+    )
+    parser.add_argument(
         "--authorize-retained-project",
         help="exact reviewed retained-project plan identity",
     )
     if execution_options:
-        parser.add_argument(
-            "--retain-promotion-evidence",
-            action="store_true",
-            help="capture complete promotion assertions during this authorized run",
-        )
         _promotion_budget_arguments(parser)
         parser.add_argument(
             "--allow-host-execution",
@@ -546,16 +575,18 @@ def _parser() -> JsonArgumentParser:
     from .flavor import add_flavor_parser
     from .package import add_package_parser
     from .release import add_release_parser
+    from .shadow import add_shadow_parser
 
     parser = JsonArgumentParser(
         prog="litai",
         description=(
             "Release-engineering and SDLC harness for specification-led software. "
-            "Front door: litai doctor, litai onboard create, and litai onboard "
-            "adopt; then the evidence-gated dev workflow (status, verify, lock, plan, "
-            "rebuild) and versioned release. Build-system Flavors may delegate "
-            "native work to Bazel, Buck, CMake, or another authorized driver "
-            "without making that build tool the specification authority."
+            "Front door: litai doctor, litai onboard create, litai onboard adopt "
+            "(native in-place by default; --profile convert for explicit conversion), "
+            "and litai onboard remove; then the evidence-gated dev workflow (status, "
+            "verify, lock, plan, rebuild) and versioned release. Build-system Flavors "
+            "may delegate native work to Bazel, Buck, CMake, or another authorized "
+            "driver without making that build tool the specification authority."
         ),
         epilog=_CLI_CATALOG_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -697,7 +728,11 @@ def _parser() -> JsonArgumentParser:
         "create", help="plan or create a new canonical project"
     )
     onboard_adopt = onboard_commands.add_parser(
-        "adopt", help="plan or adopt an existing source tree"
+        "adopt",
+        help=(
+            "plan or adopt an existing source tree "
+            "(native in-place by default; --profile convert for explicit conversion)"
+        ),
     )
     onboard_remove = onboard_commands.add_parser(
         "remove", help="plan or stage removal of a committed minimal native profile"
@@ -747,6 +782,8 @@ def _parser() -> JsonArgumentParser:
         "--refine", metavar="REQUEST", help="refine this mission Markdown before apply"
     )
     onboard_adopt.add_argument("--default-branch")
+    onboard_adopt.add_argument("--implementation-directory")
+    onboard_adopt.add_argument("--wrapper-component")
     onboard_adopt.add_argument(
         "--profile",
         dest="adoption_profile",
@@ -771,6 +808,7 @@ def _parser() -> JsonArgumentParser:
     onboard_adopt.add_argument("--baseline-diagnostic-chars", type=int)
     onboard_adopt.add_argument("--harness-workspace-link", action="append", default=[])
     add_design_parser(commands)
+    add_shadow_parser(commands)
     add_release_parser(commands)
     add_package_parser(commands)
     add_flavor_parser(commands)
@@ -1574,8 +1612,10 @@ def _parser() -> JsonArgumentParser:
         help="plan a bounded directory metadata view, or apply its initial plan",
         description=(
             "Read-only by default. Initial publication requires --apply and the "
-            "exact current --ack-plan identity. Existing output and interrupted "
-            "namespaces refuse; rerender and recovery are not authorized here."
+            "exact current --ack-plan identity. Use --check for published output "
+            "or --recovery-plan to inspect an interrupted initial publication. "
+            "Recovery planning grants no publication permission. Finish a fresh "
+            "recovery plan with --recover and its exact --ack-plan identity."
         ),
     )
     render_tree.add_argument("--root", default=".", help="physical source project root")
@@ -1590,6 +1630,36 @@ def _parser() -> JsonArgumentParser:
         "--check",
         action="store_true",
         help="check complete existing pages and current source without writing files",
+    )
+    render_tree_actions.add_argument(
+        "--recovery-plan",
+        action="store_true",
+        help="plan recovery from complete original evidence without writing files",
+    )
+    render_tree_actions.add_argument(
+        "--recover",
+        action="store_true",
+        help="finish initial publication using an acknowledged fresh recovery plan",
+    )
+    render_tree_actions.add_argument(
+        "--recovery-status",
+        metavar="ATTEMPT",
+        help="verify a retained recovery attempt and its actual files without writing",
+    )
+    render_tree_actions.add_argument(
+        "--publication-status",
+        action="store_true",
+        help="verify completed initial publication against original private evidence",
+    )
+    render_tree_actions.add_argument(
+        "--rerender-plan",
+        action="store_true",
+        help="plan a new generation from changed source and verified publication",
+    )
+    render_tree.add_argument(
+        "--attempt",
+        metavar="ATTEMPT",
+        help="select a retained recovery index for --recovery-plan or --recover",
     )
     render_tree.add_argument(
         "--ack-plan", help="exact sha256 identity of the current full read-only plan"
@@ -2060,6 +2130,31 @@ def _parser() -> JsonArgumentParser:
             qualify.add_argument("--max-bytes", type=int, default=256 * 1024 * 1024)
     project_validate = project_commands.add_parser("validate")
     project_validate.add_argument("path", nargs="?", default=".")
+    project_layout = project_commands.add_parser(
+        "layout", help="plan or apply acknowledged legacy framework placement"
+    )
+    layout_commands = project_layout.add_subparsers(
+        dest="layout_command", required=True, parser_class=JsonArgumentParser
+    )
+    layout_plan = layout_commands.add_parser("plan")
+    layout_plan.add_argument("--project", default=".")
+    layout_plan.add_argument("--migration", action="store_true")
+    layout_plan.add_argument("--place-forward-skills", action="store_true")
+    layout_plan.add_argument("--place-imported-catalogs", action="store_true")
+    layout_plan.add_argument("--place-release-policy", action="store_true")
+    layout_plan.add_argument("--rewrite-reference", action="append", default=[])
+    for operation in ("apply", "recover"):
+        layout_action = layout_commands.add_parser(operation)
+        layout_action.add_argument("--project", default=".")
+        layout_action.add_argument("--plan-identity", required=True)
+        layout_action.add_argument("--acknowledge", action="store_true")
+        if operation == "apply":
+            layout_action.add_argument("--place-forward-skills", action="store_true")
+            layout_action.add_argument("--place-imported-catalogs", action="store_true")
+            layout_action.add_argument("--place-release-policy", action="store_true")
+            layout_action.add_argument(
+                "--rewrite-reference", action="append", default=[]
+            )
     project_guidance = project_commands.add_parser(
         "guidance", help="project configured policy for one repository operation"
     )
@@ -2069,6 +2164,49 @@ def _parser() -> JsonArgumentParser:
         choices=("develop", "land", "release", "backport", "gc", "issue-close"),
     )
     project_guidance.add_argument("path", nargs="?", default=".")
+    native_child = project_commands.add_parser(
+        "native-child", help="plan and publish qualified native child membership"
+    )
+    child_commands = native_child.add_subparsers(
+        dest="native_child_command", required=True, parser_class=JsonArgumentParser
+    )
+    for operation in ("plan-add", "plan-revise"):
+        child_plan = child_commands.add_parser(operation)
+        if operation == "plan-revise":
+            child_plan.add_argument("active_child")
+        child_plan.add_argument("child")
+        child_plan.add_argument("--project", default=".")
+        child_plan.add_argument(
+            "--selection",
+            required=True,
+            help="current per-child qualification profile/provider selections",
+        )
+        child_plan.add_argument(
+            "--output", help="new plan file outside the bound project trees"
+        )
+    child_apply = child_commands.add_parser("apply")
+    child_apply.add_argument("plan")
+    child_apply.add_argument("--project", default=".")
+    child_apply.add_argument("--acknowledge", required=True)
+    for operation in ("status", "recover"):
+        child_operation = child_commands.add_parser(operation)
+        if operation == "status":
+            child_operation.add_argument("publication", nargs="?")
+            child_operation.add_argument(
+                "--plan-identity",
+                help="discover the retained operation for an exact plan",
+            )
+        else:
+            child_operation.add_argument("publication")
+        child_operation.add_argument("--project", default=".")
+        child_operation.add_argument(
+            "--attempt", help="retained attempt handle, including after completion"
+        )
+        if operation == "recover":
+            child_operation.add_argument("--acknowledge", required=True)
+            child_operation.add_argument(
+                "--action", required=True, choices=("finish", "rollback")
+            )
     project_lifecycle = project_commands.add_parser(
         "lifecycle",
         help="review and update project lifecycle authority",
@@ -2106,6 +2244,13 @@ def _parser() -> JsonArgumentParser:
         action="store_true",
         help="authorize changing Standard lifecycle and receipt-policy authority",
     )
+    project_ci = project_commands.add_parser(
+        "ci", help="observe the native CI contract without running or promoting code"
+    )
+    project_ci_commands = project_ci.add_subparsers(dest="ci_command", required=True)
+    project_ci_verify = project_ci_commands.add_parser("verify")
+    project_ci_verify.add_argument("path", nargs="?", default=".")
+    project_ci_verify.add_argument("--pr", type=int, required=True)
     project_ci_plan = project_commands.add_parser(
         "ci-plan",
         help="detect test frameworks and emit a fail-closed shard/impact plan",
@@ -2217,7 +2362,7 @@ def _parser() -> JsonArgumentParser:
     project_peer_work.add_argument("--authorize-delete", action="store_true")
     project_worktree = project_commands.add_parser(
         "worktree",
-        help="resolve worktree placement or discover ownership without mutation",
+        help="manage canonical .worktrees/ placement and audited legacy retirement",
     )
     project_worktree_commands = project_worktree.add_subparsers(
         dest="worktree_action",
@@ -2237,6 +2382,90 @@ def _parser() -> JsonArgumentParser:
         default=256,
         help="maximum immediate parent entries to inspect (1–4096; default 256)",
     )
+    project_worktree_create = project_worktree_commands.add_parser(
+        "create",
+        help="create a linked Git worktree under the canonical .worktrees/ root",
+    )
+    project_worktree_create.add_argument("path", nargs="?", default=".")
+    project_worktree_create.add_argument("--purpose", required=True)
+    project_worktree_create.add_argument("--ref", required=True)
+    project_worktree_create.add_argument("--branch")
+    project_worktree_create.add_argument("--detach", action="store_true")
+    project_worktree_enforce = project_worktree_commands.add_parser(
+        "enforce-placement",
+        help="fail closed if legacy or unregistered peer-directory worktrees exist",
+    )
+    project_worktree_enforce.add_argument("path", nargs="?", default=".")
+    project_worktree_enforce.add_argument(
+        "--maximum-peer-entries",
+        type=int,
+        default=256,
+    )
+    project_worktree_audit = project_worktree_commands.add_parser(
+        "audit",
+        help="run a bounded, filter-free semantic audit of one registered worktree",
+    )
+    project_worktree_audit.add_argument("path", nargs="?", default=".")
+    project_worktree_audit.add_argument("--checkout", required=True)
+    project_worktree_audit.add_argument("--target-branch")
+    project_worktree_audit.add_argument("--journal-root")
+    project_worktree_migrate = project_worktree_commands.add_parser(
+        "migrate",
+        help="discover and audit legacy worktrees into a resumable migration journal",
+    )
+    project_worktree_migrate.add_argument("path", nargs="?", default=".")
+    project_worktree_migrate.add_argument("--journal-root", required=True)
+    project_worktree_migrate.add_argument("--target-branch")
+    project_worktree_migrate.add_argument(
+        "--maximum-peer-entries",
+        type=int,
+        default=256,
+    )
+    project_worktree_migrate.add_argument(
+        "--include-project-worktrees",
+        action="store_true",
+    )
+    project_worktree_dispose = project_worktree_commands.add_parser(
+        "dispose",
+        help="record a reviewed, digest-bound disposition for one audited worktree",
+    )
+    project_worktree_dispose.add_argument("path", nargs="?", default=".")
+    project_worktree_dispose.add_argument("--checkout", required=True)
+    project_worktree_dispose.add_argument("--journal-root", required=True)
+    project_worktree_dispose.add_argument(
+        "--decision", required=True, choices=("retire", "defer", "keep")
+    )
+    project_worktree_dispose.add_argument("--reviewer", required=True)
+    project_worktree_dispose.add_argument("--rationale", required=True)
+    project_worktree_dispose.add_argument("--dispositions-file")
+    project_worktree_dispose.add_argument("--retention-root")
+    project_worktree_dispose.add_argument("--target-branch")
+    project_worktree_authorize = project_worktree_commands.add_parser(
+        "authorize",
+        help="authorize removal bound to exact audit and disposition identities",
+    )
+    project_worktree_authorize.add_argument("path", nargs="?", default=".")
+    project_worktree_authorize.add_argument("--checkout", required=True)
+    project_worktree_authorize.add_argument("--journal-root", required=True)
+    project_worktree_authorize.add_argument("--actor", required=True)
+    project_worktree_authorize.add_argument("--reason", required=True)
+    project_worktree_authorize.add_argument("--audit-identity", required=True)
+    project_worktree_authorize.add_argument("--disposition-identity", required=True)
+    project_worktree_retire = project_worktree_commands.add_parser(
+        "retire",
+        help="revalidate and remove one explicitly authorized worktree without --force",
+    )
+    project_worktree_retire.add_argument("path", nargs="?", default=".")
+    project_worktree_retire.add_argument("--checkout", required=True)
+    project_worktree_retire.add_argument("--journal-root", required=True)
+    project_worktree_report = project_worktree_commands.add_parser(
+        "report",
+        help="export a redacted per-worktree migration report from the journal",
+    )
+    project_worktree_report.add_argument("path", nargs="?", default=".")
+    project_worktree_report.add_argument("--journal-root", required=True)
+    project_worktree_report.add_argument("--no-redact", action="store_true")
+    project_worktree_report.add_argument("--output")
     project_tracker = project_commands.add_parser(
         "tracker",
         help="classify the issue tracker from Git remotes and name gh or glab",
@@ -2396,6 +2625,26 @@ def _parser() -> JsonArgumentParser:
                 "--acknowledge-source-retirement", action="store_true"
             )
             retained.add_argument("--timeout-seconds", type=int, default=900)
+            retained.add_argument(
+                "--registry-source",
+                action="append",
+                default=[],
+                metavar="NAME=URL",
+                help="reviewed Cargo sparse/alternate registry source for v2",
+            )
+            retained.add_argument(
+                "--exclusion-permissions",
+                help="reviewed JSON exclusion authority for v2 excluded targets",
+            )
+            retained.add_argument("--reviewed-exclusion-permissions")
+            retained.add_argument("--exclusion-permissions-size", type=int)
+        else:
+            retained.add_argument(
+                "--tests",
+                help="reviewed v2 test inventory path (required for v2 bindings)",
+            )
+            retained.add_argument("--reviewed-tests")
+            retained.add_argument("--tests-size", type=int)
     project_receipt = project_commands.add_parser("test-receipt")
     project_receipt_commands = project_receipt.add_subparsers(
         dest="test_receipt_command",
@@ -3485,12 +3734,16 @@ def main(
     scoped_worker_health = command == "worker.health"
     scoped_agent_entrypoints = command == "project.agent-entrypoints"
     scoped_authored_qualification = command == "project.qualify"
+    scoped_layout = command == "project.layout"
+    scoped_native_ci = command == "project.ci"
     scoped_tree_render = command == "render.tree"
     scoped_orchestration = (
         scoped_orchestration
         or scoped_worker_health
         or scoped_agent_entrypoints
         or scoped_authored_qualification
+        or scoped_layout
+        or scoped_native_ci
         or scoped_tree_render
         or scoped_retained_promotion
     )
@@ -3507,7 +3760,7 @@ def main(
         )
     )
     if (
-        command not in {"verify", "lock", "plan", "update"}
+        command not in {"verify", "lock", "plan", "update", "shadow"}
         and not scoped_orchestration
         and not scoped_evidence
         and not scoped_retained_cargo
@@ -3560,7 +3813,11 @@ def main(
             or getattr(args, "debug", None) not in {None, "-"}
         ):
             raise CliFailure(
-                "project.agent_entrypoints_read_only_options"
+                "project.layout.read_only_options"
+                if scoped_layout
+                else "project.native_ci.read_only_options"
+                if scoped_native_ci
+                else "project.agent_entrypoints_read_only_options"
                 if scoped_agent_entrypoints
                 else (
                     "qualification.authored.scoped_options"
@@ -3583,7 +3840,7 @@ def main(
                 ),
             )
         if (
-            args.command not in {"config", "help", "verify"}
+            args.command not in {"config", "help", "verify", "shadow"}
             and not scoped_orchestration
         ):
             try:
@@ -3594,7 +3851,7 @@ def main(
                 )
             except UserConfigError as exc:
                 raise CliFailure(exc.code, exc.message) from exc
-        if not scoped_orchestration:
+        if not scoped_orchestration and args.command != "shadow":
             _run_operator_mcp_discovery(args, errors)
         if args.command == "help":
             topic = tuple(args.topic)
@@ -3634,7 +3891,7 @@ def main(
             if (
                 getattr(args, "project_command", None) in ("retained-scope", "identity")
                 or scoped_orchestration
-                or args.command in ("render", "verify")
+                or args.command in ("render", "verify", "shadow")
                 # A read-only onboard plan must not create OBJ_DIR in the tree
                 # it inventories, invalidating its own reviewed plan identity.
                 or (command == "onboard" and not getattr(args, "apply", False))
@@ -3706,7 +3963,7 @@ def main(
                     }
                 )
             )
-        if status == 0 and not scoped_orchestration:
+        if status == 0 and not scoped_orchestration and args.command != "shadow":
             read_only_lock = command == "lock" and (
                 bool(getattr(args, "check", False))
                 or bool(getattr(args, "diff", False))

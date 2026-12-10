@@ -6,31 +6,30 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
 import time
 import tomllib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext
+from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import wraps
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 
 from packaging.version import InvalidVersion, Version
 
 from literate_ai.adapters._processes import run_with_tree_kill
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.execution_dispatch import (
     ExecutionDispatchAdapterError,
     load_execution_worker_catalog,
 )
 from literate_ai.adapters.live_test_selection import (
-    posix_export_prefix,
     remote_live_gate_overlay,
     try_resolve_live_test_selection,
 )
@@ -39,21 +38,24 @@ from literate_ai.adapters.release_readme import (
     ReleaseReadmeError,
     verify_remote_release_readme,
 )
+from literate_ai.adapters.release_worker_checkout import (
+    BUSY_CHECKOUT,
+    DIRTY_CHECKOUT,
+    UNSAFE_CHECKOUT,
+    ReleaseWorkerCheckout,
+    release_worker_origin,
+)
 from literate_ai.adapters.remote_transport import (
     BoundedRemoteProcessRunner,
     RemoteWorkerTransport,
     remote_execute_arguments,
 )
-from literate_ai.adapters.ssh_transport import (
-    SshTransportError,
-    powershell_command,
-    powershell_home_path,
-    powershell_literal,
-)
+from literate_ai.adapters.ssh_transport import SshTransportError
 from literate_ai.adapters.user_assets import (
     UserAssetPathError,
     resolve_worker_config_path,
 )
+from literate_ai.application.project_tracker import exact_git_revision
 from literate_ai.contracts import (
     ExecutionWorker,
     ExecutionWorkerKind,
@@ -70,8 +72,10 @@ from literate_ai.evidence_ledger import (
 )
 from literate_ai.perf import PerformanceRecorder
 from literate_ai.projects import (
+    PROJECT_FILENAME,
     ProjectConfigurationStore,
     ProjectError,
+    configured_component_coordinate,
     discover_project,
 )
 from literate_ai.release_qualification import (
@@ -708,10 +712,48 @@ def _project_root(selected: Path) -> Path:
             "release.project_not_found", "no literate.project.json found"
         )
     if project.definition.framework_directory is not None:
-        raise ProjectReleaseError(
-            "release.native_profile_unsupported",
-            "The contained native profile keeps release execution with native tooling",
+        from literate_ai.adapters.conversion_authority import (
+            ConversionAuthorityError,
+            FilesystemConversionAuthorityStore,
         )
+        from literate_ai.adapters.project_initialization import (
+            INITIALIZATION_BASELINE_FILE,
+        )
+        from literate_ai.adapters.project_updates import (
+            ProjectUpdateError,
+            _read_contract,
+        )
+        from literate_ai.contracts import ProjectInitializationBaseline
+
+        try:
+            baseline = _read_contract(
+                project.root,
+                INITIALIZATION_BASELINE_FILE,
+                ProjectInitializationBaseline,
+            )
+            conversion = FilesystemConversionAuthorityStore(
+                project.root
+            ).load_optional()
+        except (ConversionAuthorityError, ProjectUpdateError, ProjectError) as exc:
+            raise ProjectReleaseError(
+                "release.contained_profile_unavailable",
+                "contained release requires initialization and conversion authority",
+            ) from exc
+        if (
+            baseline.profile != "generated"
+            or conversion is None
+            or conversion.project_id != project.definition.project_id
+        ):
+            raise ProjectReleaseError(
+                "release.native_profile_unsupported",
+                "The contained native profile keeps release execution with "
+                "native tooling",
+            )
+        selected_policy = _release_policy_path(project.root)
+        if selected_policy.is_symlink() or not selected_policy.is_file():
+            raise ProjectReleaseError(
+                "release.policy_unavailable", "contained release policy is unavailable"
+            )
     return project.root
 
 
@@ -724,9 +766,21 @@ def _read_json(path: Path, *, code: str) -> object:
         raise ProjectReleaseError(code, f"cannot read canonical JSON: {path}") from exc
 
 
+def _release_policy_path(root: Path) -> Path:
+    context = ProjectConfigurationStore.context(root)
+    selected = context.framework_path(RELEASE_POLICY_FILE)
+    legacy = root / RELEASE_POLICY_FILE
+    if selected != legacy and os.path.lexists(legacy):
+        raise ProjectReleaseError(
+            "release.policy_ambiguous",
+            "application-root release policy shadows the declared contained policy",
+        )
+    return selected
+
+
 def load_release_policy(project: Path) -> tuple[Path, ReleasePolicy]:
     root = _project_root(project)
-    policy_path = root / RELEASE_POLICY_FILE
+    policy_path = _release_policy_path(root)
     policy = ReleasePolicy.from_dict(
         _read_json(policy_path, code="release.policy_unavailable")
     )
@@ -1014,7 +1068,11 @@ def set_release_state(
 
 
 def _binding_path(root: Path, relative: str) -> Path:
-    candidate = root.joinpath(*Path(relative).parts)
+    candidate = (
+        ProjectConfigurationStore.context(root).manifest_path
+        if relative == PROJECT_FILENAME
+        else root.joinpath(*Path(relative).parts)
+    )
     try:
         resolved_parent = candidate.parent.resolve(strict=True)
         resolved_root = root.resolve(strict=True)
@@ -1034,6 +1092,61 @@ def _binding_path(root: Path, relative: str) -> Path:
             "release.binding_unavailable", f"binding is not a regular file: {relative}"
         )
     return candidate
+
+
+def _version_binding_paths(root: Path, policy: ReleasePolicy) -> tuple[str, ...]:
+    return tuple(
+        _binding_path(root, item.path).relative_to(root).as_posix()
+        for item in (policy.version_authority, *policy.version_mirrors)
+    )
+
+
+def _release_placement_identity(root: Path, policy: ReleasePolicy) -> str | None:
+    policy_path = _release_policy_path(root)
+    if policy_path.parent == root:
+        return None
+    project = discover_project(root)
+    assert project is not None
+    gate_component = None
+    if policy.gate_argv[:2] == ("litai", "test") and len(policy.gate_argv) > 2:
+        declared = Path(policy.gate_argv[2]).as_posix()
+        framework = policy_path.parent.relative_to(root).as_posix()
+        if declared.startswith(
+            (
+                "components/",
+                "samples/",
+                f"{framework}/components/",
+                f"{framework}/samples/",
+            )
+        ):
+            try:
+                gate_component = configured_component_coordinate(project, declared)
+            except ProjectError as exc:
+                raise ProjectReleaseError(exc.code, exc.message) from exc
+            manifest = Path(gate_component)
+            if manifest.name != "component.md":
+                manifest /= "component.md"
+            selected = _binding_path(root, manifest.as_posix())
+            if selected.resolve(strict=True) != root / manifest:
+                raise ProjectReleaseError(
+                    "release.binding_unsafe", "release gate Component is redirected"
+                )
+    return canonical_identity(
+        {
+            "policy": policy_path.relative_to(root).as_posix(),
+            "version_bindings": _version_binding_paths(root, policy),
+            "gate_component": gate_component,
+        }
+    ).uri
+
+
+def _require_release_placement(root: Path, policy: ReleasePolicy, record: dict) -> None:
+    if record.get("authority_placement_identity") != _release_placement_identity(
+        root, policy
+    ):
+        raise ProjectReleaseError(
+            "release.plan_stale", "release authority placement changed after planning"
+        )
 
 
 def _pointer_parts(pointer: str) -> tuple[str, ...]:
@@ -1215,12 +1328,55 @@ def current_release_version(root: Path, policy: ReleasePolicy) -> str:
     return values[0]
 
 
+_STRICT_CI_GIT_READS: ContextVar[bool] = ContextVar(
+    "strict_ci_git_reads", default=False
+)
+
+
+def _strict_ci_observation(operation):
+    @wraps(operation)
+    def observe(project, *arguments, **options):
+        _, policy = load_release_policy(project)
+        strict = _strict_ci_coverage(policy)
+        if strict:
+            _require_strict_git_scope()
+        token = _STRICT_CI_GIT_READS.set(strict)
+        try:
+            return operation(project, *arguments, **options)
+        finally:
+            _STRICT_CI_GIT_READS.reset(token)
+
+    return observe
+
+
+def _require_strict_git_scope():
+    from literate_ai.adapters.native_project_bootstrap import _require_actual_git_scope
+
+    try:
+        _require_actual_git_scope()
+    except ValueError as exc:
+        raise ProjectReleaseError(
+            "release.ci_coverage_source_stale",
+            "strict coverage requires actual worktree Git state",
+        ) from exc
+
+
 def _git(
     root: Path, *arguments: str, check: bool = True
 ) -> subprocess.CompletedProcess[str]:
     try:
         return run_with_tree_kill(
-            ("git", "-C", str(root), *arguments),
+            (
+                "git",
+                "-C",
+                str(root),
+                *(
+                    ("--no-optional-locks", "--no-replace-objects", "--no-lazy-fetch")
+                    if _STRICT_CI_GIT_READS.get()
+                    else ()
+                ),
+                *arguments,
+            ),
             check=check,
             text=True,
             timeout=30,
@@ -1231,13 +1387,36 @@ def _git(
         ) from exc
 
 
-def _git_snapshot(root: Path) -> dict[str, object]:
-    head = _git(root, "rev-parse", "HEAD").stdout.strip()
-    branch = _git(root, "symbolic-ref", "--short", "HEAD").stdout.strip()
+def _git_snapshot(root: Path, *, read_only: bool = False) -> dict[str, object]:
+    if read_only:
+        _require_strict_git_scope()
+        entries = _git(
+            root,
+            "--no-optional-locks",
+            "--no-replace-objects",
+            "--no-lazy-fetch",
+            "ls-files",
+            "-v",
+            "-z",
+        ).stdout
+        if any(
+            row and (row[0].islower() or row[0] == "S") for row in entries.split("\0")
+        ):
+            raise ProjectReleaseError(
+                "release.ci_coverage_source_stale",
+                "strict coverage refuses assume-unchanged or skip-worktree flags",
+            )
+    prefix = (
+        ("--no-optional-locks", "--no-replace-objects", "--no-lazy-fetch")
+        if read_only
+        else ()
+    )
+    head = _git(root, *prefix, "rev-parse", "HEAD").stdout.strip()
+    branch = _git(root, *prefix, "symbolic-ref", "--short", "HEAD").stdout.strip()
     status = tuple(
         line
         for line in _git(
-            root, "status", "--porcelain=v1", "--untracked-files=all"
+            root, *prefix, "status", "--porcelain=v1", "--untracked-files=all"
         ).stdout.splitlines()
         if line
     )
@@ -1617,6 +1796,9 @@ def create_release_plan(
         result["contributions"] = contributions
     if release_line is not None:
         result["release_line"] = release_line
+    placement = _release_placement_identity(root, policy)
+    if placement is not None:
+        result["authority_placement_identity"] = placement
     result["identity"] = canonical_identity(result).uri
     return result
 
@@ -1985,8 +2167,7 @@ def advance_default_branch_version(
         "next_version": next_version,
         "changed_paths": sorted(
             {
-                policy.version_authority.path,
-                *(item.path for item in policy.version_mirrors),
+                *_version_binding_paths(root, policy),
                 *(str(path.relative_to(root)) for path in refreshed_documentation),
             }
         ),
@@ -2051,7 +2232,7 @@ def backport_commits(
     """
     root = _project_root(project)
     policy: ReleasePolicy | None = None
-    if (root / RELEASE_POLICY_FILE).is_file():
+    if _release_policy_path(root).is_file():
         _policy_root, policy = load_release_policy(root)
     authorization: dict[str, str | None] | None = None
     if policy is not None and policy.schema == RELEASE_POLICY_SCHEMA:
@@ -2112,8 +2293,26 @@ def backport_commits(
         created = True
 
     picked: list[dict[str, object]] = []
-    with tempfile.TemporaryDirectory(prefix="litai-backport-") as tmp:
-        worktree = Path(tmp) / "worktree"
+    from literate_ai.adapters.project_worktrees import (
+        ProjectWorktreeError,
+        ensure_worktree_root_excluded,
+        reserve_project_worktree,
+    )
+
+    try:
+        reservation_cm = reserve_project_worktree(
+            root,
+            purpose=f"release-backport-{to_branch}",
+            branch_or_revision=to_branch,
+        )
+    except ProjectWorktreeError as exc:
+        raise ProjectReleaseError(
+            "release.worktree_placement_failed",
+            f"could not reserve project-scoped backport worktree: {exc}",
+        ) from exc
+    with reservation_cm as reservation:
+        ensure_worktree_root_excluded(reservation.location)
+        worktree = reservation.path
         _git(root, "worktree", "add", str(worktree), to_branch)
         try:
             for original in resolved_commits:
@@ -2415,6 +2614,7 @@ def prepare_release(
 ) -> dict[str, object]:
     plan = _load_record(plan_path, RELEASE_PLAN_SCHEMA)
     root, policy = load_release_policy(project)
+    _require_release_placement(root, policy, plan)
     _require_semver_release(policy)
     authorization: dict[str, str | None] | None = None
     if policy.schema == RELEASE_POLICY_SCHEMA:
@@ -2499,28 +2699,35 @@ def prepare_release(
         text = text.replace(policy.unreleased_heading, inserted, 1)
     changes = (*rendered, (changelog, text))
     created_line: str | None = None
-    try:
-        created_line = _ensure_release_line_checkout(
-            root, policy, plan, branch=str(snapshot["branch"])
-        )
-        _write_transaction(
-            tuple(
-                (path, updated)
-                for path, updated in changes
-                if path.read_text(encoding="utf-8") != updated
+    placement_lock = (
+        ProjectConfigurationStore.layout_lock(root)
+        if "authority_placement_identity" in plan
+        else nullcontext()
+    )
+    with placement_lock:
+        _require_release_placement(root, policy, plan)
+        try:
+            created_line = _ensure_release_line_checkout(
+                root, policy, plan, branch=str(snapshot["branch"])
             )
-        )
-        refreshed_documentation = (
-            _refresh_documentation_authority(root, policy)
-            if policy.documentation_authority_paths
-            else ()
-        )
-    except Exception:
-        if created_line is not None and policy.default_branch is not None:
-            _unwind_created_release_line(
-                root, default_branch=policy.default_branch, name=created_line
+            _write_transaction(
+                tuple(
+                    (path, updated)
+                    for path, updated in changes
+                    if path.read_text(encoding="utf-8") != updated
+                )
             )
-        raise
+            refreshed_documentation = (
+                _refresh_documentation_authority(root, policy)
+                if policy.documentation_authority_paths
+                else ()
+            )
+        except Exception:
+            if created_line is not None and policy.default_branch is not None:
+                _unwind_created_release_line(
+                    root, default_branch=policy.default_branch, name=created_line
+                )
+            raise
     cut = _plan_cut_branch(plan)
     result: dict[str, object] = {
         "schema": "literate-ai/release-preparation@1",
@@ -2534,8 +2741,7 @@ def prepare_release(
         "changed_paths": sorted(
             {
                 policy.changelog_path,
-                policy.version_authority.path,
-                *(item.path for item in policy.version_mirrors),
+                *_version_binding_paths(root, policy),
                 *(str(path.relative_to(root)) for path in refreshed_documentation),
             }
         ),
@@ -2729,12 +2935,6 @@ def _select_release_workers(
     return posix_workers, excluded
 
 
-def _posix_ssh_path(value: str) -> str:
-    if value.startswith("~/"):
-        return '"$HOME"/' + value.removeprefix("~/")
-    return shlex.quote(value)
-
-
 def _redact_worker_dialog(text: str, endpoint: str | None) -> str:
     return text.replace(endpoint, "<worker-endpoint>") if endpoint else text
 
@@ -2760,12 +2960,6 @@ def _remote_live_gate_overlay(root: Path) -> dict[str, str]:
 
 
 _WORKER_SYNC_TIMEOUT_SECONDS = 1800
-_SYNC_BUNDLE = ".git/litai-sync.bundle"
-
-
-def _release_checkout_name(root: Path, policy: ReleasePolicy) -> str:
-    name = (policy.provider_repository or "").rpartition("/")[2] or root.name
-    return re.sub(r"[^A-Za-z0-9._-]", "-", name).strip(".-") or "project"
 
 
 def _sync_worker_checkout(
@@ -2777,99 +2971,37 @@ def _sync_worker_checkout(
     *,
     windows: bool,
     evidence_node: EvidenceNode | None,
-) -> str:
-    """Bring the worker's dedicated release checkout to ``revision``.
-
-    The checkout lives at ``<workspace>/release/<repository>``, apart from any
-    operator checkout and from SSH dispatch's request, work and cache roots.
-    Only commits the worker lacks are sent, as a git bundle over SCP. Ignored
-    caches such as ``_build`` survive; every tracked or untracked source file is
-    reset to the revision. Returns the checkout path as a remote shell
-    expression. A failure leaves the worker unavailable, never half-qualified.
-    """
-
+) -> ReleaseWorkerCheckout:
+    """Verify ownership and transfer exactly the missing committed source."""
     assert worker.is_remote and worker.workspace is not None
-    base = worker.workspace.rstrip("/\\")
-    relative = f"release/{_release_checkout_name(root, policy)}"
-    # Gates record the repository's origin (e.g. wheel build metadata). A bundle
-    # carries no remotes, so mirror the controller's URL; nothing fetches from it.
-    origin = _git(root, "remote", "get-url", policy.remote, check=False).stdout.strip()
-    if windows:
-        checkout = powershell_home_path(f"{base}/{relative}")
-
-        def checked(command: str) -> str:
-            return f"{command}; if ($LASTEXITCODE) {{ exit $LASTEXITCODE }}"
-
-        prepare = powershell_command(
-            "; ".join(
-                (
-                    f"$d = {checkout}",
-                    "New-Item -ItemType Directory -Force -Path $d -ErrorAction Stop "
-                    "| Out-Null",
-                    "Set-Location -LiteralPath $d -ErrorAction Stop",
-                    "if (-not (Test-Path -LiteralPath '.git')) { "
-                    + checked("git init -q")
-                    + " }",
-                    checked("git config core.autocrlf false"),
-                    "$known = git rev-parse -q --verify 'refs/litai/release^{commit}' "
-                    "2>$null",
-                    "if ($known) { $known }",
-                    "$global:LASTEXITCODE = 0",
-                )
-            )
+    try:
+        revision = exact_git_revision(revision)
+        remote_origin = _git(
+            root, "remote", "get-url", policy.remote, check=False
+        ).stdout.strip()
+        origin = release_worker_origin(root, remote_origin)
+        identity_origin = release_worker_origin(
+            root, remote_origin, include_ssh_user=True
         )
-        apply = powershell_command(
-            "; ".join(
-                (
-                    f"Set-Location -LiteralPath {checkout} -ErrorAction Stop",
-                    f"if (Test-Path -LiteralPath '{_SYNC_BUNDLE}') {{ "
-                    + checked(
-                        f"git fetch -q --no-tags {_SYNC_BUNDLE} "
-                        "'+HEAD:refs/litai/incoming'"
-                    )
-                    + " }",
-                    checked(
-                        "git -c advice.detachedHead=false checkout -q --detach "
-                        f"--force {revision}"
-                    ),
-                    checked("git clean -fdq"),
-                    *(
-                        (
-                            checked(
-                                "git config remote.origin.url "
-                                + powershell_literal(origin)
-                            ),
-                        )
-                        if origin
-                        else ()
-                    ),
-                    checked(f"git update-ref refs/litai/release {revision}"),
-                    f"Remove-Item -Force -ErrorAction SilentlyContinue "
-                    f"'{_SYNC_BUNDLE}'",
-                    "git rev-parse HEAD",
-                )
-            )
-        )
-    else:
-        checkout = _posix_ssh_path(f"{base}/{relative}")
-        prepare = (
-            f"set -e; mkdir -p {checkout}; cd {checkout}; "
-            "[ -d .git ] || git init -q; git config core.autocrlf false; "
-            "git rev-parse -q --verify 'refs/litai/release^{commit}' || true"
-        )
-        apply = (
-            f"set -e; cd {checkout}; "
-            f"if [ -f {_SYNC_BUNDLE} ]; then git fetch -q --no-tags "
-            f"{_SYNC_BUNDLE} '+HEAD:refs/litai/incoming'; fi; "
-            "git -c advice.detachedHead=false checkout -q --detach --force "
-            f"{revision}; git clean -fdq; "
-            + (
-                f"git config remote.origin.url {shlex.quote(origin)}; "
-                if origin
-                else ""
-            )
-            + f"git update-ref refs/litai/release {revision}; "
-            f"rm -f {_SYNC_BUNDLE}; git rev-parse HEAD"
+    except (OSError, ValueError) as exc:
+        raise ProjectReleaseError(
+            "release.worker_checkout_unsafe", "worker release provenance is invalid"
+        ) from exc
+    identity = canonical_identity(
+        {
+            "provider": policy.provider_kind,
+            "repository": (policy.provider_repository or "").casefold(),
+            "origin": identity_origin,
+            "local_root": str(root.resolve()) if not origin else None,
+        }
+    ).digest
+    checkout = ReleaseWorkerCheckout.create(worker.workspace, identity, windows=windows)
+    if evidence_node is not None:
+        evidence_node.add_pins(
+            release_checkout=checkout.directory,
+            checkout_identity=identity,
+            checkout_reservation=checkout.token,
+            checkout_state="uncertain",
         )
     timeout = min(_WORKER_SYNC_TIMEOUT_SECONDS, policy.gate_timeout_seconds)
     transcript: list[str] = []
@@ -2895,6 +3027,18 @@ def _sync_worker_checkout(
         stdout = completed.stdout.decode("utf-8", errors="replace")
         stderr = completed.stderr.decode("utf-8", errors="replace")
         transcript.append(f"{step} exit={completed.returncode}\n{stdout}{stderr}")
+        custody_error = {
+            UNSAFE_CHECKOUT: "release.worker_checkout_unsafe",
+            BUSY_CHECKOUT: "release.worker_checkout_busy",
+            DIRTY_CHECKOUT: "release.worker_checkout_dirty",
+        }.get(completed.returncode)
+        if custody_error is not None:
+            if step == "prepare" and evidence_node is not None:
+                evidence_node.add_pins(checkout_state="refused")
+            raise ProjectReleaseError(
+                custody_error,
+                f"worker {worker.worker_id!r} checkout custody requires review",
+            )
         if completed.returncode:
             raise ProjectReleaseError(
                 "release.worker_sync_failed",
@@ -2904,7 +3048,7 @@ def _sync_worker_checkout(
         return lines[-1] if lines else ""
 
     try:
-        known = remote(prepare, "prepare")
+        known = remote(checkout.prepare(), "prepare")
         if known != revision:
             local_head = _git(root, "rev-parse", "HEAD").stdout.strip()
             if local_head != revision:
@@ -2923,11 +3067,9 @@ def _sync_worker_checkout(
             with tempfile.TemporaryDirectory(prefix="litai-release-sync-") as raw:
                 bundle = Path(raw) / "sync.bundle"
                 _git(root, "bundle", "create", "-q", str(bundle), "HEAD", *exclusions)
-                destination = (
-                    f"{base[2:]}/{relative}/{_SYNC_BUNDLE}"
-                    if base.startswith(("~/", "~\\"))
-                    else f"{base}/{relative}/{_SYNC_BUNDLE}"
-                )
+                destination = f"{checkout.directory}/{checkout.bundle}"
+                if destination.startswith(("~/", "~\\")):
+                    destination = destination[2:]
                 try:
                     uploaded = RemoteWorkerTransport(worker).upload(
                         bundle,
@@ -2947,7 +3089,9 @@ def _sync_worker_checkout(
                         "release.worker_sync_failed",
                         f"worker {worker.worker_id!r} rejected the revision bundle",
                     )
-        observed = remote(apply, "check out")
+        observed = remote(
+            checkout.apply(revision, origin, uploaded=known != revision), "check out"
+        )
         if observed != revision:
             raise ProjectReleaseError(
                 "release.worker_revision_mismatch",
@@ -2961,7 +3105,8 @@ def _sync_worker_checkout(
                 _redact_worker_dialog("\n".join(transcript), worker.endpoint),
                 role="sync",
             )
-            evidence_node.add_pins(release_checkout=f"{base}/{relative}")
+    if evidence_node is not None:
+        evidence_node.add_pins(checkout_state="reserved")
     return checkout
 
 
@@ -3010,7 +3155,8 @@ def _run_release_gate_on_one_worker(
         # Windows OpenSSH workers have no POSIX shell; they run PowerShell.
         windows = worker.requirements.os_family == "windows"
         started = time.monotonic()
-        workspace = _sync_worker_checkout(
+        overlay = _remote_live_gate_overlay(root)
+        checkout = _sync_worker_checkout(
             root,
             policy,
             worker,
@@ -3021,27 +3167,9 @@ def _run_release_gate_on_one_worker(
                 evidence_node if isinstance(evidence_node, EvidenceNode) else None
             ),
         )
-        overlay = _remote_live_gate_overlay(root)
-        if windows:
-            gate_command = powershell_command(
-                "; ".join(
-                    (
-                        *(
-                            f"$env:{name} = {powershell_literal(value)}"
-                            for name, value in overlay.items()
-                        ),
-                        f"Set-Location -LiteralPath {workspace} -ErrorAction Stop",
-                        "& " + " ".join(powershell_literal(item) for item in argv),
-                    )
-                )
-            )
-        else:
-            gate_command = (
-                posix_export_prefix(overlay)
-                + " && "
-                + f"cd {workspace} && "
-                + shlex.join(argv)
-            )
+        gate_command = checkout.gate(revision, argv, overlay)
+        if isinstance(evidence_node, EvidenceNode):
+            evidence_node.add_pins(checkout_state="uncertain")
         try:
             completed = runner.run(
                 remote_execute_arguments(
@@ -3072,7 +3200,10 @@ def _run_release_gate_on_one_worker(
                 f"{exc.message}",
             ) from exc
         stdout_text = completed.stdout.decode("utf-8", errors="replace")
-        stderr_text = completed.stderr.decode("utf-8", errors="replace")
+        receipt = checkout.terminal_receipt
+        released = completed.stderr.endswith(receipt)
+        stderr = completed.stderr.removesuffix(receipt)
+        stderr_text = stderr.decode("utf-8", errors="replace")
         if isinstance(evidence_node, EvidenceNode):
             evidence_node.attach_text(
                 "gate-stdout.log",
@@ -3085,7 +3216,13 @@ def _run_release_gate_on_one_worker(
                 role="stderr",
             )
             evidence_node.add_pins(
-                control_envelope_bytes=len(completed.stdout) + len(completed.stderr)
+                control_envelope_bytes=len(completed.stdout) + len(completed.stderr),
+                checkout_state="released" if released else "uncertain",
+            )
+        if not released:
+            raise ProjectReleaseError(
+                "release.worker_checkout_uncertain",
+                f"worker {worker.worker_id!r} did not confirm the reservation closed",
             )
         duration_ms = round((time.monotonic() - started) * 1000)
         if completed.returncode:
@@ -3181,7 +3318,8 @@ def _run_release_gate_on_workers(
     outcomes: dict[str, dict[str, object] | ProjectReleaseError] = {}
     with ThreadPoolExecutor(max_workers=len(workers)) as executor:
         future_to_worker = {
-            executor.submit(dispatch, worker): worker for worker in workers
+            executor.submit(copy_context().run, dispatch, worker): worker
+            for worker in workers
         }
         for future in as_completed(future_to_worker):
             worker = future_to_worker[future]
@@ -3195,8 +3333,25 @@ def _run_release_gate_on_workers(
         if isinstance(outcome, ProjectReleaseError)
     }
     if failures:
-        first_id = min(failures)
-        raise failures[first_id]
+        first = failures[min(failures)]
+        if evidence_run is None:
+            raise first
+        checkout_states = Counter(
+            node.get("pins", {}).get("checkout_state", "unavailable")
+            for node in evidence_run.reduced()["nodes"]
+            if isinstance(node, dict)
+            and node.get("operation") == "release.target.local.worker"
+            and node.get("parent_id") == evidence_parent
+            and node.get("state") != "skipped"
+        )
+        summary = ", ".join(
+            f"{state}={count}" for state, count in sorted(checkout_states.items())
+        )
+        raise ProjectReleaseError(
+            first.code,
+            f"Worker evidence run {evidence_run.run_id} "
+            f"records all checkout states ({summary}). {first.message}",
+        ) from first
     per_worker = [outcomes[worker.worker_id] for worker in workers]
     gate = {
         "argv": list(policy.gate_argv),
@@ -3276,6 +3431,8 @@ def _run_tiered_qualification(
     """
 
     qualification = policy.qualification
+    if _strict_ci_coverage(policy):
+        _strict_ci_source(root, policy, snapshot)
     assert qualification is not None
     host = _host_platform()
     workers, excluded = _qualification_workers(root)
@@ -3374,7 +3531,7 @@ def _run_tiered_qualification(
     ]
     with ThreadPoolExecutor(max_workers=max(1, len(pending))) as executor:
         worker_futures = {
-            platform: executor.submit(qualify_on_workers, platform)
+            platform: executor.submit(copy_context().run, qualify_on_workers, platform)
             for platform in pending
         }
         if plan.local:
@@ -3419,7 +3576,18 @@ def _run_tiered_qualification(
                 "no available local host, worker or declared CI platform can "
                 "provide " + ", ".join(missing),
             )
-        _, ci = _run_release_gate_via_github(root, policy, snapshot)
+        _, ci = _run_release_gate_via_github(
+            root,
+            policy,
+            snapshot,
+            **(
+                {"ci_platforms": tuple(remaining)}
+                if _strict_ci_coverage(policy)
+                else {}
+            ),
+        )
+        if _strict_ci_coverage(policy):
+            ci["coverage"] = ci.pop("ci")["coverage"]
         for platform in remaining:
             covered[platform] = {"tier": "ci", "run_id": ci.get("run_id")}
     try:
@@ -3448,68 +3616,6 @@ def _run_tiered_qualification(
     return gate, target
 
 
-def _github_json(root: Path, argv: tuple[str, ...], *, deadline: float) -> object:
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise ProjectReleaseError(
-            "release.gate_timeout", "GitHub observation exhausted its deadline"
-        )
-    try:
-        completed = run_bounded_process(
-            argv,
-            cwd=root,
-            environment=dict(os.environ),
-            timeout_seconds=min(60, remaining),
-            stdout_limit_bytes=1024 * 1024,
-            stderr_limit_bytes=64 * 1024,
-            error_prefix="release_github_observation",
-            terminate_descendants=True,
-            trace=False,
-        )
-    except BuildError as exc:
-        if exc.code.endswith("_output_limit"):
-            code = "release.provider_response_invalid"
-        elif exc.code.endswith("_timeout"):
-            code = "release.gate_timeout"
-        else:
-            code = "release.provider_unavailable"
-        raise ProjectReleaseError(
-            code, "GitHub observation could not complete safely"
-        ) from exc
-    except OSError as exc:
-        raise ProjectReleaseError(
-            "release.provider_unavailable",
-            "GitHub run polling requires an authenticated gh command",
-        ) from exc
-    if completed.returncode:
-        raise ProjectReleaseError(
-            "release.provider_unavailable",
-            f"GitHub observation failed with exit status {completed.returncode}",
-        )
-    try:
-        output = completed.stdout.decode("utf-8", errors="strict")
-    except UnicodeDecodeError as exc:
-        raise ProjectReleaseError(
-            "release.provider_response_invalid", "GitHub response is not UTF-8"
-        ) from exc
-
-    def unique_object(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("duplicate provider field")
-            result[key] = value
-        return result
-
-    try:
-        return json.loads(output, object_pairs_hook=unique_object)
-    except ValueError as exc:
-        raise ProjectReleaseError(
-            "release.provider_response_invalid",
-            "GitHub observation did not return unambiguous JSON",
-        ) from exc
-
-
 def _github_run_matches(
     root: Path,
     repository: str,
@@ -3519,163 +3625,179 @@ def _github_run_matches(
     *,
     timeout_seconds: float = 60,
 ) -> list[dict[str, object]]:
-    """Return current attempts, newest run first, from a complete bounded set.
-
-    Run numbers order executions within one workflow; attempts order retries of
-    that same run. Response order and mutable timestamps grant no precedence.
-    One extra row detects truncation; neither success nor completion is filtered.
-    """
-    deadline = time.monotonic() + timeout_seconds
-
-    def invalid(message):
-        raise ProjectReleaseError("release.provider_response_invalid", message)
-
-    def positive(value):
-        return type(value) is int and 0 < value < 2**63
-
-    workflows = _github_json(
-        root,
-        (
-            "gh",
-            "workflow",
-            "list",
-            "--repo",
-            repository,
-            "--all",
-            "--limit",
-            "101",
-            "--json",
-            "id,name,path,state",
-        ),
-        deadline=deadline,
+    from literate_ai.adapters.github_observation import (
+        GitHubObservationError,
+        workflow_runs,
     )
-    if not isinstance(workflows, list) or len(workflows) >= 101:
-        invalid("GitHub workflow inventory is invalid or incomplete")
-    matches = []
-    workflow_ids = set()
-    for row in workflows:
-        if (
-            not isinstance(row, dict)
-            or not positive(row.get("id"))
-            or any(
-                not isinstance(row.get(key), str) or not 0 < len(row[key]) <= 4096
-                for key in ("name", "path", "state")
-            )
-            or row["id"] in workflow_ids
-        ):
-            invalid("GitHub workflow identity is missing or ambiguous")
-        workflow_ids.add(row["id"])
-        if workflow in {
-            str(row["id"]),
-            row["name"],
-            row["path"],
-            Path(row["path"]).name,
-        }:
-            matches.append(row)
-    if len(matches) != 1 or matches[0]["state"] != "active":
-        invalid("Configured GitHub workflow is absent, ambiguous or inactive")
-    workflow_id = matches[0]["id"]
-    runs = _github_json(
-        root,
-        (
-            "gh",
-            "run",
-            "list",
-            "--repo",
+
+    try:
+        return workflow_runs(
+            root,
             repository,
-            "--branch",
             branch,
-            "--commit",
             revision,
-            "--workflow",
-            str(workflow_id),
-            "--limit",
-            "51",
-            "--json",
-            "databaseId,workflowDatabaseId,number,attempt,headSha,headBranch,"
-            "status,conclusion,url,event",
-        ),
-        deadline=deadline,
-    )
-    if not isinstance(runs, list) or len(runs) >= 51:
-        invalid("Exact-head GitHub run inventory is invalid or incomplete")
-    pending = {"queued", "requested", "waiting", "pending", "in_progress"}
-    conclusions = {
-        "success",
-        "failure",
-        "neutral",
-        "cancelled",
-        "skipped",
-        "timed_out",
-        "action_required",
-        "stale",
-        "startup_failure",
-    }
-    numbers, identities, attempts = {}, {}, {}
-    for row in runs:
-        if not isinstance(row, dict) or any(
-            not positive(row.get(key))
-            for key in ("databaseId", "workflowDatabaseId", "number", "attempt")
-        ):
-            invalid("GitHub run lacks a positive workflow, run or attempt identity")
-        if (
-            row.get("headSha") != revision
-            or row.get("headBranch") != branch
-            or row["workflowDatabaseId"] != workflow_id
-            or not isinstance(row.get("event"), str)
-            or not 0 < len(row["event"]) <= 128
-            or not isinstance(row.get("url"), str)
-            or len(row["url"]) > 4096
-        ):
-            invalid("GitHub run does not match the selected source and workflow")
-        try:
-            url = urlsplit(row["url"])
-            safe_url = (
-                url.scheme == "https"
-                and url.hostname
-                and not url.username
-                and not url.password
-                and not url.query
-                and not url.fragment
-                and url.path == f"/{repository}/actions/runs/{row['databaseId']}"
-            )
-        except ValueError:
-            safe_url = False
-        if not safe_url:
-            invalid("GitHub run URL does not identify its repository and run")
-        status, conclusion = row.get("status"), row.get("conclusion")
-        if (
-            not isinstance(status, str)
-            or (
-                status == "completed"
-                and (not isinstance(conclusion, str) or conclusion not in conclusions)
-            )
-            or (status in pending and conclusion not in (None, ""))
-            or status not in pending | {"completed"}
-        ):
-            invalid("GitHub run has an invalid status/conclusion combination")
-        number, run_id, attempt = row["number"], row["databaseId"], row["attempt"]
-        if numbers.setdefault(number, run_id) != run_id:
-            invalid("GitHub workflow run number identifies multiple runs")
-        identity = (number, row["url"], row["event"])
-        if identities.setdefault(run_id, identity) != identity:
-            invalid("GitHub run identity changes between attempts")
-        key = (run_id, attempt)
-        if key in attempts and attempts[key] != row:
-            invalid("GitHub reports conflicting versions of one attempt")
-        attempts[key] = row
-    latest = {}
-    for row in attempts.values():
-        previous = latest.get(row["databaseId"])
-        if previous is None or row["attempt"] > previous["attempt"]:
-            latest[row["databaseId"]] = row
-    return sorted(latest.values(), key=lambda row: row["number"], reverse=True)
+            workflow,
+            timeout_seconds=timeout_seconds,
+            execute=run_bounded_process,
+        )
+    except GitHubObservationError as exc:
+        code = {
+            "timeout": "release.gate_timeout",
+            "invalid": "release.provider_response_invalid",
+            "unavailable": "release.provider_unavailable",
+        }[exc.code]
+        raise ProjectReleaseError(code, str(exc)) from exc
 
 
 def _github_run_identity(run: dict[str, object]) -> tuple[object, ...]:
-    return tuple(
-        run[key] for key in ("workflowDatabaseId", "number", "attempt", "databaseId")
+    from literate_ai.adapters.github_observation import run_identity
+
+    return run_identity(run)
+
+
+def _strict_ci_coverage(policy: ReleasePolicy) -> bool:
+    return (
+        policy.qualification is not None
+        and policy.qualification.ci_coverage is not None
     )
+
+
+def _require_supported_ci_promotion(policy: ReleasePolicy, operation: str) -> None:
+    if _strict_ci_coverage(policy):
+        raise ProjectReleaseError(
+            "release.ci_coverage_promotion_unsupported",
+            "strict CI coverage currently supports qualification/check preparation, "
+            f"not {operation}",
+        )
+
+
+def _strict_ci_source(root: Path, policy: ReleasePolicy, snapshot: dict) -> str:
+    """Bind committed policy semantics and the actual Git tree, without fetching.
+
+    JSON whitespace/line-ending conversion is not a policy change. Duplicate keys,
+    replacement refs, missing objects and hidden policy changes are not accepted.
+    """
+    from literate_ai.projects import ProjectConfigurationStore
+
+    def git(*arguments):
+        return _git(
+            root,
+            "--no-optional-locks",
+            "--no-replace-objects",
+            "--no-lazy-fetch",
+            *arguments,
+        ).stdout
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate policy field")
+            result[key] = value
+        return result
+
+    try:
+        _git_snapshot(root, read_only=True)
+        if (
+            Path(git("rev-parse", "--show-toplevel").strip()).resolve()
+            != root.resolve()
+            or git("rev-parse", "HEAD^{commit}").strip() != snapshot["head"]
+            or git("symbolic-ref", "--short", "HEAD").strip() != snapshot["branch"]
+            or git("status", "--porcelain=v1", "--untracked-files=all").strip()
+            or not snapshot["clean"]
+        ):
+            raise ValueError("source/branch/clean state changed")
+        tree = git("rev-parse", f"{snapshot['head']}^{{tree}}").strip()
+        paths = [root / RELEASE_POLICY_FILE]
+        configuration = ProjectConfigurationStore.discover(root)
+        if configuration is not None:
+            if configuration.root.resolve() != root.resolve():
+                raise ValueError("repository policy belongs to another root")
+            paths.append(configuration.manifest_path)
+        for path in paths:
+            relative = path.relative_to(root).as_posix()
+            entry = git("ls-tree", "-z", str(snapshot["head"]), "--", relative)
+            if (
+                path.is_symlink()
+                or path.resolve() != root.resolve() / relative
+                or not entry.endswith("\0")
+                or entry.count("\0") != 1
+                or entry.split(" ", 2)[:2]
+                not in (["100644", "blob"], ["100755", "blob"])
+            ):
+                raise ValueError("policy must be a committed regular file")
+            committed = json.loads(
+                git("show", f"{snapshot['head']}:{relative}"),
+                object_pairs_hook=unique_object,
+            )
+            current = json.loads(
+                path.read_text(encoding="utf-8"), object_pairs_hook=unique_object
+            )
+            if canonical_identity(committed) != canonical_identity(current):
+                raise ValueError("working policy differs from its committed source")
+        if load_release_policy(root)[1].identity != policy.identity:
+            raise ValueError("effective release policy changed")
+        return tree
+    except (OSError, ValueError) as exc:
+        raise ProjectReleaseError(
+            "release.ci_coverage_source_stale",
+            "strict CI source/policy cannot be bound to this clean commit",
+        ) from exc
+
+
+def _observe_release_ci_coverage(
+    root: Path,
+    policy: ReleasePolicy,
+    snapshot: dict,
+    *,
+    platforms: tuple[str, ...],
+    deadline: float,
+    expected_run: dict | None = None,
+) -> dict:
+    from literate_ai.adapters.github_observation import GitHubObservationError
+    from literate_ai.adapters.release_ci_coverage import observe_ci_coverage
+    from literate_ai.release_ci_coverage import CICoverageError
+
+    qualification = policy.qualification
+    assert qualification is not None and qualification.ci_coverage is not None
+    if policy.provider_kind != "github" or not policy.provider_repository:
+        raise ProjectReleaseError(
+            "release.target_unconfigured",
+            "strict CI coverage requires the configured GitHub provider",
+        )
+    tree = _strict_ci_source(root, policy, snapshot)
+    workflow = getattr(_repository_policy(root), "release_ci_workflow", "CI")
+    required = {
+        (platform, action.name)
+        for platform in platforms
+        for action in qualification.actions
+    }
+    try:
+        proof = observe_ci_coverage(
+            root,
+            repository=policy.provider_repository,
+            branch=str(snapshot["branch"]),
+            revision=str(snapshot["head"]),
+            tree=tree,
+            policy_identity=policy.identity,
+            workflow=workflow,
+            qualification=qualification,
+            required_cells=required,
+            deadline=deadline,
+            expected_run=expected_run,
+            execute=run_bounded_process,
+        )
+    except (GitHubObservationError, CICoverageError) as exc:
+        raise ProjectReleaseError(f"release.ci_coverage_{exc.code}", str(exc)) from exc
+    if (
+        _strict_ci_source(root, policy, snapshot) != tree
+        or getattr(_repository_policy(root), "release_ci_workflow", "CI") != workflow
+    ):
+        raise ProjectReleaseError(
+            "release.ci_coverage_source_stale",
+            "source or workflow policy changed during coverage observation",
+        )
+    return proof
 
 
 def _optional_github_success(runs: list[dict[str, object]]) -> dict[str, object] | None:
@@ -3703,6 +3825,7 @@ def _run_release_gate_via_github(
     snapshot: dict[str, object],
     *,
     evidence_node: EvidenceNode | None = None,
+    ci_platforms: tuple[str, ...] | None = None,
 ) -> tuple[dict[str, object], dict[str, object]]:
     if policy.provider_kind != "github" or not policy.provider_repository:
         raise ProjectReleaseError(
@@ -3832,7 +3955,71 @@ def _run_release_gate_via_github(
         "stdout_digest": _digest_text(json.dumps(run, sort_keys=True)),
         "stderr_digest": _digest_text(""),
     }
+    if _strict_ci_coverage(policy):
+        qualification = policy.qualification
+        assert qualification is not None
+        platforms = qualification.platforms if ci_platforms is None else ci_platforms
+        if qualification.ci_mandatory:
+            platforms = tuple(dict.fromkeys((*platforms, *qualification.ci_platforms)))
+        target["ci"] = {
+            "coverage": _observe_release_ci_coverage(
+                root,
+                policy,
+                snapshot,
+                platforms=platforms,
+                deadline=deadline,
+                expected_run=run,
+            )
+        }
     return gate, target
+
+
+def _close_release_ci_coverage(
+    root: Path, policy: ReleasePolicy, snapshot: dict, target: dict
+) -> None:
+    if not _strict_ci_coverage(policy):
+        return
+    qualification = policy.qualification
+    assert qualification is not None
+    _strict_ci_source(root, policy, snapshot)
+    ci = target.get("ci")
+    if ci is None:
+        if qualification.ci_mandatory or any(
+            cell.get("tier") == "ci" for cell in target.get("coverage", [])
+        ):
+            raise ProjectReleaseError(
+                "release.ci_coverage_incomplete", "strict CI proof is required"
+            )
+        return
+    if not isinstance(ci, dict) or not isinstance(ci.get("coverage"), dict):
+        raise ProjectReleaseError(
+            "release.ci_coverage_incomplete", "strict CI proof is missing"
+        )
+    platforms = (
+        qualification.platforms
+        if target.get("kind") == "github"
+        else tuple(
+            dict.fromkeys(
+                cell["platform"]
+                for cell in target.get("coverage", [])
+                if cell["tier"] == "ci"
+            )
+        )
+    )
+    if qualification.ci_mandatory:
+        platforms = tuple(dict.fromkeys((*platforms, *qualification.ci_platforms)))
+    current = _observe_release_ci_coverage(
+        root,
+        policy,
+        snapshot,
+        platforms=platforms,
+        deadline=time.monotonic() + min(300, policy.gate_timeout_seconds),
+    )
+    if current["identity"] != ci["coverage"].get("identity"):
+        raise ProjectReleaseError(
+            "release.ci_coverage_stale",
+            "CI proof changed before recording qualification",
+        )
 
 
 def _release_record_destination(root: Path, output: Path) -> Path:
@@ -3874,6 +4061,7 @@ def _check_release(
 ) -> dict[str, object]:
     plan = _load_record(plan_path, RELEASE_PLAN_SCHEMA)
     root, policy = load_release_policy(project)
+    _require_release_placement(root, policy, plan)
     _require_semver_release(policy)
     authorization: dict[str, str | None] | None = None
     if policy.schema == RELEASE_POLICY_SCHEMA:
@@ -3886,7 +4074,9 @@ def _check_release(
             allow_break_glass=plan["transition"] == "patch",
             break_glass_reason=break_glass_reason,
         )
-    snapshot = _git_snapshot(root)
+    snapshot = _git_snapshot(
+        root, **({"read_only": True} if _strict_ci_coverage(policy) else {})
+    )
     if evidence_node is not None:
         evidence_node.add_pins(
             plan_identity=plan.get("identity"),
@@ -3947,8 +4137,7 @@ def _check_release(
     declared = frozenset(
         {
             policy.changelog_path,
-            policy.version_authority.path,
-            *(item.path for item in policy.version_mirrors),
+            *_version_binding_paths(root, policy),
             *policy.documentation_authority_paths,
             *((reviewed_documentation_path,) if reviewed_documentation_path else ()),
             *((test_receipt_path,) if test_receipt_path else ()),
@@ -3997,6 +4186,11 @@ def _check_release(
         if target is None and policy.qualification is not None
         else _resolve_release_target(root, target)
     )
+    if _strict_ci_coverage(policy) and resolved_target not in {"tiered", "github"}:
+        raise ProjectReleaseError(
+            "release.ci_coverage_target_unsupported",
+            "strict CI coverage requires tiered or explicit GitHub qualification",
+        )
     if evidence_node is not None:
         evidence_node.add_pins(resolved_target=resolved_target)
     if resolved_target == "tiered" and policy.qualification is None:
@@ -4122,6 +4316,7 @@ def _check_release(
     )
     with receipt_context:
         authenticated_receipt = _require_authenticated_release_receipt(root, policy)
+    _close_release_ci_coverage(root, policy, snapshot, target_evidence)
     result: dict[str, object] = {
         "schema": LEGACY_PREPARED_RELEASE_SCHEMA,
         "plan_identity": plan["identity"],
@@ -4158,6 +4353,9 @@ def _check_release(
             "node_id": evidence_node.node_id,
         }
         result["schema"] = PREPARED_RELEASE_SCHEMA
+    if "authority_placement_identity" in plan:
+        _require_release_placement(root, policy, plan)
+        result["authority_placement_identity"] = plan["authority_placement_identity"]
     result["identity"] = canonical_identity(result).uri
     destination = _release_record_destination(root, output)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -4168,6 +4366,7 @@ def _check_release(
     return {**result, "record": str(destination)}
 
 
+@_strict_ci_observation
 def check_release(
     project: Path,
     plan_path: Path,
@@ -4179,6 +4378,12 @@ def check_release(
 ) -> dict[str, object]:
     """Check one prepared release while retaining a fail-soft evidence closure."""
 
+    selected = discover_project(project.resolve(strict=True))
+    if selected is not None and selected.definition.framework_directory is not None:
+        root, policy = load_release_policy(project)
+        _require_release_placement(
+            root, policy, _load_record(plan_path, RELEASE_PLAN_SCHEMA)
+        )
     run = attach_run(project)
     if run is None:
         run = open_run(project, operation="release.check")
@@ -4224,6 +4429,7 @@ def check_release(
             run.close(state)
 
 
+@_strict_ci_observation
 def qualify_release(project: Path, *, output: Path) -> dict[str, object]:
     """Cover the policy's platform x action matrix at the exact clean HEAD.
 
@@ -4237,16 +4443,24 @@ def qualify_release(project: Path, *, output: Path) -> dict[str, object]:
             "release.target_unconfigured",
             "release qualification requires release_policy.qualification",
         )
-    snapshot = _git_snapshot(root)
+    snapshot = _git_snapshot(
+        root, **({"read_only": True} if _strict_ci_coverage(policy) else {})
+    )
     if not snapshot["clean"]:
         raise ProjectReleaseError(
             "release.check_dirty", "release qualification requires a clean commit"
         )
     gate, target = _run_tiered_qualification(root, policy, snapshot)
-    if _git_snapshot(root)["head"] != snapshot["head"]:
+    if (
+        _git_snapshot(
+            root, **({"read_only": True} if _strict_ci_coverage(policy) else {})
+        )["head"]
+        != snapshot["head"]
+    ):
         raise ProjectReleaseError(
             "release.qualification_stale", "HEAD moved during qualification"
         )
+    _close_release_ci_coverage(root, policy, snapshot, target)
     record: dict[str, object] = {
         "schema": QUALIFICATION_RECORD_SCHEMA,
         "revision": snapshot["head"],
@@ -4256,6 +4470,16 @@ def qualify_release(project: Path, *, output: Path) -> dict[str, object]:
         **{key: value for key, value in target.items() if key != "kind"},
     }
     record["identity"] = canonical_identity(record).uri
+    if _strict_ci_coverage(policy):
+        try:
+            require_qualification_record(
+                record,
+                policy.qualification,
+                revision=str(snapshot["head"]),
+                release_policy_identity=policy.identity,
+            )
+        except ReleaseQualificationError as exc:
+            raise ProjectReleaseError(exc.code, str(exc)) from exc
     destination = _release_record_destination(root, output)
     destination.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write_text(
@@ -4283,7 +4507,12 @@ def _left_tier_qualification(
         )
     try:
         record = json.loads(Path(qualification).read_text(encoding="utf-8"))
-        require_qualification_record(record, policy.qualification, revision=revision)
+        require_qualification_record(
+            record,
+            policy.qualification,
+            revision=revision,
+            release_policy_identity=policy.identity,
+        )
     except (OSError, ValueError) as exc:
         if isinstance(exc, ReleaseQualificationError):
             raise ProjectReleaseError(exc.code, str(exc)) from exc
@@ -4319,6 +4548,7 @@ def create_release_candidate(
             "rc requires --authorize-external-write",
         )
     root, policy = load_release_policy(project)
+    _require_supported_ci_promotion(policy, "RC publication")
     _require_semver_release(policy)
     authorization = _authorize(
         root, policy, actor=actor, operation="release candidate publication"
@@ -4562,6 +4792,7 @@ def merge_release_pull_request(
             "release-line PR merge requires --authorize-external-write",
         )
     root, policy = load_release_policy(project)
+    _require_supported_ci_promotion(policy, "release-line merge")
     _require_semver_release(policy)
     if policy.provider_kind != "github" or not policy.provider_repository:
         raise ProjectReleaseError(
@@ -5150,8 +5381,26 @@ def _advance_default_branch_after_publish(
     try:
         _git(root, "fetch", policy.remote, policy.default_branch)
         remote_ref = f"{policy.remote}/{policy.default_branch}"
-        with tempfile.TemporaryDirectory(prefix="litai-advance-default-") as tmp:
-            worktree = Path(tmp) / "worktree"
+        from literate_ai.adapters.project_worktrees import (
+            ProjectWorktreeError,
+            ensure_worktree_root_excluded,
+            reserve_project_worktree,
+        )
+
+        try:
+            reservation_cm = reserve_project_worktree(
+                root,
+                purpose=f"release-advance-{policy.default_branch}",
+                branch_or_revision=remote_ref,
+            )
+        except ProjectWorktreeError as exc:
+            raise ProjectReleaseError(
+                "release.worktree_placement_failed",
+                f"could not reserve project-scoped advance worktree: {exc}",
+            ) from exc
+        with reservation_cm as reservation:
+            ensure_worktree_root_excluded(reservation.location)
+            worktree = reservation.path
             _git(root, "worktree", "add", "--detach", str(worktree), remote_ref)
             try:
                 current_default = current_release_version(worktree, policy)
@@ -5185,8 +5434,7 @@ def _advance_default_branch_after_publish(
                 )
                 changed = sorted(
                     {
-                        policy.version_authority.path,
-                        *(item.path for item in policy.version_mirrors),
+                        *_version_binding_paths(worktree, policy),
                         *(
                             str(path.relative_to(worktree))
                             for path in refreshed_documentation
@@ -5264,6 +5512,8 @@ def publish_release(
         prepared_path, (PREPARED_RELEASE_SCHEMA, LEGACY_PREPARED_RELEASE_SCHEMA)
     )
     root, policy = load_release_policy(project)
+    _require_release_placement(root, policy, prepared)
+    _require_supported_ci_promotion(policy, "release publication")
     _require_semver_release(policy)
     authorization: dict[str, str | None] | None = None
     if policy.schema == RELEASE_POLICY_SCHEMA:
@@ -5507,6 +5757,8 @@ def verify_published_release(project: Path, prepared_path: Path) -> dict[str, ob
         prepared_path, (PREPARED_RELEASE_SCHEMA, LEGACY_PREPARED_RELEASE_SCHEMA)
     )
     root, policy = load_release_policy(project)
+    _require_release_placement(root, policy, prepared)
+    _require_supported_ci_promotion(policy, "published-release coverage verification")
     _require_semver_release(policy)
     if policy.identity != prepared["policy_identity"]:
         raise ProjectReleaseError(

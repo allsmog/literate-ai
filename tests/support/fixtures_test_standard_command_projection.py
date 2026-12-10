@@ -1757,6 +1757,10 @@ class StandardCommandProjectionTests(unittest.TestCase):
     def test_npm_profile_schema_and_runtime_reject_path_traversal_equally(
         self,
     ) -> None:
+        from tests.support.fixtures_test_executable_component_v2_schemas import (
+            _official_validator,
+        )
+
         root = Path(__file__).resolve().parents[2]
         schema = json.loads(
             (root / "schemas/v2/standard-command-profiles.schema.json").read_text(
@@ -1764,7 +1768,9 @@ class StandardCommandProjectionTests(unittest.TestCase):
             )
         )
         Draft202012Validator.check_schema(schema)
-        validator = Draft202012Validator(schema)
+        validator = _official_validator(
+            "urn:literate-ai:schema:v2:standard-command-profile-contracts"
+        )
         valid = {
             "schema": "urn:literate-ai:schema:v2:standard-npm-command-profile",
             "target": "npm",

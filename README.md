@@ -40,11 +40,15 @@ this is a historical qualification limit of that release.
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Literate AI is a release-engineering and SDLC harness for specification-led
-software. `litai onboard create` guides a new repository;
-`litai onboard adopt` wraps an existing tree in the same `dev` workflow,
-receipts, and release protocol. The lower-level `litai init` and
-`litai init --convert` mutators remain available.
+Literate AI is a release-engineering and SDLC harness for native repository
+delivery and specification-led software. `litai onboard adopt` adopts an
+existing repository in place under `litai/`, preserving native source, build
+tools, tests, and CI without selecting framework publication.
+`litai onboard create` scaffolds a new specification-led project, while
+explicit `litai onboard adopt --profile convert` (or lower-level
+`litai init --convert`) wraps an existing tree in the conversion and
+retained-harness workflow. The lower-level `litai init` mutator also remains
+available.
 Specifications, selected Flavors, and pinned skills remain authority; generated
 source is disposable. Writing production code from a spec is still arriving in
 waves as models improve — the harness that proves when a tree is valid is the
@@ -114,7 +118,9 @@ its source and rendered slides pass the release collateral review.
 
 ```mermaid
 flowchart LR
-  Init["litai onboard create / adopt"] --> Status[litai status]
+  Native["litai onboard adopt"] --> NativeStatus["status / validate / update"]
+  NativeStatus --> Host["Repository native checks and CI"]
+  Init["litai onboard create or --profile convert"] --> Status[litai status]
   Status --> Verify[litai verify]
   Verify --> LockPlan["litai lock then plan"]
   LockPlan --> Rebuild["litai rebuild (dev workflow)"]

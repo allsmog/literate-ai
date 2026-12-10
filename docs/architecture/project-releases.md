@@ -258,7 +258,32 @@ covered by the leftmost tier that can run it:
 2. one configured `workers.json` SSH worker covers each remaining platform, tried in
    worker-id order; a worker that is unreachable or cannot be synced falls through to
    the next worker, then to CI;
-3. a successful exact-revision CI run covers its declared platforms.
+3. by default, a successful exact-revision CI run is trusted to cover its declared
+   platforms. The optional coverage contract below requires explicit action facts.
+
+Static release workers keep their checkout under
+`<workspace>/.litai-release-v2/<repository-identity>`. The worker requires a
+direct workspace, a managed namespace marker and a checkout owner that matches
+the complete repository identity. An older basename checkout remains outside
+that namespace. Plan for a full first bundle in the new location. Later runs
+send only commits the worker lacks and preserve ignored native caches. Git
+origin metadata sent to the worker omits URL authentication and query data.
+The opaque checkout identity retains address-significant SSH account information.
+
+The worker reserves the checkout before transfer and holds it through the
+native gate. It refuses dirty or unexpected Git state and protects ignored
+files that would collide with the requested revision. The fleet result keeps
+the first worker error and points to the evidence run for all checkout paths
+and reservation states. A missing terminal receipt leaves custody uncertain.
+
+To recover an uncertain reservation, first quiesce dispatch for that worker.
+Check the exact checkout path, owner, prepared revision and reservation token
+in that run's evidence. Confirm that transfer, checkout and native execution
+have ended using the worker's authorized process inspection. Preserve the
+matching reservation and any token-named bundle in operator quarantine before
+retrying the normal command. Escalate an unknown owner, redirected directory,
+dirty working tree or uncertain process. Preserve the checkout and its files
+for review.
 
 A runner proves a platform only through facts it declares or observes; a worker
 without a declared architecture cannot satisfy an architecture-qualified platform.
@@ -268,13 +293,6 @@ covers a platform only when every action declares one, and otherwise leaves it t
 CI. Windows workers run their command through PowerShell over OpenSSH, with the
 same live-test environment as POSIX workers.
 
-Release gates never run in an operator's own checkout. Before each worker gate,
-`litai release` syncs a dedicated checkout at `<workspace>/release/<repository>`
-to the exact revision: the worker reports the revision it last synced, the
-controller sends a git bundle of only the commits it lacks over SCP, and the
-worker checks the revision out, removes untracked source files and keeps ignored
-caches such as `_build/`. The first sync sends the full history; later syncs send
-only new commits. The record pins the checkout path and keeps a sync transcript.
 The host gate and every worker platform's gates run concurrently, since each
 tier is a separate machine; the record still lists the host's runs first. A
 failing action is never retried on another tier. CI is optional while the host
@@ -294,12 +312,14 @@ blocks the merge. Without such a record both commands require CI as before.
 
 This repository declares `linux`, `macos` and `windows`. `make release-check`
 needs a POSIX shell, so its `windows_argv` is `scripts/windows_release_gate.py`,
-which runs exactly the steps hosted CI runs for Windows (the `windows-gates` and
-`windows-tests` jobs): tool preflight, an isolated environment, compilation, lint
+which requires seven categories broadly corresponding to the hosted Windows jobs:
+tool preflight, an isolated environment, compilation, lint
 and format, OpenSpec and documentation checks, the installed-wheel smoke test and
 the full test suite. It never installs system tools; a missing MSVC, Rust, LLVM,
 Node or Git is a preflight failure. With a reachable Windows worker at the exact
-revision, the repository's release needs no CI.
+revision and passing complete native qualification for every required platform,
+CI may be optional. Category overlap alone does not establish exact equivalence
+between the script, its diagnostic `--only` subsets and the hosted shards.
 
 The Windows gate retains wheel-operation timings in a unique
 `_build/wg-*/wheel-timings.json` file for each attempt; its wheel command prints
@@ -308,6 +328,71 @@ interrupted later write preserves the previous report. The current interrupted
 operation may have no completed span. Labels exclude command arguments and
 workspace paths. These timings diagnose slow stages; they are not qualification
 receipts, and a timing report does not establish that the wheel or full gate passed.
+
+### Opt-in native CI coverage preparation
+
+An existing GitHub workflow can publish explicit source/action coverage for
+`litai release qualify` and `litai release check`. This profile currently prepares
+qualification evidence; RC publication, release-line merge, publication and
+published-release verification explicitly refuse it. Enable it only when the
+native producer implements the contract and these limits fit the workflow.
+This repository has not enabled the profile: its POSIX CI runs `make validate`
+and `wheel-check`, which omit several configured `make release-check` actions.
+Its actual producer/transport and native qualification pilots remain open.
+
+Add a binding to the existing `qualification.ci` object:
+
+```json
+{
+  "coverage": {
+    "schema": "literate-ai/github-ci-coverage-binding@1",
+    "artifact_name": "native-coverage-{attempt}",
+    "producer_job": "Export native coverage"
+  }
+}
+```
+
+The existing repository `release_ci_workflow` selects the workflow. `{attempt}`
+occurs exactly once and becomes the selected run attempt. There is no second
+platform matrix or framework executor. Optional CI must prove every cell it
+supplies; mandatory CI must additionally prove all declared `ci.platforms` times
+all qualification actions, even when local/worker tiers also pass. Explicit
+`--target github` needs every required cell; `local` and other target shortcuts
+refuse the strict profile.
+
+The producer uploads one ZIP containing a regular `coverage.json`, using the
+[versioned report schema](../../schemas/v2/project-release.schema.json).
+The archive is bounded to 16 MiB and the JSON member to 4 MiB. Extra members,
+comments, ambiguous names, symlinks, duplicate JSON keys, invalid compressed data
+and oversized content refuse. An ordinary one-entry ZIP directory is required;
+bounded local ZIP64 size fields are supported. No files are extracted.
+
+The report binds immutable repository/workflow/run/attempt IDs, associated head,
+actual checked-out commit/tree, full release and qualification policies, the
+producer job and explicit platform/action cells. Each cell names the configured
+complete invocation, its action identity, native OS/CPU facts, successful current
+job IDs and zero exit status. Version 1 does not infer shard equivalence, GPU facts
+or tested binary identities. A job name or `full_qualification` flag cannot prove
+an action. The reviewed native workflow remains the authority for execution facts;
+this consumer supplies no independent hardware or execution attestation.
+
+The exact artifact name, run/head association and archive digest must match.
+GitHub's artifact API supplies no attempt field, so the observer corroborates the
+report's attempt with a successful producer that actually started in that attempt
+and an artifact created during its execution. Earlier successful supporting jobs
+may be carried forward as provider-confirmed rows in the current attempt; the
+producer itself must execute freshly. The native aggregation job must depend on
+all contributing jobs so failed-job reruns also rerun that producer. This must be
+tested with real provider history before adoption, including timestamp behavior.
+
+Source and policy are checked against committed authority (Git 2.45+; no replacement
+objects or lazy fetch), and the selected run and artifact are observed again before
+recording success. Prepared-record checks repeat that observation after artifact
+and receipt work. Stored proof lives in the existing `ci.coverage` slot and never
+waives a live check. An archive digest proves report integrity; existing qualified
+release-file custody still owns deliverable bytes. A missing, stale or invalid
+strict proof never falls back to aggregate workflow success. Policies without the
+binding retain their existing serialization and aggregate behavior.
 
 ## Versioned release lines
 

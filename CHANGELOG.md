@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add reviewed `litai project native-child` (`plan-add`, `plan-revise`, `apply`,
+  `status`, `recover`) membership transactions with recoverable journaled
+  publication, complete accepted-specification intent comparison, wide native
+  filesystem identity custody, and explicit retained-parent refusal boundaries
+  (#315, #350; ADRs 0062 and 0066).
+
 - Generated project agent instructions lead to a standard-library bootstrap check
   before requiring LitAI, preserving the pinned runtime and custom instructions (#332).
 
@@ -19,6 +25,55 @@
   with lock-derived tiered authority graphs, locked SHA-256 verification across
   root/dependency specs and interfaces, 10 tamper/refusal regressions, and desktop/mobile
   offline browser verification (`LAB-AUTHORITY-001`, #159).
+
+- Reviewed offline Rust library verifier dependencies (`RUST-HARNESS-DEPS-001`,
+  #217): enforce owned-command guard budgets without ambient tool re-probes,
+  pair native tool observers across callbacks, isolate inventory/capability
+  mismatches from candidate repair, retain original verifier completion-file
+  sessions, and verify real offline `serde_json`, v1/v2 positive and refusal,
+  and isolated-home rustup-shim behavior through fresh installed-wheel smoke.
+
+- Bind declared runtime capability variables to the consumer's locked provider
+  artifacts during node and packaged execution, refusing missing or ambiguous
+  providers, escaped package paths and ambient capability overrides (#422).
+
+- Identify the published 1.3.1 lab curriculum as historical at its front door and
+  route current readers to current setup guidance while retaining the open 1.4
+  multi-Component curriculum requirements.
+
+- Scope contained roadmap lifecycle and dependency validation to the declared
+  framework namespace (`litai/docs/roadmap`) while keeping separately declared
+  application-root roadmaps independent (#492).
+
+- Add read-only `litai project layout plan` and acknowledged
+  `litai project layout plan --migration` / `apply` / `recover` commands for
+  legacy derived-project placement under `litai/`, including forward-skill and
+  imported-catalog provenance, contained release-policy binding, and explicit
+  rollback/recovery (PROJECT-LAYOUT-001).
+
+- Centralize retained implementation layout resolution (`retained_layout.py`) with
+  canonical declaration ancestry/completeness custody, read-only selected-placement
+  planning (`--implementation-directory` and `--wrapper-component` under
+  `--profile convert`), and shared scoped atomic metadata publication
+  (`_atomic_publication.py`) (#265).
+
+- Complete retained-project receipt promotion (`RETAINED-RECEIPT-PROMOTE-001`, #295):
+  capture per-action live command/dependency contexts under the original runtime owner,
+  verify native export members and complete historical admission without live-owner
+  rehydration, register the `retained-project-promotion-evidence@1`,
+  `retained-project-historical-admission@1`, and `retained-project-test-runner@2` v2
+  wire schemas, enforce strict read-only authority observation for retained planning
+  and promotion, expose the read-only runner diagnostic on `--retained-project-plan`,
+  and bound full authority re-checks to historical phase edges.
+
+- Isolate OpenCode state before its first child, including V1. Project only the
+  selected provider/model API configuration and credentials; exclude ambient
+  instructions, MCP, plugins and unrelated models. Refuse unsupported refreshing
+  logins and SDKs before prompting while preserving original user state. Set a
+  fixed V1 session title to avoid a separate title-generation model request.
+
+- Bounded coding CLI invocations retire descendant helpers before removing private
+  state, retaining the launcher exit code and captured streams (#365).
 
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
@@ -38,6 +93,30 @@
 
 - Make parallel checkpoint repair test fixtures wait for module B's actual
   persisted checkpoint in `state.json` and add delayed-startup coverage (#533).
+
+- Reuse bounded lexical path parsing during retained Cargo input capture while
+  keeping all filesystem observations, byte reads and currentness guards fresh (#432).
+
+- Accepted-source export qualification uses the actual admitted Python compiler
+  for independent expected bytecode when the test interpreter differs (#424).
+
+- Avoid redundant initial Cargo census metadata and semantic JSON work during
+  fresh input-currentness checks, retaining every payload hash and closing
+  namespace, physical-node and lineage check (#432).
+- Reuse bounded project/Flavor parsing within one native currentness check while
+  retaining every member guard, fresh graph and byte check, and closing Flavor
+  membership validation; each independent call gets a fresh observation (#432).
+
+- SDK repository dependencies can explicitly select closed POSIX source links
+  through authored policy. Native inspection scans file aliases under their
+  observable names and rechecks link custody during authorization and builds;
+  default dependency identities and regular-only project pinning stay compatible.
+  Full SDK/catalog and installed qualification remain open (#74).
+
+- Source snapshots offer explicit POSIX internal-link custody, preserving raw
+  target identity and immutable quarantine aliases through reopen and aggregate
+  verification. Default v1 selection and identities remain compatible. Link-aware
+  SDK lock/build policy and source-intelligence integration remain open (#74).
 
 - Failed native qualification now retains bounded original plan, run, case, and
   process diagnostics in a separate diagnostic-only archive without polluting

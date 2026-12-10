@@ -204,6 +204,35 @@ class CleanWheelSourceProjectionTests(unittest.TestCase):
                 }
             )
 
+    def test_runtime_directory_canonicalizes_symlinked_temp_root(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve(strict=True)
+            real_tmp = base / "real-tmp"
+            real_tmp.mkdir()
+            alias_tmp = base / "alias-tmp"
+            try:
+                alias_tmp.symlink_to(real_tmp, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"requires directory symlinks: {exc}")
+
+            def fake_mkdtemp(*, prefix: str) -> str:
+                created = real_tmp / f"{prefix}case"
+                created.mkdir()
+                return str(alias_tmp / created.name)
+
+            with (
+                mock.patch.object(
+                    wheel_smoke.tempfile, "mkdtemp", side_effect=fake_mkdtemp
+                ),
+                wheel_smoke._runtime_directory() as workspace,
+            ):
+                self.assertEqual(
+                    workspace,
+                    (real_tmp / "literate-wheel-smoke-case").resolve(strict=True),
+                )
+                self.assertTrue(workspace.is_dir())
+            self.assertFalse((real_tmp / "literate-wheel-smoke-case").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

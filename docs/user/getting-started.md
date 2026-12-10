@@ -133,22 +133,59 @@ litai status --project path/to/existing
 litai project validate path/to/existing
 ```
 
-Use the `plan_identity` from the reviewed plan as `PLAN_ID`. The default profile
-creates only `litai/` in the repository. Source, Make/Cargo/CMake/package files,
-GitHub workflows and custom agent instructions stay where they are. Continue
-using the repository's native checks. No model, build, worker allocation or
-release occurs during bootstrap. A clean Git baseline is required; pass
-`--default-branch` when the canonical remote HEAD is unavailable.
+Use the `plan_identity` from the reviewed plan as `PLAN_ID`. The default native
+profile creates only `litai/` in the repository and lists every external
+integration file before acknowledgement (`external_files: []` by default, or
+`[".cursor/rules/literate-ai.mdc"]` when `--provider-delegate cursor` is
+explicitly selected). Source, Make/Cargo/CMake/package files, GitHub workflows
+and custom agent instructions stay where they are. Continue using the
+repository's native checks. No model, build, worker allocation or release occurs
+during bootstrap. A clean Git baseline is required; pass `--default-branch` when
+the canonical remote HEAD is unavailable.
 
-The minimal profile has no automatic agent discovery adapter. Open
-`litai/SKILL.md` explicitly. Optional provider delegates and native CI steps are
-separate integrations; an existing repository does not need every provider's
-root files. `litai update PATH` plans framework template updates and `--apply`
-uses the existing three-way merger, retaining custom changes and unresolved
-conflicts. A changed policy needs renewed documentation review. Catalog import,
-parent changes and framework release execution currently refuse this minimal
-profile. Continue using native build, CI and release tooling; contained execution
-and migration remain separate roadmap work.
+The minimal profile has no automatic agent discovery adapter unless you opt in
+with `--provider-delegate cursor`. Otherwise open `litai/SKILL.md` explicitly.
+Optional provider delegates and native CI steps are separate integrations; an
+existing repository does not need every provider's root files. `litai update PATH`
+plans framework template updates and `--apply` uses the existing three-way merger,
+retaining custom changes and unresolved conflicts. A changed policy needs renewed
+documentation review. Catalog import, parent changes and framework release
+execution currently refuse this minimal profile. Continue using native build, CI
+and release tooling; contained execution and migration remain separate roadmap
+work.
+
+For an existing GitHub Actions workflow, an optional native CI contract can live
+inside `repository_policy` in `litai/literate.project.json`:
+
+```json
+{
+  "native_ci": {
+    "workflow": ".github/workflows/native.yml",
+    "required_jobs": ["Native Linux", "Native Windows"]
+  }
+}
+```
+
+Use the exact names of the host's required jobs, or an existing native aggregate
+that enforces its own matrix. Review and merge this policy through the host's
+normal process, then inspect a later PR with
+`litai project ci verify path/to/existing --pr 123`. The PR base's policy remains
+effective if the PR proposes fewer requirements. Initial policy introduction is
+unconfigured until accepted; an empty required-check view is never success.
+
+The command reads current GitHub metadata and starts no job. A zero exit status
+means this configured contract passed for the observed PR/run/attempt. Missing,
+skipped, failed and ambiguous required jobs do not pass. It supports open PRs in
+the same github.com repository and requires Git 2.45+ with the base policy objects
+present locally. These reads disable replacement objects and lazy fetching; a
+missing object is unavailable and requires explicit native Git recovery.
+Retries may include provider-confirmed successful job rows for the current attempt
+whose execution occurred earlier. Required jobs available only in an older attempt,
+or without current-attempt confirmation, remain incomplete.
+This does not establish all forge rules, merge readiness, a tested checkout tree,
+platform coverage or release qualification. Native CI still owns execution and
+reruns; the forge still owns merging. Upgrade preserves custom policy; removal
+requires explicit disposition of customized authority metadata.
 
 After committing the native profile, inspect removal through the same front door:
 
@@ -174,7 +211,12 @@ index entry over a concurrent writer's staged change. It never restores
 working-tree bytes or guesses a previous operation from repository history.
 
 Conversion is an explicit alternative that installs the larger generation and
-retained-harness profile and may relocate source:
+retained-harness profile. Unlike default native adoption, `--profile convert`
+quarantines existing root entries (everything except `.git`), installs root
+`literate.project.json`, catalogs, workflows, routing and agent delegates, and
+relocates the retained implementation tree under
+`components/legacy-project-wrapper/implementation/` (or per-root Components with
+`--root-plan`):
 
 ```console
 litai onboard adopt path/to/existing --profile convert
@@ -557,8 +599,12 @@ cd path/to/my-project
 litai project validate
 ```
 
-The primary operator path is `litai onboard`. To call the lower-level conversion
-mutator directly instead:
+The primary operator path is `litai onboard` (using default in-place native
+adoption via `litai onboard adopt` to preserve existing source, build tools and
+CI). To call the lower-level relocating conversion mutator directly instead
+(which quarantines existing root entries and places the retained implementation
+under `components/legacy-project-wrapper/implementation/`, equivalent to
+`litai onboard adopt --profile convert`):
 
 ```console
 litai init --convert --plan path/to/existing
@@ -581,8 +627,10 @@ litai package verify samples/hello-component --target host
 
 The target can already be a fresh `git init` repository and may have an existing root
 `README.md`; both are preserved. Existing implementation files are rejected by a
-plain `litai init`. Adopt them with `litai init --convert --plan` first, then
-`litai init --convert`, rather than an implicit, lossy merge.
+plain `litai init`. For in-place preservation of native source, build tools and CI,
+use `litai onboard adopt PATH`. For explicit relocating conversion, inspect with
+`litai init --convert --plan` first, then run `litai init --convert` (or
+`litai onboard adopt PATH --profile convert`), rather than an implicit, lossy merge.
 
 The initializer creates the complete literate taxonomy, a provider-neutral root
 `SKILL.md`, linked documentation, canonical catalog roots, Python/Make/host-OS plus

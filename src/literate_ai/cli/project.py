@@ -1124,6 +1124,62 @@ def project_source_intelligence_from_args(args) -> dict[str, Any]:
         raise CliFailure(exc.code, exc.message) from exc
 
 
+def project_layout_from_args(args) -> dict[str, Any]:
+    """Dispatch read-only inspection and explicitly acknowledged placement."""
+    from literate_ai.adapters.project_layout_migration import (
+        apply_legacy_layout_migration,
+        plan_legacy_layout_migration,
+        recover_legacy_layout_migration,
+    )
+    from literate_ai.adapters.project_layout_planning import (
+        ProjectLayoutPlanError,
+        plan_project_layout,
+    )
+
+    try:
+        project = Path(args.project)
+        if args.layout_command == "apply":
+            return apply_legacy_layout_migration(
+                project,
+                args.plan_identity,
+                acknowledge=args.acknowledge,
+                references=tuple(args.rewrite_reference),
+                place_forward_skills=args.place_forward_skills,
+                place_imported_catalogs=args.place_imported_catalogs,
+                place_release_policy=args.place_release_policy,
+            )
+        if args.layout_command == "recover":
+            return recover_legacy_layout_migration(
+                project, args.plan_identity, acknowledge=args.acknowledge
+            )
+        if args.migration:
+            return plan_legacy_layout_migration(
+                project,
+                tuple(args.rewrite_reference),
+                place_forward_skills=args.place_forward_skills,
+                place_imported_catalogs=args.place_imported_catalogs,
+                place_release_policy=args.place_release_policy,
+            )
+        if (
+            args.rewrite_reference
+            or args.place_forward_skills
+            or args.place_imported_catalogs
+            or args.place_release_policy
+        ):
+            raise ProjectLayoutPlanError(
+                "reference_authority",
+                "reference and Skill placement require --migration",
+            )
+        return plan_project_layout(project)
+    except (ProjectLayoutPlanError, ProjectError, ProjectUpdateError) as exc:
+        raise CliFailure(exc.code, str(exc)) from exc
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise CliFailure(
+            "project.layout.invalid",
+            "project containment inputs could not be inspected safely",
+        ) from exc
+
+
 def agent_entrypoints_from_args(args) -> dict[str, Any]:
     """Audit owned delegates without changing source or adoption authority."""
     from literate_ai.adapters.agent_entrypoints import audit_agent_entrypoints
@@ -1318,6 +1374,12 @@ def project_test_receipt_from_args(args) -> dict[str, Any]:
         from .evidence_publication import publish_evidence_from_args
 
         return publish_evidence_from_args(args)
+
+    if args.test_receipt_command == "promote-retained":
+        from literate_ai.adapters.readonly_authority import strict_readonly_authority
+
+        with strict_readonly_authority():
+            return _project_test_receipt_from_args(args)
 
     if args.test_receipt_command in {"run-retained", "update"}:
         from literate_ai.adapters.lifecycle_lock import (
@@ -1548,10 +1610,12 @@ def project_peer_work_from_args(args) -> dict[str, Any]:
 
 
 def project_worktree_from_args(args) -> dict[str, Any]:
-    """Report the one Git-custodied worktree placement for a checkout."""
+    """Manage canonical `.worktrees/` placement and audited legacy retirement."""
 
     from literate_ai.adapters.project_worktrees import (
         ProjectWorktreeError,
+        create_project_worktree,
+        enforce_no_peer_worktrees,
         resolve_project_worktree_location,
     )
 
@@ -1571,6 +1635,173 @@ def project_worktree_from_args(args) -> dict[str, Any]:
             **discovered.to_dict(),
             "discovery_identity": discovered.identity.uri,
         }
+    if action == "create":
+        try:
+            created = create_project_worktree(
+                Path(args.path),
+                purpose=args.purpose,
+                branch_or_revision=args.ref,
+                new_branch=args.branch,
+                detach=bool(args.detach),
+            )
+        except ProjectWorktreeError as exc:
+            raise CliFailure("project.worktree_create_failed", str(exc)) from None
+        return {
+            **created.to_dict(),
+            "created_identity": created.identity.uri,
+        }
+    if action == "enforce-placement":
+        try:
+            return enforce_no_peer_worktrees(
+                Path(args.path), maximum_peer_entries=args.maximum_peer_entries
+            )
+        except ProjectWorktreeError as exc:
+            raise CliFailure("project.worktree_placement_violated", str(exc)) from None
+    if action == "audit":
+        from literate_ai.adapters.project_worktree_audit import audit_project_worktree
+        from literate_ai.adapters.project_worktree_audit_journal import (
+            record_worktree_audit_inputs,
+        )
+
+        try:
+            audited = audit_project_worktree(
+                Path(args.path),
+                Path(args.checkout),
+                target_branch=args.target_branch,
+            )
+            journal_event = None
+            if args.journal_root:
+                stored = record_worktree_audit_inputs(
+                    audited.prepared_inputs, Path(args.journal_root)
+                )
+                journal_event = stored.event_identity.uri
+        except ProjectWorktreeError as exc:
+            raise CliFailure("project.worktree_audit_failed", str(exc)) from None
+        result = {
+            **audited.report.to_dict(),
+            "audit_identity": audited.identity.uri,
+        }
+        if journal_event is not None:
+            result["journal_event_identity"] = journal_event
+        return result
+    if action == "migrate":
+        from literate_ai.adapters.project_worktree_migration import (
+            initialize_worktree_migration,
+        )
+
+        try:
+            summary = initialize_worktree_migration(
+                Path(args.path),
+                Path(args.journal_root),
+                maximum_peer_entries=args.maximum_peer_entries,
+                target_branch=args.target_branch,
+                include_project_worktrees=bool(args.include_project_worktrees),
+            )
+        except ProjectWorktreeError as exc:
+            raise CliFailure("project.worktree_migration_failed", str(exc)) from None
+        return summary.to_dict()
+    if action == "dispose":
+        from literate_ai.adapters.project_worktree_migration import (
+            ItemDisposition,
+            record_worktree_disposition,
+        )
+
+        items: list[ItemDisposition] = []
+        if args.dispositions_file:
+            try:
+                raw_items = json.loads(
+                    Path(args.dispositions_file).read_text(encoding="utf-8")
+                )
+                if not isinstance(raw_items, list):
+                    raise ValueError("dispositions file must contain a JSON array")
+                for entry in raw_items:
+                    if not isinstance(entry, dict):
+                        raise ValueError("each item disposition must be a JSON object")
+                    items.append(
+                        ItemDisposition(
+                            item_id=str(entry["item_id"]),
+                            action=str(entry["action"]),
+                            expected_digest=str(entry["expected_digest"]),
+                            review_reference=entry.get("review_reference"),
+                            retained_path=entry.get("retained_path"),
+                            retained_digest=entry.get("retained_digest"),
+                            rationale=entry.get("rationale"),
+                        )
+                    )
+            except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+                raise CliFailure(
+                    "project.worktree_disposition_invalid", str(exc)
+                ) from None
+        try:
+            state = record_worktree_disposition(
+                Path(args.path),
+                Path(args.journal_root),
+                Path(args.checkout),
+                decision=args.decision,
+                reviewer=args.reviewer,
+                rationale=args.rationale,
+                item_dispositions=items,
+                target_branch=args.target_branch,
+                retention_root=(
+                    Path(args.retention_root) if args.retention_root else None
+                ),
+            )
+        except ProjectWorktreeError as exc:
+            raise CliFailure("project.worktree_disposition_failed", str(exc)) from None
+        return state.to_dict()
+    if action == "authorize":
+        from literate_ai.adapters.project_worktree_migration import (
+            authorize_worktree_removal,
+        )
+
+        try:
+            state = authorize_worktree_removal(
+                Path(args.path),
+                Path(args.journal_root),
+                Path(args.checkout),
+                actor=args.actor,
+                reason=args.reason,
+                expected_audit_identity=args.audit_identity,
+                expected_disposition_identity=args.disposition_identity,
+            )
+        except ProjectWorktreeError as exc:
+            raise CliFailure(
+                "project.worktree_authorization_failed", str(exc)
+            ) from None
+        return state.to_dict()
+    if action == "retire":
+        from literate_ai.adapters.project_worktree_migration import (
+            retire_project_worktree,
+        )
+
+        try:
+            state = retire_project_worktree(
+                Path(args.path),
+                Path(args.journal_root),
+                Path(args.checkout),
+            )
+        except ProjectWorktreeError as exc:
+            raise CliFailure("project.worktree_retirement_failed", str(exc)) from None
+        return state.to_dict()
+    if action == "report":
+        from literate_ai.adapters.project_worktree_migration import (
+            export_worktree_migration_report,
+        )
+
+        try:
+            report = export_worktree_migration_report(
+                Path(args.path),
+                Path(args.journal_root),
+                redact=not bool(args.no_redact),
+            )
+            if args.output:
+                Path(args.output).write_text(
+                    json.dumps(report, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                )
+        except (OSError, ProjectWorktreeError) as exc:
+            raise CliFailure("project.worktree_report_failed", str(exc)) from None
+        return report
     if action != "location":
         raise CliFailure("cli.usage", "a project worktree action is required")
     try:
@@ -1648,6 +1879,19 @@ def parent_checkout_from_args(args) -> dict[str, Any]:
         raise CliFailure(exc.code, exc.message) from None
 
 
+def project_ci_verify_from_args(args) -> dict[str, Any]:
+    """Observe the base policy's native CI contract without executing jobs."""
+    from literate_ai.adapters.native_ci import NativeCIError, verify_project_ci
+    from literate_ai.adapters.original_project_adoption import (
+        OriginalProjectAdoptionError,
+    )
+
+    try:
+        return verify_project_ci(Path(args.path), pull_request=args.pr)
+    except (NativeCIError, ProjectError, OriginalProjectAdoptionError) as exc:
+        raise CliFailure(exc.code, exc.message) from exc
+
+
 __all__ = [
     "agent_entrypoints_from_args",
     "PROJECT_INITIALIZATION_SCHEMA",
@@ -1658,7 +1902,9 @@ __all__ = [
     "parent_checkout_from_args",
     "parent_readme_from_args",
     "project_ci_plan_from_args",
+    "project_ci_verify_from_args",
     "project_guidance_from_args",
+    "project_layout_from_args",
     "project_peer_work_from_args",
     "project_source_intelligence_from_args",
     "project_test_receipt_from_args",

@@ -27,6 +27,7 @@ from .html_tree_generation import (
     stage_html_tree_generation,
 )
 from .html_tree_generation_check import _ExistingGenerationCAS
+from .repository_refresh import _local_identity_wire
 from .retained_project_inputs import _root
 
 _STAGE_ISSUER = object()
@@ -57,10 +58,33 @@ class ProvisionalHtmlTreeFiles:
 
     __slots__ = ("_values",)
 
-    def __init__(self, path, wrapper, guard, *, retained_memory, _issuer):
+    def __init__(
+        self,
+        path,
+        wrapper,
+        guard,
+        *,
+        retained_memory,
+        checkpoint,
+        checkpoint_files,
+        verify_checkpoint_file,
+        _issuer,
+    ):
         if _issuer is not _STAGE_ISSUER:
             raise TypeError("an actual newly created staging context is required")
-        object.__setattr__(self, "_values", (path, wrapper, guard, retained_memory))
+        object.__setattr__(
+            self,
+            "_values",
+            (
+                path,
+                wrapper,
+                guard,
+                retained_memory,
+                checkpoint,
+                checkpoint_files,
+                verify_checkpoint_file,
+            ),
+        )
 
     def __setattr__(self, name, value):
         raise TypeError("provisional output observations are immutable")
@@ -77,6 +101,18 @@ class ProvisionalHtmlTreeFiles:
 
     def require_current(self):
         self._values[2]()
+
+    def checkpoint_controls(self):
+        """Describe original held control nodes; never restore this context."""
+        return self._values[4]()
+
+    def visit_checkpoint_files(self, visit):
+        """Stream original file bindings while the whole stage remains current."""
+        return self._values[5](visit)
+
+    def verify_checkpoint_file(self, value):
+        """Compare a descriptive row to this original held file context."""
+        self._values[6](value)
 
     @property
     def retained_memory_bytes(self):
@@ -232,6 +268,7 @@ def stage_html_tree_files(
                     != _signature(before)
                 ):
                     raise ValueError("html.tree.provisional-file-bytes-changed")
+                return _signature(before)
             finally:
                 os.close(descriptor)
 
@@ -355,11 +392,80 @@ def stage_html_tree_files(
                     raise ValueError("html.tree.provisional-file-context-ended")
                 return 4096 * len(records)
 
+            def checkpoint_controls():
+                from .html_tree_output_initialization import _read_at
+
+                require_complete()
+                signature, content = _read_at(root_fd, "owner.json", 4096)
+                original_node, digest, size = records["control", "owner.json"]
+                if (
+                    signature[0] != original_node
+                    or len(content) != size
+                    or hashlib.sha256(content).hexdigest() != digest
+                ):
+                    raise ValueError("html.tree.checkpoint-stage-control-changed")
+                result = {
+                    "name": name,
+                    "node": _local_identity_wire(root_node),
+                    "owner": {
+                        "signature": _local_identity_wire(signature),
+                        "identity": "sha256:" + digest,
+                    },
+                    "payload_node": _local_identity_wire(payload_node),
+                    "metadata_node": _local_identity_wire(metadata_node),
+                }
+                require_complete()
+                return result
+
+            def file_checkpoint(group, filename, node, digest, size):
+                paths_current()
+                directory = {
+                    "control": root_fd,
+                    "payload": payload_fd,
+                    "metadata": metadata_fd,
+                }[group]
+                signature = reopen(directory, filename, node, digest, size)
+                return {
+                    "group": group,
+                    "name": filename,
+                    "signature": _local_identity_wire(signature),
+                    "identity": "sha256:" + digest,
+                    "size": size,
+                }
+
+            def visit_checkpoint_files(visit):
+                if not callable(visit):
+                    raise TypeError("html.tree.checkpoint-visitor-required")
+                require_complete()
+                for (group, filename), (node, digest, size) in records.items():
+                    visit(file_checkpoint(group, filename, node, digest, size))
+                require_complete()
+                return len(records)
+
+            def verify_checkpoint_file(value):
+                paths_current()
+                if type(value) is not dict:
+                    raise TypeError("html.tree.checkpoint-file-record-required")
+                group, filename = value.get("group"), value.get("name")
+                if (
+                    type(group) is not str
+                    or type(filename) is not str
+                    or (group, filename) not in records
+                ):
+                    raise ValueError("html.tree.checkpoint-file-membership-differs")
+                node, digest, size = records[group, filename]
+                if file_checkpoint(group, filename, node, digest, size) != value:
+                    raise ValueError("html.tree.checkpoint-file-signature-differs")
+                paths_current()
+
             provisional = ProvisionalHtmlTreeFiles(
                 path / "payload",
                 path,
                 require_complete,
                 retained_memory=retained_memory,
+                checkpoint=checkpoint_controls,
+                checkpoint_files=visit_checkpoint_files,
+                verify_checkpoint_file=verify_checkpoint_file,
                 _issuer=_STAGE_ISSUER,
             )
             revalidate_output(provisional)

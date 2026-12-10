@@ -18,13 +18,20 @@ from literate_ai.adapters.execution_dispatch import (
 from literate_ai.adapters.remote_execution import (
     RemoteExecutionError,
     _persist_artifact,
+    _redact_diagnostic,
     _write_deterministic_tar_gz,
+    acknowledge_remote_evidence_cleanup,
+    cleanup_acknowledgement_identity,
     import_remote_evidence_bundle,
+    load_and_import_remote_evidence_bundle,
     materialize_and_execute,
     remote_control_summary,
 )
 from literate_ai.adapters.source_materialization import capture_source_archive
 from literate_ai.contracts import (
+    MAX_REMOTE_CONTROL_SUMMARY_BYTES,
+    MAX_REMOTE_EVIDENCE_BUNDLE_BYTES,
+    MAX_REMOTE_EVIDENCE_MANIFEST_BYTES,
     ContentIdentity,
     ContentReference,
     DispatchResultStatus,
@@ -42,6 +49,7 @@ from literate_ai.contracts import (
     ObservedGpuDevice,
     RemoteFailureDiagnostic,
     WorkerHardwareObservation,
+    canonical_json_bytes,
 )
 from literate_ai.remote_source_guard import source_tree_identity
 
@@ -524,6 +532,419 @@ class RemoteExecutionTests(unittest.TestCase):
             self.assertEqual(
                 raised.exception.code, "execution.remote_evidence_bundle_invalid"
             )
+
+    def test_redaction_covers_bearer_api_key_url_credentials_and_utf8_byte_bounds(
+        self,
+    ) -> None:
+        raw = (
+            "Authorization: Bearer topsecretbearer123 "
+            "Basic dXNlcjpwYXNz "
+            "api_key=sk-secret-value "
+            "https://alice:hunter2@git.example.invalid/org/repo.git "
+            "C:\\Users\\alice\\private\\build.log "
+            "/home/alice/private/worker.log"
+        )
+        redacted = _redact_diagnostic(raw)
+        for leaked in (
+            "topsecretbearer123",
+            "dXNlcjpwYXNz",
+            "sk-secret-value",
+            "hunter2",
+            "C:\\Users\\alice",
+            "/home/alice",
+        ):
+            self.assertNotIn(leaked, redacted)
+        self.assertIn("<redacted>", redacted)
+        self.assertIn("<private-path>", redacted)
+
+        multibyte_result = ExecutionDispatchResult(
+            identity("1"),
+            identity("2"),
+            "task",
+            DispatchResultStatus.PASSED,
+            ObservedExecutionEnvironment(
+                "linux",
+                "24.04",
+                "x86_64",
+                8,
+                16384,
+                toolchain_identities=(identity("5"),),
+            ),
+            0,
+            ContentReference(
+                "artifact-export",
+                "litai-worker-cas:sha256:" + "8" * 64,
+                identity("8"),
+            ),
+            identity("3"),
+            "\u2603" * MAX_REMOTE_CONTROL_SUMMARY_BYTES,
+            "",
+        )
+        summary = remote_control_summary(multibyte_result)
+        self.assertLessEqual(
+            len(summary.encode("utf-8")), MAX_REMOTE_CONTROL_SUMMARY_BYTES
+        )
+
+    def test_load_and_import_remote_evidence_bundle_verifies_sizes_and_identities(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "project"
+            staging = root / "staging"
+            project.mkdir()
+            staging.mkdir()
+            (project / "component.md").write_text("# app\n", encoding="utf-8")
+            build_request = request(LifecycleDispatchAction.BUILD)
+            captured = capture_source_archive(project, build_request, directory=staging)
+
+            def rebuild(**values):
+                custody = values["custody"]
+                custody.runtime_root.mkdir()
+                artifact = custody.runtime_root / "app.bin"
+                artifact.write_bytes(b"binary-payload")
+                return {
+                    "artifact": str(artifact),
+                    "execution_command": {
+                        "argv": [sys.executable, str(artifact)],
+                        "environment": {},
+                    },
+                    "observed_toolchain_identities": [identity("5").uri],
+                    "runtime_root": str(custody.runtime_root),
+                }
+
+            bundle = staging / "remote-evidence.tar.gz"
+            ticket = staging / "cleanup-ticket.json"
+            with patch(
+                "literate_ai.adapters.remote_execution.probe_worker_capabilities",
+                return_value=observation(),
+            ):
+                result = materialize_and_execute(
+                    worker(),
+                    build_request,
+                    captured.materialization,
+                    archive=captured.path,
+                    workspace=root
+                    / (build_request.identity.digest[:24] + "-load-import"),
+                    cas_root=root / "worker-cas",
+                    rebuild=rebuild,
+                    evidence_output=bundle,
+                    cleanup_ticket=ticket,
+                )
+            assert result.evidence_manifest is not None
+            assert result.evidence_reference is not None
+            manifest_bytes = canonical_json_bytes(result.evidence_manifest.to_dict())
+            bundle_size = bundle.stat().st_size
+
+            for bad_bundle_size in (0, -1, True, MAX_REMOTE_EVIDENCE_BUNDLE_BYTES + 1):
+                with self.assertRaises(RemoteExecutionError) as raised:
+                    load_and_import_remote_evidence_bundle(
+                        bundle,
+                        expected_manifest_identity=result.evidence_manifest.identity,
+                        expected_manifest_size=len(manifest_bytes),
+                        expected_bundle_identity=result.evidence_reference.identity,
+                        expected_bundle_size=bad_bundle_size,
+                        store_root=root / "cas-bad-bundle-size",
+                    )
+                self.assertEqual(
+                    raised.exception.code,
+                    "execution.remote_evidence_bundle_size_invalid",
+                )
+
+            for bad_manifest_size in (
+                0,
+                -1,
+                True,
+                MAX_REMOTE_EVIDENCE_MANIFEST_BYTES + 1,
+            ):
+                with self.assertRaises(RemoteExecutionError) as raised:
+                    load_and_import_remote_evidence_bundle(
+                        bundle,
+                        expected_manifest_identity=result.evidence_manifest.identity,
+                        expected_manifest_size=bad_manifest_size,
+                        expected_bundle_identity=result.evidence_reference.identity,
+                        expected_bundle_size=bundle_size,
+                        store_root=root / "cas-bad-manifest-size",
+                    )
+                self.assertEqual(
+                    raised.exception.code,
+                    "execution.remote_evidence_manifest_size_invalid",
+                )
+
+            with self.assertRaises(RemoteExecutionError) as raised:
+                load_and_import_remote_evidence_bundle(
+                    bundle,
+                    expected_manifest_identity=result.evidence_manifest.identity,
+                    expected_manifest_size=len(manifest_bytes),
+                    expected_bundle_identity=result.evidence_reference.identity,
+                    expected_bundle_size=bundle_size + 1,
+                    store_root=root / "cas-wrong-bundle-size",
+                )
+            self.assertEqual(
+                raised.exception.code,
+                "execution.remote_evidence_bundle_size_mismatch",
+            )
+
+            with self.assertRaises(RemoteExecutionError) as raised:
+                load_and_import_remote_evidence_bundle(
+                    bundle,
+                    expected_manifest_identity=result.evidence_manifest.identity,
+                    expected_manifest_size=len(manifest_bytes),
+                    expected_bundle_identity=identity("f"),
+                    expected_bundle_size=bundle_size,
+                    store_root=root / "cas-wrong-bundle-digest",
+                )
+            self.assertEqual(
+                raised.exception.code,
+                "execution.remote_evidence_bundle_mismatch",
+            )
+
+            with self.assertRaises(RemoteExecutionError) as raised:
+                load_and_import_remote_evidence_bundle(
+                    bundle,
+                    expected_manifest_identity=result.evidence_manifest.identity,
+                    expected_manifest_size=len(manifest_bytes) + 1,
+                    expected_bundle_identity=result.evidence_reference.identity,
+                    expected_bundle_size=bundle_size,
+                    store_root=root / "cas-wrong-manifest-size",
+                )
+            self.assertEqual(
+                raised.exception.code,
+                "execution.remote_evidence_manifest_size_mismatch",
+            )
+
+            with self.assertRaises(RemoteExecutionError) as raised:
+                load_and_import_remote_evidence_bundle(
+                    bundle,
+                    expected_manifest_identity=identity("e"),
+                    expected_manifest_size=len(manifest_bytes),
+                    expected_bundle_identity=result.evidence_reference.identity,
+                    expected_bundle_size=bundle_size,
+                    store_root=root / "cas-wrong-manifest-digest",
+                )
+            self.assertEqual(
+                raised.exception.code,
+                "execution.remote_evidence_manifest_mismatch",
+            )
+
+            noncanonical_dir = staging / "noncanonical"
+            noncanonical_dir.mkdir()
+            with tarfile.open(bundle, mode="r:gz") as archive:
+                archive.extractall(noncanonical_dir, filter="data")
+            pretty_manifest = (
+                json.dumps(result.evidence_manifest.to_dict(), indent=2) + "\n"
+            ).encode("utf-8")
+            (noncanonical_dir / "remote-evidence-manifest.json").write_bytes(
+                pretty_manifest
+            )
+            noncanonical_bundle = staging / "noncanonical.tar.gz"
+            noncanonical_bundle_id = _write_deterministic_tar_gz(
+                noncanonical_dir, noncanonical_bundle
+            )
+            pretty_id = ContentIdentity(
+                HashAlgorithm.SHA256,
+                hashlib.sha256(pretty_manifest).hexdigest(),
+            )
+            with self.assertRaises(RemoteExecutionError) as raised:
+                load_and_import_remote_evidence_bundle(
+                    noncanonical_bundle,
+                    expected_manifest_identity=pretty_id,
+                    expected_manifest_size=len(pretty_manifest),
+                    expected_bundle_identity=noncanonical_bundle_id,
+                    expected_bundle_size=noncanonical_bundle.stat().st_size,
+                    store_root=root / "cas-noncanonical",
+                )
+            self.assertEqual(
+                raised.exception.code,
+                "execution.remote_evidence_manifest_mismatch",
+            )
+
+            imported_manifest, store_id, imported_files = (
+                load_and_import_remote_evidence_bundle(
+                    bundle,
+                    expected_manifest_identity=result.evidence_manifest.identity,
+                    expected_manifest_size=len(manifest_bytes),
+                    expected_bundle_identity=result.evidence_reference.identity,
+                    expected_bundle_size=bundle_size,
+                    store_root=root / "cas-valid",
+                )
+            )
+            self.assertEqual(imported_manifest, result.evidence_manifest)
+            self.assertTrue(store_id.uri.startswith("sha256:"))
+            self.assertTrue(imported_files)
+
+    def test_acknowledge_remote_evidence_cleanup_is_idempotent_and_safe(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            req_id = identity("1")
+            manifest_id = identity("2")
+            bundle_id = identity("3")
+            token = "a" * 32
+            attempt_root = root / (req_id.digest[:24] + "-attempt1")
+            attempt_root.mkdir()
+            (attempt_root / "file.txt").write_text("evidence", encoding="utf-8")
+            ticket = root / "ticket.json"
+            ack_root = root / "acks"
+            ticket_payload = {
+                "schema": "literate-ai/remote-evidence-cleanup-ticket@1",
+                "cleanup_token": token,
+                "request_identity": req_id.uri,
+                "manifest_identity": manifest_id.uri,
+                "bundle_identity": bundle_id.uri,
+                "roots": [str(attempt_root)],
+            }
+            ticket.write_bytes(canonical_json_bytes(ticket_payload))
+
+            with self.assertRaises(RemoteExecutionError) as raised:
+                acknowledge_remote_evidence_cleanup(
+                    ticket,
+                    manifest_identity=identity("9"),
+                    bundle_identity=bundle_id,
+                    acknowledgement_root=ack_root,
+                )
+            self.assertEqual(
+                raised.exception.code, "execution.remote_cleanup_ticket_mismatch"
+            )
+            self.assertTrue(attempt_root.exists())
+
+            unsafe_root = root / "not-an-attempt-dir"
+            unsafe_root.mkdir()
+            unsafe_ticket = root / "unsafe-ticket.json"
+            unsafe_ticket.write_bytes(
+                canonical_json_bytes({**ticket_payload, "roots": [str(unsafe_root)]})
+            )
+            with self.assertRaises(RemoteExecutionError) as raised:
+                acknowledge_remote_evidence_cleanup(
+                    unsafe_ticket,
+                    manifest_identity=manifest_id,
+                    bundle_identity=bundle_id,
+                    acknowledgement_root=ack_root,
+                )
+            self.assertEqual(
+                raised.exception.code, "execution.remote_cleanup_root_unsafe"
+            )
+            self.assertTrue(unsafe_root.exists())
+
+            if os.name == "posix":
+                symlink_ticket = root / "symlink-ticket.json"
+                symlink_ticket.symlink_to(ticket)
+                with self.assertRaises(RemoteExecutionError) as raised:
+                    acknowledge_remote_evidence_cleanup(
+                        symlink_ticket,
+                        manifest_identity=manifest_id,
+                        bundle_identity=bundle_id,
+                        acknowledgement_root=ack_root,
+                    )
+                self.assertEqual(
+                    raised.exception.code, "execution.remote_cleanup_ticket_invalid"
+                )
+
+                symlink_root = root / (req_id.digest[:24] + "-link")
+                symlink_root.symlink_to(unsafe_root)
+                symlink_root_ticket = root / "symlink-root-ticket.json"
+                symlink_root_ticket.write_bytes(
+                    canonical_json_bytes(
+                        {**ticket_payload, "roots": [str(symlink_root)]}
+                    )
+                )
+                with self.assertRaises(RemoteExecutionError) as raised:
+                    acknowledge_remote_evidence_cleanup(
+                        symlink_root_ticket,
+                        manifest_identity=manifest_id,
+                        bundle_identity=bundle_id,
+                        acknowledgement_root=ack_root,
+                    )
+                self.assertEqual(
+                    raised.exception.code, "execution.remote_cleanup_root_unsafe"
+                )
+                self.assertTrue(unsafe_root.exists())
+
+            calls = [0]
+            real_rmtree = __import__("shutil").rmtree
+
+            def flaky_rmtree(target):
+                calls[0] += 1
+                if calls[0] == 1:
+                    raise OSError("transient busy /Users/worker/secret token=hunter2")
+                return real_rmtree(target)
+
+            with patch(
+                "literate_ai.adapters.remote_execution.shutil.rmtree",
+                side_effect=flaky_rmtree,
+            ):
+                ack_id = acknowledge_remote_evidence_cleanup(
+                    ticket,
+                    manifest_identity=manifest_id,
+                    bundle_identity=bundle_id,
+                    acknowledgement_root=ack_root,
+                )
+            expected_ack = cleanup_acknowledgement_identity(
+                request_identity=req_id,
+                manifest_identity=manifest_id,
+                bundle_identity=bundle_id,
+                cleanup_token=token,
+            )
+            self.assertEqual(ack_id, expected_ack)
+            self.assertFalse(attempt_root.exists())
+            self.assertFalse(ticket.exists())
+
+            # Simulate leftover ticket from crash after ack publication: replay stays
+            # idempotent and removes the stale ticket.
+            ticket.write_bytes(canonical_json_bytes(ticket_payload))
+            replayed = acknowledge_remote_evidence_cleanup(
+                ticket,
+                manifest_identity=manifest_id,
+                bundle_identity=bundle_id,
+                acknowledgement_root=ack_root,
+            )
+            self.assertEqual(replayed, expected_ack)
+            self.assertFalse(ticket.exists())
+
+            with self.assertRaises(RemoteExecutionError) as raised:
+                acknowledge_remote_evidence_cleanup(
+                    ticket,
+                    manifest_identity=manifest_id,
+                    bundle_identity=identity("8"),
+                    acknowledgement_root=ack_root,
+                )
+            self.assertEqual(
+                raised.exception.code,
+                "execution.remote_cleanup_acknowledgement_mismatch",
+            )
+
+            # Exhausted cleanup retries fail closed with redacted diagnostic.
+            stuck_root = root / (req_id.digest[:24] + "-stuck")
+            stuck_root.mkdir()
+            stuck_manifest = identity("4")
+            stuck_ticket = root / "stuck-ticket.json"
+            stuck_ticket.write_bytes(
+                canonical_json_bytes(
+                    {
+                        **ticket_payload,
+                        "manifest_identity": stuck_manifest.uri,
+                        "roots": [str(stuck_root)],
+                    }
+                )
+            )
+            with (
+                patch(
+                    "literate_ai.adapters.remote_execution.shutil.rmtree",
+                    side_effect=OSError(
+                        "locked /Users/worker/private token=supersecret99"
+                    ),
+                ),
+                self.assertRaises(RemoteExecutionError) as raised,
+            ):
+                acknowledge_remote_evidence_cleanup(
+                    stuck_ticket,
+                    manifest_identity=stuck_manifest,
+                    bundle_identity=bundle_id,
+                    acknowledgement_root=ack_root,
+                    retries=2,
+                )
+            self.assertEqual(raised.exception.code, "execution.remote_cleanup_failed")
+            self.assertNotIn("supersecret99", raised.exception.message)
+            self.assertNotIn("/Users/worker", raised.exception.message)
 
 
 if __name__ == "__main__":

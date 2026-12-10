@@ -308,12 +308,16 @@ def _adopt_plan(args: Namespace) -> dict[str, Any]:
         )
     path = configured.resolve(strict=True)
     root_plan = getattr(args, "root_plan", None)
+    implementation_directory = getattr(args, "implementation_directory", None)
+    wrapper_component = getattr(args, "wrapper_component", None)
     conversion = plan_convert(
         path,
         default_branch=args.default_branch,
         **(
             {"root_plan": Path(root_plan).expanduser()} if root_plan is not None else {}
         ),
+        implementation_directory=implementation_directory,
+        wrapper_component=wrapper_component,
     )
     detected = detect_repo_flavors(path)
     selectors = apply_init_flavor_defaults(tuple(args.flavors or detected))
@@ -339,8 +343,25 @@ def _adopt_plan(args: Namespace) -> dict[str, Any]:
         apply_supported = (
             apply_supported and refinement_supported and bool(args.run_baseline)
         )
+    if "retained_placement" in conversion:
+        placement = conversion["retained_placement"]
+        if isinstance(placement, dict):
+            blockers.extend(
+                {
+                    "code": "retained-layout.source-collision",
+                    "path": relative,
+                }
+                for relative in placement.get("source_collisions", [])
+            )
+        blockers.append("retained-layout.initial-placement-not-yet-supported")
+        apply_supported = False
     return {
         "path": str(path),
+        "profile": "convert",
+        "source_layout_effect": (
+            "quarantines existing root entries and relocates retained source "
+            "under components/legacy-project-wrapper/implementation"
+        ),
         "writes": False,
         "apply_supported": apply_supported,
         "blockers": blockers,
@@ -442,6 +463,8 @@ def onboard_from_args(args: Namespace) -> dict[str, Any]:
         )
         if (
             any(getattr(args, key, None) for key in conversion_options)
+            or getattr(args, "implementation_directory", None) is not None
+            or getattr(args, "wrapper_component", None) is not None
             or getattr(args, "source_intelligence_provider", "none") != "none"
         ):
             raise OperatorAdoptionError(
@@ -457,7 +480,13 @@ def onboard_from_args(args: Namespace) -> dict[str, Any]:
                 provider_delegate=provider_delegate,
             )
         )
-        return dict(native_plan)
+        planned = dict(native_plan)
+        quoted = shlex.quote(str(planned["path"]))
+        planned["next_commands"] = [
+            f"litai status --project {quoted}",
+            f"litai project validate {quoted}",
+        ]
+        return planned
 
     def apply_native() -> dict[str, Any]:
         from literate_ai.adapters.native_project_bootstrap import (
@@ -599,22 +628,91 @@ def human_operator_status_text(result: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _format_external_files(
+    external_files: list[object], *, empty_detail: str
+) -> list[str]:
+    if not external_files:
+        return [f"External integration files: {empty_detail}"]
+    lines = ["External integration files:"]
+    for item in external_files:
+        lines.append(f"  - {item}")
+    return lines
+
+
 def human_onboard_text(result: dict[str, Any]) -> str:
+    if result.get("schema") == "literate-ai/native-project-removal@1":
+        external = result.get("external_files")
+        external_list = external if isinstance(external, list) else []
+        retained = result.get("retained")
+        retained_count = len(retained) if isinstance(retained, dict) else 0
+        if result.get("state") == "removed":
+            staged = result.get("staged_deletions")
+            staged_count = len(staged) if isinstance(staged, list) else 0
+            lines = [
+                "Literate AI onboard remove: removed",
+                f"Project: {result.get('root', 'unknown')}",
+                f"Staged deletions: {staged_count} (not committed)",
+                *_format_external_files(external_list, empty_detail="none"),
+                f"Retained: {retained_count}",
+                f"Runtime state: {result.get('runtime_state', 'preserved')}",
+            ]
+            return "\n".join(lines) + "\n"
+        selected = result.get("selected")
+        selected_count = len(selected) if isinstance(selected, dict) else 0
+        plan_id = result.get("plan_identity", "unknown")
+        lines = [
+            "Literate AI onboard remove: plan",
+            f"Project: {result.get('root', 'unknown')}",
+            f"Plan: {plan_id}",
+            "Effect: "
+            f"{result.get('effect', 'stage-only-owned-deletions-without-commit')}",
+            f"Selected deletions: {selected_count}",
+            *_format_external_files(external_list, empty_detail="none"),
+            f"Retained: {retained_count}",
+            "Review this plan, then rerun with --apply --acknowledge "
+            f"--expect-plan {plan_id}.",
+        ]
+        return "\n".join(lines) + "\n"
+
     plan = result.get("plan") if result.get("applied") else result
     if not isinstance(plan, dict):
         plan = {}
+    plan_id = plan.get("plan_identity", "unknown")
     lines = [
         f"Literate AI onboard {plan.get('mode', result.get('mode', 'unknown'))}: "
         + ("applied" if result.get("applied") else "plan"),
         f"Project: {plan.get('path', 'unknown')}",
-        f"Plan: {plan.get('plan_identity', 'unknown')}",
-        f"Landing stage: {plan.get('landing_stage') or 'created-project'}",
+        f"Plan: {plan_id}",
     ]
+    if plan.get("profile") == "literate-ai/native-project-bootstrap@1":
+        lines.append(
+            "Profile: native (in-place; preserves native source, build, tests and CI)"
+        )
+    elif plan.get("mode") == "adopt" and "conversion" in plan:
+        effect = plan.get(
+            "source_layout_effect",
+            "quarantines existing root entries and relocates retained source "
+            "under components/legacy-project-wrapper/implementation",
+        )
+        lines.append(f"Profile: convert ({effect})")
+    lines.append(f"Landing stage: {plan.get('landing_stage') or 'created-project'}")
+    if "external_files" in plan and isinstance(plan["external_files"], list):
+        lines.extend(
+            _format_external_files(
+                plan["external_files"], empty_detail="none (writes stay under litai/)"
+            )
+        )
     blockers = plan.get("blockers") or []
     if blockers:
         lines.append(f"Blockers: {len(blockers)}")
     if not result.get("applied"):
-        lines.append("Review this plan, then rerun with --apply --acknowledge.")
+        if isinstance(plan_id, str) and plan_id != "unknown":
+            lines.append(
+                "Review this plan, then rerun with --apply --acknowledge "
+                f"--expect-plan {plan_id}."
+            )
+        else:
+            lines.append("Review this plan, then rerun with --apply --acknowledge.")
     for command in plan.get("next_commands") or []:
         lines.append(f"Next: {command}")
     return "\n".join(lines) + "\n"

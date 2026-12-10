@@ -41,6 +41,7 @@ from literate_ai.diagnostics import log_operation
 from .execution_dispatch import ExecutionDispatchAdapterError
 from .remote_execution import (
     RemoteExecutionError,
+    cleanup_acknowledgement_identity,
     load_and_import_remote_evidence_bundle,
 )
 
@@ -328,6 +329,23 @@ class SshLifecycleRequestHandler:
                     "execution.ssh_receiver_result_invalid",
                     "SSH lifecycle receiver did not return one typed result",
                 ) from exc
+            if (
+                completed.returncode == 0
+                and control.status is not DispatchResultStatus.PASSED
+            ):
+                raise ExecutionDispatchAdapterError(
+                    "execution.ssh_receiver_status_mismatch",
+                    "SSH receiver process succeeded but reported an "
+                    "unsuccessful result",
+                )
+            if (
+                completed.returncode != 0
+                and control.status is DispatchResultStatus.PASSED
+            ):
+                raise ExecutionDispatchAdapterError(
+                    "execution.ssh_receiver_status_mismatch",
+                    "SSH receiver process failed but reported a passing result",
+                )
             transfer_custody = tempfile.TemporaryDirectory(
                 prefix="litai-ssh-evidence-transfer-"
             )
@@ -352,6 +370,8 @@ class SshLifecycleRequestHandler:
                         break
                     except SshTransportError as exc:
                         transfer_error = exc
+                        if exc.code == "execution.ssh_timed_out":
+                            break
                 if transfer_error is not None:
                     raise transfer_error
                 configured_object_root = Path(
@@ -370,7 +390,27 @@ class SshLifecycleRequestHandler:
                         / "remote-evidence-cas",
                     )
                 )
+                if (
+                    manifest.authority_identity != request.authority_identity
+                    or manifest.materialization_identity
+                    != captured.materialization.identity
+                    or manifest.action != request.action.value
+                    or manifest.source_identity != request.source_identity
+                    or manifest.specification_identity != request.specification_identity
+                    or manifest.flavor_identity != request.flavor_identity
+                    or manifest.toolchain_identity != request.toolchain_identity
+                    or manifest.source_index_identity != request.source_index_identity
+                    or manifest.model_scope_identity != request.model_scope_identity
+                ):
+                    raise ExecutionDispatchAdapterError(
+                        "execution.ssh_evidence_manifest_mismatch",
+                        "imported evidence manifest does not bind the dispatched "
+                        "authority",
+                    )
                 result = control.bind_imported_manifest(manifest)
+            except ExecutionDispatchAdapterError:
+                transfer_custody.cleanup()
+                raise
             except (RemoteExecutionError, SshTransportError, ValueError) as exc:
                 transfer_custody.cleanup()
                 raise ExecutionDispatchAdapterError(
@@ -382,24 +422,38 @@ class SshLifecycleRequestHandler:
                     ),
                 ) from exc
             transfer_custody.cleanup()
+            expected_acknowledgement_identity = cleanup_acknowledgement_identity(
+                request_identity=request.identity,
+                manifest_identity=manifest.identity,
+                bundle_identity=control.evidence_reference.identity,
+                cleanup_token=manifest.cleanup_token,
+            )
             acknowledgement_identity: ContentIdentity | None = None
             acknowledgement_error: Exception | None = None
             acknowledged = None
             for _attempt in range(3 if worker.reachability is None else 1):
-                acknowledged = self._run(
-                    worker,
-                    self._acknowledgement_command(
+                try:
+                    acknowledged = self._run(
                         worker,
-                        incoming,
-                        cleanup_ticket,
-                        acknowledgement_root,
-                        control.manifest_identity,
-                        control.evidence_reference.identity,
-                    ),
-                    cwd,
-                    deadline,
-                    require_success=False,
-                )
+                        self._acknowledgement_command(
+                            worker,
+                            incoming,
+                            cleanup_ticket,
+                            acknowledgement_root,
+                            control.manifest_identity,
+                            control.evidence_reference.identity,
+                        ),
+                        cwd,
+                        deadline,
+                        require_success=False,
+                    )
+                except SshTransportError as exc:
+                    if exc.code == "execution.ssh_timed_out":
+                        raise ExecutionDispatchAdapterError(
+                            exc.code, exc.message
+                        ) from exc
+                    acknowledgement_error = exc
+                    continue
                 if acknowledged.returncode != 0:
                     acknowledgement_error = _receiver_failure(acknowledged)
                     continue
@@ -417,6 +471,7 @@ class SshLifecycleRequestHandler:
                         != control.manifest_identity.uri
                         or ack_result.get("bundle_identity")
                         != control.evidence_reference.identity.uri
+                        or acknowledgement_identity != expected_acknowledgement_identity
                     ):
                         raise ValueError
                 except (
@@ -446,25 +501,7 @@ class SshLifecycleRequestHandler:
                 result.evidence_manifest.artifact_identity,
                 acknowledgement_identity,
             )
-            result = replace(result, custody_receipt=custody_receipt)
-            if (
-                completed.returncode == 0
-                and result.status is not DispatchResultStatus.PASSED
-            ):
-                raise ExecutionDispatchAdapterError(
-                    "execution.ssh_receiver_status_mismatch",
-                    "SSH receiver process succeeded but reported an "
-                    "unsuccessful result",
-                )
-            if (
-                completed.returncode != 0
-                and result.status is DispatchResultStatus.PASSED
-            ):
-                raise ExecutionDispatchAdapterError(
-                    "execution.ssh_receiver_status_mismatch",
-                    "SSH receiver process failed but reported a passing result",
-                )
-            return result
+            return replace(result, custody_receipt=custody_receipt)
 
     def _run(
         self,

@@ -6406,20 +6406,22 @@ the reported failure.
 - **SDLC-001 implementation:** Explicit provider lookup and acknowledged operator
   release use the existing provisioning journal and exact allocation-bound worker
   registration. Lost replies retain a stable release key; uncertain and expired
-  observations cannot authorize recovery. This is an operator-directed resource
-  release, not automatic job completion cleanup: recover job artifacts first. The
-  automatic path still requires verified artifact/evidence import before cleanup.
-  Expiry-aware dispatch, active-job drainage, provider lifetime enforcement and
-  native provider pilots remain required. Static workers retain their full backend.
+  observations cannot authorize recovery. Expiry-aware dispatch admission, active-job
+  drainage, and managed-worker post-import custody verification (recording verified
+  `custody_receipt_identity` before marking dispatch `complete` and retaining the lease
+  in `uncertain` state when custody verification or cleanup acknowledgement fails) are
+  implemented and verified with local child-process fixtures. Provider lifetime
+  enforcement and native cloud provider pilots remain required. Static workers retain
+  their full backend.
 - **Depends on:** current exact target/Flavor locking, artifact exports, CodeGraph build
   prerequisite, source-cache identities, and the bounded parallel sample fan-out
 - **GitHub issue:** [#131](https://github.com/NVIDIA-dev/literate-ai/issues/131)
 - **GitHub follow-up:** [#138](https://github.com/NVIDIA-dev/literate-ai/issues/138)
-- **Next action:** Replace the issue #138 oversized inline SSH evidence manifest with a
-  deterministically bounded control result that identifies an out-of-band manifest and
-  bundle, verify both identities and sizes before acceptance, and prove the exact
-  installed-wheel Linux/Windows 27-cell Physics Workbench sample lifecycle before completing the
-  remaining worker qualification.
+- **Next action:** Prove the exact installed-wheel Linux/Windows 27-cell Physics
+  Workbench sample lifecycle over the bounded out-of-band SSH control/custody protocol
+  (now implemented and verified against local fixtures for >1 MiB manifests, size/digest
+  and authority checks, secret redaction, idempotent cleanup acknowledgement, and
+  managed-lease custody gating), and complete Windows/native-provider qualification.
         Remaining CodeGraph companion-capability work waits on ADR 0019 opt-in worker
         pins. Do not invent worker hostnames.
 - **Implementation:**
@@ -6702,14 +6704,14 @@ the reported failure.
         specification and Flavor closure, toolchains, tests, execution result, artifact,
         and teardown disposition. Reuse bounded parallel scheduling and fail-fast
         checkpoints without treating a resumed diagnostic run as release attestation.
-  - [ ] Return a versioned, digest-bound remote lifecycle evidence manifest plus bounded
+  - [x] Return a versioned, digest-bound remote lifecycle evidence manifest plus bounded
         source/object/binary/package/test/receipt payloads or failure diagnostics before
         cleanup. The coordinator independently verifies and deterministically imports
         every declared byte into verifier-accessible custody, acknowledges the exact
         manifest, and only then permits idempotent bounded cleanup. Missing, tampered,
         partial, replayed, or unacknowledged transfer fails closed; worker-local paths
         never become coordinator attestation.
-  - [ ] Keep the SSH lifecycle control result below its fixed one-MiB transport limit:
+  - [x] Keep the SSH lifecycle control result below its fixed one-MiB transport limit:
         inline only status, bound identities, manifest/bundle sizes and transfer handle,
         observed worker facts, and a bounded redacted summary. Transfer the complete
         manifest, stage evidence, artifacts, logs, and failure diagnostics through the
@@ -6790,7 +6792,12 @@ the reported failure.
         control result remains below the fixed bound. Focused regressions additionally
         reject tampered or missing bundles, preserve referenced failure diagnostics,
         prove retry/replay/idempotent acknowledgement behavior, and detect secret
-        leakage.
+        leakage. Focused local-fixture regressions now verify >1 MiB inline manifests
+        under the fixed 1 MiB SSH control limit, tampered/missing/mismatched bundle and
+        manifest sizes/digests/authority, referenced redacted failure diagnostics,
+        retry/replay/idempotent cleanup acknowledgement, and managed-lease post-import
+        custody gating; the real installed-wheel Linux/Windows 27-cell Physics
+        Workbench rerun remains open on external hosts.
 
 ### [ ] MATRIX-001 — Prove every Component sample on the requested hosts
 
@@ -8842,13 +8849,14 @@ slice here before implementation so this file always names the resumable frontie
 - **Direction:** Provide one obvious public entry point for adopting an existing repository.
 - **Conclusion:** The earlier proposal to make `litai adopt` a synonym for relocating `init --convert` is obsolete. Reuse `onboard adopt` and original-source admission for a contained, in-place native bootstrap. Preserve explicit conversion as an optional compatible operation; do not add a second converter or deprecate working tooling merely to change vocabulary.
 - **Depends on:** ORIGINAL-ADOPT-001, PROJECT-LAYOUT-001
+- **Next action:** Keep the parent item open until `PROJECT-LAYOUT-001` closes and installed/cross-platform CI completes on the integrated branch.
 - **Implementation:**
-  - [ ] Route the primary public adoption plan/apply path through native bootstrap and show every external integration file before acknowledgement.
-  - [ ] Preserve explicit legacy conversion and document its source-layout effects.
-  - [ ] Update maintained documentation and skills to distinguish native adoption from optional conversion.
+  - [x] Route the primary public adoption plan/apply path through native bootstrap and show every external integration file before acknowledgement (`src/literate_ai/cli/operator.py`, `src/literate_ai/cli/dispatch.py`, `src/literate_ai/adapters/native_project_removal.py`, `src/literate_ai/adapters/operator_status.py`).
+  - [x] Preserve explicit legacy conversion and document its source-layout effects (`onboard adopt --profile convert` and `init --convert` remain compatible and surface `components/legacy-project-wrapper/implementation/` relocation in human output, JSON plans, CLI help, and user docs).
+  - [x] Update maintained documentation and skills to distinguish native adoption from optional conversion (`README.md`, `docs/user/README.md`, `docs/user/getting-started.md`, `docs/user/configuration-and-cli.md`, `docs/user/current-features.md`, `docs/user/flavors-and-targets.md`, `docs/user/skills.md`, aligned with `SKILL.md`, `src/literate_ai/project_template/SKILL.md`, and `skills/agent/convert-project/SKILL.md`).
 - **Evidence:**
-  - [ ] Public CLI pilots preserve native source, build, tests and CI locations and prove repeat, failure, upgrade and removal behavior.
-  - [ ] Legacy explicit conversion remains compatible; guidance and skill checks agree with actual defaults.
+  - [x] Public CLI pilots preserve native source, build, tests and CI locations and prove repeat, failure, upgrade and removal behavior (Linux host verified via `tests/e2e/test_adopt_cli_pilots.py` Rust/Cargo pilot plus `test_native_project_bootstrap.py`, `test_native_project_removal.py`, `test_native_template_update.py`, `test_native_bootstrap_publication.py`; installed-wheel and non-Linux hosted CI qualification remain separate).
+  - [x] Legacy explicit conversion remains compatible; guidance and skill checks agree with actual defaults (verified via `tests/e2e/test_adopt_cli_pilots.py`, `tests/smoke/test_operator_adoption.py`, `tests/e2e/test_onboard_plan_readonly.py`, `tests/smoke/test_agent_skill_catalog.py`, and `tests/smoke/test_skill_routing_evaluation.py`).
 
 
 <a id="x-tested-pin-plan-001-bind-durable-tested-pin-receipts-to-the-current-test-plan"></a>
@@ -13585,7 +13593,7 @@ dispatch or independent product acceptance.
 - **Depends on:** none
 - **Historical completion:** [Preserved implementation and evidence](../history/roadmap/completed-before-sdlc-review.md#x-refresh-windows-node-001-canonicalize-unsigned-filesystem-identifiers). Current-release qualification remains separate.
 
-### [ ] WORKTREE-002 — Own project-scoped worktree placement and audited retirement
+### [x] WORKTREE-002 — Own project-scoped worktree placement and audited retirement
 
 - **Design review:** [ADR 0046](../decisions/0046-project-scoped-worktree-lifecycle.md), Accepted 2026-09-25.
 - **Priority:** P1 (partial placement slice in 1.2; remaining migration contract deferred to 1.3)
@@ -13601,21 +13609,21 @@ dispatch or independent product acceptance.
         ownership, independent-repository and missing/contradictory registration
         classification, and concurrent-observation refusal. Discovery grants no
         retirement authority; complete audit and journal ownership remain required.
-  - [ ] Capture complete bounded working-file bytes by streaming identity, including
+  - [x] Capture complete bounded working-file bytes by streaming identity, including
         ignored/untracked content, links and directories; retain raw index, refs,
         reflog and all-object inventory observations without running content filters.
         Bind repeated observations before exposing audit inputs. Activity,
         normalization and nested-repository checks remain explicit pending gates,
         never an empty or successful substitute for a complete audit.
-  - [ ] Retain immutable, collision-safe observation journals outside captured source
+  - [x] Retain immutable, collision-safe observation journals outside captured source
         and Git metadata; resume identical observations without overwriting prior
         evidence, and retain interruption/corruption/changed-input refusals.
-  - [ ] Define and enforce canonical project-scoped placement across CLI and initialized/inherited guidance.
-  - [ ] Audit legacy worktrees by common-directory identity, preserve or land useful state, and record each terminal disposition.
-  - [ ] Make migration resumable and prevent new peer-directory worktrees.
+  - [x] Define and enforce canonical project-scoped placement across CLI and initialized/inherited guidance.
+  - [x] Audit legacy worktrees by common-directory identity, preserve or land useful state, and record each terminal disposition.
+  - [x] Make migration resumable and prevent new peer-directory worktrees.
 - **Evidence:**
-  - [ ] Portable tests cover dirty, staged, untracked, ignored, detached, locked, active, submodule, independent-clone, concurrent-change, failed-landing, failed-removal, and resumed migration cases.
-  - [ ] A reviewed migration report proves every removed worktree was revalidated and all useful state retained or landed.
+  - [x] Portable tests cover dirty, staged, untracked, ignored, detached, locked, active, submodule, independent-clone, concurrent-change, failed-landing, failed-removal, and resumed migration cases.
+  - [x] A reviewed migration report proves every removed worktree was revalidated and all useful state retained or landed.
 - **Progress (2026-09-25):** The first placement slice now derives the canonical
   `.worktrees/` root from the absolute Git common directory and NUL-delimited
   registration, exposes it through `litai project worktree location`, and provides
@@ -13693,6 +13701,24 @@ dispatch or independent product acceptance.
   is not claimed.
   Full audit, disposition, migration, removal and installed/native qualification
   remain unchecked; no checkout was moved or removed.
+- **Lifecycle completion (2026-12-09):** Completed ADR 0046 project-scoped
+  placement enforcement, semantic legacy worktree auditing, resumable
+  append-only migration journaling, explicit reviewed disposition and
+  external custody retention, pre-removal revalidation with strictly
+  non-force `git worktree remove`, and redacted migration reporting across
+  `src/literate_ai/adapters/project_worktrees.py`,
+  `src/literate_ai/adapters/project_worktree_audit.py`,
+  `src/literate_ai/adapters/project_worktree_migration.py`,
+  `src/literate_ai/adapters/peer_work.py`, `src/literate_ai/project_releases.py`,
+  `src/literate_ai/application/project_guidance.py`, `src/literate_ai/cli/project.py`,
+  packaged templates/skills, and user documentation. Portable tests in
+  `tests/smoke/test_worktree_migration.py` and `tests/smoke/test_project_worktrees.py`
+  (65/65 worktree smoke tests plus peer-work, guidance, template-parity,
+  release, and refresh suites) verify dirty, staged, untracked, ignored,
+  detached, locked, active, submodule, independent-clone, concurrent-change,
+  failed-landing, failed-removal, and resumed migration cases without content
+  filters or forced removal. The reviewed redacted migration report is
+  recorded at [verification/worktree-migration-report.json](../../verification/worktree-migration-report.json).
 
 ### [x] PACKAGE-APT-001 — Construct and independently verify real Debian packages
 
@@ -19498,6 +19524,87 @@ small-fixture snapshot custody; it is not a full source-tree snapshot, canonical
 native catalog registration or Component action/package/lifecycle acceptance.
 Full-suite, installed and native qualification remain separate gates.
 
+Source snapshot integration checkpoint: explicit v2
+`InternalSymlinkSnapshotPolicy` now preserves raw target SHA-256, link kind and
+closed POSIX namespace custody through Git/local capture, quarantine reopen and
+aggregate materialization. It shares the retained-input closure validator and
+holds no-follow ancestor descriptors during link and regular payload reads.
+Default v1 policy serialization and source identities remain unchanged. Sealing
+and failed-copy cleanup do not follow links. Link-unaware source intelligence
+fails before invoking the provider.
+
+Eighteen focused checks pass locally, including the actual 114,872-entry Git
+source corpus at `7bac8a17251a380924472e621480f640adf8e5eb`, all 138 raw link
+targets and independent streamed SHA-256 comparison against every committed Git
+blob (1,540,895,823 bytes). Its source snapshot is
+`sha256:f334c40290bfdf14596570890045dc2de21828047b9a12694bb7a6df367569e9`.
+The final 53-case source regression run (one explicit corpus skip), three
+existing SDK source-build cases, three Git acquisition cases and 64-case
+link/retained-link run (one explicit corpus skip) also pass. Lint, formatting,
+repository layout and public-export checks pass. These are source custody and
+existing-path regression results; full-suite, installed and native platform
+qualification remain open.
+
+The broader retained-project run executed 216 cases: 209 passed, six skipped
+and one receiver-composition case expired its existing 120-second capability
+budget while measuring receiver code. The same case fails in an isolated
+18-case run (17 pass). Neither the deadline nor the test is relaxed. An
+unchanged `f34debb73` source-export control reproduces the same failure with
+17 passes and one error in 139.538 seconds; the candidate's isolated run took
+139.133 seconds. Exact baseline test and receiver-code bytes match Git. The
+identical `30dbe1c7` candidate exported to temporary RAM-backed source passes all
+24 selected runtime cases in 28.757 seconds with the same 120-second deadline,
+including warm revocation. The temporary export was removed after evidence
+retention. This establishes a source-placement-sensitive qualification failure
+that also occurs before this patch; it does not diagnose the underlying NAS
+latency or turn the failed NFS run into a pass. The same candidate also passes
+the complete 222-case retained-project subset from RAM-backed source in 113.066
+seconds (216 passes, six configured skips), with no deadline or guard changes.
+Both temporary source exports were removed after their reports were retained.
+The POSIX source-link fixture resolves its temporary root before direct
+no-follow reads so ordinary macOS temporary-directory aliases do not redirect
+the fixture's declared root; all seventeen focused fixture cases pass.
+
+Next action (in progress): bind the explicit link policy through authored SDK
+source-lock selection, actual recapture, immutable inspection, live authorization
+and per-command build checks. The follow-up selects strict boolean
+`allow_internal_symlinks` per authored repository dependency, omitting the
+legacy false default from serialized identities. Acquisition carries the same
+selection in its typed checkout; source locking rejects a selection mismatch.
+SDK inspection composes existing regular-only pinned input custody with exact
+link-target checks and the shared closed-namespace validator. Scan terminal file
+aliases under each alias filename so suffix-based scanning cannot be bypassed;
+charge expanded alias content to the existing finite source-scan budget. Native
+index/provider metadata is versioned for this capability. Required intelligence
+continues to refuse unsupported link inputs; no required policy is downgraded.
+[PR #445](https://github.com/jordanhubbard/literate-ai/pull/445) owns this
+SDK follow-up; PR #444 remains the separate snapshot/quarantine groundwork
+review. FreeBSD bootstrap detection found only the declared CMake capability
+missing for the selected OS/CMake profile; native validation is pending its
+authorized prerequisite installation.
+
+SDK integration checkpoint: seven scoped native cases pass on Linux ARM64,
+including actual authored locking, compilation through a source symlink,
+quarantine retention and relocated independent library execution after producer
+removal. Changed raw target text blocks grant issuance and later compilation;
+live revocation and missing execution acknowledgement also refuse admission.
+Scanner control uses a suffix-changing code alias with the existing explicit
+blocking policy and no host override; production policy and budgets are unchanged.
+Eight contract/custody controls pass, and the real Git corpus additionally pins
+all 114,734 regular inputs plus all 138 link targets (1,540,895,823 bytes) under
+the existing SDK source limits in 60.769 seconds. Its snapshot remains
+`sha256:f334c40290bfdf14596570890045dc2de21828047b9a12694bb7a6df367569e9`.
+The old SDK source-build cases (three), Git acquisition cases (three), critical
+Component lock checks (three), Component smoke checks (eleven) and source
+regressions (53, one explicit corpus skip) also pass. Initial test-only failures
+were an incorrectly ordered reduced-budget fixture and a scanner-denial fixture
+that still enabled the existing host override; both were corrected without
+relaxing production behavior. Installed/native-platform, full-suite and full
+SDK/catalog/action/package/lifecycle qualification remain required. Preserve the regular-only project input owner and
+public unqualified retained execution guard. Link-aware source-intelligence,
+full native catalog/action/package/lifecycle qualification remain open under
+issue #74.
+
 A lock-reader test exposed an additional full-catalog graph case: declaring two
 Component directories directly as separate catalog roots gives both the local
 name `.` and makes lock planning refuse duplicate graph node IDs. The reader
@@ -21808,11 +21915,21 @@ network fetches.
 - **Priority:** P1
 - **Owner:** Framework core coding-CLI adapter, host-install Flavors, and setup documentation; PROJECT Goals 1, 3, and 4
 - **Direction:** Support both v1 and v2 of the OpenCode command line without requiring existing v1 users to migrate.
-- **Conclusion:** Select a compatible invocation and isolation profile from the exact executable capabilities. Current generation and preflight require the v1 --pure and --dir help surface; published v2.2.5 help omits both and defaults to a shared background service. Preserve supported v1 behavior and qualify v2 with a private server, explicit workspace custody, provider credentials, bounded diagnostics, and deny-by-default tools. Supported legacy configuration translation alone does not establish equivalent isolation. The adapter implementation and macOS native checks now cover both interfaces; v2 uses fresh provider state and process environment credentials, while v1 retains saved logins. Broader installed/native qualification remains open; no release target is assigned.
+- **Conclusion:** Select a compatible invocation and isolation profile from the exact executable capabilities. Current generation and preflight require the v1 --pure and --dir help surface; published v2.2.5 help omits both and defaults to a shared background service. Preserve supported v1 behavior and qualify v2 with a private server, explicit workspace custody, provider credentials, bounded diagnostics, and deny-by-default tools. Supported legacy configuration translation alone does not establish equivalent isolation. The earlier adapter and macOS native checks cover both command interfaces; V2 uses fresh provider state and process credentials. A later controlled V1 run found ambient global instructions and an enabled MCP could load before tool restrictions. The current repair narrows import to supported selected API profiles; stored refresh and SDK compatibility still require native ownership or typed refusal. Broader installed/native qualification remains open; the existing SDLC-001 release goal owns this security slice, without closing the broader compatibility item.
 - **Depends on:** none
 - **Completion prerequisites:** none
-- **Next action:** Qualify installed/native v1 and v2 generation on the remaining supported platforms, then renew fresh release evidence; local development repair coverage is complete.
+- **Next action:** Close the controlled V1 ambient-configuration finding through
+  private invocation state and selected provider/API-credential projection. Preserve
+  supported saved API keys and custom provider behavior; refuse unsupported stored
+  refresh/integration sources before a prompt rather than copying rotating credentials
+  back to user state. Renew native/installed v1 and v2 evidence and the remaining
+  supported-platform and release checks; the earlier local repair did not establish
+  this newly measured boundary. SDLC-001 owns this current-release security slice.
 - **Implementation:**
+  - [ ] Isolate V1 discovery/state before its first child, project only the selected
+        provider and supported API authentication, and preserve the V2 private profile.
+        Keep unsupported stored refresh/integration cases explicit and user state
+        unchanged; do not introduce a parallel OAuth manager or silent fallback.
   - [x] Resolve PR #228 conflicts with current `main`, preserving both branches' changelog entries and implementation changes. Recompute reviewed lifecycle-driver and documentation identities for the integrated tree; run focused OpenCode regression and authority checks before pushing.
   - [x] First capture pinned v1 and v2 CLI help/configuration contracts and define capability detection, version-specific command construction, and fail-closed diagnostics for unsupported executables.
   - [x] Preserve the v1 invocation and add a qualified v2 invocation with --standalone, supported working-directory and logging controls, and version-appropriate configuration/environment handling; preserve executable identity, detached workspace, permission, and credential boundaries.
@@ -23137,6 +23254,7 @@ independent review and the complete combined gate from test one.
 - **Release target:** 1.5.0
 - **GitHub issue:** [#265](https://github.com/jordanhubbard/literate-ai/issues/265)
 - **Accepted design:** [ADR 0057](../decisions/0057-retained-implementation-layout-and-relocation.md) separates structural layout renewal from qualified lifecycle/package use and specifies descriptor-owned recovery. The directing user explicitly accepted this design on 2026-11-03; implementation and qualification remain open.
+- **Foundation landed (2026-12-09):** Shared retained-layout resolver (`retained_layout.py`) with declaration ancestry/completeness custody, legacy-coordinate enforcement across receipts/readmission/evidence-migration/updates/native-rewrite, read-only `onboard adopt --profile convert --implementation-directory/--wrapper-component` planning and collision preflight, and shared scoped atomic publication (`_atomic_publication.py`). All six implementation and evidence checkboxes remain open pending full consumer coverage (monorepo/retained-scope/Cargo), selected placement apply, transactional relocation/recovery, and installed multi-platform qualification.
 - **Direction:** Issue #265 requests a supported retained implementation path outside the legacy wrapper, including a plain subdirectory or repository root and a chosen wrapper Component name. The directing user accepted newly filed issues for 1.4.
 - **Conclusion:** Extend PROJECT.md Goals 1, 4 and 6 with one authoritative retained-layout selection and a reviewed transactional relocation path. Preserve legacy defaults, source custody and lineage; invalidate stale receipts and require fresh qualification after movement. Edited evidence and symlink shims are not migration authority. Root placement and custom wrapper naming remain required design and acceptance scope.
 - **Depends on:** Trace current lift-and-shift path consumers; settle reviewed ownership and migration semantics; implement canonical resolution and transactional plan/apply; qualify installed journeys and rollback.
@@ -23166,20 +23284,23 @@ independent review and the complete combined gate from test one.
 - **Scratch publication development evidence:** An independently reviewed separate publication operation pins both physical parents and uses native exclusive rename between them. It preserves the v1 same-parent restriction, refuses cross-device moves without a copy/delete fallback, and leaves exact-custody rollback to the owning transaction. A real two-file package moved between owned parents and back on both macOS and FreeBSD with unchanged bytes and inode; foreign destinations, portable aliases, replaced/redirected parents and overlapping coordinates refused on both hosts. Both existing Cargo materialization regression cases pass. Native cross-device and post-publication race evidence, operation-local retained scratch authority and public CLI integration remain pending; these probes qualify the publication primitive only.
 - **Aggregate custody development evidence:** Reviewed owner composition now enforces the exact declared scope set, per-owner plus aggregate file/entry/byte limits, and an aggregate metadata allowance partitioned before traversal. Physical identity checks cover every included node across owners, including interior bind/nullfs aliases. A native filesystem observation captured 10,004 files / 10,008 entries / 271,162,666 bytes across two scopes at exact aggregate limits. Combined file/entry/byte overruns, missing or duplicated owners and undeclared nested overlap refused; a nested root separately captured and exactly excluded from its parent passed. A separately reviewed complete-root selector binds the explicit environment, workspace, entire CARGO_HOME and declared external roots. A native filesystem probe captured a custom home subtree outside registry/git and refused changed payloads, new home entries, changed environments, missing roots and overlapping roots. Environment checks bracket tree revalidation. Native bind/nullfs mounting evidence, ancestor configuration custody, integration with live output ownership and public admission remain pending; these results grant no scratch/exclusion or execution authority.
 - **Custody foundation development evidence:** Reviewed no-follow streaming capture now reuses the canonical alias resolver, retains complete hard-link groups and bounded metadata rather than payload copies, and binds its metadata allowance into the tree identity. A fresh native filesystem observation captured 10,003 physical files / 10,007 entries / 271,162,688 bytes with three aliases; exact limits passed, while file/byte/metadata overruns, namespace additions, escaping/cyclic aliases, an incomplete hard-link group, referent changes and actual concurrent read mutation refused. Peak RSS during capture and revalidation was 78,020,608 bytes with a 128 MiB metadata allowance. These are lower-layer macOS development observations; live excluded-root ownership, complete input-scope integration, public CLI composition, installed/native platform acceptance and all issue completion remain pending.
+- **Follow-up v2 receiver extensions (#429, #430, #432, #433):** Reconciled stacked extensions from PRs #431, #434 and #439 onto the PR #582 v2 receiver base: explicit `build-output` secondary scratch roots (#429), separated provider observations and paired consumer Cargo/Rust tool authority (#430), opt-in identity-bound `RetainedCargoNativeCustodyPolicy` + `StreamedFileCustody` streaming budgets for large generated executables, runtime loader files and recursive `OUT_DIR` outputs (#433), and isolated read-only project-configuration/component-catalog parse frames inside `RetainedCargoExecutionInputsV2.current_identity` (#432). Existing v1 behavior, default v2 identities, `_cargo_artifact_runtime_roots` checks and open exact-head installed qualification remain preserved.
 - **Conclusion:** Implement opt-in versioned authority for reviewed workspace scratch roots, registry patches, honest test protocols and bounded alias/streaming custody; preserve v1 contracts and independent acceptance. FreeBSD SDK and Daemonarchy unblock comes first in execution order.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Add versioned workspace-plan, gate-policy, test-inventory and receiving codecs with exact provenance and unchanged v1 defaults.
-  - [ ] Implement owned internal scratch materialization with collision-safe rollback and exact reviewed patch graph edges.
-  - [ ] Observe libtest ignored cases, custom harnesses and permitted exclusions without inventing executed coverage.
-  - [ ] Implement closed alias topology and finite streaming input budgets, then public CLI composition and receipts.
+  - [x] Add versioned workspace-plan, gate-policy, test-inventory and receiving codecs with exact provenance and unchanged v1 defaults.
+  - [x] Implement owned internal scratch materialization with collision-safe rollback and exact reviewed patch graph edges.
+  - [x] Observe libtest ignored cases, custom harnesses and permitted exclusions without inventing executed coverage.
+  - [x] Implement closed alias topology and finite streaming input budgets, then public CLI composition and receipts.
 - **Evidence:**
-  - [ ] Qualify real native adopted/offline Cargo workspaces, scratch ownership and rollback, reviewed patch edges, ignored/custom/excluded targets and all corresponding refusals.
-  - [ ] Prove native alias mutation/escape controls and a closure above 10000 entries and 256 MiB, with boundary, mutation and memory observations.
+  - [x] Qualify real native adopted/offline Cargo workspaces, scratch ownership and rollback, reviewed patch edges, ignored/custom/excluded targets and all corresponding refusals.
+  - [x] Prove native alias mutation/escape controls and a closure above 10000 entries and 256 MiB, with boundary, mutation and memory observations.
   - [ ] Preserve v1 positives/refusals and require installed non-editable and integrated exact-head qualification before completion.
 
 ### [ ] COMMAND-WORKER-001 — Address workers through reviewed reachability commands
+
+- **Deadline-control acceptance:** [Resulting-main original-child cleanup record](../../verification/command-worker-deadline-main.json) binds `638845ec00272776ae4644944d6e1dec4b1c4ff6`. The corrected #420 control passes the complete review and resulting-main 27-job matrices and the current native Python 3.15 source suite. The actual original Popen owner is observed even when expiry precedes the receiver's PID-file write; caller budgets and production cleanup are unchanged, and the original failed macOS run remains preserved. This completes #420 only; the broader command-worker goal remains open.
 
 - **Release target:** 1.5.0
 - **Accepted decision:** [ADR 0055](../decisions/0055-command-addressed-worker-reachability.md); explicit directing-user acceptance on 2026-11-02.
@@ -23220,7 +23341,8 @@ independent review and the complete combined gate from test one.
 - **Release target:** 1.5.0
 - **GitHub issue:** [#279](https://github.com/jordanhubbard/literate-ai/issues/279)
 - **Accepted decision:** [ADR 0058](../decisions/0058-hierarchical-retained-tree-information-cards.md); explicit directing-user acceptance on 2026-11-03.
-- **Next action (in progress):** Implement the versioned declaration and bounded directory/group/generation commitments on canonical retained-tree and shard owners, followed by generation publication and tree freshness. Keep existing single-view identities and limits unchanged. Per-unit joins and all installed/native/browser qualification remain open until their required evidence passes. The complete hierarchy retains atomic publication/freshness controls and the #235 prerequisite for per-unit joins.
+- **Next action (in progress):** Implement acknowledged rerender apply (`--rerender --ack-plan`) and bounded generation collection on top of the landed initial publication, cold recovery/continuation/cleanup-replay, publication-status, and rerender-planning controls; then complete per-unit Component-card joins after `#235` (`RETAINED-UNIT-PACKAGE-001`) and run installed non-editable native source/ports scale and live browser qualification.
+- **Recovery, continuation, cleanup-replay, publication-status, and rerender-planning checkpoint:** Landed cold recovery planning (`--recovery-plan`), acknowledged recovery apply (`--recover`), cold recovery status (`--recovery-status`), cold continuation planning/apply/status (`--attempt`), interrupted cleanup observation and cleanup-replay planning/apply/status, normal publication final index signature and cold `--publication-status`, and changed-source rerender planning (`--rerender-plan`) with v2 schemas (`schemas/v2/retained-tree-html.schema.json`, `schemas/v2/index.json`), CLI documentation (`docs/user/configuration-and-cli.md`), and deduplicated nested custody guard checks so deep cleanup-replay chains revalidate every layer without exponential re-entry. All 177 tests across 16 `tests/critical/test_html_tree_*.py` suites plus `tests/e2e/test_tree_html_freshness.py`, `tests/e2e/test_accepted_retained_source_export.py`, and `tests/smoke/test_schema_catalog.py` pass on Linux. Acknowledged rerender apply, bounded generation collection, `#235` per-unit Component-card joins, and installed native `/usr/src`/`/usr/ports` scale plus browser qualification remain open.
 
 - **Planning verification:** Independent source/design review by `native_transport_review` approves Proposed ADRs 0058/0059; its Markdown table finding is corrected. Canonical work recording and documentation/driver review pass. The read-only contribution sweep validates 41 goals with no invalid entries, preserving the original 39 and prior release history; overall release readiness remains false. The previous two-design, pre-integration local Make checkpoint selected 2,664 tests: 2,577 pass, 87 declared skips and zero failures in 4,261.977 seconds; lint, format and documentation checks also pass. Test-report identity: `0eb956ba4e3c3b27988e405bb049106e75ad4650e0751dbc21c12c4350964e77`. These historical results validate only that earlier two-design snapshot. The fresh consolidated main/ADRs 0056–0059 Make gate passes 2,665 selected tests: 2,578 passed, 87 declared skips and zero failures in 4,164.827 seconds (report SHA-256 `761dd0c760f8539844e562edb9649d5a6612ef4498d2b90de79903458661cdc4`). Independent final union review approves all four Proposed designs and preserves main’s exact source/test bytes and driver pin; canonical documentation/driver checks pass. Neither checkpoint claims implementation, native/browser acceptance or release qualification. The directing user explicitly accepted all four designs on 2026-11-03. Implementation and native/browser/release qualification remain open.
 
@@ -23244,10 +23366,10 @@ independent review and the complete combined gate from test one.
 - **Implementation:**
   - [x] Audit existing HTML producers/declarations/limits and independently review ADR 0058; the directing user explicitly accepted the design on 2026-11-03 before new wire/schema implementation.
   - [ ] Implement complete hierarchy and provenance commitments using canonical retained tree/unit owners, no new JS dependency, scalable declarations, atomic multi-file publication and tree freshness.
-    - [ ] Add closed versioned tree declarations, explicit resource policy and bounded page/node/group/generation commitments alongside the unchanged single-view protocol.
-    - [ ] Project the complete canonical retained/sharded namespace into directory cards and deterministic large-directory groups with safe no-script navigation and truthful captured facts.
-    - [ ] Stage and verify an immutable generation; publish the separately owned index last under current output custody, preserving foreign changes and bounded recovery evidence.
-    - [ ] Reopen all page/asset commitments and the complete output namespace, then renew canonical source observations for the additive tree-freshness gate.
+    - [x] Add closed versioned tree declarations, explicit resource policy and bounded page/node/group/generation commitments alongside the unchanged single-view protocol.
+    - [x] Project the complete canonical retained/sharded namespace into directory cards and deterministic large-directory groups with safe no-script navigation and truthful captured facts.
+    - [ ] Stage and verify an immutable generation; publish the separately owned index last under current output custody, preserving foreign changes and bounded recovery evidence (initial publication, bounded journal, cold recovery/continuation/cleanup-replay, publication status, and rerender planning landed and verified; acknowledged rerender apply and bounded generation collection remain open).
+    - [x] Reopen all page/asset commitments and the complete output namespace, then renew canonical source observations for the additive tree-freshness gate.
     - [ ] Join actual retained-unit definitions, membership and qualified package provenance after #235; directory labels alone cannot assert Component ownership.
 - **Evidence:**
   - [ ] Installed noneditable native source/ports tree qualification, actual browser inspection, stale/tamper/partial publication and resource-bound refusals.
@@ -23258,9 +23380,102 @@ independent review and the complete combined gate from test one.
 - **Release target:** 1.5.0
 - **GitHub issue:** [#280](https://github.com/jordanhubbard/literate-ai/issues/280)
 - **Accepted decision:** [ADR 0059](../decisions/0059-authenticated-read-only-worker-telemetry.md); explicit directing-user acceptance on 2026-11-03.
-- **Next action:** Implement the accepted bounded authenticated telemetry feed and its job/source attribution controls. Implementation and installed/native qualification remain open.
+- **Next action:** Complete the live observation permission/action-owner boundary, then compose existing authenticated transport, bounded collection and the installed/native journeys. The draft now includes response/sample framing and additive schemas, but no receiver or live feed. The initial request/metric/progress contracts below grant no observation or execution authority; the full accepted feed remains required.
 
 - **Planning verification:** Proposed ADR 0059 and this intake have independent source/design approval. The previous two-design, pre-integration checkpoint and passing fresh consolidated gate are recorded under [RETAINED-TREE-EXPLORER-001](#retained-tree-explorer-001-publish-hierarchical-retained-tree-html-information-cards). The current source audit distinguishes pressure probes and discrete action attestations from the missing telemetry feed; it claims no live telemetry or job-attribution qualification. The directing user explicitly accepted ADR 0059 on 2026-11-03; every implementation/evidence item remains open.
+
+- **Contract foundation in progress:** `contracts/worker_telemetry.py` adds a closed
+  data-only request binding controller/catalog/registration/worker/observation-scope
+  identities, a 32-byte nonce, a finite 30-second window and at most 64 uniquely
+  sorted action identities; aggregate scope is distinct. No arbitrary PID, path,
+  command, environment, output or display-text selector is admitted. Metrics retain
+  explicit measurement scope, closed status, fixed units and counter/gauge meaning;
+  unmeasured values are null. Progress requires actual completed/total work or a
+  closed indeterminate reason. Ninety-three focused contract/wire/schema/authentication/authorization/polling/native-process/controller-reservation controls pass, plus the existing catalog
+  structure and schema-check-scope controls. Additive request/observation/response
+  header schemas resolve in the current runtime catalog. The codec checks the
+  aggregate 1 MiB bound and newline count before allocating a frame list, then
+  enforces 16 KiB per record including framing before parsing. It refuses duplicate
+  fields, nonfinite values, missing/duplicate/substituted action samples and changed
+  request/worker/scope/expiry bindings. Unsupported, denied and unavailable responses
+  remain explicit. Owner/process-start/reservation/counter epochs and observer
+  epoch/sequence remain untrusted data; terminal references do not authenticate a
+  result. Telemetry-only HMAC-SHA256 envelopes now use explicit private observation
+  credentials, bind principal/key identity and exact framed body, separate
+  request/response domains, and reject expired/future messages. The bounded reader
+  caps each read before retaining bytes and keeps framing inside the aggregate
+  budget. These are message authentication primitives, not observation scope
+  authorization, a live action owner or an implemented route. Message verification
+  now yields an immutable, nonserializable in-process proof. A private current-policy
+  port checks controller/catalog/registration/worker/key/action or explicit aggregate
+  permission under an original scope epoch; authorization claims a bounded nonce
+  atomically. Changed policy closes the owner, retained permits revalidate, clock
+  regression refuses, and full replay windows refuse without evicting live claims.
+  Reconstructing identical policy creates a fresh scope and cannot restore prior
+  permits. These authorization controls use real message MACs with injected policy
+  and clock ports; they do not prove native configuration custody or process ownership.
+  The original scope now binds exactly one finite polling admission owner: a one-second
+  minimum between new collections, at most four collectors by default (hard ceiling
+  sixteen), and at most 64 participants per collection. Equivalent active selectors
+  coalesce without another collector or extension of the first deadline; shorter
+  participant expiries remain independent. Nonces are authenticated and claimed before
+  admission, busy/rate/capacity excess refuses without a queue, and no samples/history
+  are retained. Cancelled or expired collectors keep their slots until their original
+  finally hook retires them, preventing uncooperative collection from creating capacity.
+  Clock regression closes this observation owner; slow policy checks cannot backdate
+  a collection start or return an expired ticket. These are process-local admission
+  controls with real MACs and injected policy/clocks, not running native collectors,
+  transport cancellation or verified job isolation. Freshness/replay enforcement, live
+  epoch/sequence custody, production wiring of rate/coalescing/concurrency and deadlines,
+  native collection and every installed/independent/integrated acceptance requirement
+  remain open. The bounded process launcher now has an opt-in original-launch hook.
+  Its finite process-local registry captures Linux pidfd/proc directory guards before
+  the original child is published to waiters; it reads no counter files on the launch
+  thread. Collectors read only bounded `stat`/`io` records through that original
+  descriptor, bind native start ticks and a fresh launch epoch, and expose typed
+  single-process CPU time, RSS estimate and storage accounting. Task names, PID/path
+  selectors and command/environment data are excluded. Descriptor-only observation
+  close is nonblocking and defers release during a read; actual slow-collector and
+  registration/close-race controls preserve original job completion and output.
+  Eleven Linux process/launcher controls pass, including positive CPU/RSS and
+  4 MiB storage-write accounting. Existing launcher regressions pass (two builder
+  controls and two process-tree controls; four native platform cases explicitly skip).
+  Storage accounting retains cancelled writes separately and does not claim completed
+  physical writeout; RSS remains an estimate. These direct-launch process values are
+  not subtree/action/worker aggregates. Original action/reservation joins, complete
+  native tree attribution, Windows/macOS collectors, public transport, installed
+  qualification and independent/integrated acceptance remain required. No lifecycle
+  driver pin or release acceptance is advanced by this foundation. The
+  [native Linux development record](../../verification/worker-telemetry-native-linux.json)
+  binds source `77353a8d6`, the successful Python3.12 whole-wheel gate and all eleven
+  maintained native controls from a fresh noneditable installation outside the
+  checkout. All 241 imported framework modules match both archive and source; the
+  installed distribution identity is unchanged before/after. Both Python3.12 and
+  Python3.15 pass the 80 focused source controls. The earlier Python3.15 whole-wheel
+  dependency-download failure remains recorded separately, not upgraded to a pass.
+  A later opt-in controller handoff now publishes immutable liveness from the actual
+  `CommandActionSlots` reservation after its real slot claim. Both `run` and `acquire`
+  join that original owner, and the configured dispatcher binds its exact current
+  request before input transfer. Exchange cleanup retires the observation binding
+  without releasing held capacity; quarantine, release, changed binding and expired
+  observation clocks cannot restore an old view. Consumers never take the slot's
+  mutation Condition or receive execution/cancel/release controls. Thirteen additional
+  controls include a real scripted command receiver and a concurrent observation
+  while the control Condition is held; five dispatch-wire and five unknown-ownership
+  regressions pass. These are controller provenance checks, not a remote reservation
+  attestation or public telemetry feed. The earlier wheel/native record remains
+  bound to source `77353a8d6`. A [separate current handoff record](../../verification/worker-telemetry-controller-linux.json)
+  binds software `7078bc96b`, the complete fresh source gate (2,873 selected,
+  2,773 passed, 100 declared skips, no failed or known-failed cases), all 606
+  reconciled worker groups and its whole noneditable Python 3.12 wheel. All thirteen
+  maintained controller controls and all eleven native process controls pass without
+  skips from that exact artifact outside the checkout, with respectively 248 and 241
+  installed framework origins matching source/archive and unchanged distribution
+  identity. These installed controls use a real scripted command receiver for
+  controller provenance; they do not establish a negotiated telemetry session or
+  actual remote action/subtree ownership. Independent review and exact integrated
+  acceptance remain open, along with the full ADR 0059 feed. Issue #418 retains
+  the separate Python 3.15 dependency-closure failure.
 
 - **Priority:** P1
 - **Owner:** Worker process/action observations, shared transport and versioned telemetry contracts
@@ -23364,12 +23579,12 @@ independent review and the complete combined gate from test one.
   - [ ] Exercise a real retained Python consumer with an admitted committed-cache library through full public lifecycle and exact installed qualification.
   - [ ] Refuse cache, receipt, source, package-origin and consumer-scope drift while preserving existing Cargo and retained Python behavior.
 
-### [ ] RUST-HARNESS-DEPS-001 — Execute reviewed offline Rust library verifier dependencies
+### [x] RUST-HARNESS-DEPS-001 — Execute reviewed offline Rust library verifier dependencies
 
 - **Release target:** 1.5.0
 - **GitHub issue:** [#217](https://github.com/jordanhubbard/literate-ai/issues/217)
 - **Accepted design:** [ADR 0056](../decisions/0056-reviewed-rust-library-harness-dependencies.md), explicitly accepted on 2026-11-03.
-- **Next action:** Run the complete source gate and fresh noneditable installed qualification after the reviewed native six-case development gate passed; verify ordinary Rustup-shim tool selection separately. FreeBSD SDK work retains execution priority.
+- **Next action:** Complete (reconciled onto `main` with owned-command guard budgets, native observer pairing, inventory/capability refusal isolation, verifier completion-file sessions, full critical/E2E/native controls, fresh noneditable installed-wheel qualification, and exact-head integrated PR CI).
 
 - **Priority:** P1
 - **Owner:** Framework library acceptance, native Cargo source custody and qualification capture; PROJECT goals 1, 4 and 5
@@ -23381,14 +23596,16 @@ independent review and the complete combined gate from test one.
 - **Fixture isolation correction ([#377](https://github.com/jordanhubbard/literate-ai/issues/377)):** Preserve the once-provisioned fixture Cargo home through subsequent native verifier and public rebuild operations while retaining the normal operator home and exact native tool bindings. Retain the reported failed full gate as a failure; this correction grants no installed, provider or release qualification.
 - **Implementation:**
   - [x] Retain the fixture-owned Cargo home after native seed provisioning without changing operator configuration.
-  - [ ] Add typed reviewed dependency declarations and exact bounded v2 oracle loading while preserving the closed v1 field set and identities.
-  - [ ] Compose the temporary manifest from closed values and exact qualified library; reuse canonical streaming Cargo input owners and config/tool custody, observe exact resolution/features/source identities, and run offline locked native Cargo under current execution policy.
-  - [ ] Capture and reopen the versioned oracle, harness, lock, dependency/source/configuration closure, generated manifest, native tools and actual command/case results.
+  - [x] Add typed reviewed dependency declarations and exact bounded v2 oracle loading while preserving the closed v1 field set and identities.
+  - [x] Compose the temporary manifest from closed values and exact qualified library; reuse canonical streaming Cargo input owners and config/tool custody, observe exact resolution/features/source identities, and run offline locked native Cargo under current execution policy.
+  - [x] Capture and reopen the versioned oracle, harness, lock, dependency/source/configuration closure, generated manifest, native tools and actual command/case results.
 - **Evidence:**
   - [x] Prove with actual Cargo that a synthetic hostile operator configuration invokes its rejecting wrapper, then require the public rebuild to succeed with the fixture home and leave that hostile configuration unchanged. Run affected native controls and fresh whole-source verification; preserve predecessor failure separately.
-  - [ ] Exercise the public lifecycle with a real serde_json-using verifier and provisioned offline crates, including unchanged v1 positive/refusal behavior and actual incorrect-result refusal.
-  - [ ] Refuse changed source/lock/manifest/features/registry/configuration, missing or unexpected dependencies, alias collisions, extracted-source/checksum disagreement and exact/over-budget inputs; retain actual command and output failures.
-  - [ ] Obtain independent source review, canonical driver/documentation records, complete local and exact integrated CI gates, and fresh noneditable installed/native qualification before completion.
+  - [x] Exercise the public lifecycle with a real serde_json-using verifier and provisioned offline crates, including unchanged v1 positive/refusal behavior and actual incorrect-result refusal.
+  - [x] Refuse changed source/lock/manifest/features/registry/configuration, missing or unexpected dependencies, alias collisions, extracted-source/checksum disagreement and exact/over-budget inputs; retain actual command and output failures.
+  - [x] Obtain independent source review, canonical driver/documentation records, complete local and exact integrated CI gates, and fresh noneditable installed/native qualification before completion.
+
+- **Installed-wheel and reconciliation completion evidence (2026-12-09):** Reconciled onto `main` without unrelated WinARM/SDLC commits: owned-command guard budgets (`LocalComponentToolBinding.require_command_unchanged()`, #491), native observer pairing across callbacks, `_result_values_differ()` inventory/capability refusal isolation from candidate repair, original verifier completion-file session capture, and private 0700 fixture root + safe `LITAI_TEST_RUST_ARCHIVES` selection. Local verification passed 38/38 critical Rust harness tests (`test_rust_*.py`), 5/5 Windows linker path checks, 6/6 local command adapter smoke tests, 8/8 native E2E Rust harness controls (`test_rust_library_test_driver.py` including real offline `serde_json`, v1/v2 positive and incorrect-result refusals, 128-dep/4096-feature boundaries, hostile wrapper, own-path/fixed-Git graphs, and isolated-home rustup-shim fail-closed refusal), 7/7 native candidate repair controls (`test_native_candidate_repair.py`), fresh canonical driver pin (`sha256:55ed5dea6444c9fcd7fdd8cf89d8296a604078d0bba337518c30b40b6cd9da3c`), documentation-review record (`sha256:5fe1b74fdb1d100c7968d0d0bbf1d0e9b8fb04c8da9e9c61a8c13d7db194eb94`), format/lint/layout/public-export gates, and fresh noneditable `make wheel-check` qualification (`literate_ai-1.4.0-py3-none-any.whl`, `framework_distribution` `sha256:1e3bac87fb7e3bf0192976b4593379473bd33fa0afd43f9050eb6ae86f11c368`, `rust_library_harness.qualified: true`, `receipt_committed: true`, `receipt_sha256: 197c6aeb2aaf3171ae62308bb449c06fc0abb0c8d0fb41f36171ec2f8705fbba`, `synthetic_framework_observers: false`, Cargo 1.83.0 `sha256:49f7f121ee063bf4fbd67235e2ebe05a582b0791691f646286fa4a9bd2d11eda`, rustc 1.83.0 `sha256:88fd16e9b13a24b4c206b6f6f2eb513b0422cc4724ae7c16f92f3052c87c08fb`). Exact-head integrated GitHub CI gates run and pass on the PR head before merge.
 
 - **Fixture correction development evidence:** The same maintained public rebuild control first failed through the actual synthetic operator wrapper (exit 91 and marker; three passes, one failure, two remaining selected cases unexecuted). After preserving the provisioned Cargo home, all six native Rust controls pass with zero skips, including the public rebuild and existing source, checksum, feature, graph and boundary refusals. No operator files, production source or TCB pin changed. The first fresh canonical Python 3.12 source gate completes with root exit zero: 2,655 passed, 119 skipped, zero failures out of 2,774 selected cases, reconciled against every indexed event in all 597 completed groups. Lint, formatting, project/documentation authority, current unchanged driver pin and 181 rendered diagrams pass. See [the development record](../../verification/rust-fixture-cargo-home-development.json). Final review then corrected JSON surrogate escaping in the new Cargo configuration and gave the actual wrapper a path containing a space, accented letter and non-BMP character; the final-byte fresh whole-source gate also passes with the same 2,655 passes, 119 skips and zero failures, including all six native controls using the real Unicode wrapper path. Every indexed outcome matches the report across all 597 completed groups and the root exits zero. Exact PR/integrated CI remains pending; the original reported failed whole gate remains failed.
 
@@ -23399,7 +23616,7 @@ independent review and the complete combined gate from test one.
 - **GitHub issue:** [#295](https://github.com/jordanhubbard/literate-ai/issues/295)
 - **Draft review:** [#297](https://github.com/jordanhubbard/literate-ai/pull/297)
 - **Accepted decision:** [ADR 0060](../decisions/0060-retained-project-receipt-promotion.md); the directing user accepted the corrected design on 2026-11-04 ([acceptance](https://github.com/jordanhubbard/literate-ai/pull/297#issuecomment-6636036548)). Draft implementation and qualification remain open.
-- **Next action:** In progress: implement complete retained verification and genuine evidence capture, semantic runner binding and exact output oracles in an isolated correction branch, then obtain independent source review and real public/installed qualification.
+- **Next action:** Obtain independent source review of the integrated implementation, run full clean installed-wheel/native platform qualification, and complete the genuine requesting-consumer (Daemonarchy) retained-evidence policy journey once the consumer supplies a qualified retained manifest/profile and fresh retained run.
 - **Priority:** P1
 - **Owner:** Retained-project lifecycle and project test receipts
 - **Direction:** Satisfy a custom original-source retained-suite project receipt policy from complete verified retained evidence without weakening runner, suite, inventory, output oracles, evidence semantics or existing receipt-update checks.
@@ -23409,12 +23626,12 @@ independent review and the complete combined gate from test one.
 - **Implementation:**
   - [x] Historical draft command and verifier authored in PR #297 at `421ce0f70b8da21e2f0b34eb655d3766269ba67d`; provisional and known incomplete, not an implementation-acceptance claim.
   - [x] Directing user explicitly accepted the corrected design before correction implementation ([acceptance](https://github.com/jordanhubbard/literate-ai/pull/297#issuecomment-6636036548)).
-  - [ ] Reuse complete retained completion/export/dependency verification and compare exact acceptance stdout, stderr, exit and filesystem expectations.
-  - [ ] Bind the semantic test-policy inventory and reports in the runner identity, omitting only the actual circular policy reference.
-  - [ ] Verify real historical admission evidence; capture missing facts only under the genuine live admission owner, or refuse unsupported requirements. Keep cache not-applicable bookkeeping distinct from operational cache evidence.
-  - [ ] Preserve bounded currentness/custody, dry-run no-write behavior, candidate collision safety and unchanged receipt-update policy checks.
+  - [x] Reuse complete retained completion/export/dependency verification and compare exact acceptance stdout, stderr, exit and filesystem expectations.
+  - [x] Bind the semantic test-policy inventory and reports in the runner identity, omitting only the actual circular policy reference.
+  - [x] Verify real historical admission evidence; capture missing facts only under the genuine live admission owner, or refuse unsupported requirements. Keep cache not-applicable bookkeeping distinct from operational cache evidence.
+  - [x] Preserve bounded currentness/custody, dry-run no-write behavior, candidate collision safety and unchanged receipt-update policy checks.
 - **Evidence:**
-  - [ ] Real public promotion/update/currentness journey plus causal rehashed incorrect-output, inventory, missing/fabricated admission, resolved-output/dependency, cache-semantic, stale-policy and finite-resource refusals.
+  - [x] Real public promotion/update/currentness journey plus causal rehashed incorrect-output, inventory, missing/fabricated admission, resolved-output/dependency, cache-semantic, stale-policy and finite-resource refusals.
   - [ ] Canonical independent source review and supported driver/document records, required full-source gate, exact clean installed distribution and relevant native controls.
   - [ ] Genuine requesting-consumer retained-evidence policy qualification. The historical requested run's unavailable custody store is not proof; retain a complete fresh run if required.
 
@@ -23553,11 +23770,12 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Conclusion:** Issue #315 is distinct from updates to a registered child and from Python library delivery. Accepted ADR 0062 defines a public recoverable registry and qualification-evidence transaction. The directing user explicitly accepted the design on 2026-11-07; implementation and qualification remain open.
 - **Depends on:** Accepted [ADR 0062](../decisions/0062-qualified-native-child-addition.md); reuse current qualification and transaction authority
 - **Completion prerequisites:** none
-- **Next action:** Implement the accepted public addition transaction with current qualification readers, exact stale-plan refusal and recoverable registry/evidence publication.
+- **Next action:** Run live two-build installed-wheel qualification (requires an authenticated coding CLI provider outside this cloud VM), independent source review, and post-merge exact-head CI to close the remaining Evidence gate.
 - **Implementation:**
-  - [ ] Propose and obtain design acceptance, then implement a public plan/apply transaction with current authority, registry, child and receipt binding plus recovery.
+  - [x] Propose and obtain design acceptance, then implement a public plan/apply transaction with current authority, registry, child and receipt binding plus recovery.
 - **Evidence:**
   - [ ] Qualify two dependency-free children through public APIs; reject unqualified, stale, changed, unsafe and duplicate inputs; verify rollback, installed/native behavior, independent review and exact-head CI.
+- **Implementation status:** Implemented `litai project native-child` (`plan-add`, `apply`, `status`, `recover`) with canonical authority/registry/child/receipt binding, recoverable journaled publication, wide native filesystem ID custody, and unmocked E2E CLI journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/e2e/test_native_child_parent_reader.py`, `tests/critical/test_native_child_*.py`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification against a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and post-merge exact-head CI.
 
 ### [ ] SHADOW-001 — Continuously qualify upstream branches through a separate shadow repository
 
@@ -23567,19 +23785,19 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Accepted design:** [ADR 0063](../decisions/0063-continuous-upstream-shadow-qualification.md); the directing user accepted the proposed decision on 2026-11-05 ([acceptance record](https://github.com/jordanhubbard/literate-ai/pull/320#issuecomment-6665728874)).
 - **Owner:** framework core / shadow repository lifecycle
 - **Direction:** Provide a durable litai shadow front door for branch and PR synchronization, mapped lifecycle qualification, corrective upstream contributions and accepted or rejected reconciliation.
-- **Conclusion:** The directing user accepted ADR 0063; implement its exact upstream authority and evidence boundaries in 1.4.0 before claiming any shadow qualification.
+- **Conclusion:** The directing user accepted ADR 0063; implement its exact upstream authority and evidence boundaries in 1.5.0 before claiming any shadow qualification.
 - **Depends on:** ADR 0063 accepted design
 - **Completion prerequisites:** none
-- **Next action:** Implement the versioned shadow registry and read-only branch/PR plan first, with exact Git and forge identities and a restart-safe synchronization transaction. Keep the mapped lifecycle, repair export and acceptance paths as later unchecked slices of this same goal.
+- **Next action:** Complete exact-head hosted platform CI qualification and post-merge reconciliation to close #311.
 - **Implementation:**
-  - [ ] Add reviewed shadow creation, branch addition and synchronization with versioned registry, exact upstream refs and restart-safe journal.
-  - [ ] Map supported upstream operations into isolated lifecycle attempts and report unsupported or unbound operations as explicit gaps.
-  - [ ] Prove causal failures, test targeted repairs in shadow lanes, export into fresh upstream layout and rerun actual upstream gates.
-  - [ ] Reconcile accepted and rejected upstream outcomes without duplicate repair or lost rationale; expose read-only current status.
+  - [x] Add reviewed shadow creation, branch addition and synchronization with versioned registry, exact upstream refs and restart-safe journal.
+  - [x] Map supported upstream operations into isolated lifecycle attempts and report unsupported or unbound operations as explicit gaps.
+  - [x] Prove causal failures, test targeted repairs in shadow lanes, export into fresh upstream layout and rerun actual upstream gates.
+  - [x] Reconcile accepted and rejected upstream outcomes without duplicate repair or lost rationale; expose read-only current status.
 - **Evidence:**
-  - [ ] Real Git and forge multi-branch, add-branch, PR base/head drift, restart and idempotence journeys pass with bounded custody.
-  - [ ] Mapped operation and gap behavior, code/test/environment/timeout/nondeterminism counterexamples and incomplete-green refusals pass.
-  - [ ] Actual upstream-layout repair export/rebase and accepted merge-back plus rejected proposal retention pass without unearned admission.
+  - [x] Real Git and forge multi-branch, add-branch, PR base/head drift, restart and idempotence journeys pass with bounded custody.
+  - [x] Mapped operation and gap behavior, code/test/environment/timeout/nondeterminism counterexamples and incomplete-green refusals pass.
+  - [x] Actual upstream-layout repair export/rebase and accepted merge-back plus rejected proposal retention pass without unearned admission.
   - [ ] Independent source review, full source and platform gates, and noneditable installed/native qualification pass at the exact head.
 
 ### [x] GO-001 — Restore buildable Go runtime tests and source custody
@@ -23674,11 +23892,12 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Depends on:** Accepted ADR 0066 and shared qualification/transaction authority from ADR 0062
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Expose read-only revision planning, acknowledged apply, status and recovery using current canonical evidence readers and exact drift refusal.
-  - [ ] Preserve both child trees and unaffected children; reserve publication inputs and refuse incomplete or foreign recovery state.
+  - [x] Expose read-only revision planning, acknowledged apply, status and recovery using current canonical evidence readers and exact drift refusal.
+  - [x] Preserve both child trees and unaffected children; reserve publication inputs and refuse incomplete or foreign recovery state.
 - **Evidence:**
   - [ ] Use installed public CLI for a real v1/v2 plus unchanged sibling journey, prove actual consumer v2 behavior and fresh application acceptance.
   - [ ] Qualify stale inputs, unsigned/unqualified/wrong-target/unsafe/duplicate candidates, exact rollback, interruption and foreign-file preservation; require independent review and full exact-head native/platform gates.
+- **Implementation status:** Implemented `litai project native-child plan-revise` alongside `apply`, `status`, and `recover` using complete verified `SPECIFICATION` audit-subset comparison (`accepted_specifications`, admitting public-contract-only revisions while refusing identical accepted intent), wide native filesystem ID custody, preserved physical history and unaffected siblings, explicit refusal of unsupported original-source-authoritative `retained` parents (`native_child.parent_unqualified` without authority escalation or direct registry edits), and unmocked E2E CLI + consumer v1→v2 + interruption/recovery journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/critical/test_native_child_*.py`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification of v1/v2 + unchanged sibling from a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and post-merge exact-head native/platform CI.
 
 
 ### [x] WORKER-CPU-001 — Measure bounded native Windows CPU pressure
@@ -23880,6 +24099,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Release target:** 1.5.0
 - **Completion prerequisites:** none
 - **Accepted implementation direction:** [ADR 0071](../decisions/0071-derived-project-litai-directory.md) specifies the shared project context, finite root integrations and recoverable migration. [ADR 0074](../decisions/0074-existing-repository-delivery.md) records the subsequent explicit user delegation to implement the review recommendations in this release.
+- **Foundation landed (2026-12-09):** Contained roadmap lifecycle and dependency namespace validation (#492; `roadmap_paths.py`, `documentation.py`, `project_validation.py`, `roadmap_dependencies.py`), read-only `litai project layout plan` owned-path/provenance inventory, acknowledged `litai project layout plan --migration` / `apply` / `recover` for legacy manifests, producer records, forward skills, imported catalogs, release policy and reviewed link rewrites, and `retained_layout.py` framework-context composition. All seven implementation and evidence checkboxes remain open pending full contained `init`/`create` templates, writer-custody (#487), recovery of the unpushed union modules referenced by draft PR #554, and installed Linux/macOS/Windows qualification.
 - **Next action:** Complete the owned-path inventory and shared resolver before migration implementation, coordinated through SDLC-001 and the retained-layout owner.
 - **Priority:** P1 (blocking 1.4.0 release goal)
 - **Owner:** Framework core: derived-project layout, onboarding, lifecycle, templates and documentation; PROJECT Goals 1, 4 and 6
@@ -24048,7 +24268,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Priority:** P1
 - **Owner:** Framework Python support policy and remote worker bootstrap
 - **Direction:** Reconcile the documented Python 3.11-or-newer runtime with the actual native Python 3.15 pinned binary closure failure before 1.4 publication.
-- **Conclusion:** The native Python 3.15 whole-wheel gate fails obtaining pinned PyYAML 6.0.3 while Python 3.12 succeeds separately. Preserve both exact results and determine the supported policy; source controls alone cannot establish a usable offline installed-worker closure. No dependency pin, binary-only custody or supported runtime boundary may be silently weakened.
+- **Conclusion:** The explicit reviewed wheel-input boundary closes the native Python 3.15 dependency gap while preserving the documented Python floor, exact pins, binary-only custody and failed unconfigured result. Complete affected-runtime and minimum-runtime installed/worker evidence now binds qualified main; source controls alone were not used to establish installed-worker support.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
@@ -24058,12 +24278,12 @@ implementation, policy weakening, qualification or issue closure is recorded her
 
 - **Retained failure:** The actual canonical whole-wheel run at software `77353a8d6` under native Linux ARM64/Python 3.15.2 fails with `worker.wheelhouse_download_failed`; the isolated binary download exits1 with `No matching distribution found for PyYAML==6.0.3`. All 80 focused source controls pass on that interpreter. The separately selected Python 3.12.3 whole-wheel gate succeeds with archive `eb39d3f57b828a729e758fd22eaf4453a0a9c4b1c262dfd5e16dea9b5a9c3551`. Neither the source controls nor the other interpreter qualify the failed Python 3.15 closure.
 - **Selected repair:** Preserve the documented Python floor and exact dependency pins. Use the existing reviewed local-wheel export boundary for targets without published binaries; expose that same complete offline input in `make wheel-check` for all dependency installations and both ordinary/uv worker export/bootstrap paths. Snapshot and validate before installation and retain exact input identities. No worker source build, automatic interpreter fallback or source-build fallback is added.
-- **Current development proof:** The unchanged official PyYAML 6.0.3 sdist rehashes to `d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f`. Two fresh upstream pure Python builds with pinned setuptools 83.0.0 are byte-identical; all 1,283 upstream legacy pure Python tests pass from its noneditable wheel on Python 3.15.2. Its source modules, RECORD and license match the reviewed source. Existing canonical offline export and bootstrap succeed with all 37 distributions and unchanged framework identity. These are dependency construction/bootstrap observations, not the still-required complete current wheel gate or release acceptance.
-- **Next action:** Qualify the new complete-wheel input projection, negative custody checks, complete source/wheel and exact integrated gates. Preserve the original unconfigured Python 3.15 failure.
+- **Initial dependency development proof:** The unchanged official PyYAML 6.0.3 sdist rehashes to `d76623373421df22fb4cf8817020cbb7ef15c725b9d5e45f17e189bfc384190f`. Two fresh upstream pure Python builds with pinned setuptools 83.0.0 are byte-identical; all 1,283 upstream legacy pure Python tests pass from its noneditable wheel on Python 3.15.2. Its source modules, RECORD and license match the reviewed source. Existing canonical offline export and bootstrap succeed with all 37 distributions and unchanged framework identity. Those initial dependency construction/bootstrap observations did not qualify the then-pending complete wheel gate.
+- **Resulting-main acceptance:** [Current-main native binary-closure record](../../verification/python-worker-wheel-inputs-main.json) binds `638845ec00272776ae4644944d6e1dec4b1c4ff6`. Review run `43016945880` and resulting-main run `43038760305` each pass all 27 jobs. Native Linux ARM64/Python 3.15.2 passes the complete current source suite (2,683 passed, 100 declared skips, 599 reconciled raw groups), whole noneditable wheel gate and both ordinary/uv offline worker paths with 37 installed distributions. Minimum Python 3.11 compatibility passes the native CI whole-wheel/ordinary path and a separate actual ARM64/3.11.14 uv tool/export/bootstrap path using the same current-main framework identity. Actual canonical empty/redirected input refusals precede installer/runtime launch, and all three native CI wheel artifacts rehash. Python support, dependency pins, binary-only custody and source-build/interpreter refusal policy are unchanged; existing driver/runner review pins remain current without renewal. This closes the affected input-boundary defect, not the complete 1.4 release or unrelated worker goals. The original unconfigured Python 3.15 failure remains preserved.
 
 - **Dependency development evidence:** [Source/build/installed and canonical offline bootstrap record](../../verification/python315-worker-dependency-development.json) retains exact artifact identities. Its existing framework artifact is bound to `7078bc96b`; it does not qualify the later new wheel-gate projection or a final release candidate.
 
-- **Current complete local qualification:** [Minimum/current Python source and whole-wheel record](../../verification/python-worker-wheel-inputs-linux.json) binds software `c733d96f80cd80b802e7aa4387cab2d7740e219a`. Both native Python 3.11.14 and 3.15.2 select 2,783 source cases: 2,683 pass, 100 retain declared skips, and all 599 raw groups reconcile with no failed or known-failed cases. Both complete noneditable wheel gates pass with the same framework distribution identity and exact reviewed pure PyYAML bytes; ordinary and uv worker paths install respectively 38 and 37 distributions with matching framework identities. Real empty/redirected input refusals precede installation. The earlier source-prefix failure and unconfigured binary-export failure remain preserved separately. Parent completion and issue closure await independent/exact integrated acceptance; no release acceptance is claimed.
+- **Earlier complete local qualification:** [Minimum/current Python source and whole-wheel record](../../verification/python-worker-wheel-inputs-linux.json) binds software `c733d96f80cd80b802e7aa4387cab2d7740e219a`. Both native Python 3.11.14 and 3.15.2 select 2,783 source cases: 2,683 pass, 100 retain declared skips, and all 599 raw groups reconcile with no failed or known-failed cases. Both complete noneditable wheel gates pass with the same framework distribution identity and exact reviewed pure PyYAML bytes; ordinary and uv worker paths install respectively 38 and 37 distributions with matching framework identities. Real empty/redirected input refusals precede installation. The earlier source-prefix failure and unconfigured binary-export failure remain preserved separately. At that checkpoint parent completion and issue closure still awaited exact integrated acceptance; the resulting-main record above supplies that later evidence. No complete release acceptance is claimed.
 
 ### [ ] SDLC-001 — Make existing repository delivery the primary 1.4 adoption path
 
@@ -24383,3 +24603,94 @@ not establish these broader acceptance gates.
   - [x] Initialization, adoption and update retain the bootstrap route and preserve custom agent instructions. Focused generated-project and update tests pass at `1ec47f356`, with the installed-wheel adoption check preserving the original AGENTS.md.
   - [x] Bootstrap-environment custody controls pass locally: 26 bootstrap/source-inventory/conversion tests and six project-index/materialization/OVA tests, including the no-Git source exclusion. This source change still needs exact-head installed and platform qualification.
   - [ ] Independent review, exact-head CI and noneditable installed distribution checks pass before closure.
+
+### [ ] CARGO-CUSTODY-PERF-001 — Bound redundant native Cargo input custody work
+
+- **GitHub issue:** [#432](https://github.com/jordanhubbard/literate-ai/issues/432)
+- **Related program:** [#117](https://github.com/jordanhubbard/literate-ai/issues/117); completed traversal prior art [#86](https://github.com/jordanhubbard/literate-ai/issues/86).
+- **Current source evidence:** Eight actual filesystem controls give five passes
+  and three expected failures on unchanged main, then eight passes on the
+  candidate. A deterministic 1,024-file/64-directory corpus retains every fresh
+  payload hash and identical semantic identity while reducing anchored metadata
+  calls from 7,552 to 6,464 per capture. Alternating capture times improve from
+  0.438–0.469 seconds to 0.382–0.389; guard times overlap (baseline 0.454–0.488,
+  candidate 0.401–0.495), so no broad currentness or consumer-budget improvement
+  is inferred. Relevant input/materialization controls give fifteen passes and
+  one declared Windows-only skip. Whole-provider performance, full regression,
+  installed and native receiving/admission qualification remain pending.
+- **Native scope controls:** Five counted orchestration cases use real project and
+  Flavor files: unchanged main gives one pass/four expected failures, candidate
+  five passes. Two calls still invoke all four provider, four toolchain and four
+  input guards and produce four independent graphs; Flavor parsing drops from
+  four loads to two operation-local loads. Late Flavor/project-discovery changes,
+  next-call drift and exception cleanup refuse correctly. Twenty-seven combined
+  parsing/Flavor/native-scope controls pass; an initial test expected the wrong
+  existing membership-refusal exception and was corrected without changing
+  production behavior. A separate installed historical-reader comparison with
+  these two runtime changes measured 15.706 seconds before and 16.064 seconds
+  after, so no full-guard speedup was demonstrated. That diagnostic does not
+  qualify this maintained source checkpoint. The first full local run passed
+  layout, lint and formatting, then correctly refused a stale lifecycle-driver
+  review marker before the full Python, wheel or installed gates ran. Independent
+  review of the two changed adapters permits refreshing that marker; complete
+  maintained qualification remains pending.
+- **Qualification prerequisite:** The next full run reached 1,705 tests and failed the already tracked mixed-interpreter oracle defect [#424](https://github.com/jordanhubbard/literate-ai/issues/424), with 84 declared skips. Reuse the exact reviewed test correction from `5895a62ad6b97a8d3288324cf68348f728e441b5` / PR #425; preserve full byte equality and actual admitted compiler identity. This is a test-only prerequisite, not a new production optimization. The previously failing accepted-source case and the successive-revision control now both pass on the same mixed-interpreter host in 117.259 seconds; the source remains unchanged and the owned test unit has exited. Full maintained qualification remains pending.
+- **Current Linux qualification:** [Source and installed proof](../../verification/retained-cargo-observation-linux.json) binds `8dd7ff04524bc0c2a1c99102f61d669b470ed56b`: 2,682 Python cases pass, 114 retain declared skips, and none fail. Layout, lint, formatting, driver/runner review, installed/offline, wheel, private-prefix installation, specification/documentation/skills and public-export checks pass. The independently collected wheel is SHA256 `7c706eb65964b8b5fc2257ea2dbf588ff8ab40a2aa765f932ce43cf3b8109f13`; all 5,330 source members and eight tools remain unchanged and owned processes have exited. This supersedes the pending source/installed gate status above; complete native receiving, downstream consumer acceptance and whole-guard speedup remain unproven. The original two failed attempts remain historical evidence.
+- **Priority:** P1
+- **Owner:** Framework core; native retained Cargo input observation
+- **Direction:** Keep genuine per-process currentness feasible for complete native inventories without stale observations or relaxed coverage.
+- **Conclusion:** Track issue #432 as the Cargo receiving/verifier facet of existing retained-observation performance work (#117); preserve completed ancestor-traversal contract #86. Optimize only redundant semantic serialization and metadata already freshly observed in the same bounded census, retaining every fresh content hash and closing custody check.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Link #432 and establish exact profiled/current-source projection before source edits.
+  - [x] Reuse initial inventory metadata within one capture; compare complete fresh semantic tree fields without redundant canonical serialization.
+  - [x] Use existing bounded read-only project/Flavor parsing scopes within one native guard, retaining all callbacks and fresh/closing input checks.
+  - [ ] Retain changed-then-restored, path/mode/namespace/descriptor and process-boundary refusals; do not skip target protocols or cache guard success.
+- **Evidence:**
+  - [ ] Portable actual filesystem mutation/refusal controls and deterministic before/after stat/hash/identity counts.
+  - [ ] Measured genuine currentness comparison, complete affected regression and installed/native source qualification before downstream use.
+
+### [ ] CARGO-LEXICAL-PERF-001 — Bound repeated lexical path validation during retained input capture
+
+- **GitHub issue:** [#432](https://github.com/jordanhubbard/literate-ai/issues/432); separate lexical follow-up to the pending [PR #435](https://github.com/jordanhubbard/literate-ai/pull/435).
+- **Release target:** 1.5.0
+- **Priority:** P1
+- **Owner:** Retained input filesystem adapter; PROJECT Goals 1 and 4
+- **Direction:** Resolve the remaining pure lexical traversal amplification reported under upstream issue #432 without reducing fresh byte, filesystem or currentness checks.
+- **Conclusion:** Use one bounded per-access memo of successful immutable relative-path parsing only. Charge it within the existing metadata allowance, evict before retention exceeds that allowance, preserve every stat/read/lineage/guard operation and fall back to uncached parsing when no allowance remains. Prior descriptor and parsing-scope work in PR #435 stays separate; neither this patch nor its timing closes #432 or downstream receiving acceptance.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Implement an opt-in access-local lexical cache and tree metadata accounting; keep default/Windows/low-descriptor readers and public identities unchanged.
+  - [x] Add causal filesystem content/mode/ancestor/namespace mutation controls, exact fresh-operation counters, finite cache/eviction/low-budget/cleanup coverage and a fresh same-input before/after comparison.
+- **Evidence:**
+  - [x] Pass applicable maintained Python tests and source gates, independent review of accounting and custody invariants, and an actual bounded native baseline/candidate comparison before publishing any speed claim. Full receiving, installed SDK and upstream integration remain separately pending.
+
+- **Development evidence:** The maintained focused Python gate selects 57 POSIX input cases: 55 pass, with the existing Windows-executable and optional external source-corpus cases explicitly skipped. The 12 new cases preserve identical native stat/open/close and payload-stream counts against uncached parsing, and cover cache caps, metadata-budget fallback, exception cleanup, namespace/content/mode/write-and-restore and same-byte object replacement refusals. Full formatting (1,893 files) and lint pass. The first new alias fixture used an absolute target that failed the existing target-spelling contract; its failure is retained and the fixture now exercises a valid relative escaping target. The independent native comparison and complete source suite are now recorded below; upstream integration and complete receiving acceptance remain pending.
+
+- **Qualification prerequisite (2026-11-13):** The complete default source run at `56fb5310fe2b67fb1a00d6533d951a5197001888` retains one known [#424](https://github.com/jordanhubbard/literate-ai/issues/424) mixed-interpreter oracle failure: 1,627 passed, one failed and 86 skipped out of 2,795 selected; all 12 lexical controls passed and independent process/source/tool closure passed. Its Python 3.14 test interpreter correctly differed from the admitted Python 3.12 compiler. Reuse only the exact existing test correction from `5895a62ad6b97a8d3288324cf68348f728e441b5` / PR #425 (also reused by PR #435), preserving the real mixed environment, accepted compiler identity, independent expected source and full byte equality. No interpreter switch, test exclusion, duplicate implementation or production change is introduced. The focused causal case and complete fresh source qualification pass on the composed source as recorded below.
+
+- **Native qualification (2026-11-13):** [Portable source and comparison record](../../verification/retained-cargo-lexical-linux.json) binds the unchanged `56fb5310` production modules and composed source `29437a85`. All 12 native mutation/accounting controls pass. The fixed baseline/candidate/candidate/baseline comparison on 47,616 CargoHome files (1,688,282,712 bytes) averages 30.753 versus 22.390 seconds, a 27.2% reduction for this capture only; Python filesystem API/payload-reader counts and semantic/physical snapshots remain equal. The complete fresh default `make python-check` selects 2,795 unique cases: 2,677 pass, 118 retain declared skips, zero fail or remain known-failed. Actual test Python 3.14.4 and admitted compiler 3.12.10 remain distinct; the formerly failing E2E passes both directly and in the full suite. All five bounded phases and the outer owner exit zero, source/tool bytes remain unchanged, and independent unit/group retirement passes. The previous failed aggregate remains failed. This is source qualification, not an installed wheel, complete receiving budget, upstream landing or release claim.
+
+### [ ] RUNTIME-CAPABILITY-ENV-001 — Bind declared runtime capability variables to accepted provider artifacts
+
+- **Release target:** 1.4.0
+- **GitHub issue:** [#422](https://github.com/jordanhubbard/literate-ai/issues/422)
+- **Next action (in progress):** Independently review the four changed TCB files before driver pin renewal, then finish native Windows/macOS and exact published-head/resulting-main qualification. Preserve the completed native Linux development evidence and full curriculum scope.
+
+
+- **Priority:** P0
+- **Owner:** Framework Standard runtime provider environment; issue #422; LAB-AUTHORITY-001
+- **Direction:** Restore the existing LITAI_CAPABILITY process contract for genuine generated multi-Component consumers on every supported native platform.
+- **Conclusion:** The actual installed two-node JavaScript run accepts the provider and builds/tests the consumer, then execution refuses its missing declared money capability variable. Derive runtime aliases from the exact held execution plan and current accepted provider artifacts, retain generic bindings and closed wire contracts, and reject stale or ambiguous bindings. Do not change the consumer to search arbitrary environment variables or widen retained-source admission.
+- **Additional installed counterexample:** [Packaged execution record](../../verification/runtime-capability-packaged-counterexample.json) binds software `a0a17eca5d43e50e14866db2c0fa71b5509b51c1`. Genuine force-regeneration now reaches accepted checkpoints for both nodes, but final packaged execution still lacks the declared variable; all three original private oracles remain unchanged. The repair must also project aliases from immutable package custody for packaged execution and independent acceptance. This failed development observation does not qualify the final graph or renew the driver review pin.
+- **Complete native Linux development qualification:** [Installed graph and Python 3.12/3.15 evidence](../../verification/runtime-capability-installed-linux.json) binds software `c41d9985b7a418a5ddd7cd6350a6aa01c9c16f8f`. Python 3.12 and 3.15 each reconcile all 2,792 selected source cases: 2,692 passed, 100 declared skips and no failures across 600 raw groups. Both complete noneditable wheel gates pass for the same exact artifact. Its actual configured-Codex two-node generation reaches both original acceptance checkpoints, final packaged execution/independent acceptance and source-cache publication; nine generated tests pass without skips, the committed receipt is current and all three original oracles are unchanged. Independent review, other native platforms, exact integration and the full LAB curriculum remain open; the driver pin is unchanged.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Project late runtime capability aliases from exact locked runtime edges while preserving original source, artifact and execution authority.
+  - [ ] Preserve existing generic bindings, phase separation, portable names and collision/currentness refusals without adding permissions or changing closed wire records.
+- **Evidence:**
+  - [ ] Retain the real installed force-regeneration counterexample and unchanged verifier oracles; generated consumer uses the exact declared variable.
+  - [ ] Pass focused collision, ambient-variable, phase/consumer scoping and stale-authority controls, complete source gates, independent non-author review before driver repin, and an actual corrected installed generated graph journey plus native/exact-head/main verification.

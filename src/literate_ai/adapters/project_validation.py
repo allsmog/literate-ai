@@ -64,6 +64,7 @@ from literate_ai.projects import (
     PinnedInputClosure,
     PinnedInputClosureError,
     ProjectError,
+    configured_catalog_path,
     discover_project,
     documentation_files,
     source_to_specification_skill_paths,
@@ -147,13 +148,18 @@ def _documentation_catalog(project: Any) -> dict[str, object]:
 
         from .roadmap_dependencies import require_project_roadmap_acyclic
 
-        require_project_roadmap_acyclic(project.root, captured)
+        require_project_roadmap_acyclic(
+            project.root,
+            captured,
+            framework_directory=project.definition.framework_directory,
+        )
         graph = validate_documentation_graph(
             project_root=project.root,
             agent_skill=project.agent_skill,
             agent_skill_content=skill_content,
             documents=documents,
             assets=assets,
+            framework_directory=project.definition.framework_directory,
         )
         closure.require_unchanged()
     except (DocumentationError, PinnedInputClosureError, RoadmapDependencyError) as exc:
@@ -528,7 +534,9 @@ def _validate_component_authoring(
                 admitted_cache["skills"] = cached
         admitted_skills = cached
         for selector in generation_skills:
-            selected = project.root.joinpath(*Path(selector.uri).parts).resolve()
+            selected = configured_catalog_path(
+                project.root, project.root, selector.uri, kind=selector.kind
+            ).resolve()
             if selected not in admitted_skills:
                 raise ProjectValidationError(
                     "generate.skill_not_cataloged",
@@ -538,7 +546,9 @@ def _validate_component_authoring(
 
         def resolve(selector: Any, label: str) -> ContentIdentity:
             base = project.root if selector.kind in global_kinds else manifest.parent
-            path = base.joinpath(*Path(selector.uri).parts)
+            path = configured_catalog_path(
+                project.root, base, selector.uri, kind=selector.kind
+            )
             selected = closure.pin(
                 path,
                 boundary=project.root,
@@ -893,26 +903,49 @@ class FilesystemProjectValidationAdapter:
                 "project.source_intelligence_provider_unsupported",
             ).to_dict()
         else:
-            try:
-                provider = CodeGraphProjectSourceIntelligence(policy)
-                source_intelligence_observation = (
-                    provider.sync(project.root)
-                    if synchronize_source_intelligence
-                    else provider.check(project.root)
-                )
-                source_intelligence_status = SourceIntelligenceStageStatus(
-                    source_intelligence_stage, mode, "current", policy.provider_id
-                ).to_dict()
-            except ProjectSourceIntelligenceError as exc:
+            from literate_ai.adapters.readonly_authority import (
+                strict_authority_reads_required,
+            )
+
+            if strict_authority_reads_required():
+                # check() also allocates shadow files and invokes the provider;
+                # neither it nor sync() is a pure-read primitive. Preserve the
+                # configured mode: required refuses, preferred is unavailable.
+                code = "project.source_intelligence_readonly_unsupported"
                 if mode is SourceIntelligenceMode.REQUIRED:
-                    raise ProjectValidationError(exc.code, exc.message) from exc
+                    raise ProjectValidationError(
+                        code,
+                        "the configured source-intelligence provider has no "
+                        "supported side-effect-free authority-read operation",
+                    )
                 source_intelligence_status = SourceIntelligenceStageStatus(
                     source_intelligence_stage,
                     mode,
                     "unavailable",
                     policy.provider_id,
-                    exc.code,
+                    code,
                 ).to_dict()
+            else:
+                try:
+                    provider = CodeGraphProjectSourceIntelligence(policy)
+                    source_intelligence_observation = (
+                        provider.sync(project.root)
+                        if synchronize_source_intelligence
+                        else provider.check(project.root)
+                    )
+                    source_intelligence_status = SourceIntelligenceStageStatus(
+                        source_intelligence_stage, mode, "current", policy.provider_id
+                    ).to_dict()
+                except ProjectSourceIntelligenceError as exc:
+                    if mode is SourceIntelligenceMode.REQUIRED:
+                        raise ProjectValidationError(exc.code, exc.message) from exc
+                    source_intelligence_status = SourceIntelligenceStageStatus(
+                        source_intelligence_stage,
+                        mode,
+                        "unavailable",
+                        policy.provider_id,
+                        exc.code,
+                    ).to_dict()
         configured_source_intelligence = layout["source_intelligence"]
         assert isinstance(configured_source_intelligence, dict)
         layout["source_intelligence"] = {

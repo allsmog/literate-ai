@@ -1,0 +1,52 @@
+{
+  "candidates": [
+    {
+      "all_useful_state_accounted": true,
+      "audit_identity": null,
+      "authorization_identity": null,
+      "blockers": [
+        "canonical-checkout-protected"
+      ],
+      "candidate_slot": "9248e4a178e8fdf68b6bdeb15799b1f4ecc6ef4a0b8060d083c4545071c7e079",
+      "classification": "canonical-checkout",
+      "decision": "report-only",
+      "disposition_identity": null,
+      "force_removal_used": false,
+      "item_dispositions": [],
+      "path": "<canonical-checkout>",
+      "pending_reasons": [],
+      "post_removal_verification_identity": null,
+      "pre_removal_revalidation_identity": null,
+      "rationale": "non-admitted classification: canonical-checkout",
+      "revalidated_before_removal": false,
+      "reviewer": null,
+      "terminal_status": "report-only",
+      "useful_item_count": 0
+    }
+  ],
+  "history_length": 1,
+  "journal_head_identity": "sha256:154812947b18ed694466e8a494121f38d32d847102b2c1b8053e4c0636b114f0",
+  "placement_policy_identity": "sha256:239285e4aaee36ceb01f603dee317c6880e96a59196911ea91251b81930f39d8",
+  "proof": {
+    "every_removed_candidate_revalidated": true,
+    "every_useful_item_retained_landed_or_rejected": true,
+    "migration_complete": true,
+    "no_force_removal_used": true,
+    "no_independent_clone_removed": true
+  },
+  "redacted": true,
+  "report_identity": "sha256:f29010fbd815b285abb0b8badd2ec89a2036001e0622d6437f8c6a916bfe54ec",
+  "repository_identity": "sha256:d76856c7d03e9443a6cf6412a5f04f93eabcaadf918f1ff3af432ef7c24a37f7",
+  "schema": "literate-ai/project-worktree-migration-report@1",
+  "summary": {
+    "complete": true,
+    "deferred": 0,
+    "failed_removal": 0,
+    "kept": 0,
+    "pending": 0,
+    "refused": 0,
+    "removed": 0,
+    "report_only": 1,
+    "total": 1
+  }
+}

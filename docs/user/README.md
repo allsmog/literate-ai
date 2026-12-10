@@ -1,9 +1,10 @@
 # Literate AI user guide
 
-Literate AI is a release-engineering and SDLC harness: it templates new
-repositories, converts existing ones, and runs an evidence-gated `dev`
-workflow through verify, rebuild, and versioned release. Readable Component
-specifications remain authority; generated source is disposable. This guide
+Literate AI is a release-engineering and SDLC harness: it adopts existing
+repositories in place under `litai/`, templates new repositories, supports
+optional conversion, and runs an evidence-gated `dev` workflow through verify,
+rebuild, and versioned release. Readable Component specifications remain
+authority in generation profiles; generated source is disposable. This guide
 separates what an operator does from the lower-level framework contracts a
 product integrates.
 
@@ -73,11 +74,20 @@ authority-graph view, not a general source-code browser.
 ### I have an existing source tree
 
 1. [Install Literate AI](installation.md).
-2. Run `litai doctor`, then inspect `litai onboard adopt PATH`. Re-run it with
-   `--apply --acknowledge` when the catalog can wrap the tree. Follow
-   `skills/agent/convert-project/SKILL.md` after the harness stamps the taxonomy.
-   See [Getting started](getting-started.md).
-3. Inverse [source to specification](source-to-specification.md) remains a later
+2. Run `litai doctor`, then inspect `litai onboard adopt PATH`. Default native
+   adoption writes only under `litai/`, shows every external integration file
+   before acknowledgement (none unless `--provider-delegate cursor` is selected),
+   and preserves native source, build tools, tests, and CI in place. Re-run with
+   `--apply --acknowledge --expect-plan PLAN_ID`, then inspect `litai status`
+   and `litai project validate`. Use `litai onboard remove PATH` to plan or
+   stage removal of an unchanged committed native profile. See
+   [Getting started](getting-started.md).
+3. Select explicit conversion only when you want the generation and
+   retained-harness profile: inspect `litai onboard adopt PATH --profile convert`
+   (which quarantines existing root entries and relocates retained source under
+   `components/legacy-project-wrapper/implementation/`), apply with
+   `--apply --acknowledge`, and follow `skills/agent/convert-project/SKILL.md`.
+4. Inverse [source to specification](source-to-specification.md) remains a later
    authority-transfer tool for promoting original source to spec-led release
    authority; it is not the adoption path.
 
@@ -136,7 +146,8 @@ analysis, documents, presentations, video, host preparation and release operatio
 ## Current boundary
 
 The installed `litai` catalog is an SDLC: onboard (`doctor`, `onboard create`,
-`onboard adopt`, `status`), lower-level project mutation (`init`, `init --convert`,
+`onboard adopt`, `onboard remove`, `status`), lower-level project mutation
+(`init`, `init --convert`,
 `update`, `reparent`), the `dev` workflow (`verify`, `lock`, `plan`, `rebuild`,
 `build`/`test`/`run`, `package`), and versioned `release`. Authority, operator,
 and inverse `spec *` commands stay available but are not the product front

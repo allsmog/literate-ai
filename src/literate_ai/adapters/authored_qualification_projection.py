@@ -133,7 +133,6 @@ def _open_projection(current, *, native_sdk_inputs, execution):
             authority()
             snapshot.require_unchanged()
             projector.guard(snapshot)
-            closure.require_unchanged()
             if (
                 snapshot.authority.lock.identity
                 != current.plan.origin.component_lock_identity
@@ -146,6 +145,7 @@ def _open_projection(current, *, native_sdk_inputs, execution):
                 != recipe_identities
             ):
                 raise ValueError("qualification.authored.projection_changed")
+            closure.require_unchanged()
             authority()
 
         owner = CurrentAuthoredQualificationProjection(

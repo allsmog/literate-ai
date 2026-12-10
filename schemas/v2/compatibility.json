@@ -289,7 +289,15 @@
     "urn:literate-ai:schema:v2:authored-qualification-lifecycle-request",
     "urn:literate-ai:schema:v2:authored-qualification-plan",
     "urn:literate-ai:schema:v2:authored-qualification-project-review",
-    "urn:literate-ai:schema:v2:authored-qualification-comparison"
+    "urn:literate-ai:schema:v2:authored-qualification-comparison",
+    "literate-ai/retained-project-promotion-evidence@1",
+    "literate-ai/retained-project-historical-admission@1",
+    "literate-ai/retained-project-test-runner@2",
+    "literate-ai/worker-telemetry-request@1",
+    "literate-ai/worker-telemetry-observation@1",
+    "literate-ai/worker-telemetry-response@1",
+    "literate-ai/authenticated-worker-telemetry-request@1",
+    "literate-ai/authenticated-worker-telemetry-response@1"
   ],
   "read_paths": [
     {

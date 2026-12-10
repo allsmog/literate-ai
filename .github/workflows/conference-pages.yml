@@ -2,6 +2,28 @@ name: Conference documentation website
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'labs/**'
+      - 'media/**'
+      - 'components/**'
+      - 'flavors/**'
+      - 'skills/**'
+      - 'samples/**'
+      - 'schemas/**'
+      - 'SKILL.md'
+      - 'LICENSE'
+      - 'README.md'
+      - 'PROJECT.md'
+      - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
+      - 'scripts/build_conference_site.mjs'
+      - 'scripts/verify_conference_site.py'
+      - 'tools/documentation/**'
+      - 'tools/npm-audit/**'
+      - '.github/workflows/conference-pages.yml'
   push:
     branches: [main]
     paths:
@@ -13,24 +35,28 @@ on:
       - 'skills/**'
       - 'samples/**'
       - 'schemas/**'
+      - 'SKILL.md'
+      - 'LICENSE'
       - 'README.md'
       - 'PROJECT.md'
       - 'CHANGELOG.md'
       - 'CONTRIBUTING.md'
       - 'scripts/build_conference_site.mjs'
       - 'scripts/verify_conference_site.py'
-      - 'tools/openspec/package*.json'
+      - 'tools/documentation/**'
+      - 'tools/npm-audit/**'
       - '.github/workflows/conference-pages.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: conference-pages
+  group: conference-pages-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
+    name: Validate conference website
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -38,23 +64,30 @@ jobs:
       pages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: tools/openspec/package-lock.json
+          cache-dependency-path: tools/documentation/package-lock.json
       - name: Install locked documentation tools without lifecycle scripts
-        run: npm ci --prefix tools/openspec --ignore-scripts
+        run: npm ci --prefix tools/documentation --ignore-scripts
+      - name: Audit documentation dependencies
+        run: npm --prefix tools/documentation run dependencies:check
       - name: Build documentation, conference materials and offline kit
         run: node scripts/build_conference_site.mjs
       - name: Check attendee links and offline download integrity
         run: python3 scripts/verify_conference_site.py
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       - uses: actions/upload-pages-artifact@5f327015a708106f6f1b7c9a633901af30fe80cb
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: _build/conference-site/literate-ai
 
   publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15

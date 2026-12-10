@@ -444,6 +444,9 @@
       },
       {
         "id": "PAGES-DEPLOY-001"
+      },
+      {
+        "id": "RUNTIME-CAPABILITY-ENV-001"
       }
     ],
     "1.5.0": [
@@ -527,6 +530,9 @@
       },
       {
         "id": "LAB-AUTHORITY-001"
+      },
+      {
+        "id": "CARGO-LEXICAL-PERF-001"
       }
     ]
   }
