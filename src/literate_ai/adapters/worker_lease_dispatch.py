@@ -11,6 +11,7 @@ from pathlib import Path
 from literate_ai._cache_lock import exclusive_cache_lock
 from literate_ai.contracts._validation import contract_fields
 from literate_ai.contracts.identity import ContentIdentity
+from literate_ai.contracts.remote_evidence import RemoteEvidenceCustodyReceipt
 
 from .ssh_execution import SshLifecycleRequestHandler
 from .worker_lease_management import _configuration, _expiry, manage_lease
@@ -25,6 +26,41 @@ from .worker_provisioning import (
 from .worker_registry import read_registry
 
 SCHEMA = "literate-ai/worker-lease-dispatch@1"
+
+
+class AdmittedLeaseDispatch:
+    """Active lease-bound dispatch handle carrying its monotonic deadline."""
+
+    __slots__ = (
+        "deadline_monotonic",
+        "_request_identity",
+        "_worker_identity",
+        "custody_receipt_identity",
+    )
+
+    def __init__(
+        self,
+        *,
+        deadline_monotonic: float,
+        request_identity: ContentIdentity,
+        worker_identity: ContentIdentity,
+    ) -> None:
+        self.deadline_monotonic = deadline_monotonic
+        self._request_identity = request_identity
+        self._worker_identity = worker_identity
+        self.custody_receipt_identity: str | None = None
+
+    def record_custody_receipt(self, receipt: RemoteEvidenceCustodyReceipt) -> None:
+        if (
+            not isinstance(receipt, RemoteEvidenceCustodyReceipt)
+            or receipt.request_identity != self._request_identity
+            or receipt.worker_identity != self._worker_identity
+        ):
+            refuse(
+                "custody_invalid",
+                "Verified custody receipt must bind the admitted worker and request.",
+            )
+        self.custody_receipt_identity = receipt.identity.uri
 
 
 def validate_saved_dispatch(record):
@@ -42,6 +78,7 @@ def validate_saved_dispatch(record):
                 "cancellation_requested",
             }
         ),
+        optional=frozenset({"custody_receipt_identity"}),
     )
     attempt = dispatch["attempt"]
     if (
@@ -57,6 +94,13 @@ def validate_saved_dispatch(record):
     ):
         refuse("dispatch_invalid", "Managed dispatch does not bind its allocation.")
     ContentIdentity.parse_uri(dispatch["request_identity"])
+    if "custody_receipt_identity" in dispatch:
+        if dispatch["state"] not in ("complete", "released"):
+            refuse(
+                "dispatch_invalid",
+                "Custody receipt identity requires a completed or released dispatch.",
+            )
+        ContentIdentity.parse_uri(dispatch["custody_receipt_identity"])
     _expiry(dispatch["deadline_at"])
 
 
@@ -159,9 +203,14 @@ def admitted_lease_dispatch(config_path, state, worker, request, environment):
                 "lease_deadline_insufficient",
                 "Lease headroom was consumed before launch.",
             )
+    lease = AdmittedLeaseDispatch(
+        deadline_monotonic=execution_deadline,
+        request_identity=request.identity,
+        worker_identity=worker.identity,
+    )
     complete = False
     try:
-        yield execution_deadline
+        yield lease
         if current_time() >= min(deadline, expires_at):
             refuse(
                 "dispatch_deadline_exceeded",
@@ -182,4 +231,8 @@ def admitted_lease_dispatch(config_path, state, worker, request, environment):
                     )
             else:
                 dispatch["state"] = "complete" if complete else "uncertain"
+                if complete and lease.custody_receipt_identity is not None:
+                    dispatch["custody_receipt_identity"] = (
+                        lease.custody_receipt_identity
+                    )
                 write_private(path, record, limit=3 * LIMIT)

@@ -36,6 +36,7 @@ from literate_ai.adapters.worker_capabilities import probe_worker_capabilities
 from literate_ai.cache_directories import CacheDirectories, bind_cache_directories
 from literate_ai.contracts import (
     MAX_REMOTE_CONTROL_SUMMARY_BYTES,
+    MAX_REMOTE_EVIDENCE_BUNDLE_BYTES,
     MAX_REMOTE_EVIDENCE_MANIFEST_BYTES,
     ContentIdentity,
     ContentReference,
@@ -73,8 +74,10 @@ _CAS_SCHEME = "litai-worker-cas"
 _EVIDENCE_URI = "staged:remote-evidence.tar.gz"
 _MAX_EVIDENCE_FILES = 50_000
 _MAX_EVIDENCE_BYTES = 8 * 1024 * 1024 * 1024
+_AUTH_SCHEME_SECRET = re.compile(r"(?i)\b(bearer|basic)(\s+)([^\s,\"']+)")
+_URL_CREDENTIAL = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)([^/\s:@\"']+:[^/\s@\"']+)@")
 _SECRET = re.compile(
-    r"(?i)(authorization|cookie|credential|password|secret|token)"
+    r"(?i)(api[_-]?key|authorization|cookie|credential|password|secret|token)"
     r"([\"'\s:=]+)([^\s,\"']+)"
 )
 _WINDOWS_PATH = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:\\[^\r\n\t\"']+")
@@ -246,10 +249,21 @@ def _execution_manifest_identity(
     )
 
 
+def _truncate_utf8_bytes(text: str, max_bytes: int) -> str:
+    encoded = text.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return text
+    return encoded[:max_bytes].decode("utf-8", errors="ignore")
+
+
 def _redact_diagnostic(value: object, *, limit: int = 8192) -> str:
     """Apply the explicit remote diagnostic redaction policy before transport."""
 
     text = str(value).replace("\x00", "")
+    text = _URL_CREDENTIAL.sub(r"\1<redacted>@", text)
+    text = _AUTH_SCHEME_SECRET.sub(
+        lambda match: f"{match.group(1)}{match.group(2)}<redacted>", text
+    )
     text = _SECRET.sub(
         lambda match: f"{match.group(1)}{match.group(2)}<redacted>", text
     )
@@ -295,7 +309,10 @@ def remote_control_summary(result: ExecutionDispatchResult) -> str:
     )
     if not selected:
         return ""
-    return _redact_diagnostic(selected, limit=MAX_REMOTE_CONTROL_SUMMARY_BYTES)
+    return _truncate_utf8_bytes(
+        _redact_diagnostic(selected, limit=MAX_REMOTE_CONTROL_SUMMARY_BYTES),
+        MAX_REMOTE_CONTROL_SUMMARY_BYTES,
+    )
 
 
 def _portable_result(value: object) -> object:
@@ -1678,6 +1695,27 @@ def import_remote_evidence_bundle(
         shutil.rmtree(temporary, ignore_errors=True)
 
 
+def cleanup_acknowledgement_identity(
+    *,
+    request_identity: ContentIdentity,
+    manifest_identity: ContentIdentity,
+    bundle_identity: ContentIdentity,
+    cleanup_token: str,
+) -> ContentIdentity:
+    """Compute the deterministic identity binding an acknowledged attempt cleanup."""
+
+    return canonical_identity(
+        {
+            "schema": "literate-ai/remote-evidence-cleanup-acknowledgement@1",
+            "request_identity": request_identity.uri,
+            "manifest_identity": manifest_identity.uri,
+            "bundle_identity": bundle_identity.uri,
+            "cleanup_token": cleanup_token,
+            "status": "cleaned",
+        }
+    )
+
+
 def load_and_import_remote_evidence_bundle(
     bundle: Path,
     *,
@@ -1691,6 +1729,24 @@ def load_and_import_remote_evidence_bundle(
 ]:
     """Verify compact-control sizes/digests, then import the referenced manifest."""
 
+    if (
+        type(expected_bundle_size) is not int
+        or expected_bundle_size < 1
+        or expected_bundle_size > MAX_REMOTE_EVIDENCE_BUNDLE_BYTES
+    ):
+        raise RemoteExecutionError(
+            "execution.remote_evidence_bundle_size_invalid",
+            "declared evidence bundle size exceeds its deterministic bound",
+        )
+    if (
+        type(expected_manifest_size) is not int
+        or expected_manifest_size < 1
+        or expected_manifest_size > MAX_REMOTE_EVIDENCE_MANIFEST_BYTES
+    ):
+        raise RemoteExecutionError(
+            "execution.remote_evidence_manifest_size_invalid",
+            "declared evidence manifest size exceeds its deterministic bound",
+        )
     source = Path(bundle)
     try:
         if (
@@ -1708,14 +1764,6 @@ def load_and_import_remote_evidence_bundle(
         raise RemoteExecutionError(
             "execution.remote_evidence_bundle_mismatch",
             "transported evidence bundle does not match its declared identity",
-        )
-    if (
-        expected_manifest_size < 1
-        or expected_manifest_size > MAX_REMOTE_EVIDENCE_MANIFEST_BYTES
-    ):
-        raise RemoteExecutionError(
-            "execution.remote_evidence_manifest_size_invalid",
-            "declared evidence manifest size exceeds its deterministic bound",
         )
     try:
         with tarfile.open(source, mode="r:gz") as archive:
@@ -1797,6 +1845,12 @@ def acknowledge_remote_evidence_cleanup(
     ack_root = Path(acknowledgement_root).resolve()
     ack_root.mkdir(parents=True, exist_ok=True)
     ack_path = ack_root / f"{manifest_identity.digest}.json"
+    ticket_path = Path(ticket)
+    if ack_path.is_symlink():
+        raise RemoteExecutionError(
+            "execution.remote_cleanup_acknowledgement_invalid",
+            "stored remote cleanup acknowledgement must not be a symlink",
+        )
     if ack_path.is_file():
         try:
             value = json.loads(ack_path.read_text(encoding="utf-8"))
@@ -1824,9 +1878,16 @@ def acknowledge_remote_evidence_cleanup(
                 "execution.remote_cleanup_acknowledgement_mismatch",
                 "stored cleanup acknowledgement binds different evidence custody",
             )
+        if not ticket_path.is_symlink():
+            ticket_path.unlink(missing_ok=True)
         return acknowledgement
+    if ticket_path.is_symlink() or not ticket_path.is_file():
+        raise RemoteExecutionError(
+            "execution.remote_cleanup_ticket_invalid",
+            "remote cleanup ticket is unavailable or invalid",
+        )
     try:
-        value = json.loads(Path(ticket).read_text(encoding="utf-8"))
+        value = json.loads(ticket_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise RemoteExecutionError(
             "execution.remote_cleanup_ticket_invalid",
@@ -1847,7 +1908,13 @@ def acknowledge_remote_evidence_cleanup(
             "remote cleanup ticket does not bind the acknowledged custody transfer",
         )
     request = ContentIdentity.parse_uri(value["request_identity"])
-    roots = tuple(Path(str(item)).resolve() for item in value["roots"])
+    raw_roots = tuple(Path(str(item)) for item in value["roots"])
+    if any(item.is_symlink() for item in raw_roots):
+        raise RemoteExecutionError(
+            "execution.remote_cleanup_root_unsafe",
+            "remote cleanup ticket names a symlink root",
+        )
+    roots = tuple(item.resolve() for item in raw_roots)
     if not roots or len(roots) > 2 or len(set(roots)) != len(roots):
         raise RemoteExecutionError(
             "execution.remote_cleanup_ticket_invalid",
@@ -1880,27 +1947,27 @@ def acknowledge_remote_evidence_cleanup(
             "acknowledged remote custody cleanup failed after bounded retries: "
             + "; ".join(failures),
         )
-    acknowledgement = canonical_identity(
+    acknowledgement = cleanup_acknowledgement_identity(
+        request_identity=request,
+        manifest_identity=manifest_identity,
+        bundle_identity=bundle_identity,
+        cleanup_token=value["cleanup_token"],
+    )
+    ack_payload = canonical_json_bytes(
         {
             "schema": "literate-ai/remote-evidence-cleanup-acknowledgement@1",
-            "request_identity": request.uri,
             "manifest_identity": manifest_identity.uri,
             "bundle_identity": bundle_identity.uri,
-            "cleanup_token": value["cleanup_token"],
-            "status": "cleaned",
+            "acknowledgement_identity": acknowledgement.uri,
         }
     )
-    ack_path.write_bytes(
-        canonical_json_bytes(
-            {
-                "schema": "literate-ai/remote-evidence-cleanup-acknowledgement@1",
-                "manifest_identity": manifest_identity.uri,
-                "bundle_identity": bundle_identity.uri,
-                "acknowledgement_identity": acknowledgement.uri,
-            }
-        )
-    )
-    Path(ticket).unlink(missing_ok=True)
+    staged_ack = ack_path.with_name(f".{ack_path.name}.{uuid.uuid4().hex}.partial")
+    try:
+        staged_ack.write_bytes(ack_payload)
+        os.replace(staged_ack, ack_path)
+    finally:
+        staged_ack.unlink(missing_ok=True)
+    ticket_path.unlink(missing_ok=True)
     return acknowledgement
 
 
@@ -1922,6 +1989,7 @@ __all__ = [
     "RemoteExecutionError",
     "RemoteLifecycleRebuilder",
     "acknowledge_remote_evidence_cleanup",
+    "cleanup_acknowledgement_identity",
     "execute_remote_request",
     "import_remote_evidence_bundle",
     "load_and_import_remote_evidence_bundle",

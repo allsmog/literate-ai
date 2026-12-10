@@ -1959,7 +1959,7 @@
         },
         "manifest_size": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 67108864
         },
         "evidence_reference": {
@@ -1967,7 +1967,7 @@
         },
         "bundle_size": {
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 8589934592
         },
         "redacted_summary": {

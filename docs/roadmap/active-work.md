@@ -6406,20 +6406,22 @@ the reported failure.
 - **SDLC-001 implementation:** Explicit provider lookup and acknowledged operator
   release use the existing provisioning journal and exact allocation-bound worker
   registration. Lost replies retain a stable release key; uncertain and expired
-  observations cannot authorize recovery. This is an operator-directed resource
-  release, not automatic job completion cleanup: recover job artifacts first. The
-  automatic path still requires verified artifact/evidence import before cleanup.
-  Expiry-aware dispatch, active-job drainage, provider lifetime enforcement and
-  native provider pilots remain required. Static workers retain their full backend.
+  observations cannot authorize recovery. Expiry-aware dispatch admission, active-job
+  drainage, and managed-worker post-import custody verification (recording verified
+  `custody_receipt_identity` before marking dispatch `complete` and retaining the lease
+  in `uncertain` state when custody verification or cleanup acknowledgement fails) are
+  implemented and verified with local child-process fixtures. Provider lifetime
+  enforcement and native cloud provider pilots remain required. Static workers retain
+  their full backend.
 - **Depends on:** current exact target/Flavor locking, artifact exports, CodeGraph build
   prerequisite, source-cache identities, and the bounded parallel sample fan-out
 - **GitHub issue:** [#131](https://github.com/NVIDIA-dev/literate-ai/issues/131)
 - **GitHub follow-up:** [#138](https://github.com/NVIDIA-dev/literate-ai/issues/138)
-- **Next action:** Replace the issue #138 oversized inline SSH evidence manifest with a
-  deterministically bounded control result that identifies an out-of-band manifest and
-  bundle, verify both identities and sizes before acceptance, and prove the exact
-  installed-wheel Linux/Windows 27-cell Physics Workbench sample lifecycle before completing the
-  remaining worker qualification.
+- **Next action:** Prove the exact installed-wheel Linux/Windows 27-cell Physics
+  Workbench sample lifecycle over the bounded out-of-band SSH control/custody protocol
+  (now implemented and verified against local fixtures for >1 MiB manifests, size/digest
+  and authority checks, secret redaction, idempotent cleanup acknowledgement, and
+  managed-lease custody gating), and complete Windows/native-provider qualification.
         Remaining CodeGraph companion-capability work waits on ADR 0019 opt-in worker
         pins. Do not invent worker hostnames.
 - **Implementation:**
@@ -6702,14 +6704,14 @@ the reported failure.
         specification and Flavor closure, toolchains, tests, execution result, artifact,
         and teardown disposition. Reuse bounded parallel scheduling and fail-fast
         checkpoints without treating a resumed diagnostic run as release attestation.
-  - [ ] Return a versioned, digest-bound remote lifecycle evidence manifest plus bounded
+  - [x] Return a versioned, digest-bound remote lifecycle evidence manifest plus bounded
         source/object/binary/package/test/receipt payloads or failure diagnostics before
         cleanup. The coordinator independently verifies and deterministically imports
         every declared byte into verifier-accessible custody, acknowledges the exact
         manifest, and only then permits idempotent bounded cleanup. Missing, tampered,
         partial, replayed, or unacknowledged transfer fails closed; worker-local paths
         never become coordinator attestation.
-  - [ ] Keep the SSH lifecycle control result below its fixed one-MiB transport limit:
+  - [x] Keep the SSH lifecycle control result below its fixed one-MiB transport limit:
         inline only status, bound identities, manifest/bundle sizes and transfer handle,
         observed worker facts, and a bounded redacted summary. Transfer the complete
         manifest, stage evidence, artifacts, logs, and failure diagnostics through the
@@ -6790,7 +6792,12 @@ the reported failure.
         control result remains below the fixed bound. Focused regressions additionally
         reject tampered or missing bundles, preserve referenced failure diagnostics,
         prove retry/replay/idempotent acknowledgement behavior, and detect secret
-        leakage.
+        leakage. Focused local-fixture regressions now verify >1 MiB inline manifests
+        under the fixed 1 MiB SSH control limit, tampered/missing/mismatched bundle and
+        manifest sizes/digests/authority, referenced redacted failure diagnostics,
+        retry/replay/idempotent cleanup acknowledgement, and managed-lease post-import
+        custody gating; the real installed-wheel Linux/Windows 27-cell Physics
+        Workbench rerun remains open on external hosts.
 
 ### [ ] MATRIX-001 — Prove every Component sample on the requested hosts
 

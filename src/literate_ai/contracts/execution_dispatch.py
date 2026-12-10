@@ -2274,6 +2274,7 @@ class RemoteExecutionControlResult:
         int_value(
             self.manifest_size,
             "RemoteExecutionControlResult.manifest_size",
+            minimum=1,
             maximum=MAX_REMOTE_EVIDENCE_MANIFEST_BYTES,
         )
         _evidence_reference(
@@ -2283,6 +2284,7 @@ class RemoteExecutionControlResult:
         int_value(
             self.bundle_size,
             "RemoteExecutionControlResult.bundle_size",
+            minimum=1,
             maximum=MAX_REMOTE_EVIDENCE_BUNDLE_BYTES,
         )
         string_value(
@@ -2291,6 +2293,15 @@ class RemoteExecutionControlResult:
             nonempty=False,
             max_length=MAX_REMOTE_CONTROL_SUMMARY_BYTES,
         )
+        if (
+            len(self.redacted_summary.encode("utf-8"))
+            > MAX_REMOTE_CONTROL_SUMMARY_BYTES
+        ):
+            fail(
+                "RemoteExecutionControlResult.redacted_summary",
+                "must encode to at most "
+                f"{MAX_REMOTE_CONTROL_SUMMARY_BYTES} UTF-8 bytes",
+            )
         object.__setattr__(
             self,
             "coverage_gaps",
@@ -2340,6 +2351,13 @@ class RemoteExecutionControlResult:
             or manifest.worker_identity != self.worker_identity
             or manifest.outcome != self.status.value
             or manifest.result_evidence_identity != self.evidence_identity
+            or manifest.observed_environment_identity
+            != canonical_identity(self.observed_environment.to_dict())
+            or (manifest.failure is None and self.diagnostic_digest is not None)
+            or (
+                manifest.failure is not None
+                and self.diagnostic_digest != manifest.failure.identity.uri
+            )
         ):
             fail(
                 "RemoteExecutionControlResult.manifest_identity",
@@ -2446,6 +2464,7 @@ class RemoteExecutionControlResult:
             int_value(
                 data["manifest_size"],
                 f"{path}.manifest_size",
+                minimum=1,
                 maximum=MAX_REMOTE_EVIDENCE_MANIFEST_BYTES,
             ),
             _evidence_reference(
@@ -2454,6 +2473,7 @@ class RemoteExecutionControlResult:
             int_value(
                 data["bundle_size"],
                 f"{path}.bundle_size",
+                minimum=1,
                 maximum=MAX_REMOTE_EVIDENCE_BUNDLE_BYTES,
             ),
             string_value(

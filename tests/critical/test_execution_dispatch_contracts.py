@@ -3,9 +3,11 @@ from __future__ import annotations
 import unittest
 
 from literate_ai.contracts import (
+    MAX_REMOTE_CONTROL_SUMMARY_BYTES,
     ContentIdentity,
     ContentReference,
     ContractValidationError,
+    DispatchResultStatus,
     ExecutionDispatchRequest,
     ExecutionRequirements,
     ExecutionSourceMaterialization,
@@ -17,6 +19,12 @@ from literate_ai.contracts import (
     ExecutionWorkerParameter,
     HashAlgorithm,
     LifecycleDispatchAction,
+    ObservedExecutionEnvironment,
+    RemoteExecutionControlResult,
+    RemoteFailureDiagnostic,
+    RemoteLifecycleEvidenceManifest,
+    canonical_identity,
+    canonical_json_bytes,
 )
 from tests.support.fixtures_test_schema_catalog import SchemaCatalog
 
@@ -198,6 +206,170 @@ class ExecutionDispatchContractTests(unittest.TestCase):
             600,
         )
         self.assertEqual(run_request.artifact_reference, artifact_reference())
+
+    def test_remote_execution_control_result_schema_bounds_and_manifest_binding(
+        self,
+    ) -> None:
+        observed = ObservedExecutionEnvironment(
+            "linux",
+            "24.04",
+            "x86_64",
+            8,
+            16384,
+            toolchain_identities=(identity("5"),),
+        )
+        observed_id = canonical_identity(observed.to_dict())
+        manifest = RemoteLifecycleEvidenceManifest(
+            identity("1"),
+            identity("2"),
+            identity("3"),
+            identity("4"),
+            identity("5"),
+            identity("6"),
+            identity("7"),
+            identity("8"),
+            identity("9"),
+            identity("a"),
+            "build",
+            "passed",
+            identity("b"),
+            observed_id,
+            artifact_reference().identity,
+            False,
+            (),
+            (),
+            None,
+            "0" * 32,
+        )
+        manifest_size = len(canonical_json_bytes(manifest.to_dict()))
+        control = RemoteExecutionControlResult(
+            identity("1"),
+            identity("3"),
+            "task-1",
+            DispatchResultStatus.PASSED,
+            observed,
+            0,
+            artifact_reference(),
+            identity("b"),
+            None,
+            manifest.identity,
+            manifest_size,
+            ContentReference(
+                "remote-lifecycle-evidence",
+                "staged:remote-evidence.tar.gz",
+                identity("c"),
+            ),
+            4096,
+            "completed",
+        )
+        self.schemas.validate(control.SCHEMA, control.to_dict())
+        self.assertEqual(
+            RemoteExecutionControlResult.from_dict(control.to_dict()), control
+        )
+        bound = control.bind_imported_manifest(manifest)
+        self.assertEqual(bound.evidence_manifest, manifest)
+
+        for field_name in ("manifest_size", "bundle_size"):
+            with self.subTest(zero_field=field_name):
+                payload = dict(control.to_dict(), **{field_name: 0})
+                with self.assertRaises(ContractValidationError):
+                    RemoteExecutionControlResult.from_dict(payload)
+
+        with self.assertRaises(ContractValidationError):
+            RemoteExecutionControlResult.from_dict(
+                dict(
+                    control.to_dict(),
+                    redacted_summary="\u2603" * (MAX_REMOTE_CONTROL_SUMMARY_BYTES // 2),
+                )
+            )
+
+        wrong_observed_manifest = RemoteLifecycleEvidenceManifest(
+            identity("1"),
+            identity("2"),
+            identity("3"),
+            identity("4"),
+            identity("5"),
+            identity("6"),
+            identity("7"),
+            identity("8"),
+            identity("9"),
+            identity("a"),
+            "build",
+            "passed",
+            identity("b"),
+            identity("f"),
+            artifact_reference().identity,
+            False,
+            (),
+            (),
+            None,
+            "0" * 32,
+        )
+        wrong_observed_control = RemoteExecutionControlResult.from_dict(
+            dict(
+                control.to_dict(),
+                manifest_identity=wrong_observed_manifest.identity.to_dict(),
+                manifest_size=len(
+                    canonical_json_bytes(wrong_observed_manifest.to_dict())
+                ),
+            )
+        )
+        with self.assertRaises(ContractValidationError):
+            wrong_observed_control.bind_imported_manifest(wrong_observed_manifest)
+
+        failure = RemoteFailureDiagnostic("execution.failed", "boom")
+        failed_manifest = RemoteLifecycleEvidenceManifest(
+            identity("1"),
+            identity("2"),
+            identity("3"),
+            identity("4"),
+            identity("5"),
+            identity("6"),
+            identity("7"),
+            identity("8"),
+            identity("9"),
+            identity("a"),
+            "build",
+            "failed",
+            identity("b"),
+            observed_id,
+            None,
+            None,
+            (),
+            (),
+            failure,
+            "0" * 32,
+        )
+        wrong_diag_control = RemoteExecutionControlResult(
+            identity("1"),
+            identity("3"),
+            "task-1",
+            DispatchResultStatus.FAILED,
+            observed,
+            1,
+            None,
+            identity("b"),
+            identity("e").uri,
+            failed_manifest.identity,
+            len(canonical_json_bytes(failed_manifest.to_dict())),
+            ContentReference(
+                "remote-lifecycle-evidence",
+                "staged:remote-evidence.tar.gz",
+                identity("c"),
+            ),
+            4096,
+            "failed",
+        )
+        with self.assertRaises(ContractValidationError):
+            wrong_diag_control.bind_imported_manifest(failed_manifest)
+        good_diag_control = RemoteExecutionControlResult.from_dict(
+            dict(
+                wrong_diag_control.to_dict(),
+                diagnostic_digest=failure.identity.uri,
+            )
+        )
+        bound_failed = good_diag_control.bind_imported_manifest(failed_manifest)
+        self.assertEqual(bound_failed.diagnostic_digest, failure.identity.uri)
 
 
 if __name__ == "__main__":

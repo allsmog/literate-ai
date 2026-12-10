@@ -31,6 +31,7 @@ from literate_ai.adapters.worker_registry import change_registry, read_registry
 from literate_ai.cli.dispatch import main
 from literate_ai.contracts import (
     ContentIdentity,
+    ContentReference,
     DispatchResultStatus,
     ExecutionDispatchRequest,
     ExecutionDispatchResult,
@@ -40,6 +41,9 @@ from literate_ai.contracts import (
     ExecutionWorkerKind,
     LifecycleDispatchAction,
     ObservedExecutionEnvironment,
+    RemoteEvidenceCustodyReceipt,
+    RemoteLifecycleEvidenceManifest,
+    canonical_identity,
 )
 from literate_ai.contracts.worker_provisioning import WorkerProvisioner
 from literate_ai.schema_catalog import verify_schema_catalog
@@ -616,3 +620,231 @@ with admitted_lease_dispatch(
         self.manage("release")
         validator.validate(self.calls()[-1][1])
         response_validator.validate(self.record()["management"]["response"])
+
+    def _evidence_result(
+        self,
+        worker: ExecutionWorker,
+        request: ExecutionDispatchRequest,
+        *,
+        with_receipt: bool,
+    ) -> ExecutionDispatchResult:
+        digest = ContentIdentity.parse_uri("sha256:" + "1" * 64)
+        environment = ObservedExecutionEnvironment(
+            "linux",
+            "fixture",
+            "x86_64",
+            1,
+            1024,
+            toolchain_identities=(request.toolchain_identity,),
+        )
+        manifest = RemoteLifecycleEvidenceManifest(
+            request.identity,
+            request.authority_identity,
+            worker.identity,
+            ContentIdentity.parse_uri("sha256:" + "2" * 64),
+            request.source_identity,
+            request.specification_identity,
+            request.flavor_identity,
+            request.toolchain_identity,
+            request.source_index_identity,
+            request.model_scope_identity,
+            request.action.value,
+            DispatchResultStatus.PASSED.value,
+            digest,
+            canonical_identity(environment.to_dict()),
+            digest,
+            False,
+            (),
+            (),
+            None,
+            "0" * 32,
+        )
+        bundle_id = ContentIdentity.parse_uri("sha256:" + "3" * 64)
+        receipt = (
+            RemoteEvidenceCustodyReceipt(
+                request.identity,
+                worker.identity,
+                manifest.identity,
+                bundle_id,
+                ContentIdentity.parse_uri("sha256:" + "4" * 64),
+                (),
+                digest,
+                ContentIdentity.parse_uri("sha256:" + "5" * 64),
+            )
+            if with_receipt
+            else None
+        )
+        return ExecutionDispatchResult(
+            request.identity,
+            worker.identity,
+            None,
+            DispatchResultStatus.PASSED,
+            environment,
+            0,
+            ContentReference("artifact-export", "cas:artifact", digest),
+            digest,
+            evidence_manifest=manifest,
+            evidence_reference=ContentReference(
+                "remote-lifecycle-evidence",
+                "staged:remote-evidence.tar.gz",
+                bundle_id,
+            ),
+            custody_receipt=receipt,
+        )
+
+    def test_managed_dispatch_records_verified_custody_receipt_before_release(self):
+        self.config = self.root / "config/worker-provisioner.json"
+        self.state = self.root / "state/worker-provisioning"
+        provisioner.configure(self.config, self.settings)
+        self.launch()
+        worker = read_registry(self.catalog).workers[0]
+        digest = ContentIdentity.parse_uri("sha256:" + "1" * 64)
+        request = ExecutionDispatchRequest(
+            LifecycleDispatchAction.BUILD,
+            "component://fixture/app",
+            "components/app",
+            worker.target_profile,
+            (),
+            worker.identity,
+            worker.requirements,
+            (),
+            (),
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            None,
+            30,
+        )
+        result = self._evidence_result(worker, request, with_receipt=True)
+        assert result.custody_receipt is not None
+        dispatcher = SshExecutionDispatcher(
+            SimpleNamespace(execute=lambda *_args, **_kwargs: result),
+            environment={
+                **os.environ,
+                "LITAI_CONFIG_DIR": str(self.root / "config"),
+                "LITAI_STATE_DIR": str(self.root / "state"),
+            },
+        )
+        completed = dispatcher.dispatch(worker, request, cwd=self.root)
+        self.assertEqual(completed.custody_receipt, result.custody_receipt)
+        dispatch_state = self.record()["dispatch"]
+        self.assertEqual(dispatch_state["state"], "complete")
+        self.assertEqual(
+            dispatch_state["custody_receipt_identity"],
+            result.custody_receipt.identity.uri,
+        )
+        self.assertEqual(self.manage("release")["status"], "released")
+        self.assertEqual(self.record()["dispatch"]["state"], "released")
+
+    def test_managed_dispatch_without_custody_receipt_blocks_release_as_uncertain(self):
+        self.config = self.root / "config/worker-provisioner.json"
+        self.state = self.root / "state/worker-provisioning"
+        provisioner.configure(self.config, self.settings)
+        self.launch()
+        worker = read_registry(self.catalog).workers[0]
+        digest = ContentIdentity.parse_uri("sha256:" + "1" * 64)
+        request = ExecutionDispatchRequest(
+            LifecycleDispatchAction.BUILD,
+            "component://fixture/app",
+            "components/app",
+            worker.target_profile,
+            (),
+            worker.identity,
+            worker.requirements,
+            (),
+            (),
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            None,
+            30,
+        )
+        unverified_result = self._evidence_result(worker, request, with_receipt=False)
+        dispatcher = SshExecutionDispatcher(
+            SimpleNamespace(execute=lambda *_args, **_kwargs: unverified_result),
+            environment={
+                **os.environ,
+                "LITAI_CONFIG_DIR": str(self.root / "config"),
+                "LITAI_STATE_DIR": str(self.root / "state"),
+            },
+        )
+        with self.assertRaises(ExecutionDispatchAdapterError) as raised:
+            dispatcher.dispatch(worker, request, cwd=self.root)
+        self.assertEqual(
+            raised.exception.code, "execution.managed_custody_receipt_missing"
+        )
+        dispatch_state = self.record()["dispatch"]
+        self.assertEqual(dispatch_state["state"], "uncertain")
+        self.assertNotIn("custody_receipt_identity", dispatch_state)
+        with self.assertRaisesRegex(ExecutionDispatchAdapterError, "intent is saved"):
+            self.manage("release")
+        self.assertFalse((self.root / "released").exists())
+        self.assertEqual(
+            self.manage("release", cancel_attempt=dispatch_state["attempt"])["status"],
+            "released",
+        )
+
+    def test_managed_dispatch_failed_post_import_cleanup_retains_lease(self):
+        self.config = self.root / "config/worker-provisioner.json"
+        self.state = self.root / "state/worker-provisioning"
+        provisioner.configure(self.config, self.settings)
+        self.launch()
+        worker = read_registry(self.catalog).workers[0]
+        digest = ContentIdentity.parse_uri("sha256:" + "1" * 64)
+        request = ExecutionDispatchRequest(
+            LifecycleDispatchAction.BUILD,
+            "component://fixture/app",
+            "components/app",
+            worker.target_profile,
+            (),
+            worker.identity,
+            worker.requirements,
+            (),
+            (),
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            digest,
+            None,
+            30,
+        )
+
+        def fail_cleanup(*_args, **_kwargs):
+            raise ExecutionDispatchAdapterError(
+                "execution.ssh_cleanup_acknowledgement_invalid",
+                "remote worker cleanup acknowledgement did not match",
+            )
+
+        dispatcher = SshExecutionDispatcher(
+            SimpleNamespace(execute=fail_cleanup),
+            environment={
+                **os.environ,
+                "LITAI_CONFIG_DIR": str(self.root / "config"),
+                "LITAI_STATE_DIR": str(self.root / "state"),
+            },
+        )
+        with self.assertRaises(ExecutionDispatchAdapterError) as raised:
+            dispatcher.dispatch(worker, request, cwd=self.root)
+        self.assertEqual(
+            raised.exception.code, "execution.ssh_cleanup_acknowledgement_invalid"
+        )
+        dispatch_state = self.record()["dispatch"]
+        self.assertEqual(dispatch_state["state"], "uncertain")
+        with self.assertRaisesRegex(ExecutionDispatchAdapterError, "intent is saved"):
+            self.manage("release")
+        self.assertFalse((self.root / "released").exists())
+        self.assertEqual(
+            self.manage("release", cancel_attempt=dispatch_state["attempt"])["status"],
+            "released",
+        )
