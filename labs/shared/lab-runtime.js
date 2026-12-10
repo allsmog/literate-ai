@@ -1,20 +1,70 @@
 (() => {
   const q = (selector, root = document) => root.querySelector(selector);
-  function graph(nodes, edges) {
+  function shorten(label, max) {
+    return label.length <= max ? label : label.slice(0, max - 1) + '…';
+  }
+  function graph(nodes, edges, dependencyEdges = []) {
     const positions = new Map();
-    const dense = nodes.length > 6;
-    const rx = dense ? 116 : 105, ry = dense ? 96 : 88, width = dense ? 94 : 108;
-    nodes.forEach((node, index) => {
-      const angle = Math.PI * 2 * index / nodes.length - Math.PI / 2;
-      positions.set(node.id, {x: 160 + Math.cos(angle) * rx, y: 125 + Math.sin(angle) * ry});
+    const depPairs = new Set(dependencyEdges.map(item => `${item.provider}|${item.consumer}`));
+    const hasKinds = nodes.some(node => node.kind);
+    if (!hasKinds) {
+      const dense = nodes.length > 6;
+      const rx = dense ? 116 : 105, ry = dense ? 96 : 88, width = dense ? 94 : 108;
+      nodes.forEach((node, index) => {
+        const angle = Math.PI * 2 * index / nodes.length - Math.PI / 2;
+        positions.set(node.id, {x: 160 + Math.cos(angle) * rx, y: 125 + Math.sin(angle) * ry, w: width, h: 40});
+      });
+      return `<svg class="graph" viewBox="0 0 320 250" role="group" aria-label="Illustrative lesson flow"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#637b91"/></marker></defs>${edges.map(edge => {
+        const a = positions.get(edge[0]), b = positions.get(edge[1]);
+        return `<line class="edge" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+      }).join('')}${nodes.map(node => {
+        const point = positions.get(node.id);
+        return `<g class="node${dense ? ' dense' : ''}" data-node="${node.id}" role="button" tabindex="0" aria-label="${node.label}" aria-pressed="false" transform="translate(${point.x - point.w / 2} ${point.y - point.h / 2})"><rect width="${point.w}" height="${point.h}" rx="12"/><text x="${point.w / 2}" y="24" text-anchor="middle">${node.label}</text></g>`;
+      }).join('')}</svg>`;
+    }
+    const inputs = nodes.filter(node => node.kind === 'input');
+    const flavors = nodes.filter(node => node.kind === 'flavor');
+    const components = nodes.filter(node => node.kind === 'component');
+    const rootComponents = components.filter(node => node.root);
+    const depComponents = components.filter(node => !node.root);
+    const viewW = 460;
+    const rows = [
+      {items: inputs, y: 34, h: 30, maxW: 96},
+      {items: flavors, y: 112, h: 32, maxW: 98},
+      ...(depComponents.length ? [{items: depComponents, y: 194, h: 34, maxW: 112}] : []),
+      {items: rootComponents.length ? rootComponents : components, y: depComponents.length ? 268 : 210, h: 36, maxW: 150}
+    ];
+    const viewH = depComponents.length ? 306 : 254;
+    rows.forEach(row => {
+      const count = row.items.length;
+      if (!count) return;
+      const gap = 8, margin = 12;
+      const w = Math.min(row.maxW, Math.max(66, Math.floor((viewW - margin * 2 - gap * (count - 1)) / count)));
+      const total = count * w + (count - 1) * gap;
+      const startX = (viewW - total) / 2;
+      row.items.forEach((node, idx) => {
+        positions.set(node.id, {x: startX + idx * (w + gap) + w / 2, y: row.y, w, h: row.h});
+      });
     });
-    return `<svg class="graph" viewBox="0 0 320 250" role="group" aria-label="Illustrative lesson flow"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L8,3 z" fill="#637b91"/></marker></defs>${edges.map(edge => {
+    const edgeMarkup = edges.map(edge => {
       const a = positions.get(edge[0]), b = positions.get(edge[1]);
-      return `<line class="edge" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
-    }).join('')}${nodes.map(node => {
+      if (!a || !b) return '';
+      const isDep = depPairs.has(`${edge[0]}|${edge[1]}`);
+      const x1 = a.x, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y - b.h / 2;
+      if (isDep) {
+        const midY = (y1 + y2) / 2;
+        return `<path class="edge dep-edge" d="M${x1},${y1} C${x1},${midY} ${x2},${midY} ${x2},${y2}" fill="none"/>`;
+      }
+      return `<line class="edge" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    }).join('');
+    const nodeMarkup = nodes.map(node => {
       const point = positions.get(node.id);
-      return `<g class="node${dense ? ' dense' : ''}" data-node="${node.id}" role="button" tabindex="0" aria-label="${node.label}" aria-pressed="false" transform="translate(${point.x - width / 2} ${point.y - 20})"><rect width="${width}" height="40" rx="12"/><text x="${width / 2}" y="24" text-anchor="middle">${node.label}</text></g>`;
-    }).join('')}</svg>`;
+      const maxChars = Math.max(8, Math.floor(point.w / 6.6));
+      const shown = shorten(node.label.replace(/^Flavor:\s*/, ''), maxChars);
+      const classes = ['node', 'dense', `kind-${node.kind}`, node.root ? 'is-root' : ''].filter(Boolean).join(' ');
+      return `<g class="${classes}" data-node="${node.id}" data-kind="${node.kind}" role="button" tabindex="0" aria-label="${node.label}" aria-pressed="false" transform="translate(${point.x - point.w / 2} ${point.y - point.h / 2})"><rect width="${point.w}" height="${point.h}" rx="10"/><text x="${point.w / 2}" y="${Math.round(point.h / 2 + 4)}" text-anchor="middle">${shown}</text></g>`;
+    }).join('');
+    return `<svg class="graph" viewBox="0 0 ${viewW} ${viewH}" role="group" aria-label="Resolved authority graph"><defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#637b91"/></marker><marker id="dep-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3.5" orient="auto"><path d="M0,0 L0,7 L8,3.5 z" fill="#38d6c2"/></marker></defs>${edgeMarkup}${nodeMarkup}</svg>`;
   }
   function canvas() {
     const element = q('canvas'), ctx = element.getContext('2d');
@@ -44,13 +94,16 @@
       specification.appendChild(span);
     });
     const harness = config.harness;
+    const receiptText = harness.receipt_present
+      ? 'Read project/verification/current.json for the actual qualification result matching this lock. This preview does not embed or manufacture its receipt. Changing authority makes old evidence stale.'
+      : 'No current lifecycle receipt is checked in for this multi-Component lock yet. Run litai build --update-receipt on your host to generate, test and independently accept this graph.';
     const contexts = config.canonical ? [
       ['context', 'Canonical project', `${harness.project} ${harness.version}; framework ${harness.framework_version}. All selected project authority is local.`, 'project/literate.project.json'],
-      ['authored', 'Resolved Components', `${harness.component_count} actual locked Component(s). Graph nodes also show Flavors and pinned inputs; they are not all Components.`, `Component lock SHA-256 ${harness.lock_sha256}`],
+      ['authored', 'Resolved Components', `${harness.component_count} actual locked Component(s) and ${harness.dependency_edge_count || 0} dependency edge(s). Graph tiers separate Components, selected Flavors and pinned inputs.`, `Component lock SHA-256 ${harness.lock_sha256}`],
       ['authored', 'Selected Flavors', harness.selected_flavors.join(' · '), 'Exact selections from component.lock.json'],
-      ['shared', 'Pinned authoring inputs', 'The lock pins front-end and planning skills, workflow and routing. Select graph nodes or inspect their complete source below.', 'project/skills · project/workflows · project/routing'],
+      ['shared', 'Pinned authoring inputs', `Workflow: ${(harness.workflows || []).join(', ')}; routing: ${(harness.routing_policies || []).join(', ')}. Select graph nodes or inspect complete source below.`, 'project/skills · project/workflows · project/routing'],
       ['shared', 'Retained source boundary', 'This initial implementation is authored retained input. HTML assembly does not claim model generation. Rebuild must independently validate and accept it.', 'project/retained-input'],
-      ['context', 'Lifecycle evidence', 'Read project/verification/current.json for the actual qualification result. This preview does not embed or manufacture its future receipt. Changing authority makes old evidence stale.', 'project/verification/current.json']
+      [harness.receipt_present ? 'context' : 'unselected', 'Lifecycle evidence', receiptText, 'project/verification/current.json']
     ] : [
       ['authored', 'Language choice', harness.language_selection, 'main.js'],
       ['shared', 'Shared implementation', 'Browser canvas, controls, source inspector and common styling are bundled, authored support.', 'labs/shared/lab-runtime.js · labs/shared/lab.css'],
@@ -69,11 +122,14 @@
       q('[data-harness]').appendChild(card);
     });
     q('[data-spec-details]').open = config.level === '00';
+    const depCount = harness.dependency_edge_count || 0;
     q('[data-inventory]').textContent = config.canonical
-      ? `${harness.component_count} resolved Component(s) · ${harness.selected_flavors.length} selected Flavors · pinned skills/workflow/routing. These are different node kinds.`
+      ? (depCount > 0
+        ? `${harness.component_count} resolved Component(s) · ${depCount} dependency edge(s) · ${harness.selected_flavors.length} selected Flavors · pinned skills/workflow/routing. These are different node kinds.`
+        : `${harness.component_count} resolved Component(s) · ${harness.selected_flavors.length} selected Flavors · pinned skills/workflow/routing. These are different node kinds.`)
       : `1 authored lab specification · ${config.nodes.length} illustrative roles. No resolved Component DAG is supplied.`;
     const container = q('[data-graph]');
-    container.innerHTML = graph(config.nodes, config.edges);
+    container.innerHTML = graph(config.nodes, config.edges, config.dependency_edges || []);
     if (config.canonical) container.querySelector('svg').setAttribute('aria-label', 'Resolved authority graph');
     function select(event) {
       const node = event.target.closest('.node');

@@ -51,9 +51,10 @@ manifest. Work on `main` does not retroactively change that release's qualificat
 ## Learn by making strange things
 
 The [visual labs](https://github.com/jordanhubbard/literate-ai/blob/main/labs) are six progressively composed, free-standing examples.
-They begin with a grumpy counter and end with a component cathedral combining math,
-physics, 3D projection, music, audio, and video capture. Each lab exposes its readable
-lab specification, illustrative lesson flow and exact bundled source beside the
-running artifact. The surrounding-harness panel distinguishes authored browser
-implementation from actual canonical Flavor and lifecycle selection. Canonical
-progressive curriculum work remains open under LAB-AUTHORITY-001.
+They begin with a single-Component grumpy counter and progress through two- and
+three-Component graphs to a five-Component cathedral combining math, physics, 3D
+projection, music, audio, and video capture across JavaScript and Python Flavors.
+Each lab exposes its readable specifications, lock-derived authority graph, and
+exact bundled source beside the running artifact. The surrounding-harness panel
+distinguishes retained authoring inputs from actual canonical Components,
+selected Flavors, and lifecycle receipts under LAB-AUTHORITY-001.

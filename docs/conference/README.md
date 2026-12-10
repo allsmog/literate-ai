@@ -45,10 +45,11 @@ retain their stated native-platform and qualification limits.
 
 The [six visual labs](https://github.com/jordanhubbard/literate-ai/blob/main/labs/README.md) span arithmetic, orbital motion, audio,
 3D, music and video. Each opens independently and includes its specification and
-exact authored sources. Each includes an independent 1.3.1 project with a real
-application Component, selected Flavors and a lock-derived authority graph. Use
-`litai build` and `litai run` from its project directory. Progressive multi-Component
-composition remains in progress; internal drawing/audio roles are not extra Components.
+exact authored sources. Each includes an independent canonical project resolving
+progressively richer Component graphs (1 -> 2 -> 2 -> 3 -> 3 -> 5 locked Components,
+3 to 5 selected Flavors, and lock-derived authority graphs). Use `litai build` and
+`litai run` from its project directory; internal drawing/audio roles are never
+mislabeled as extra Components.
 
 Start with [Grumpy Counter](https://github.com/jordanhubbard/literate-ai/blob/main/labs/00-grumpy-counter/index.html), then explore
 [Orbital Teapot](https://github.com/jordanhubbard/literate-ai/blob/main/labs/01-orbital-teapot/index.html),
@@ -77,8 +78,8 @@ development line. The decks retain dated readiness snapshots; see the
 and [current README](https://github.com/jordanhubbard/literate-ai#readme) for the published state.
 
 The six browser previews and their complete project inputs are included in the
-offline kit. The remaining progressive composition work is tracked under
-[LAB-AUTHORITY-001](../roadmap/active-work.md).
+offline kit. All six labs resolve progressively composed canonical multi-Component
+graphs under [LAB-AUTHORITY-001](../roadmap/active-work.md).
 
 [Source repository and questions](https://github.com/jordanhubbard/literate-ai)
 

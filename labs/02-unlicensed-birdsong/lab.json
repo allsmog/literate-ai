@@ -2,7 +2,7 @@
   "level": "02",
   "title": "Bureau of Unlicensed Birdsong",
   "subtitle": "A pentatonic permitting office staffed entirely by oscillators.",
-  "learning": "Keep browser audio permission distinct from Flavor selection: one application Component, explicit host choices and a user-gesture boundary.",
+  "learning": "Combine a two-Component graph with capability-driven Flavor selection (adding package-zip) while keeping browser audio permission distinct from Flavors.",
   "stage": "Permit queue for fictional birds",
   "media": [
     "html",

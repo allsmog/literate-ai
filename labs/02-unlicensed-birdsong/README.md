@@ -17,13 +17,14 @@ your configured coding assistant. [Project instructions](project/README.md) cove
 exact accepted-source reuse, explicit retained-source admission and host Flavor
 selection.
 
-Read [the complete specification](project/components/frontend-application/unlicensed-birdsong/component.md)
+Read [the complete specification](project/components/frontend-application/unlicensed-birdsong/component.md),
+[the pentatonic score dependency](project/components/data/pentatonic-score/component.md),
 and [the actual lock](project/components/frontend-application/unlicensed-birdsong/component.lock.json).
-The graph distinguishes the real application Component, selected Flavors and
-pinned skills/workflow/routing. Its drawing/audio roles are not separate Components.
+The graph resolves 2 locked Components (`unlicensed-birdsong` -> `pentatonic-score`
+over 2 `generation`/`build` dependency edges), 4 selected Flavors (`javascript`,
+`macos`, `make`, `zip`), 3 pinned skills, and the `dev` workflow and routing policy.
 
-Try one behavior change in the specification, relock and inspect the plan before
+Try one behavior change in either specification, relock and inspect the plan before
 rebuilding. Compare the resulting page, tests and independent browser evidence.
 The initial authored source is retained input; it does not claim a model generation
-that did not occur. Progressive multi-Component composition remains open under
-LAB-AUTHORITY-001.
+that did not occur.
