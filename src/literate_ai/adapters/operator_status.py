@@ -215,6 +215,9 @@ def _observed_native_checks(root: Path) -> list[dict[str, str]]:
         for name in ("check", "test"):
             if re.search(rf"(?m)^{name}:", text):
                 checks.append({"kind": "make-target", "command": f"make {name}"})
+    cargo_manifest = root / "Cargo.toml"
+    if cargo_manifest.is_file() and not path_is_link_or_reparse(cargo_manifest):
+        checks.append({"kind": "cargo-manifest", "command": "cargo test"})
     workflow_dir = root / ".github" / "workflows"
     if workflow_dir.is_dir() and not path_is_link_or_reparse(workflow_dir):
         try:

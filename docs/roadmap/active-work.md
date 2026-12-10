@@ -8849,13 +8849,14 @@ slice here before implementation so this file always names the resumable frontie
 - **Direction:** Provide one obvious public entry point for adopting an existing repository.
 - **Conclusion:** The earlier proposal to make `litai adopt` a synonym for relocating `init --convert` is obsolete. Reuse `onboard adopt` and original-source admission for a contained, in-place native bootstrap. Preserve explicit conversion as an optional compatible operation; do not add a second converter or deprecate working tooling merely to change vocabulary.
 - **Depends on:** ORIGINAL-ADOPT-001, PROJECT-LAYOUT-001
+- **Next action:** Keep the parent item open until `PROJECT-LAYOUT-001` closes and installed/cross-platform CI completes on the integrated branch.
 - **Implementation:**
-  - [ ] Route the primary public adoption plan/apply path through native bootstrap and show every external integration file before acknowledgement.
-  - [ ] Preserve explicit legacy conversion and document its source-layout effects.
-  - [ ] Update maintained documentation and skills to distinguish native adoption from optional conversion.
+  - [x] Route the primary public adoption plan/apply path through native bootstrap and show every external integration file before acknowledgement (`src/literate_ai/cli/operator.py`, `src/literate_ai/cli/dispatch.py`, `src/literate_ai/adapters/native_project_removal.py`, `src/literate_ai/adapters/operator_status.py`).
+  - [x] Preserve explicit legacy conversion and document its source-layout effects (`onboard adopt --profile convert` and `init --convert` remain compatible and surface `components/legacy-project-wrapper/implementation/` relocation in human output, JSON plans, CLI help, and user docs).
+  - [x] Update maintained documentation and skills to distinguish native adoption from optional conversion (`README.md`, `docs/user/README.md`, `docs/user/getting-started.md`, `docs/user/configuration-and-cli.md`, `docs/user/current-features.md`, `docs/user/flavors-and-targets.md`, `docs/user/skills.md`, aligned with `SKILL.md`, `src/literate_ai/project_template/SKILL.md`, and `skills/agent/convert-project/SKILL.md`).
 - **Evidence:**
-  - [ ] Public CLI pilots preserve native source, build, tests and CI locations and prove repeat, failure, upgrade and removal behavior.
-  - [ ] Legacy explicit conversion remains compatible; guidance and skill checks agree with actual defaults.
+  - [x] Public CLI pilots preserve native source, build, tests and CI locations and prove repeat, failure, upgrade and removal behavior (Linux host verified via `tests/e2e/test_adopt_cli_pilots.py` Rust/Cargo pilot plus `test_native_project_bootstrap.py`, `test_native_project_removal.py`, `test_native_template_update.py`, `test_native_bootstrap_publication.py`; installed-wheel and non-Linux hosted CI qualification remain separate).
+  - [x] Legacy explicit conversion remains compatible; guidance and skill checks agree with actual defaults (verified via `tests/e2e/test_adopt_cli_pilots.py`, `tests/smoke/test_operator_adoption.py`, `tests/e2e/test_onboard_plan_readonly.py`, `tests/smoke/test_agent_skill_catalog.py`, and `tests/smoke/test_skill_routing_evaluation.py`).
 
 
 <a id="x-tested-pin-plan-001-bind-durable-tested-pin-receipts-to-the-current-test-plan"></a>

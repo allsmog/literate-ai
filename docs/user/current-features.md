@@ -12,7 +12,7 @@ qualification.
 
 | Capability | What it provides | Start here |
 | --- | --- | --- |
-| Reviewed onboarding | Read-only plans and acknowledged application for new and existing repositories through `litai onboard create` and `litai onboard adopt`. | [Getting started](getting-started.md) |
+| Reviewed onboarding | Read-only plans and acknowledged application for existing repositories (`litai onboard adopt` native in-place under `litai/` by default, `litai onboard remove`, or explicit `--profile convert`) and new projects (`litai onboard create`). | [Getting started](getting-started.md) |
 | Readable authority | Markdown Component specifications, selected Flavors, pinned skills, workflows, routing, and lifecycle drivers form the exact generation recipe. | [Core concepts](concepts.md) |
 | Exact Component DAGs | Projects inherit and compose versioned Components, Flavors, skills, assets, and repository sources without flattening their ownership. | [Components and versioning](components-and-versioning.md) |
 | Evidence-gated lifecycle | `verify`, `lock`, `plan`, `build`, `test`, `run`, `package`, `rebuild`, and `release` retain independently checkable identities and receipts. | [Framework flow](framework-flow.md) |
