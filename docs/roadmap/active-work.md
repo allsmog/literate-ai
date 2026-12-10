@@ -20738,7 +20738,7 @@ complete; final 1.3.1 candidate and broader FreeBSD qualification remain separat
   artifact, five-unit PACKAGE and original-byte cold VERIFY; no expired PACKAGE phase
   or three-hour recovery is inferred from the earlier instrumented plan profile.
 - **Implementation:**
-  - [ ] Measure the installed public SDK route and reduce redundant observation without weakening drift detection.
+  - [ ] Measure the installed public SDK route and reduce redundant observation without weakening drift detection. (Operation-local bounded lexical path-parsing reuse in `verify_retained_project_inputs`, capped at `min(32 MiB, max_entries * 4096)` with fresh filesystem/namespace/payload checks preserved, is landed on `main` alongside portable lexical/drift controls; installed FreeBSD before/after measurement and full SDK route optimization remain open.)
 - **Evidence:**
   - [ ] Compare equivalent profiles and uninstrumented native timings; prove changed, redirected, missing or altered members fail closed during commands and qualify independent consumer acceptance.
 

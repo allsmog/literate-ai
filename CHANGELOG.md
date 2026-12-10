@@ -15,6 +15,19 @@
   adopt these controls and preserve owned package context. Full qualification and
   delivery remain open under #536.
 
+- Enable an operation-local bounded lexical path-parsing cache in
+  `verify_retained_project_inputs` (capped at the smaller of 32 MiB or
+  `max_entries * 4096`) while preserving fresh filesystem, namespace, mode, and
+  payload checks (refs #117).
+
+- Preflight active authority checks (`driver-review` and `runner-review`) before
+  scheduling expensive `make validate` gates, including under parallel Make,
+  forwarding `LITAI_SESSION_KEY` to reuse the managed Python environment while
+  retaining the complete gate list and later drift checks (#535).
+
+- Make parallel checkpoint repair test fixtures wait for module B's actual
+  persisted checkpoint in `state.json` and add delayed-startup coverage (#533).
+
 - Failed native qualification now retains bounded original plan, run, case, and
   process diagnostics in a separate diagnostic-only archive without polluting
   qualified library products (#389).
