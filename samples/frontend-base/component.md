@@ -81,8 +81,20 @@ flowchart LR
 ### Requirement: JavaScript Flavor is required
 
 The Component SHALL select `lang-javascript`. A Python-only selection SHALL fail closed.
+The suite binds that rejection to the Component lock planner.
 
 #### Scenario: Conflicting language is rejected
 
 - **WHEN** only a non-JavaScript language Flavor is selected
 - **THEN** the Component cannot lock
+
+### Requirement: Render landmark ids
+
+`page` accepts one object with `landmarks`, an array of strings. The result is exactly
+`rendered`, those ids in order. This closed interface does not select or reject a
+Flavor.
+
+#### Scenario: Landmarks render in order
+
+- **WHEN** landmark ids are supplied
+- **THEN** `rendered` equals those ids in order

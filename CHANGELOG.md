@@ -56,6 +56,16 @@
   FIFO writer. The Windows gate closes an already-opened parent log stream if
   opening its companion stream fails, while preserving owned-process cleanup.
 
+- Base-sample harnesses keep the local-id and landmark contracts beside the
+  original HTTP, MCP, and JavaScript-lock requirements. Request-path isolation
+  stays open until a generated service runs. A non-JavaScript front-end selection
+  is rejected by the Component lock planner.
+
+- Spec-driven samples assert the product feature each one covers. Feature samples
+  no longer pass by replaying only the hello lifecycle, and the back-end, front-end,
+  and WebMCP bases now have harnessed contracts. Samples stay feature proofs;
+  labs remain the teaching collection.
+
 - Retained Cargo native tests follow validated compiler-reported artifact paths
   across Cargo's intermediate layout changes, preserving runtime byte and
   namespace custody, original target accounting and existing limits.

@@ -77,9 +77,22 @@ flowchart LR
 ### Requirement: Tools update visible page state
 
 The page SHALL register at least one WebMCP tool whose execute path updates visible
-state. Invalid input SHALL return a structured error.
+state. Invalid input SHALL return a structured error. Acceptance that a browser agent
+invokes that tool and leaves the page usable remains open until that path is
+exercised. A title-field mapping does not prove tool registration or page usability.
 
 #### Scenario: Missing required field is structured
 
 - **WHEN** a browser agent invokes the tool without a required field
 - **THEN** the tool returns a structured error and the page remains usable
+
+### Requirement: Title field updates visible state
+
+`page` accepts one object with string field `title`. A nonempty title sets
+`visible_title` to that string and `error` to null. An empty title sets
+`visible_title` to null and `error` to `missing-title`.
+
+#### Scenario: Empty title is a structured field error
+
+- **WHEN** `title` is empty
+- **THEN** `visible_title` is null and `error` is `missing-title`

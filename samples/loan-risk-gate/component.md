@@ -62,12 +62,11 @@ assets:
 ---
 # Loan Risk Gate
 
-This Component classifies a personal-loan applicant from two numbers: age in whole
-years and annual income in whole currency units. Underwriters, origination desks, and
-credit-policy sandboxes can fork it when they need a small, reviewable UNIQUE decision
-table rather than prose scenarios. The closed risk intervals live in DMN, the named
-income bands live in the pinned JSON asset, and the portable call/result boundary lives
-in `interfaces/loan-risk-gate.md`.
+This Component classifies age and annual income through a UNIQUE DMN decision table
+and a pinned income-band asset. Closed risk intervals live in DMN, named income bands
+live in the pinned JSON asset, and the portable call/result boundary lives in
+`interfaces/loan-risk-gate.md`. The suite asserts the table's risk category and the
+asset's score band.
 
 ```mermaid
 flowchart LR

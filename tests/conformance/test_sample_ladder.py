@@ -759,6 +759,34 @@ class NeutralSampleLadderTests(unittest.TestCase):
                         "portable-application-implementation",
                         *language_leaf_skills,
                     ]
+                elif item["sample_id"] == "backend-base":
+                    expected_skills = [
+                        "backend-application",
+                        "mcp-application",
+                        "portable-specification-planning",
+                        "python-service-application",
+                        build_skill,
+                        "portable-application-implementation",
+                        *language_leaf_skills,
+                    ]
+                elif item["sample_id"] == "frontend-base":
+                    expected_skills = [
+                        "frontend-application",
+                        "portable-specification-planning",
+                        build_skill,
+                        "portable-application-implementation",
+                        *language_leaf_skills,
+                    ]
+                elif item["sample_id"] == "webmcp-page":
+                    expected_skills = [
+                        "frontend-application",
+                        "mcp-application",
+                        "portable-specification-planning",
+                        "webmcp",
+                        build_skill,
+                        "portable-application-implementation",
+                        *language_leaf_skills,
+                    ]
                 elif item["sample_id"] == "durable-split-service":
                     expected_skills = [
                         "backend-application",
@@ -982,9 +1010,15 @@ class NeutralSampleLadderTests(unittest.TestCase):
             report = run_all(SAMPLES, Path(directory), allow_host_execution=True)
         self.assertEqual(report["schema"], REPORT_SCHEMA)
         self.assertTrue(report["passed"])
-        self.assertEqual(report["recipe_count"], 29)
-        self.assertEqual(report["verifier_test_count"], 87)
-        self.assertGreaterEqual(report["generated_test_count"], 87)
+        expected_recipes = sum(
+            len(expected_variants(sample.name))
+            for sample in discover(SAMPLES, platform=host_os())
+        )
+        self.assertEqual(report["recipe_count"], expected_recipes)
+        self.assertEqual(report["verifier_test_count"], expected_recipes * 3)
+        self.assertGreaterEqual(
+            report["generated_test_count"], report["verifier_test_count"]
+        )
         self.assertEqual(
             report["invocation_count"],
             report["generated_test_count"] + report["verifier_test_count"],

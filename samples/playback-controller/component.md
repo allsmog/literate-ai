@@ -56,11 +56,10 @@ source_dependencies: []
 ---
 # Playback Controller
 
-This Component is a small media-transport controller: play, mute, power, and resume
-with deep history across two parallel regions. Device firmware, embedded players, and
-session restorers can fork it when the product behavior is a state chart rather than a
-decision table or a prose scenario list. The chart and replay traces own state-machine
-behavior; `interfaces/playback-controller.md` owns the portable call/result boundary.
+This Component replays play, mute, power, and resume across two parallel SCXML regions
+and restores deep history after power-off. The chart and replay traces own
+state-machine behavior; `interfaces/playback-controller.md` owns the portable
+call/result boundary. The suite asserts the replayed leaves and the restored history.
 
 ```mermaid
 flowchart LR

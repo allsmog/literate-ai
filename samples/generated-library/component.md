@@ -57,9 +57,8 @@ source_dependencies: []
 # Exact Statistics Library
 
 This Component separates a reusable integer-statistics module from its executable
-consumer. Exact rational mean and median values make it suitable as a starting point
-for telemetry summaries, benchmark reports, grading systems, and data-quality tools
-that must not lose information to floating-point formatting.
+consumer. Mean and median stay exact rationals, so the summary does not lose
+information to floating-point formatting.
 
 ```mermaid
 flowchart LR

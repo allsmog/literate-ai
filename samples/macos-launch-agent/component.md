@@ -50,10 +50,10 @@ source_dependencies: []
 ---
 # macOS LaunchAgent Catalog
 
-This macOS-only Swift Component turns a LaunchAgent declaration into a compact,
-reviewable catalog record. It is a useful starting point for desktop installers,
-developer-environment managers, and managed-service launch tooling, while the Homebrew
-Flavor proves that packaging policy composes with language and operating-system pins.
+This macOS-only Swift Component turns a LaunchAgent declaration into a catalog record:
+the plist filename is the label plus `.plist`, the program is the first argument, and
+`run_at_load` is preserved. The Homebrew Flavor composes packaging with the language
+and operating-system pins.
 
 ```mermaid
 flowchart LR

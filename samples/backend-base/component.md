@@ -75,9 +75,23 @@ flowchart LR
 ### Requirement: Local store answers requests
 
 The HTTP API and embedded MCP server SHALL answer from the local store. Only a
-scheduled worker MAY call an expensive upstream source.
+scheduled worker MAY call an expensive upstream source. Acceptance of that request
+path remains open until a generated service is exercised. A local id mapping does
+not prove it.
 
 #### Scenario: Missing resource is a structured error
 
 - **WHEN** a caller requests a resource absent from the local store
 - **THEN** the API returns a typed error and does not contact the upstream source
+
+### Requirement: Local resource id selects status
+
+`service` accepts one object with `known`, an array of resource ids, and `requested`,
+one id. The result is exactly `status`: 200 when `requested` is in `known`, and 404
+otherwise. This closed interface does not invoke HTTP or MCP and does not record
+upstream calls.
+
+#### Scenario: Requested id selects status
+
+- **WHEN** `requested` is present in `known`, or absent from it
+- **THEN** the result status is 200 or 404 respectively

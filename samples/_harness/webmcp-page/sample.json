@@ -1,0 +1,24 @@
+{
+  "acceptance_oracle": {
+    "identity": {
+      "algorithm": "sha256",
+      "digest": "39fadd0ff5f57eb89e88a79aa6626d7f91d4824c7a7ba2a72919a44c8a49f044",
+      "schema": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "kind": "acceptance-oracle",
+    "schema": "urn:literate-ai:schema:v1:content-reference",
+    "uri": "acceptance/oracle.json"
+  },
+  "component_authoring_identity": "sha256:e1e95f8451a2fbefb0f985365b45d5c667baaf2db45a42131e8d43a4a0ef3e68",
+  "execution_interface_identity": "sha256:f7fed660ce0f570c61c74cf4fb4555f98e6c2e502d27355ac45b189892cd8f26",
+  "expected_assertions": [
+    "tool-field-updates-visible-title",
+    "missing-title-is-a-structured-error"
+  ],
+  "expected_failures": [],
+  "proof_level": "executed",
+  "sample_id": "webmcp-page",
+  "scenario": "webmcp-page",
+  "schema": "literate-ai/conformance-sample@5",
+  "specification_identity": "sha256:e0b65d451c61257b20af8ba65e8d8fca573aad6d66f30901dfd6cb5bca5e0cfc"
+}

@@ -55,6 +55,7 @@ from literate_ai.adapters.cache.rebuild import (
 )
 from literate_ai.adapters.component_lock_planning import (
     ComponentCatalogSnapshot,
+    ComponentLockPlanningError,
     FilesystemComponentLockPlanner,
 )
 from literate_ai.adapters.component_markdown import parse_component_markdown
@@ -337,14 +338,25 @@ from literate_ai.workflows import (
 )
 from literate_ai.workspace import WorkspaceTreeStore
 from tests.conformance.support.runtime_oracles import (
+    _backend_base_result,
     _critical_path_result,
     _dependency_plan_result,
     _framework_readiness_result,
+    _frontend_base_result,
     _ledger_result,
+    _linux_cgroup_budget_result,
+    _loan_risk_gate_result,
     _log_tally_result,
+    _macos_launch_agent_result,
+    _playback_controller_result,
+    _python_service_example_result,
+    _react_dashboard_example_result,
+    _regenerative_roundtrip_result,
     _release_analysis_result,
     _release_dashboard_from_analysis,
     _release_dashboard_result,
+    _webmcp_page_result,
+    _windows_path_auditor_result,
     create_post_build_probe,
 )
 
@@ -6432,6 +6444,187 @@ def _flavor_matrix(
     )
 
 
+def _feature_case(
+    root: Path, calculator: Callable[[dict[str, object]], object]
+) -> None:
+    _fixed_application_case(root, calculator)
+
+
+def _loan_risk_gate(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _loan_risk_gate_result)
+    return (
+        "unique-dmn-table-selects-risk-category",
+        "pinned-income-band-selects-score-band",
+    )
+
+
+def _playback_controller(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _playback_controller_result)
+    return (
+        "parallel-region-events-replay",
+        "deep-history-restores-leaves-after-power",
+    )
+
+
+def _linux_cgroup_budget(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _linux_cgroup_budget_result)
+    return (
+        "quota-and-period-become-millicores",
+        "unlimited-values-are-negative-one",
+    )
+
+
+def _macos_launch_agent(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _macos_launch_agent_result)
+    return (
+        "label-derives-plist-filename",
+        "program-is-the-first-argument",
+        "run-at-load-is-preserved",
+    )
+
+
+def _windows_path_auditor(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _windows_path_auditor_result)
+    return (
+        "drive-unc-rooted-and-relative-kinds",
+        "separators-normalize-without-posix-folding",
+    )
+
+
+def _python_service_example(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _python_service_example_result)
+    return (
+        "page-size-bounds-the-first-page",
+        "unknown-cluster-returns-404",
+    )
+
+
+def _react_dashboard_example(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _react_dashboard_example_result)
+    return (
+        "deselect-keeps-the-fetched-dataset",
+        "fetch-count-stays-one",
+    )
+
+
+def _regenerative_roundtrip(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _regenerative_roundtrip_result)
+    return (
+        "whitespace-normalizes-before-aggregation",
+        "repeated-order-lines-aggregate",
+        "manifest-identity-is-deterministic",
+    )
+
+
+def _backend_base(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _backend_base_result)
+    return (
+        "known-resource-is-local",
+        "missing-resource-is-typed-404",
+    )
+
+
+def _assert_frontend_language_lock(root: Path) -> None:
+    planner = FilesystemComponentLockPlanner()
+    try:
+        planner.plan(
+            root,
+            target_name=f"{root.name}-javascript",
+            flavor_selectors=("+language:javascript", "+os:linux"),
+        )
+    except ComponentLockPlanningError as exc:
+        raise SampleFailure("JavaScript frontend selection cannot lock") from exc
+    try:
+        planner.plan(
+            root,
+            target_name=f"{root.name}-python-only",
+            flavor_selectors=("+language:python", "+os:linux"),
+        )
+    except ComponentLockPlanningError as exc:
+        if (
+            exc.code == "component_lock.flavor_cardinality"
+            and "language" in exc.message
+        ):
+            return
+        raise SampleFailure(
+            "non-JavaScript frontend selection failed before lock cardinality"
+        ) from exc
+    raise SampleFailure("non-JavaScript frontend selection locked")
+
+
+def _frontend_base(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _frontend_base_result)
+    _assert_frontend_language_lock(root)
+    return (
+        "landmarks-render-in-order",
+        "javascript-selection-locks",
+        "non-javascript-selection-cannot-lock",
+    )
+
+
+def _webmcp_page(
+    root: Path,
+    scratch: Path,
+    _executions: tuple[Mapping[str, object], ...],
+) -> tuple[str, ...]:
+    del scratch
+    _feature_case(root, _webmcp_page_result)
+    return (
+        "tool-field-updates-visible-title",
+        "missing-title-is-a-structured-error",
+    )
+
+
 def _framework_readiness(
     root: Path,
     scratch: Path,
@@ -6469,23 +6662,34 @@ HANDLERS: dict[
         tuple[str, ...],
     ],
 ] = {
+    "backend-base": _backend_base,
     "containerized-log-tally": _containerized_log_tally,
     "critical-path-scheduler": _critical_path_scheduler,
     "cuda-foundation": _cuda_foundation,
     "dependency-planner": _dependency_planner,
     "durable-split-service": _durable_split_service,
+    "frontend-base": _frontend_base,
     "full-stack-rust-js": _full_stack_rust_js,
     "hello": _hello,
     "javascript-ledger-workbench": _javascript_ledger_workbench,
     "generated-library": _generated_library,
+    "linux-cgroup-budget": _linux_cgroup_budget,
+    "loan-risk-gate": _loan_risk_gate,
+    "macos-launch-agent": _macos_launch_agent,
     "service-stack": _service_stack,
     "multi-repository": _multi_repository,
     "model-routing": _model_routing,
+    "playback-controller": _playback_controller,
     "publication": _publication,
+    "python-service-example": _python_service_example,
+    "react-dashboard-example": _react_dashboard_example,
+    "regenerative-roundtrip": _regenerative_roundtrip,
     "security": _security,
     "empty-cache-restart": _empty_cache_restart,
     "flavor-matrix": _flavor_matrix,
     "framework-readiness": _framework_readiness,
+    "webmcp-page": _webmcp_page,
+    "windows-path-auditor": _windows_path_auditor,
 }
 
 

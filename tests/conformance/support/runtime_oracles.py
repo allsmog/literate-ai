@@ -146,6 +146,10 @@ _LOAN_RISK_BANDS = (
 )
 
 
+def _loan_risk_gate_result(argument: dict[str, object]) -> dict[str, object]:
+    return _loan_risk_result(int(argument["age"]), int(argument["income"]))
+
+
 def _loan_risk_result(age: int, income: int) -> dict[str, object]:
     category = next(
         (
@@ -217,6 +221,10 @@ def _playback_result(events: list[str]) -> dict[str, object]:
         "event_count": len(events),
         "powered": powered,
     }
+
+
+def _playback_controller_result(argument: dict[str, object]) -> dict[str, object]:
+    return _playback_result([str(item) for item in argument["events"]])
 
 
 def _playback_controller(entropy: bytes) -> RuntimeOracleProbe:
@@ -1115,6 +1123,22 @@ def _flavor_matrix(entropy: bytes) -> RuntimeOracleProbe:
     )
 
 
+def _linux_cgroup_budget_result(argument: dict[str, object]) -> dict[str, object]:
+    mount = str(argument["mount"]).strip()
+    quota_text, period_text = str(argument["cpu_max"]).split()
+    millicores = (
+        -1 if quota_text == "max" else int(quota_text) * 1000 // int(period_text)
+    )
+    memory_text = str(argument["memory_max"])
+    memory = -1 if memory_text == "max" else int(memory_text)
+    return {
+        "mount": mount,
+        "cpu_quota_millicores": millicores,
+        "memory_limit_bytes": memory,
+        "constrained": millicores != -1 or memory != -1,
+    }
+
+
 def _linux_cgroup_budget(entropy: bytes) -> RuntimeOracleProbe:
     sample_id = "linux-cgroup-budget"
     material = _block(entropy, sample_id, "case")
@@ -1122,16 +1146,25 @@ def _linux_cgroup_budget(entropy: bytes) -> RuntimeOracleProbe:
     quota = period + int.from_bytes(material[2:4], "big")
     memory = 1_048_576 + int.from_bytes(material[4:8], "big")
     mount = f" /sys/fs/cgroup/{material[8:12].hex()} "
-    return _probe(
-        sample_id,
-        [{"mount": mount, "cpu_max": f"{quota} {period}", "memory_max": str(memory)}],
-        {
-            "mount": mount.strip(),
-            "cpu_quota_millicores": quota * 1000 // period,
-            "memory_limit_bytes": memory,
-            "constrained": True,
-        },
-    )
+    argument = {
+        "mount": mount,
+        "cpu_max": f"{quota} {period}",
+        "memory_max": str(memory),
+    }
+    return _probe(sample_id, [argument], _linux_cgroup_budget_result(argument))
+
+
+def _macos_launch_agent_result(argument: dict[str, object]) -> dict[str, object]:
+    arguments = [str(item) for item in argument["arguments"]]
+    label = str(argument["label"])
+    return {
+        "bundle_id": str(argument["bundle_id"]),
+        "label": label,
+        "plist_file": f"{label}.plist",
+        "program": arguments[0],
+        "argument_count": len(arguments),
+        "run_at_load": bool(argument["run_at_load"]),
+    }
 
 
 def _macos_launch_agent(entropy: bytes) -> RuntimeOracleProbe:
@@ -1141,25 +1174,46 @@ def _macos_launch_agent(entropy: bytes) -> RuntimeOracleProbe:
     program = f"/opt/literate/bin/worker-{token[:6]}"
     arguments = [program, "--identity", token, "--once"]
     run_at_load = bool(_block(entropy, sample_id, "policy")[0] & 1)
-    return _probe(
-        sample_id,
-        [
-            {
-                "bundle_id": f"dev.literate.bundle-{token}",
-                "label": label,
-                "arguments": arguments,
-                "run_at_load": run_at_load,
-            }
-        ],
-        {
-            "bundle_id": f"dev.literate.bundle-{token}",
-            "label": label,
-            "plist_file": f"{label}.plist",
-            "program": program,
-            "argument_count": len(arguments),
-            "run_at_load": run_at_load,
-        },
-    )
+    argument = {
+        "bundle_id": f"dev.literate.bundle-{token}",
+        "label": label,
+        "arguments": arguments,
+        "run_at_load": run_at_load,
+    }
+    return _probe(sample_id, [argument], _macos_launch_agent_result(argument))
+
+
+def _windows_path_record(original: str) -> dict[str, object]:
+    converted = original.replace("/", "\\")
+    if converted.startswith("\\\\"):
+        normalized = "\\\\" + re.sub(r"\\{2,}", r"\\", converted[2:])
+    else:
+        normalized = re.sub(r"\\{2,}", r"\\", converted)
+    if re.match(r"^[A-Za-z]:\\", normalized):
+        kind = "drive"
+        root = normalized[:3]
+    elif normalized.startswith("\\\\"):
+        parts = normalized.split("\\")
+        kind = "unc"
+        root = f"\\\\{parts[2]}\\{parts[3]}"
+    elif normalized.startswith("\\"):
+        kind = "rooted"
+        root = "\\"
+    else:
+        kind = "relative"
+        root = ""
+    return {
+        "original": original,
+        "normalized": normalized,
+        "kind": kind,
+        "root": root,
+    }
+
+
+def _windows_path_auditor_result(argument: dict[str, object]) -> dict[str, object]:
+    return {
+        "paths": [_windows_path_record(str(item)) for item in argument["paths"]],
+    }
 
 
 def _windows_path_auditor(entropy: bytes) -> RuntimeOracleProbe:
@@ -1175,32 +1229,7 @@ def _windows_path_auditor(entropy: bytes) -> RuntimeOracleProbe:
     return _probe(
         sample_id,
         [{"paths": paths}],
-        [
-            {
-                "original": paths[0],
-                "normalized": f"{drive}:\\work\\{token}\\artifact.bin",
-                "kind": "drive",
-                "root": f"{drive}:\\",
-            },
-            {
-                "original": paths[1],
-                "normalized": f"\\\\server-{token[:4]}\\share-{token[4:]}\\logs",
-                "kind": "unc",
-                "root": f"\\\\server-{token[:4]}\\share-{token[4:]}",
-            },
-            {
-                "original": paths[2],
-                "normalized": f"\\rooted\\{token}",
-                "kind": "rooted",
-                "root": "\\",
-            },
-            {
-                "original": paths[3],
-                "normalized": f"relative\\{token}",
-                "kind": "relative",
-                "root": "",
-            },
-        ],
+        [_windows_path_record(item) for item in paths],
     )
 
 
@@ -1405,9 +1434,56 @@ def _framework_readiness(entropy: bytes) -> RuntimeOracleProbe:
     )
 
 
+def _backend_base_result(argument: dict[str, object]) -> dict[str, object]:
+    known = {str(item) for item in argument["known"]}
+    requested = str(argument["requested"])
+    return {"status": 200 if requested in known else 404}
+
+
+def _backend_base(entropy: bytes) -> RuntimeOracleProbe:
+    sample_id = "backend-base"
+    material = _block(entropy, sample_id, "case")
+    known_id = f"res-{material[:4].hex()}"
+    requested = known_id if material[4] & 1 else f"missing-{material[5:9].hex()}"
+    argument = {
+        "known": [known_id, f"res-{material[9:13].hex()}"],
+        "requested": requested,
+    }
+    return _probe(sample_id, [argument], _backend_base_result(argument))
+
+
+def _frontend_base_result(argument: dict[str, object]) -> dict[str, object]:
+    return {"rendered": [str(item) for item in argument["landmarks"]]}
+
+
+def _frontend_base(entropy: bytes) -> RuntimeOracleProbe:
+    sample_id = "frontend-base"
+    material = _block(entropy, sample_id, "case")
+    landmarks = ["main", f"region-{material[0]:02x}"]
+    argument = {"landmarks": landmarks}
+    return _probe(sample_id, [argument], _frontend_base_result(argument))
+
+
+def _webmcp_page_result(argument: dict[str, object]) -> dict[str, object]:
+    title = str(argument["title"])
+    if title == "":
+        return {"visible_title": None, "error": "missing-title"}
+    return {"visible_title": title, "error": None}
+
+
+def _webmcp_page(entropy: bytes) -> RuntimeOracleProbe:
+    sample_id = "webmcp-page"
+    material = _block(entropy, sample_id, "case")
+    title = "" if material[0] & 1 else f"title-{material[1:5].hex()}"
+    argument = {"title": title}
+    return _probe(sample_id, [argument], _webmcp_page_result(argument))
+
+
 _ProbeBuilder = Callable[[bytes], RuntimeOracleProbe]
 _BUILDERS: dict[str, _ProbeBuilder] = {
+    "backend-base": _backend_base,
     "containerized-log-tally": _containerized_log_tally,
+    "frontend-base": _frontend_base,
     "critical-path-scheduler": _critical_path_scheduler,
     "cuda-vector-transform-cpp": _cuda_vector_transform_cpp,
     "cuda-vector-transform-python": _cuda_vector_transform_python,
@@ -1431,6 +1507,7 @@ _BUILDERS: dict[str, _ProbeBuilder] = {
     "security-policies": _security_policies,
     "self-hosting": _framework_readiness,
     "service-stack": _service_stack,
+    "webmcp-page": _webmcp_page,
     "windows-path-auditor": _windows_path_auditor,
 }
 SUPPORTED_SAMPLE_IDS = tuple(sorted(_BUILDERS))

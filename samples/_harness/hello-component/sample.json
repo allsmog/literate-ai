@@ -9,7 +9,7 @@
     "schema": "urn:literate-ai:schema:v1:content-reference",
     "uri": "acceptance/oracle.json"
   },
-  "component_authoring_identity": "sha256:c764a6de30f25b687b1fb5f578d127e42a4af9d009e0c550f776fbc7fd78c91c",
+  "component_authoring_identity": "sha256:dc2805a6b1cc64312437f773297e3df17561fbaba28e33cd2c7f772135bebd2a",
   "execution_interface_identity": "sha256:dc92ae10269a2545ed32f8ea86f078287167d0d9f2d8fd1b06fad42f17b9f99a",
   "expected_assertions": [
     "workflow-completes",
@@ -20,5 +20,5 @@
   "sample_id": "hello-component",
   "scenario": "hello",
   "schema": "literate-ai/conformance-sample@5",
-  "specification_identity": "sha256:86aa8cf78b82ea771267da8014c2d3119feddfab3eb3ff0323cdafd904d3a8cb"
+  "specification_identity": "sha256:3db2f1bf8e161ea32367f6e973df6489fd7141304cf2bd4249feec99c4c4a2e8"
 }

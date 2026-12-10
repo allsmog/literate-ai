@@ -1,0 +1,25 @@
+{
+  "acceptance_oracle": {
+    "identity": {
+      "algorithm": "sha256",
+      "digest": "d02eb5e8533784dadd42807d22e0a475ef1a16616ab934f716db92dec7dc1c1c",
+      "schema": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "kind": "acceptance-oracle",
+    "schema": "urn:literate-ai:schema:v1:content-reference",
+    "uri": "acceptance/oracle.json"
+  },
+  "component_authoring_identity": "sha256:17b2c0865be262c823a96de911896d99b4e09a7387af81328ec09a6b53b81944",
+  "execution_interface_identity": "sha256:cd1cb04ddab7b11ce8fd1c41e913904d42c0b0fba23c73f9ba4e6864d21012e0",
+  "expected_assertions": [
+    "landmarks-render-in-order",
+    "javascript-selection-locks",
+    "non-javascript-selection-cannot-lock"
+  ],
+  "expected_failures": [],
+  "proof_level": "executed",
+  "sample_id": "frontend-base",
+  "scenario": "frontend-base",
+  "schema": "literate-ai/conformance-sample@5",
+  "specification_identity": "sha256:b133eeeb1926d6c18c119048624b2c45f600cc5f1601803c6b9acb6080150cb4"
+}

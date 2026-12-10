@@ -1,0 +1,32 @@
+{
+  "schema": "literate-ai/sample-execution-interface@3",
+  "requirement_id": "component-md.render-landmark-ids",
+  "scenario_id": "render-landmark-ids.landmarks-render-in-order",
+  "entrypoint": "page",
+  "invocations": [
+    {
+      "case_id": "primary",
+      "arguments": [
+        {
+          "landmarks": ["main", "nav"]
+        }
+      ]
+    },
+    {
+      "case_id": "generalization",
+      "arguments": [
+        {
+          "landmarks": ["status"]
+        }
+      ]
+    }
+  ],
+  "result_shape": {
+    "rendered": ["string"]
+  },
+  "target": {
+    "platform.os": "host",
+    "implementation.language-ecosystem": ["flavor://literate-ai/lang-javascript"]
+  },
+  "dependencies": []
+}

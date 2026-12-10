@@ -50,9 +50,8 @@ source_dependencies: []
 # Multi-Role Text Job Pipeline
 
 This pipeline keeps request validation and worker processing in separately generated
-source roles, then composes them behind one runnable entrypoint. The shape is a useful
-starting point for ingestion services, queue workers, document processors, and other
-systems whose public API and asynchronous work evolve independently.
+source roles, then composes them behind one runnable entrypoint. The public API and
+the asynchronous work stay independent roles.
 
 ```mermaid
 flowchart LR

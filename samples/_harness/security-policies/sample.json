@@ -9,7 +9,7 @@
     "schema": "urn:literate-ai:schema:v1:content-reference",
     "uri": "acceptance/oracle.json"
   },
-  "component_authoring_identity": "sha256:30a4eb1c78574a9a229e8fc9e75cc46b916fc415b6f461af1250984ecc9dab17",
+  "component_authoring_identity": "sha256:6b705ea9f90bdb4a920deba05c6a3d0fe13d407a2ab9512913631400e558a34c",
   "execution_interface_identity": "sha256:7805ae006345721b8abf7fd0d9ccb12e051224d4d696f203a7cbf0f09c437600",
   "expected_assertions": [
     "critical-source-is-blocked",
@@ -24,5 +24,5 @@
   "sample_id": "security-policies",
   "scenario": "security",
   "schema": "literate-ai/conformance-sample@5",
-  "specification_identity": "sha256:0258090897e014e668e1dc14771666c0076b40e25d2793ccfaee67aad864afb6"
+  "specification_identity": "sha256:b9ad307885e5f0f1d98c612e5a4e2b2863d2dd0fa27719663f45ddd7be40233c"
 }

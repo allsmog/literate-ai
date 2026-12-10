@@ -24081,7 +24081,6 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [ ] Stub worker lifecycle tests prove lost replies, duplicates, expiry and cleanup failure behavior.
   - [ ] Record platform-specific and skill behavioral evidence separately from source inspection and simulation.
 
-
 ### [x] RELEASE-MANIFEST-001 — Reconcile the landed optional contribution-manifest fix
 
 - **Priority:** P1
@@ -24142,6 +24141,22 @@ published [gate inventory](https://jordanhubbard.github.io/literate-ai/docs/deve
 returned HTTP 200 and the current inventory content. This closes the website
 deployment check; it does not publish a new framework version or release collateral.
 
+### [x] SAMPLE-COVERAGE-001 — Assert product features in spec-driven samples
+
+- **Priority:** P1
+- **Owner:** framework conformance samples
+- **Direction:** Samples the spec-driven suite runs must cover a product feature. They are not tutorials, and adoption or native handoff teaching stays out of them.
+- **Conclusion:** Eight feature samples were wired to the hello lifecycle handler, so the suite never asserted their product behavior. Dedicated handlers now check each pinned oracle. hello-component remains the lifecycle proof. backend-base, frontend-base, and webmcp-page were unharnessed teaching peers the suite was supposed to run; they now have closed contracts and harness files. Ordering is exceptional because diagnosis had to identify which samples the suite actually executes before the queue item could name the boundary.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Rewire feature samples off the hello scenario onto handlers that match their pinned oracles
+  - [x] Harness backend-base, frontend-base, and webmcp-page to closed contracts
+  - [x] Remove tutorial and onboarding wording from samples the suite runs
+  - [x] Record the sample-to-feature inventory
+- **Evidence:**
+  - [x] Conformance acceptance and host-recipe tests pass for the rewired samples. `tests.conformance.test_sample_acceptance_interfaces`, `NeutralSampleLadderTests.test_all_host_recipes_compose_from_specs_and_real_flavors`, `test_freebsd_recipes_keep_native_flavor_and_exclude_foreign_samples`, and `test_derived_starter_oracle_matches_the_repository_greeting_card` passed on the make-managed interpreter. `make format-check` and `make lint` passed.
+
 ### [x] RELEASE-GATE-VALUE-001 — Inventory release gates and remove duplicate or ineffective blockers
 
 - **Priority:** P0
@@ -24195,3 +24210,18 @@ The separate website build and publication also passed as recorded above. Origin
 failed runs, focused checker/setup failures, security findings and review
 corrections remain retained in #538. This completes the gate audit; unrelated
 native SDK, release, installation and product acceptance obligations remain open.
+
+### [x] SAMPLE-COVERAGE-002 — Restore base-sample contracts beside closed interfaces
+
+- **Priority:** P1
+- **Owner:** framework conformance samples
+- **Direction:** Restore the HTTP/MCP request-isolation and JavaScript lock-rejection contracts that the new base-sample oracles replaced, and keep the new closed interfaces beside them.
+- **Conclusion:** A scalar mapping must not stand in for an existing feature. The local-id status mapping and landmark rendering stay as closed interfaces. Request isolation stays open until a generated HTTP or MCP service is exercised. Language rejection is bound to the real lock path when that path rejects a non-JavaScript selection; otherwise that item stays explicitly open. WebMCP keeps its tool-registration and page-usability requirement and adds the title field contract beside it.
+- **Depends on:** SAMPLE-COVERAGE-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Restore backend, frontend, and WebMCP requirements and add closed interfaces alongside them
+  - [x] Stop claiming request isolation or language rejection from a scalar result field
+  - [x] Re-pin the lifecycle driver, sample test runner, and documentation authority after review
+- **Evidence:**
+  - [x] Acceptance and host-recipe tests pass, and driver, runner, and documentation reviews are current. `tests.conformance.test_sample_acceptance_interfaces` and `test_all_host_recipes_compose_from_specs_and_real_flavors` passed. `make lint`, `make driver-review`, `make runner-review`, and `make documentation-review` are current. Driver `sha256:96fba57af237dc6e4d5d530d0b6896e2da2f55b28a17897d86e7a20db76f05b1`, runner `sha256:a715508b30a85909fa3e89d82f206c5f4c49adef8d27f411aca97999edbafa77`, documentation `sha256:02c24a57b77f70dccc95cbfac5d4ebe1fc1d89cf91f48affd01cef148b5225c2`.
