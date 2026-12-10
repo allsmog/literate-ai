@@ -377,6 +377,241 @@ class PackageCliTests(unittest.TestCase):
         self.assertEqual(_locked_requires_python(prepared), ">=3.11")
         self.assertIsNone(_locked_requires_python(Namespace(toolchain_constraints=())))
 
+    def test_public_pip_lifecycle_projects_portable_application_and_verifies(
+        self,
+    ) -> None:
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        from dataclasses import replace as dc_replace
+
+        from literate_ai.application.packaging import PackagingError
+        from literate_ai.contracts.blobs import BlobRef
+        from literate_ai.contracts.executable_components.packages import (
+            PackageEntrypoint,
+            PackageFileKind,
+            PackageInput,
+        )
+        from literate_ai.contracts.flavors import ToolchainConstraint
+
+        generation = _generation_plan(providers=("pip",))
+        generation["component"]["coordinate"] = "component://samples/hello"
+        hello_source = (
+            b"import json\n"
+            b"import sys\n"
+            b"\n"
+            b'def greet(name="world"):\n'
+            b'    return f"Hello, {name}!"\n'
+            b"\n"
+            b'if __name__ == "__main__":\n'
+            b"    args = json.loads(sys.argv[1])\n"
+            b"    print(json.dumps(greet(*args)))\n"
+        )
+
+        release = release_fixtures.PackageReleaseContractTests()
+        release.setUp()
+        template_plan = release.plan(PackageKind.DIRECTORY, ())
+        export_blob = BlobRef(
+            hashlib.sha256(hello_source).hexdigest(), len(hello_source)
+        )
+        base_plan = dc_replace(
+            template_plan,
+            inputs=(
+                PackageInput(
+                    "root/artifact-hello",
+                    "application",
+                    PackageFileKind.ARTIFACT,
+                    template_plan.root_artifact_identity,
+                    template_plan.target_identity,
+                    export_blob,
+                    True,
+                ),
+            ),
+            entrypoints=(
+                PackageEntrypoint(
+                    "run",
+                    "portable-application",
+                    "root/artifact-hello",
+                    template_plan.root_artifact_identity,
+                ),
+            ),
+            runtime_requirements=(),
+        )
+        base_result = DirectoryPackageAdapter().package(
+            base_plan, read_blob=lambda _ref: hello_source
+        )
+        prepared = Namespace(
+            toolchain_constraints=(
+                Namespace(
+                    constraint=ToolchainConstraint(
+                        toolchain="python", minimum_version=(3, 11)
+                    )
+                ),
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            specification = root / "components" / "hello" / "component.md"
+            specification.parent.mkdir(parents=True)
+            specification.write_text("# Hello portable application\n", encoding="utf-8")
+            custody_root = root / "accepted-package"
+            artifact_file = custody_root / "root" / "artifact-hello"
+            artifact_file.parent.mkdir(parents=True)
+            artifact_file.write_bytes(hello_source)
+            object_root = root / "obj"
+            object_root.mkdir()
+            source_sbom = (
+                b'{"bomFormat":"CycloneDX","lifecycle":"source","components":[]}'
+            )
+            resolved_sbom = (
+                b'{"bomFormat":"CycloneDX","lifecycle":"resolved","components":[]}'
+            )
+            build_evidence = SimpleNamespace(
+                identity=_identity("pip-build-evidence"),
+                source_sbom=SimpleNamespace(bom_identity=_identity("pip-source-sbom")),
+            )
+            lifecycle = SimpleNamespace(
+                identity=_identity("pip-lifecycle"),
+                root_integration=SimpleNamespace(
+                    package_plan=base_plan,
+                    package_result=base_result,
+                ),
+                node_results=(
+                    SimpleNamespace(
+                        component_revision=base_plan.root_component_revision,
+                        build_evidence=build_evidence,
+                    ),
+                ),
+            )
+            rebuilt = SimpleNamespace(execution=SimpleNamespace(lifecycle=lifecycle))
+            ports = SimpleNamespace(
+                project_package_custody=lambda *_args: SimpleNamespace(
+                    root=custody_root
+                ),
+                source_sbom_content=lambda _evidence: source_sbom,
+                resolved_sbom_content=lambda _evidence: resolved_sbom,
+            )
+            adapter = SimpleNamespace(runtime=SimpleNamespace(lifecycle_ports=ports))
+            directories = SimpleNamespace(obj_dir=object_root)
+
+            def rebuild(_args, *, standard_observer):
+                standard_observer(rebuilt, adapter, prepared, directories)
+
+            project = SimpleNamespace(root=root)
+            build_args = self._build_args()
+            build_args.project = str(root)
+            build_args.component = "components/hello"
+            with (
+                mock.patch(
+                    "literate_ai.cli.package.discover_project", return_value=project
+                ),
+                mock.patch(
+                    "literate_ai.cli.generation.plan_from_args",
+                    return_value=generation,
+                ),
+                mock.patch(
+                    "literate_ai.cli.rebuild.rebuild_from_args", side_effect=rebuild
+                ),
+            ):
+                built, status = package_from_args(build_args)
+            self.assertEqual(status, 0)
+            wheel_path = Path(built["packages"][0]["artifact"])
+            self.assertTrue(wheel_path.is_file())
+
+            batch_manifest = Path(built["manifest"])
+            evidence = json.loads(batch_manifest.read_text(encoding="utf-8"))
+            self.assertEqual(evidence["providers"][0]["requires_python"], ">=3.11")
+            self.assertEqual(
+                [
+                    item["wheel_path"]
+                    for item in evidence["providers"][0]["import_files"]
+                ],
+                ["hello.py"],
+            )
+
+            verify_args = self._build_args()
+            verify_args.package_command = "verify"
+            verify_args.project = str(root)
+            verify_args.component = "components/hello"
+            with (
+                mock.patch(
+                    "literate_ai.cli.package.discover_project", return_value=project
+                ),
+                mock.patch(
+                    "literate_ai.cli.generation.plan_from_args",
+                    return_value=generation,
+                ),
+                mock.patch(
+                    "literate_ai.cli.package.resolve_cache_directories",
+                    return_value=directories,
+                ),
+            ):
+                verified, status = package_from_args(verify_args)
+            self.assertEqual(status, 0)
+            self.assertEqual(verified["verified"][0]["provider"], "pip")
+
+            # Install into an isolated site dir and verify import + data artifact.
+            site_dir = root / "installed-site"
+            site_dir.mkdir()
+            install = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "pip",
+                    "install",
+                    "--no-deps",
+                    "--no-index",
+                    "--target",
+                    str(site_dir),
+                    str(wheel_path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
+            imported = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    f"import sys; sys.path.insert(0, {str(site_dir)!r}); "
+                    "from hello import greet; print(greet('x'))",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(imported.returncode, 0, imported.stdout + imported.stderr)
+            self.assertEqual(imported.stdout.strip(), "Hello, x!")
+
+            # Tampering with recorded import_files must fail verification closed.
+            original_manifest = batch_manifest.read_bytes()
+            tampered = json.loads(original_manifest)
+            del tampered["providers"][0]["import_files"]
+            batch_manifest.write_text(json.dumps(tampered), encoding="utf-8")
+            try:
+                with (
+                    mock.patch(
+                        "literate_ai.cli.package.discover_project",
+                        return_value=project,
+                    ),
+                    mock.patch(
+                        "literate_ai.cli.generation.plan_from_args",
+                        return_value=generation,
+                    ),
+                    mock.patch(
+                        "literate_ai.cli.package.resolve_cache_directories",
+                        return_value=directories,
+                    ),
+                    self.assertRaises((CliFailure, PackagingError)),
+                ):
+                    package_from_args(verify_args)
+            finally:
+                batch_manifest.write_bytes(original_manifest)
+
 
 if __name__ == "__main__":
     unittest.main()
