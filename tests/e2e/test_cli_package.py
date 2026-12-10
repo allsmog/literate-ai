@@ -356,6 +356,27 @@ class PackageCliTests(unittest.TestCase):
                 package_from_args(args)
             self.assertEqual(raised.exception.code, "package.declaration_changed")
 
+    def test_locked_requires_python_projects_python_toolchain_constraint(self) -> None:
+        from literate_ai.cli.package import _locked_requires_python
+        from literate_ai.contracts.flavors import ToolchainConstraint
+
+        prepared = Namespace(
+            toolchain_constraints=(
+                Namespace(
+                    constraint=ToolchainConstraint(
+                        toolchain="python", minimum_version=(3, 11)
+                    )
+                ),
+                Namespace(
+                    constraint=ToolchainConstraint(
+                        toolchain="node", minimum_version=(20,)
+                    )
+                ),
+            )
+        )
+        self.assertEqual(_locked_requires_python(prepared), ">=3.11")
+        self.assertIsNone(_locked_requires_python(Namespace(toolchain_constraints=())))
+
 
 if __name__ == "__main__":
     unittest.main()

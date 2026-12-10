@@ -187,6 +187,76 @@ class PackageAdapterTests(unittest.TestCase):
                     collision, materialized_root=root, object_root=object_root
                 )
 
+    def test_native_wheel_emits_and_verifies_requires_python_from_toolchain_floor(
+        self,
+    ) -> None:
+        import io
+        import zipfile
+
+        from literate_ai.adapters.packaging import requires_python_specifier
+        from literate_ai.contracts.flavors import ToolchainConstraint
+
+        self.assertEqual(
+            requires_python_specifier(
+                ToolchainConstraint(toolchain="python", minimum_version=(3, 11))
+            ),
+            ">=3.11",
+        )
+        self.assertEqual(
+            requires_python_specifier(
+                ToolchainConstraint(
+                    toolchain="python",
+                    minimum_version=(3, 11),
+                    maximum_exclusive_version=(4, 0),
+                )
+            ),
+            ">=3.11,<4.0",
+        )
+        self.assertEqual(
+            requires_python_specifier(
+                ToolchainConstraint(toolchain="python", required_version=(3, 12))
+            ),
+            "==3.12.*",
+        )
+        self.assertIsNone(
+            requires_python_specifier(
+                ToolchainConstraint(toolchain="node", minimum_version=(20,))
+            )
+        )
+        with self.assertRaises(ValueError):
+            WheelPackageAdapter(
+                "sample_component", "1.0.0", requires_python="not valid"
+            )
+
+        baseline = WheelPackageAdapter("sample_component", "1.0.0")
+        adapter = WheelPackageAdapter(
+            "sample_component", "1.0.0", requires_python=">=3.11"
+        )
+        self.assertNotEqual(baseline.packager_identity, adapter.packager_identity)
+
+        plan = self.native_plan(adapter.packager_identity)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "package-root"
+            for item in plan.inputs:
+                path = root.joinpath(*Path(item.path).parts)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(self.read(item.blob))
+
+            result = adapter.package(plan, materialized_root=root)
+            wheel_bytes = adapter.read_created_blob(result.artifacts[0].blob)
+            with zipfile.ZipFile(io.BytesIO(wheel_bytes)) as archive:
+                metadata = archive.read(
+                    "sample_component-1.0.0.dist-info/METADATA"
+                ).decode("utf-8")
+            self.assertIn("Requires-Python: >=3.11\n", metadata)
+            WheelPackageAdapter(
+                "sample_component", "1.0.0", requires_python=">=3.11"
+            ).verify_bytes(result, wheel_bytes)
+            with self.assertRaises(PackagingError):
+                WheelPackageAdapter(
+                    "sample_component", "1.0.0", requires_python=">=3.12"
+                ).verify_bytes(result, wheel_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()

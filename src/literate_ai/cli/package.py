@@ -42,12 +42,18 @@ from literate_ai.adapters.packaging import (
     materialized_package_input_bytes,
     native_archive_package_plan,
     native_metadata_archive_plan,
+    requires_python_specifier,
     validate_materialized_package_root,
 )
 from literate_ai.adapters.ssh_execution import SshLifecycleRequestHandler
 from literate_ai.application.packaging import PackagingError, verify_package_result
 from literate_ai.cache_directories import CacheDirectoryError, resolve_cache_directories
-from literate_ai.contracts import BlobRef, canonical_identity, canonical_json_bytes
+from literate_ai.contracts import (
+    BlobRef,
+    canonical_identity,
+    canonical_json_bytes,
+    merge_toolchain_constraints,
+)
 from literate_ai.contracts.executable_components.packages import (
     PackagePlan,
     PackageResult,
@@ -293,6 +299,22 @@ def _component_specification_file(specification: Path) -> Path:
     return candidate
 
 
+def _locked_requires_python(prepared: Any) -> str | None:
+    python_constraints = tuple(
+        item.constraint
+        for item in getattr(prepared, "toolchain_constraints", ())
+        if getattr(getattr(item, "constraint", None), "toolchain", None) == "python"
+    )
+    if not python_constraints:
+        return None
+    merged = (
+        python_constraints[0]
+        if len(python_constraints) == 1
+        else merge_toolchain_constraints(python_constraints)
+    )
+    return requires_python_specifier(merged)
+
+
 def _build_packages(
     args: argparse.Namespace,
     project: Any,
@@ -409,7 +431,12 @@ def _build_packages(
                 extra: dict[str, bytes] = {}
                 adapter_authority: dict[str, object] | None = None
                 if name == "pip":
-                    native_adapter = WheelPackageAdapter(distribution, version)
+                    requires_python = _locked_requires_python(prepared)
+                    native_adapter = WheelPackageAdapter(
+                        distribution, version, requires_python=requires_python
+                    )
+                    if requires_python is not None:
+                        adapter_authority = {"requires_python": requires_python}
                     plan = native_archive_package_plan(
                         integration.package_plan,
                         packager_identity=native_adapter.packager_identity,
@@ -730,7 +757,15 @@ def _verify_packages(
         distribution = _safe_name(str(component["coordinate"]).rsplit("/", 1)[-1])
         version = str(component["version"])
         if provider == "pip":
-            WheelPackageAdapter(distribution, version).verify_bytes(result, content)
+            requires_python = record.get("requires_python")
+            if requires_python is not None and not isinstance(requires_python, str):
+                _fail(
+                    "package.evidence_invalid",
+                    "wheel evidence requires_python must be a string when present",
+                )
+            WheelPackageAdapter(
+                distribution, version, requires_python=requires_python
+            ).verify_bytes(result, content)
         elif provider == "zip":
             NativeZipPackageAdapter().verify_bytes(result, content)
         elif provider == "conan":
