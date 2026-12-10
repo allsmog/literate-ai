@@ -24225,3 +24225,124 @@ native SDK, release, installation and product acceptance obligations remain open
   - [x] Re-pin the lifecycle driver, sample test runner, and documentation authority after review
 - **Evidence:**
   - [x] Acceptance and host-recipe tests pass, and driver, runner, and documentation reviews are current. `tests.conformance.test_sample_acceptance_interfaces` and `test_all_host_recipes_compose_from_specs_and_real_flavors` passed. `make lint`, `make driver-review`, `make runner-review`, and `make documentation-review` are current. Driver `sha256:96fba57af237dc6e4d5d530d0b6896e2da2f55b28a17897d86e7a20db76f05b1`, runner `sha256:a715508b30a85909fa3e89d82f206c5f4c49adef8d27f411aca97999edbafa77`, documentation `sha256:02c24a57b77f70dccc95cbfac5d4ebe1fc1d89cf91f48affd01cef148b5225c2`.
+
+### [ ] JAVASCRIPT-SYNTAX-001 — Bind JavaScript syntax admission to explicit grammar and package context
+
+- **GitHub issue:** [#536](https://github.com/jordanhubbard/literate-ai/issues/536)
+- **Priority:** P1
+- **Owner:** JavaScript portable application skill and maintained syntax-check callers; PROJECT Goals1/4/5
+- **Direction:** Resolve upstream GitHub issue536, exposed by Aviation640: ambiguous JavaScript filename checks can report success without proving intended grammar.
+- **Conclusion:** Require authoritative module grammar/package context and bounded nonexecuting valid/invalid controls; refuse unknown context or dishonest carriers. Preserve source/tool custody, normal build/test/smoke/acceptance and immutable historical evidence. Scope descendant pin updates separately.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Update the owning skill with explicit artifact grammar, effective package context and selected-carrier control requirements.
+  - [x] Audit the five maintained callers and bind corresponding checks without rewriting application module type or relaxing source-custody contracts.
+- **Evidence:**
+  - [ ] Qualify CommonJS and ESM valid/invalid nonexecuting controls, an always-success carrier, unchanged source/tool pins and bounded failures.
+  - [ ] Pass skill identity/template, focused regression and required review/lifecycle/CI/delivery; report unresolved callers and no descendant pin change.
+
+Current candidate work includes skill1.4.13 and its byte-identical initialized
+copy, plus a shared bounded parser admission helper and adoption in the guarded
+JavaScript and Rust/JavaScript builders, the Standard npm lifecycle and both
+generated tree-build drivers. CommonJS/ESM grammar is explicit;
+ambiguous `.js` requires a typed, owned package scope. Valid controls contain a
+throw that must never execute; opposite-grammar controls must fail with a syntax
+error. The controls and artifact bytes share a finite operation budget and exact
+carrier/environment. Original authorization and tool/source guards remain.
+
+The standalone builder seals the bytes it checked and the exact package bytes
+that established their grammar. Nested ESM scopes survive artifact relocation.
+The composite builder retains package scope within its declared relocated
+frontend subtree; an enclosing context that would be lost is visibly refused
+before backend compilation. It preserves exact compiler-consumption accounting
+and includes consumed package metadata in the artifact manifest. Neither adapter
+silently invents CommonJS intent for an untyped `.js` source. Missing producer
+grammar remains a visible authority failure rather than an inferred default.
+
+The npm lifecycle now checks the actual artifact copy using the admitted Node
+binding, explicit package grammar, one bounded syntax budget, positive/negative
+carrier controls and source/artifact currentness checks. Its cache policy changes
+so older filename-only artifacts are not reused as new syntax admission. Existing
+dependency replay, source guards and captured process-observation schemas remain.
+Six focused npm lifecycle cases pass, including real native Node for all three
+module extensions with isolated mocked dependency installation, false-success
+refusal and artifact mutation refusal. This is not a live registry or full native
+lifecycle receipt. The initial lint-only misplaced-test-block failure was retained
+and corrected before any npm tests ran.
+
+A focused real-parser frontend rejection regression now preserves the existing
+`builder.rust_javascript_frontend_check_failed` error code. Its pre-repair
+`BuildError.message` AttributeError and the separate runner-help/no-match probe
+are retained distinctly. Only the affected maintained case was rerun and passed;
+the six npm checks remain valid at unchanged inputs. This focused result does
+not renew the full project receipt.
+
+The generated commands in `adapters/multi_entrypoint_build.py` and
+`adapters/standard_project.py` now embed the maintained parser, bounded process,
+process-tree ownership and diagnostic code into a private inline package. They
+run under the selected Python with standard-library dependencies alone; neither
+an ambient framework import nor a separately implemented parser is required.
+Both qualify a private source copy, preserve nested package bytes and publish
+only identical declared exports. Existing original-source and exact tool-file
+identities are checked around the parser calls; source/application code is not
+executed by syntax admission.
+
+Four focused methods, each exercising both generated drivers under Python
+`-I -S`, pass: actual CommonJS/ESM parsing with nested package contexts, unknown
+context refusal, real syntax rejection with no published output, and refusal of
+an always-success carrier. The existing isolated non-JavaScript multi-entrypoint
+check passes; all three factory regressions pass. The local command adapter
+selection completes six cases with five passes and one declared platform skip.
+These bounded results do not substitute for broader regression or target-platform
+qualification. No descendant Standard pin, historical promotion record, global
+tool or installed runtime has changed. Original failure evidence is retained.
+
+The consolidated source review at4255f5ecb found two control-validation gaps:
+nonquiet target success and signal/abnormal negative-control status. Both are
+corrected: target success requires empty output streams and the negative control
+requires an ordinary positive exit status. All11 focused parser methods and the
+four generated-driver methods pass after those corrections. Original review
+findings remain retained. Independent follow-up accepted those control fixes at
+`cbc48e5d1`; subsequent generated-command transport changes require their own
+focused review and canonical driver-pin recording before delivery.
+
+The typed library-chain regression then exposed an integration failure before
+build execution: the embedded driver exceeded the existing 4096-character
+per-argument limit. JavaScript commands now carry a small loader and bounded
+payload chunks, verifying the reconstructed payload hash before execution. The
+existing argument count/length limits and ordinary argument positions remain
+unchanged. Non-JavaScript drivers retain their smaller payload. Five focused
+methods exercise both JavaScript drivers under isolated Python, including typed
+command role/bound validation and altered-payload refusal. The library fixture
+also now explicitly declares its authored CommonJS intent before source
+registration; the original unknown-grammar rejection is retained, and production
+does not infer a module type. Both native library-chain methods pass, including
+transitive imports and cache reuse. The isolated multi-entrypoint and C++
+factory compatibility checks both pass. These results remain separate from full
+lifecycle acceptance.
+
+All five inventoried production callers are now integrated in source. Current
+receipt, broader regression, consolidated independent review, reviewed driver
+identity, exact CI and delivery remain open. A source inventory cannot establish
+that external/private, dynamically composed or immutable historical callers have
+adopted the change.
+
+Focused evidence: the repository-managed `make python-check` selection
+`test_javascript_generation_self_check.py` passes all seven methods on native
+Node26.8.1, including the two explicit grammars, opposite-grammar controls, invalid
+JSX and dishonest-carrier witness. Ruff formatting/lint and the manually requested
+`make skills-check` pass for canonical/initialized skill copies. These are selected
+fixture and static skill results, not production caller/native-matrix or full
+lifecycle acceptance. The initial ambient-Ruff command-not-found127 is retained
+as missing setup; repository-managed session prerequisites then passed unchanged.
+
+Verification reconciliation: an ambient installed CLI reports two failures,
+`authority` and `receipt`, both from its obsolete mandatory narrative-marker
+expectation. The candidate-managed CLI instead passes structural authority with
+the narrative marker advisory and reports only genuine `project.test_receipt_stale`.
+The owner-approved gate simplification is preserved; no marker, gate policy or
+receipt is rewritten. Selected seven-test evidence does not renew the configured
+full project receipt. Broader regression, current receipt, independent review,
+CI/delivery remain open; the five current-source caller integrations above do
+not establish these broader acceptance gates.

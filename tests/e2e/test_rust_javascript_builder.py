@@ -129,6 +129,7 @@ class GuardedRustJavaScriptBuilderTests(unittest.TestCase):
             "source/backend/main.rs": RUST_SOURCE,
             "source/frontend/helper.js": "'use strict';\nmodule.exports = 1;\n",
             "source/frontend/main.js": JAVASCRIPT_SOURCE,
+            "source/frontend/package.json": '{"type":"commonjs"}\n',
         }
 
     def request_and_authorization(
@@ -143,6 +144,96 @@ class GuardedRustJavaScriptBuilderTests(unittest.TestCase):
             toolchain_identity=(toolchain or self.toolchain).identity,
             allowed_outputs=FULL_STACK_OUTPUTS,
         )
+
+    def test_relocated_frontend_cannot_borrow_enclosing_package_context(self) -> None:
+        files = self.files()
+        del files["source/frontend/package.json"]
+        files["package.json"] = '{"type":"commonjs"}\n'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            _materialize(source, files)
+            request, authorization = self.request_and_authorization(source)
+            builder = GuardedRustJavaScriptBuilder(
+                self.toolchain, AuthorizationRevocationSet()
+            )
+            with (
+                patch.object(builder, "_compile_backend") as compile_backend,
+                self.assertRaises(BuildError) as raised,
+            ):
+                builder.build(
+                    request,
+                    authorization,
+                    source_root=source,
+                    artifact_store=root / "artifacts",
+                    now=NOW,
+                )
+            self.assertEqual(
+                raised.exception.code, "builder.javascript_grammar_unavailable"
+            )
+            compile_backend.assert_not_called()
+
+    def test_real_parser_rejects_invalid_frontend_with_the_existing_error_code(
+        self,
+    ) -> None:
+        files = self.files()
+        files["source/frontend/main.js"] = "const invalid = <InvalidJSX/>;\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            _materialize(source, files)
+            request, authorization = self.request_and_authorization(source)
+            with self.assertRaises(BuildError) as raised:
+                GuardedRustJavaScriptBuilder(
+                    self.toolchain, AuthorizationRevocationSet()
+                ).build(
+                    request,
+                    authorization,
+                    source_root=source,
+                    artifact_store=root / "artifacts",
+                    now=NOW,
+                )
+            self.assertEqual(
+                raised.exception.code, "builder.rust_javascript_frontend_check_failed"
+            )
+            self.assertEqual(list((root / "artifacts").iterdir()), [])
+
+    def test_false_syntax_success_cannot_publish_composite_artifact(self) -> None:
+        files = self.files()
+        files["source/frontend/main.js"] = "const invalid = <InvalidJSX/>;\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            _materialize(source, files)
+            request, authorization = self.request_and_authorization(source)
+            actual = composite_builder_module._run_bounded_process
+
+            def misreport(command, **kwargs):
+                if "--check" in command:
+                    return subprocess.CompletedProcess(command, 0, b"", b"")
+                return actual(command, **kwargs)
+
+            with (
+                patch.object(
+                    composite_builder_module,
+                    "_run_bounded_process",
+                    side_effect=misreport,
+                ),
+                self.assertRaises(BuildError) as raised,
+            ):
+                GuardedRustJavaScriptBuilder(
+                    self.toolchain, AuthorizationRevocationSet()
+                ).build(
+                    request,
+                    authorization,
+                    source_root=source,
+                    artifact_store=root / "artifacts",
+                    now=NOW,
+                )
+            self.assertEqual(
+                raised.exception.code, "builder.javascript_check_carrier_unqualified"
+            )
+            self.assertEqual(list((root / "artifacts").iterdir()), [])
 
     def test_lifecycle_adapter_builds_one_strict_runnable_artifact(self) -> None:
         files = {
@@ -181,6 +272,7 @@ class GuardedRustJavaScriptBuilderTests(unittest.TestCase):
                 "build-manifest.json",
                 "frontend/helper.js",
                 "frontend/main.js",
+                "frontend/package.json",
             }
             self.assertEqual(
                 {

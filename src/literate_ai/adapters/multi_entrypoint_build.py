@@ -18,6 +18,12 @@ import zlib
 from pathlib import Path, PurePosixPath
 
 if __package__:
+    from .javascript_syntax_driver import (
+        build_javascript_trees,
+        check_javascript_tree,
+        chunked_python_driver,
+        standalone_syntax_source,
+    )
     from .native_cpp_build import compile_cpp, compiler_driver_source
 
 _TREE_STRATEGIES = frozenset(
@@ -25,7 +31,7 @@ _TREE_STRATEGIES = frozenset(
 )
 
 
-def standalone_driver_source() -> str:
+def _standalone_driver_parts(javascript: bool = False) -> tuple[str, tuple[str, ...]]:
     """Return this stdlib-only driver as a self-contained ``python -c`` payload.
 
     Standard build commands run with the selected host toolchain interpreter,
@@ -46,7 +52,12 @@ def standalone_driver_source() -> str:
             or isinstance(node, ast.ImportFrom)
             and node.module == "__future__"
             or isinstance(node, ast.FunctionDef)
-            and node.name == "standalone_driver_source"
+            and node.name
+            in {
+                "_standalone_driver_parts",
+                "standalone_driver_source",
+                "standalone_driver_payload",
+            }
             or isinstance(node, ast.If)
             and isinstance(node.test, ast.Name)
             and node.test.id == "__package__"
@@ -61,9 +72,19 @@ def standalone_driver_source() -> str:
             and isinstance(node.body[0].value.value, str)
         ):
             node.body.pop(0)
-    return compiler_driver_source(
-        ast.unparse(module), filename="<literate-ai-multi-entrypoint-build>"
+    source = compiler_driver_source(
+        (standalone_syntax_source() + "\n" if javascript else "") + ast.unparse(module),
+        filename="<literate-ai-multi-entrypoint-build>",
     )
+    return chunked_python_driver(source) if javascript else (source, ())
+
+
+def standalone_driver_source(*, javascript: bool = False) -> str:
+    return _standalone_driver_parts(javascript)[0]
+
+
+def standalone_driver_payload(*, javascript: bool = False) -> tuple[str, ...]:
+    return _standalone_driver_parts(javascript)[1]
 
 
 def _decode_environment(encoded: str) -> dict[str, str]:
@@ -169,8 +190,7 @@ def _check_tree(
         for path in files:
             compile(path.read_text(encoding="utf-8"), str(path), "exec")
     elif strategy == "javascript-tree":
-        for path in files:
-            _run([*compiler, "--check", str(path)], environment=environment)
+        check_javascript_tree(compiler, source_root, environment)
 
 
 def build_many(
@@ -193,6 +213,15 @@ def build_many(
     if descriptors[0][1] != primary_export:
         raise ValueError("primary export path does not match the first declaration")
     environment = _decode_environment(compiler_environment)
+    if strategy == "javascript-tree":
+        build_javascript_trees(
+            compiler,
+            source_root,
+            [output for _source, output in descriptors],
+            object_root,
+            environment,
+        )
+        return
     if strategy in _TREE_STRATEGIES:
         _check_tree(strategy, compiler, source_root, environment=environment)
         for _source, output in descriptors:
