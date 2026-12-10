@@ -142,12 +142,24 @@ def _held_history_directory(root: Path, *, create: bool):
                 pass
         descriptor, _ = access.directory(history_parts)
         original = os.fstat(descriptor)
-        expected = (original.st_dev, original.st_ino, original.st_mode)
+        expected = (
+            original.st_dev,
+            original.st_ino,
+            original.st_mode,
+            original.st_uid,
+            original.st_gid,
+        )
 
         def require_current():
             access.require_current()
             current = os.fstat(descriptor)
-            if (current.st_dev, current.st_ino, current.st_mode) != expected:
+            if (
+                current.st_dev,
+                current.st_ino,
+                current.st_mode,
+                current.st_uid,
+                current.st_gid,
+            ) != expected:
                 _fail("history_invalid", "held identity history directory changed")
 
         require_current()
@@ -212,6 +224,10 @@ def _read_record(root: Path, identity: ContentIdentity) -> dict[str, Any]:
                 if parent is None
                 else os.stat(path.name, dir_fd=parent, follow_symlinks=False)
             )
+            if stat_is_link_or_reparse(named_before) or not stat.S_ISREG(
+                named_before.st_mode
+            ):
+                raise ValueError
             flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
             flags |= getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
             if kernel is None:
@@ -249,17 +265,26 @@ def _read_record(root: Path, identity: ContentIdentity) -> dict[str, Any]:
                         s.st_mtime_ns,
                         s.st_ctime_ns,
                         s.st_nlink,
+                        s.st_uid,
+                        s.st_gid,
                     )
 
                 # Windows fstat and lstat can expose different ctime meanings.
                 # Preserve change detection within each observer; bind their file
                 # identity with the conversion store's native Windows fallback.
                 if (
-                    len(content) != before.st_size
+                    stat_is_link_or_reparse(named)
+                    or not stat.S_ISREG(named.st_mode)
+                    or len(content) != before.st_size
                     or stamp(before) != stamp(after)
                     or stamp(named_before) != stamp(named)
                     or (before.st_size, before.st_mtime_ns)
                     != (named.st_size, named.st_mtime_ns)
+                    or (
+                        parent is not None
+                        and (before.st_dev, before.st_ino)
+                        != (named.st_dev, named.st_ino)
+                    )
                     or not _named_file_matches(path, fd, before)
                 ):
                     raise ValueError
@@ -307,6 +332,8 @@ def _read_record(root: Path, identity: ContentIdentity) -> dict[str, Any]:
                 ContentIdentity.parse_uri(item)
             current()
             return record
+    except ProjectIdentityMigrationError:
+        raise
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise ProjectIdentityMigrationError(
             "history_invalid",
