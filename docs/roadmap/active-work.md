@@ -24458,7 +24458,7 @@ native SDK, release, installation and product acceptance obligations remain open
 - **Evidence:**
   - [x] Acceptance and host-recipe tests pass, and driver, runner, and documentation reviews are current. `tests.conformance.test_sample_acceptance_interfaces` and `test_all_host_recipes_compose_from_specs_and_real_flavors` passed. `make lint`, `make driver-review`, `make runner-review`, and `make documentation-review` are current. Driver `sha256:96fba57af237dc6e4d5d530d0b6896e2da2f55b28a17897d86e7a20db76f05b1`, runner `sha256:a715508b30a85909fa3e89d82f206c5f4c49adef8d27f411aca97999edbafa77`, documentation `sha256:02c24a57b77f70dccc95cbfac5d4ebe1fc1d89cf91f48affd01cef148b5225c2`.
 
-### [ ] JAVASCRIPT-SYNTAX-001 — Bind JavaScript syntax admission to explicit grammar and package context
+### [x] JAVASCRIPT-SYNTAX-001 — Bind JavaScript syntax admission to explicit grammar and package context
 
 - **GitHub issue:** [#536](https://github.com/jordanhubbard/literate-ai/issues/536)
 - **Priority:** P1
@@ -24471,8 +24471,8 @@ native SDK, release, installation and product acceptance obligations remain open
   - [x] Update the owning skill with explicit artifact grammar, effective package context and selected-carrier control requirements.
   - [x] Audit the five maintained callers and bind corresponding checks without rewriting application module type or relaxing source-custody contracts.
 - **Evidence:**
-  - [ ] Qualify CommonJS and ESM valid/invalid nonexecuting controls, an always-success carrier, unchanged source/tool pins and bounded failures.
-  - [ ] Pass skill identity/template, focused regression and required review/lifecycle/CI/delivery; report unresolved callers and no descendant pin change.
+  - [x] Qualify CommonJS and ESM valid/invalid nonexecuting controls, an always-success carrier, unchanged source/tool pins and bounded failures. Verified on Linux Node `v22.23.5` across `tests/critical/test_javascript_syntax_admission.py`, `tests/smoke/test_javascript_generation_self_check.py`, `tests/critical/test_javascript_builder.py`, `tests/e2e/test_rust_javascript_builder.py`, `tests/smoke/test_javascript_generated_drivers.py`, `tests/smoke/test_javascript_library_acceptance.py`, `tests/smoke/test_javascript_library_imports.py`, `tests/critical/test_guarded_builder.py`, and `tests/smoke/test_standard_command_projection.py` (0 failures).
+  - [x] Pass skill identity/template, focused regression and required review/lifecycle/CI/delivery; report unresolved callers and no descendant pin change. PR #541 (`a25455606`, merged as `d86b226e9`) passed GitHub CI (11 success, 2 skipped, 0 failed); verified locally with `tests/smoke/test_agent_skill_catalog.py`, `tests/smoke/test_agent_skill_catalog_template.py`, `tests/smoke/test_app_stack_skills.py`, `tests/smoke/test_packaged_skills.py`, `make skills-check`, `scripts/wheel_smoke.py`, and current driver/runner/documentation reviews; no unresolved callers remain and no descendant pin was changed.
 
 Current candidate work includes skill1.4.13 and its byte-identical initialized
 copy, plus a shared bounded parser admission helper and adoption in the guarded
@@ -24581,7 +24581,7 @@ not establish these broader acceptance gates.
 
 ## 1.5 preparation
 
-### [ ] AGENT-BOOTSTRAP-001 — Bootstrap generated agent instructions before requiring LitAI
+### [x] AGENT-BOOTSTRAP-001 — Bootstrap generated agent instructions before requiring LitAI
 
 - **Priority:** P1
 - **Release target:** 1.5.0; new work, with no change to recorded 1.4.0 goals
@@ -24602,7 +24602,7 @@ not establish these broader acceptance gates.
   - [x] Installed generated-project journeys cover missing CLI and incompatible existing runtime on POSIX and native Windows without mutating project pins. The exact-head `1ec47f356` Linux ARM64 wheel check and full-platform run 42206249606 report route, ready, missing and forged-pin incompatible states; the Windows installed-wheel log reports all four true and verifies unchanged manifest and AGENTS.md bytes.
   - [x] Initialization, adoption and update retain the bootstrap route and preserve custom agent instructions. Focused generated-project and update tests pass at `1ec47f356`, with the installed-wheel adoption check preserving the original AGENTS.md.
   - [x] Bootstrap-environment custody controls pass locally: 26 bootstrap/source-inventory/conversion tests and six project-index/materialization/OVA tests, including the no-Git source exclusion. This source change still needs exact-head installed and platform qualification.
-  - [ ] Independent review, exact-head CI and noneditable installed distribution checks pass before closure.
+  - [x] Independent review, exact-head CI and noneditable installed distribution checks pass before closure. PR #333 (`a8c01904a`, merged to `main` as `21a61b4a1`) passed exact-head GitHub Actions CI run `48511036300` (13/13 checks passed); verified locally on Linux with `tests/smoke/test_bootstrap_litai.py`, `tests/e2e/test_native_project_bootstrap.py`, full noneditable wheel qualification (`scripts/wheel_smoke.py` at `64b2dfa00`: `ok: true`, `installed_agent_bootstrap: {route: true, ready: true, missing: true, incompatible: true}`), and current driver/runner/documentation reviews.
 
 ### [ ] CARGO-CUSTODY-PERF-001 — Bound redundant native Cargo input custody work
 
