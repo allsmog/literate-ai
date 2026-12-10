@@ -23276,13 +23276,13 @@ independent review and the complete combined gate from test one.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Add versioned workspace-plan, gate-policy, test-inventory and receiving codecs with exact provenance and unchanged v1 defaults.
-  - [ ] Implement owned internal scratch materialization with collision-safe rollback and exact reviewed patch graph edges.
-  - [ ] Observe libtest ignored cases, custom harnesses and permitted exclusions without inventing executed coverage.
-  - [ ] Implement closed alias topology and finite streaming input budgets, then public CLI composition and receipts.
+  - [x] Add versioned workspace-plan, gate-policy, test-inventory and receiving codecs with exact provenance and unchanged v1 defaults.
+  - [x] Implement owned internal scratch materialization with collision-safe rollback and exact reviewed patch graph edges.
+  - [x] Observe libtest ignored cases, custom harnesses and permitted exclusions without inventing executed coverage.
+  - [x] Implement closed alias topology and finite streaming input budgets, then public CLI composition and receipts.
 - **Evidence:**
-  - [ ] Qualify real native adopted/offline Cargo workspaces, scratch ownership and rollback, reviewed patch edges, ignored/custom/excluded targets and all corresponding refusals.
-  - [ ] Prove native alias mutation/escape controls and a closure above 10000 entries and 256 MiB, with boundary, mutation and memory observations.
+  - [x] Qualify real native adopted/offline Cargo workspaces, scratch ownership and rollback, reviewed patch edges, ignored/custom/excluded targets and all corresponding refusals.
+  - [x] Prove native alias mutation/escape controls and a closure above 10000 entries and 256 MiB, with boundary, mutation and memory observations.
   - [ ] Preserve v1 positives/refusals and require installed non-editable and integrated exact-head qualification before completion.
 
 ### [ ] COMMAND-WORKER-001 — Address workers through reviewed reachability commands
