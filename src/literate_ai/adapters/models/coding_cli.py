@@ -15,6 +15,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -2708,6 +2709,7 @@ class CodingCliTaskRunner:
                     )
                     completed = _run_bounded(
                         command,
+                        selection=self.selection,
                         cwd=workspace,
                         environment=process_environment,
                         timeout_seconds=self.timeout_seconds,
@@ -3017,7 +3019,7 @@ def _coding_cli_command(
     opencode_interface: str | None = None,
     runtime_state: Path | None = None,
 ) -> list[str]:
-    executable = selection.executable
+    executable = _coding_cli_argv0(selection)
     if selection.name == "codex":
         command = [
             executable,
@@ -3504,6 +3506,7 @@ class CodingCliSourceGenerator:
                 )
                 completed = _run_bounded(
                     command,
+                    selection=self.selection,
                     cwd=workspace,
                     environment=process_environment,
                     timeout_seconds=self.timeout_seconds,
@@ -4188,8 +4191,10 @@ def inspect_coding_cli_authentication(
     if arguments is None:
         return {**base, "state": "unknown-provider-managed"}
     try:
+        selection.require_unchanged()
         completed = runner(
-            (selection.executable, *arguments),
+            (_coding_cli_argv0(selection), *arguments),
+            **_coding_cli_launch_options(selection),
             check=False,
             capture_output=True,
             text=True,
@@ -4198,10 +4203,12 @@ def inspect_coding_cli_authentication(
         )
     except (OSError, subprocess.SubprocessError):
         return {**base, "state": "unknown-status-command-failed"}
+    finally:
+        selection.require_unchanged()
     return {
         **base,
         "state": "authenticated" if completed.returncode == 0 else "unauthenticated",
-        "status_command": [selection.executable, *arguments],
+        "status_command": [_coding_cli_argv0(selection), *arguments],
     }
 
 
@@ -4448,7 +4455,8 @@ def _coding_cli_status_requires_authentication(
                 else ()
             )
             completed = _run_bounded(
-                (selection.executable, *runtime_arguments, *arguments),
+                (_coding_cli_argv0(selection), *runtime_arguments, *arguments),
+                selection=selection,
                 cwd=workspace,
                 environment=process_environment,
                 timeout_seconds=30,
@@ -4660,6 +4668,23 @@ def _terminate_process(
     terminate_process_tree(process, ownership=ownership)
 
 
+def _coding_cli_argv0(selection: CodingCliSelection) -> str:
+    # Windows batch launchers retain the original command-interpreter route.
+    # Explicit executable= selects a native image, not a .cmd/.bat document.
+    if _is_windows_host() and Path(selection.executable).suffix.lower() in {
+        ".cmd",
+        ".bat",
+    }:
+        return selection.executable
+    return selection.name
+
+
+def _coding_cli_launch_options(selection: CodingCliSelection) -> dict[str, str]:
+    if _coding_cli_argv0(selection) == selection.executable:
+        return {}
+    return {"executable": selection.executable}
+
+
 def _run_bounded(
     command: Sequence[str],
     *,
@@ -4670,133 +4695,149 @@ def _run_bounded(
     maximum_stderr_bytes: int,
     redaction_environment: Mapping[str, str] | None = None,
     trace_output: bool = True,
+    selection: CodingCliSelection | None = None,
 ) -> _BoundedProcessResult:
     """Drain both streams concurrently and kill the process on the first overflow."""
 
+    process_factory = subprocess.Popen
+    if selection is not None:
+        selection.require_unchanged()
+        if not command or command[0] != _coding_cli_argv0(selection):
+            raise CodingCliError(
+                "coding_cli.execution_failed",
+                "coding CLI invocation differs from selection",
+            )
+        options = _coding_cli_launch_options(selection)
+        if options:
+            process_factory = partial(subprocess.Popen, **options)
     child_environment = inherited_verbose_environment(environment)
     diagnostic_environment = {**child_environment, **(redaction_environment or {})}
     _started = datetime.now(UTC)
     trace_subprocess(command, cwd=cwd, environment=diagnostic_environment)
     ownership = create_process_tree_ownership()
     try:
-        process = subprocess.Popen(
-            list(command),
-            cwd=cwd,
-            env=child_environment,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            **ownership.popen_options,
-        )
-    except OSError:
-        ownership.release()
-        raise
-    ownership.bind(process.pid)
-    assert process.stdout is not None
-    assert process.stderr is not None
-
-    streams = {
-        "stdout": (process.stdout, maximum_stdout_bytes),
-        "stderr": (process.stderr, maximum_stderr_bytes),
-    }
-    buffers = {name: bytearray() for name in streams}
-    overflows: list[str] = []
-    read_errors: list[Exception] = []
-    state_lock = threading.Lock()
-
-    def read_stream(name: str) -> None:
-        stream, limit = streams[name]
         try:
-            while True:
-                remaining = limit - len(buffers[name])
-                content = stream.read(min(_PIPE_READ_BYTES, remaining + 1))
-                if not content:
-                    return
-                if len(content) > remaining:
-                    buffers[name].extend(content[:remaining])
-                    with state_lock:
-                        overflows.append(name)
-                    _terminate_process(process, ownership)
-                    return
-                buffers[name].extend(content)
-        except (OSError, ValueError) as exc:
-            with state_lock:
-                read_errors.append(exc)
-            _terminate_process(process, ownership)
-        finally:
-            stream.close()
+            process = process_factory(
+                list(command),
+                cwd=cwd,
+                env=child_environment,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                **ownership.popen_options,
+            )
+        except OSError:
+            ownership.release()
+            raise
+        ownership.bind(process.pid)
+        assert process.stdout is not None
+        assert process.stderr is not None
 
-    readers = [
-        threading.Thread(
-            target=read_stream,
-            args=(name,),
-            name=f"literate-ai-{name}-reader",
-            daemon=True,
-        )
-        for name in streams
-    ]
-    for reader in readers:
-        reader.start()
-    timed_out = False
-    try:
-        returncode = process.wait(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        _terminate_process(process, ownership)
+        streams = {
+            "stdout": (process.stdout, maximum_stdout_bytes),
+            "stderr": (process.stderr, maximum_stderr_bytes),
+        }
+        buffers = {name: bytearray() for name in streams}
+        overflows: list[str] = []
+        read_errors: list[Exception] = []
+        state_lock = threading.Lock()
+
+        def read_stream(name: str) -> None:
+            stream, limit = streams[name]
+            try:
+                while True:
+                    remaining = limit - len(buffers[name])
+                    content = stream.read(min(_PIPE_READ_BYTES, remaining + 1))
+                    if not content:
+                        return
+                    if len(content) > remaining:
+                        buffers[name].extend(content[:remaining])
+                        with state_lock:
+                            overflows.append(name)
+                        _terminate_process(process, ownership)
+                        return
+                    buffers[name].extend(content)
+            except (OSError, ValueError) as exc:
+                with state_lock:
+                    read_errors.append(exc)
+                _terminate_process(process, ownership)
+            finally:
+                stream.close()
+
+        readers = [
+            threading.Thread(
+                target=read_stream,
+                args=(name,),
+                name=f"literate-ai-{name}-reader",
+                daemon=True,
+            )
+            for name in streams
+        ]
+        for reader in readers:
+            reader.start()
+        timed_out = False
         try:
-            returncode = process.wait(timeout=5)
+            returncode = process.wait(timeout=timeout_seconds)
         except subprocess.TimeoutExpired:
-            returncode = -1
-    finally:
-        # A completed launcher may still own helpers and inherited pipe handles.
-        # Retire its process tree before callers remove private provider state.
-        _terminate_process(process, ownership)
-        for reader in readers:
-            reader.join(timeout=5)
-        for _name, (stream, _limit) in streams.items():
-            if any(reader.is_alive() for reader in readers):
-                try:
-                    stream.close()
-                except OSError:
-                    pass
-        for reader in readers:
-            reader.join(timeout=1)
+            timed_out = True
+            _terminate_process(process, ownership)
+            try:
+                returncode = process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                returncode = -1
+        finally:
+            # A completed launcher may still own helpers and inherited pipe handles.
+            # Retire its process tree before callers remove private provider state.
+            _terminate_process(process, ownership)
+            for reader in readers:
+                reader.join(timeout=5)
+            for _name, (stream, _limit) in streams.items():
+                if any(reader.is_alive() for reader in readers):
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+            for reader in readers:
+                reader.join(timeout=1)
 
-    if timed_out:
-        ownership.release()
-        raise CodingCliError(
-            "coding_cli.timeout",
-            "coding CLI exceeded the configured execution timeout",
+        if timed_out:
+            ownership.release()
+            raise CodingCliError(
+                "coding_cli.timeout",
+                "coding CLI exceeded the configured execution timeout",
+            )
+        if overflows:
+            names = " and ".join(sorted(set(overflows)))
+            ownership.release()
+            raise CodingCliError(
+                "coding_cli.output_limit",
+                f"coding CLI exceeded the configured {names} byte limit",
+            )
+        if read_errors or any(reader.is_alive() for reader in readers):
+            ownership.release()
+            raise CodingCliError(
+                "coding_cli.execution_failed",
+                "coding CLI output streams could not be read safely",
+            )
+        result = _BoundedProcessResult(
+            returncode,
+            bytes(buffers["stdout"]),
+            bytes(buffers["stderr"]),
         )
-    if overflows:
-        names = " and ".join(sorted(set(overflows)))
-        ownership.release()
-        raise CodingCliError(
-            "coding_cli.output_limit",
-            f"coding CLI exceeded the configured {names} byte limit",
+        trace_subprocess(
+            command,
+            cwd=cwd,
+            environment=diagnostic_environment,
+            status=result.returncode,
+            stdout=result.stdout if trace_output else None,
+            stderr=result.stderr if trace_output else None,
+            started_at=_started,
         )
-    if read_errors or any(reader.is_alive() for reader in readers):
         ownership.release()
-        raise CodingCliError(
-            "coding_cli.execution_failed",
-            "coding CLI output streams could not be read safely",
-        )
-    result = _BoundedProcessResult(
-        returncode,
-        bytes(buffers["stdout"]),
-        bytes(buffers["stderr"]),
-    )
-    trace_subprocess(
-        command,
-        cwd=cwd,
-        environment=diagnostic_environment,
-        status=result.returncode,
-        stdout=result.stdout if trace_output else None,
-        stderr=result.stderr if trace_output else None,
-        started_at=_started,
-    )
-    ownership.release()
-    return result
+        return result
+    finally:
+        if selection is not None:
+            selection.require_unchanged()
 
 
 def _require_coding_cli_compatible(
@@ -4809,7 +4850,7 @@ def _require_coding_cli_compatible(
 
     if selection.name != "opencode":
         return
-    command = [selection.executable, *_OPENCODE_PREFLIGHT_COMMAND]
+    command = [_coding_cli_argv0(selection), *_OPENCODE_PREFLIGHT_COMMAND]
     credential_names = {
         key.casefold() for key in _CODING_CLI_AUTH_ENVIRONMENT["opencode"]
     }
@@ -4823,6 +4864,7 @@ def _require_coding_cli_compatible(
         try:
             completed = _run_bounded(
                 command,
+                selection=selection,
                 cwd=workspace,
                 environment=probe_environment,
                 timeout_seconds=_OPENCODE_PREFLIGHT_TIMEOUT_SECONDS,
@@ -5036,7 +5078,8 @@ def _require_opencode_v2_configuration(
     selection.require_unchanged()
     try:
         result = _run_bounded(
-            [selection.executable, "debug", "config", "--standalone"],
+            [_coding_cli_argv0(selection), "debug", "config", "--standalone"],
+            selection=selection,
             cwd=workspace,
             environment=probe_environment,
             timeout_seconds=_OPENCODE_PREFLIGHT_TIMEOUT_SECONDS,

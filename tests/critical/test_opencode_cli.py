@@ -269,6 +269,11 @@ class OpenCodeCliTests(unittest.TestCase):
                         **kwargs,
                     ):
                         env = kwargs["environment"]
+                        self.assertEqual(command[0], "opencode")
+                        self.assertEqual(
+                            kwargs["selection"].executable,
+                            str(Path(sys.executable).resolve()),
+                        )
                         workspace = Path(kwargs["cwd"])
                         calls.append((command, dict(env), workspace))
                         owned = Path(env["OPENCODE_CONFIG_DIR"])
