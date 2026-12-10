@@ -183,6 +183,8 @@ def commit_independent_repository(root, *, locked_files=None):
         git_at(root, "update-ref", "HEAD", commit.decode("ascii").strip(), "")
     else:
         git_at(root, *identity, "commit", "-qm", message)
+
+
 class NativeRepositoryFixture(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
