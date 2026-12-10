@@ -22,6 +22,7 @@ from literate_ai.adapters.project_tracker import (
 from literate_ai.application.roadmap_dependencies import (
     RoadmapDependencyError,
     validate_roadmap_dependencies,
+    visible_roadmap,
 )
 from literate_ai.contracts.identity import canonical_identity
 
@@ -36,7 +37,7 @@ _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?")
 _REMOTE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _GOAL_ID = re.compile(r"[A-Z][A-Z0-9-]*-[0-9]+")
 _ROADMAP_HEADING = re.compile(
-    r"^### \[(?P<state>[ x])\] (?P<id>[A-Z][A-Z0-9-]*-[0-9]+)\b",
+    r"^### \[(?P<state>[ x~])\] (?P<id>[A-Z][A-Z0-9-]{2,63})(?=\s|$)",
     re.MULTILINE,
 )
 _RELEASE_TARGET = re.compile(
@@ -107,15 +108,22 @@ def _roadmap_release_goals(
     except RoadmapDependencyError as exc:
         raise ReleaseContributionsError(exc.code, exc.message) from exc
     sections: dict[str, tuple[bool, str | None]] = {}
-    headings = list(_ROADMAP_HEADING.finditer(roadmap))
+    duplicates: set[str] = set()
+    visible = visible_roadmap(roadmap)
+    headings = list(_ROADMAP_HEADING.finditer(visible))
     for index, heading in enumerate(headings):
-        end = headings[index + 1].start() if index + 1 < len(headings) else len(roadmap)
-        body = roadmap[heading.end() : end]
+        goal_id = heading.group("id")
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(visible)
+        body = visible[heading.end() : end]
         target_match = _RELEASE_TARGET.search(body)
-        sections[heading.group("id")] = (
+        parsed = (
             heading.group("state") == "x",
             None if target_match is None else target_match.group("target").strip(),
         )
+        if goal_id in sections:
+            duplicates.add(goal_id)
+            continue
+        sections[goal_id] = parsed
     entries = releases.get(release)
     if not isinstance(entries, list) or not entries:
         raise ReleaseContributionsError(
@@ -139,6 +147,12 @@ def _roadmap_release_goals(
         section = sections.get(goal)
         if section is None:
             invalid.append({"id": goal, "reason": "goal-missing-from-roadmap"})
+            continue
+        if goal in duplicates:
+            invalid.append({"id": goal, "reason": "duplicate-visible-goal"})
+            normalized.append(
+                {"id": goal, "disposition": disposition, "complete": False}
+            )
             continue
         complete, target = section
         if disposition == "include":

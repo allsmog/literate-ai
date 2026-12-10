@@ -247,7 +247,59 @@ class ReleaseContributionsTests(unittest.TestCase):
                 },
             )
             require_release_contributions_ready(result)
-            self.assertTrue(result["ready"])
+
+    def test_fenced_and_commented_examples_cannot_complete_an_open_goal(self) -> None:
+        visible = (
+            "### [ ] TASK-123 — Open\n\n"
+            "- **Release target:** 1.4.0\n"
+            "- **Implementation:**\n"
+            "  - [ ] still open\n"
+        )
+        hidden = (
+            "### [x] TASK-123 — Example\n\n"
+            "- **Release target:** 1.4.0\n"
+            "- **Implementation:**\n"
+            "  - [x] done\n"
+        )
+        for wrapper in (
+            f"\n```markdown\n{hidden}```\n",
+            f"\n<!--\n{hidden}-->\n",
+        ):
+            with (
+                self.subTest(wrapper=wrapper[:12]),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                root = self.repository(Path(temporary))
+                result = self.roadmap_sweep(
+                    root,
+                    roadmap=visible + wrapper,
+                    releases={"1.4.0": [{"id": "TASK-123"}]},
+                    release="1.4.0",
+                )
+                self.assertEqual(result["roadmap_goals"]["open"], ["TASK-123"])
+                self.assertFalse(result["roadmap_goals"]["ready"])
+                self.assertEqual(result["roadmap_goals"]["invalid"], [])
+
+    def test_duplicate_visible_goal_identifiers_fail_the_release_gate(self) -> None:
+        roadmap = (
+            "### [ ] TASK-123 — Open\n\n"
+            "- **Release target:** 1.4.0\n\n"
+            "### [x] TASK-123 — Second\n\n"
+            "- **Release target:** 1.4.0\n"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self.repository(Path(temporary))
+            result = self.roadmap_sweep(
+                root,
+                roadmap=roadmap,
+                releases={"1.4.0": [{"id": "TASK-123"}]},
+                release="1.4.0",
+            )
+            self.assertEqual(
+                result["roadmap_goals"]["invalid"],
+                [{"id": "TASK-123", "reason": "duplicate-visible-goal"}],
+            )
+            self.assertFalse(result["roadmap_goals"]["ready"])
 
     def test_merged_topic_worktree_is_resolved_from_a_secondary_checkout(self):
         with tempfile.TemporaryDirectory() as temporary:

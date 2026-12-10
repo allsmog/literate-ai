@@ -71,6 +71,16 @@ def _visible(content: str) -> str:
     return "\n".join(lines)
 
 
+def visible_roadmap(content: str) -> str:
+    """Return roadmap text with fenced examples and comments removed.
+
+    Release-goal headings, targets, and checklist guards share this view with
+    dependency validation so an example cannot satisfy or hide a real goal.
+    """
+
+    return _visible(content)
+
+
 def validate_roadmap_dependencies(
     content: str, manifest: Mapping[str, object] | None = None
 ) -> None:

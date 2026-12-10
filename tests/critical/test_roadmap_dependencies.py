@@ -19,6 +19,7 @@ from literate_ai.application.roadmap_dependencies import (
     validate_roadmap_dependencies,
 )
 from literate_ai.application.roadmap_work import (
+    RoadmapWorkError,
     RoadmapWorkRecord,
     close_work,
     record_work,
@@ -146,6 +147,102 @@ class RoadmapDependencyTests(unittest.TestCase):
                 for i in range(1201)
             )
         )
+
+    def test_close_ignores_examples_subheadings_and_identifier_prefixes(self):
+        open_item = (
+            "### [ ] TASK-123 — Work\n\n"
+            "- **Implementation:**\n"
+            "  - [x] implement\n"
+            "#### Notes\n"
+            "  - [x] evidence\n"
+            "- **Evidence:**\n"
+            "  - [x] qualify\n"
+        )
+        prefix = (
+            "### [ ] TASK-123-EXTRA — Other\n\n- **Implementation:**\n  - [ ] open\n"
+        )
+        example = (
+            "```markdown\n"
+            "### [x] TASK-123 — Example\n"
+            "  - [ ] not a real obligation\n"
+            "```\n"
+        )
+        closed = close_work(open_item + example, "TASK-123")
+        self.assertTrue(closed.startswith("### [x] TASK-123 — Work\n"))
+        self.assertIn(
+            "### [ ] TASK-123-EXTRA", close_work(prefix + open_item, "TASK-123")
+        )
+        with self.assertRaises(RoadmapWorkError) as caught:
+            close_work(
+                "### [ ] TASK-123 — Work\n\n#### Notes\n  - [ ] still open\n",
+                "TASK-123",
+            )
+        self.assertEqual(caught.exception.code, "roadmap_work.incomplete")
+        recorded = record_work(
+            example,
+            RoadmapWorkRecord(
+                "TASK-123",
+                "work",
+                "P0",
+                "framework",
+                "direction",
+                "conclusion",
+                (),
+                ("implement",),
+                ("qualify",),
+            ),
+        )
+        self.assertEqual(recorded.count("### [ ] TASK-123 — work"), 1)
+
+    def test_public_close_then_sweep_keeps_an_open_sibling(self):
+        content = (
+            "### [ ] TASK-123 — Work\n\n"
+            "- **Release target:** 1.4.0\n"
+            "- **Implementation:**\n"
+            "  - [x] implement\n"
+            "- **Evidence:**\n"
+            "  - [x] qualify\n\n"
+            "### [ ] TASK-456 — Sibling\n\n"
+            "- **Release target:** 1.4.0\n"
+            "- **Implementation:**\n"
+            "  - [ ] still open\n"
+            "- **Evidence:**\n"
+            "  - [ ] qualify\n"
+            "```markdown\n"
+            "### [x] TASK-123 — Example\n"
+            "- **Release target:** 1.4.0\n"
+            "```\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _, target = self.project(root, content)
+            manifest = json.loads(
+                (root / "docs/roadmap/goals.json").read_text(encoding="utf-8")
+            )
+            manifest["releases"] = {
+                "1.4.0": [{"id": "TASK-123"}, {"id": "TASK-456"}]
+            }
+            (root / "docs/roadmap/goals.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+            args = SimpleNamespace(
+                project=str(root), work_command="close", work_id="TASK-123"
+            )
+            with patch(
+                "literate_ai.cli.work.ProjectConfigurationStore.discover",
+                return_value=SimpleNamespace(root=root),
+            ):
+                result, status = work_from_args(args)
+            self.assertEqual(status, 0)
+            self.assertTrue(result["changed"])
+            goals = _roadmap_release_goals(
+                root, release="1.4.0", manifest_path="docs/roadmap/goals.json"
+            )
+            self.assertEqual(goals["open"], ["TASK-456"])
+            self.assertFalse(goals["ready"])
+            text = target.read_text(encoding="utf-8")
+            self.assertIn("### [x] TASK-123 — Work", text)
+            self.assertIn("### [ ] TASK-456 — Sibling", text)
 
     def test_record_and_close_do_not_return_cyclic_proposals(self):
         record = RoadmapWorkRecord(
