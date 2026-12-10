@@ -14,11 +14,12 @@ report failures/skips; do not invent Git cleanup or merge without the operator.
 ## Start of cycle
 
 Resolve the owning repository's placement with
-`litai project worktree location <checkout>` before creating a worktree. Create it
-below the returned ignored `.worktrees/` root using a short name. Do not create
-sibling worktrees or place them in
-external temporary directories. Parent contribution checkouts still follow
-`record-user-directed-work` and belong under `parents/<id>/`.
+`litai project worktree location <checkout>` or allocate directly with
+`litai project worktree create <checkout> --purpose NAME --ref REF` before
+creating a worktree. Create linked worktrees only below the returned ignored
+`.worktrees/` root using a short portable name. Do not create sibling worktrees
+or place them in external temporary directories. Parent contribution checkouts
+still follow `record-user-directed-work` and belong under `parents/<id>/`.
 
 Prefer semantically relevant existing issues and green reviews over duplicate
 work. Inspect open tracker items as well as reviews, unmerged local and remote
@@ -41,10 +42,13 @@ prove ancestry or patch equivalence, or bind it to a reviewed tracker dispositio
 Dirty, prunable, or otherwise abandoned worktrees remain explicit blockers until
 their owner resolves them or records a supported disposition.
 
-Before removing an operator-authorized redundant checkout, verify its tracked
-and untracked state, inspect ignored files for evidence or unique work, and prove
-its commits remain reachable in the owning repository. Preserve unique state
-inside that repository before removal. A separate clone also needs its refs,
-stashes, and local Git history checked; a clean checkout alone is insufficient.
+Before removing an operator-authorized redundant checkout, run the audited
+migration workflow (`litai project worktree discover`, `migrate`, `dispose`,
+`authorize`, `retire`, and `report`) using a journal outside captured source and
+Git metadata. Verify tracked, staged, untracked, ignored, lock, activity,
+submodule, and commit ancestry/patch-equivalence state; preserve or land every
+useful item before non-force Git-aware removal. A separate clone also needs its
+refs, stashes, and local Git history checked through its own reviewed clone
+disposition; linked-worktree migration reports it without deleting it.
 
 A local pass is not a substitute for this survey.
