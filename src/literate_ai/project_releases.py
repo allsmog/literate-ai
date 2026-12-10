@@ -2112,8 +2112,26 @@ def backport_commits(
         created = True
 
     picked: list[dict[str, object]] = []
-    with tempfile.TemporaryDirectory(prefix="litai-backport-") as tmp:
-        worktree = Path(tmp) / "worktree"
+    from literate_ai.adapters.project_worktrees import (
+        ProjectWorktreeError,
+        ensure_worktree_root_excluded,
+        reserve_project_worktree,
+    )
+
+    try:
+        reservation_cm = reserve_project_worktree(
+            root,
+            purpose=f"release-backport-{to_branch}",
+            branch_or_revision=to_branch,
+        )
+    except ProjectWorktreeError as exc:
+        raise ProjectReleaseError(
+            "release.worktree_placement_failed",
+            f"could not reserve project-scoped backport worktree: {exc}",
+        ) from exc
+    with reservation_cm as reservation:
+        ensure_worktree_root_excluded(reservation.location)
+        worktree = reservation.path
         _git(root, "worktree", "add", str(worktree), to_branch)
         try:
             for original in resolved_commits:
@@ -5150,8 +5168,26 @@ def _advance_default_branch_after_publish(
     try:
         _git(root, "fetch", policy.remote, policy.default_branch)
         remote_ref = f"{policy.remote}/{policy.default_branch}"
-        with tempfile.TemporaryDirectory(prefix="litai-advance-default-") as tmp:
-            worktree = Path(tmp) / "worktree"
+        from literate_ai.adapters.project_worktrees import (
+            ProjectWorktreeError,
+            ensure_worktree_root_excluded,
+            reserve_project_worktree,
+        )
+
+        try:
+            reservation_cm = reserve_project_worktree(
+                root,
+                purpose=f"release-advance-{policy.default_branch}",
+                branch_or_revision=remote_ref,
+            )
+        except ProjectWorktreeError as exc:
+            raise ProjectReleaseError(
+                "release.worktree_placement_failed",
+                f"could not reserve project-scoped advance worktree: {exc}",
+            ) from exc
+        with reservation_cm as reservation:
+            ensure_worktree_root_excluded(reservation.location)
+            worktree = reservation.path
             _git(root, "worktree", "add", "--detach", str(worktree), remote_ref)
             try:
                 current_default = current_release_version(worktree, policy)

@@ -2217,7 +2217,7 @@ def _parser() -> JsonArgumentParser:
     project_peer_work.add_argument("--authorize-delete", action="store_true")
     project_worktree = project_commands.add_parser(
         "worktree",
-        help="resolve worktree placement or discover ownership without mutation",
+        help="manage canonical .worktrees/ placement and audited legacy retirement",
     )
     project_worktree_commands = project_worktree.add_subparsers(
         dest="worktree_action",
@@ -2237,6 +2237,90 @@ def _parser() -> JsonArgumentParser:
         default=256,
         help="maximum immediate parent entries to inspect (1–4096; default 256)",
     )
+    project_worktree_create = project_worktree_commands.add_parser(
+        "create",
+        help="create a linked Git worktree under the canonical .worktrees/ root",
+    )
+    project_worktree_create.add_argument("path", nargs="?", default=".")
+    project_worktree_create.add_argument("--purpose", required=True)
+    project_worktree_create.add_argument("--ref", required=True)
+    project_worktree_create.add_argument("--branch")
+    project_worktree_create.add_argument("--detach", action="store_true")
+    project_worktree_enforce = project_worktree_commands.add_parser(
+        "enforce-placement",
+        help="fail closed if legacy or unregistered peer-directory worktrees exist",
+    )
+    project_worktree_enforce.add_argument("path", nargs="?", default=".")
+    project_worktree_enforce.add_argument(
+        "--maximum-peer-entries",
+        type=int,
+        default=256,
+    )
+    project_worktree_audit = project_worktree_commands.add_parser(
+        "audit",
+        help="run a bounded, filter-free semantic audit of one registered worktree",
+    )
+    project_worktree_audit.add_argument("path", nargs="?", default=".")
+    project_worktree_audit.add_argument("--checkout", required=True)
+    project_worktree_audit.add_argument("--target-branch")
+    project_worktree_audit.add_argument("--journal-root")
+    project_worktree_migrate = project_worktree_commands.add_parser(
+        "migrate",
+        help="discover and audit legacy worktrees into a resumable migration journal",
+    )
+    project_worktree_migrate.add_argument("path", nargs="?", default=".")
+    project_worktree_migrate.add_argument("--journal-root", required=True)
+    project_worktree_migrate.add_argument("--target-branch")
+    project_worktree_migrate.add_argument(
+        "--maximum-peer-entries",
+        type=int,
+        default=256,
+    )
+    project_worktree_migrate.add_argument(
+        "--include-project-worktrees",
+        action="store_true",
+    )
+    project_worktree_dispose = project_worktree_commands.add_parser(
+        "dispose",
+        help="record a reviewed, digest-bound disposition for one audited worktree",
+    )
+    project_worktree_dispose.add_argument("path", nargs="?", default=".")
+    project_worktree_dispose.add_argument("--checkout", required=True)
+    project_worktree_dispose.add_argument("--journal-root", required=True)
+    project_worktree_dispose.add_argument(
+        "--decision", required=True, choices=("retire", "defer", "keep")
+    )
+    project_worktree_dispose.add_argument("--reviewer", required=True)
+    project_worktree_dispose.add_argument("--rationale", required=True)
+    project_worktree_dispose.add_argument("--dispositions-file")
+    project_worktree_dispose.add_argument("--retention-root")
+    project_worktree_dispose.add_argument("--target-branch")
+    project_worktree_authorize = project_worktree_commands.add_parser(
+        "authorize",
+        help="authorize removal bound to exact audit and disposition identities",
+    )
+    project_worktree_authorize.add_argument("path", nargs="?", default=".")
+    project_worktree_authorize.add_argument("--checkout", required=True)
+    project_worktree_authorize.add_argument("--journal-root", required=True)
+    project_worktree_authorize.add_argument("--actor", required=True)
+    project_worktree_authorize.add_argument("--reason", required=True)
+    project_worktree_authorize.add_argument("--audit-identity", required=True)
+    project_worktree_authorize.add_argument("--disposition-identity", required=True)
+    project_worktree_retire = project_worktree_commands.add_parser(
+        "retire",
+        help="revalidate and remove one explicitly authorized worktree without --force",
+    )
+    project_worktree_retire.add_argument("path", nargs="?", default=".")
+    project_worktree_retire.add_argument("--checkout", required=True)
+    project_worktree_retire.add_argument("--journal-root", required=True)
+    project_worktree_report = project_worktree_commands.add_parser(
+        "report",
+        help="export a redacted per-worktree migration report from the journal",
+    )
+    project_worktree_report.add_argument("path", nargs="?", default=".")
+    project_worktree_report.add_argument("--journal-root", required=True)
+    project_worktree_report.add_argument("--no-redact", action="store_true")
+    project_worktree_report.add_argument("--output")
     project_tracker = project_commands.add_parser(
         "tracker",
         help="classify the issue tracker from Git remotes and name gh or glab",

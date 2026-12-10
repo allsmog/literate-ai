@@ -104,6 +104,14 @@ litai project tracker inspect
 litai project peer-work
 litai project worktree location
 litai project worktree discover
+litai project worktree create
+litai project worktree enforce-placement
+litai project worktree audit
+litai project worktree migrate
+litai project worktree dispose
+litai project worktree authorize
+litai project worktree retire
+litai project worktree report
 litai project parent checkout
 litai project ci-plan
 litai project guidance
@@ -568,6 +576,14 @@ root-integration acceptance still remain.
 | `project peer-work gc [--apply --authorize-delete]` | Plan safe local branch/worktree collection by default; apply only after exact-marker, PR, ancestry, protected-branch, and cleanliness checks pass. |
 | `project worktree location [PATH]` | Resolve the canonical repository-owned `.worktrees/` root from exact Git common-directory and registered-checkout custody. |
 | `project worktree discover [PATH] [--maximum-peer-entries N]` | Read-only classification of registered checkouts and immediate canonical-checkout peers using actual Git common-directory ownership. Defaults to 256 peer entries, with a hard ceiling of 4096 and one bounded observation deadline. Distinguishes independent repositories, external registrations, missing checkouts, and contradictory or unverifiable custody. Refuses observation drift; does not audit source/history/processes, authorize retirement, create directories, move checkouts, prune registration, or delete data. |
+| `project worktree create [PATH] --purpose NAME --ref REF [--branch NEW_BRANCH] [--detach]` | Atomically reserve and create a linked Git worktree strictly beneath the canonical `.worktrees/` root, ensuring `/.worktrees/` is excluded via `.git/info/exclude` without using temporary or peer directories. |
+| `project worktree enforce-placement [PATH] [--maximum-peer-entries N]` | Fail closed when legacy or unregistered peer-directory worktrees exist outside the canonical `.worktrees/` placement policy. |
+| `project worktree audit [PATH] --checkout DIR [--target-branch BRANCH] [--journal-root DIR]` | Perform a bounded, filter-free, double-observed semantic audit of one registered worktree (commits, ancestry/patch equivalence, staged/modified/untracked/ignored files, submodules, nested repos, locks, and active process/session custody). Grants no retirement authority. |
+| `project worktree migrate [PATH] --journal-root DIR [--target-branch BRANCH] [--maximum-peer-entries N] [--include-project-worktrees]` | Discover and audit legacy worktrees into a private, immutable, resumable journal strictly outside captured source trees and Git metadata without removing any directory. |
+| `project worktree dispose [PATH] --checkout DIR --journal-root DIR --decision retire\|defer\|keep --reviewer NAME --rationale TEXT [--dispositions-file FILE] [--retention-root DIR] [--target-branch BRANCH]` | Record a reviewed, digest-bound terminal disposition for one audited worktree. Verifies landed commits/files, copies retained items with SHA-256 verification outside the retiring worktree, and rejects trivial age/name-only rationales. Never retires independent clones or blocked worktrees. |
+| `project worktree authorize [PATH] --checkout DIR --journal-root DIR --actor NAME --reason TEXT --audit-identity SHA256 --disposition-identity SHA256` | Bind explicit operator removal authorization to exact audited and dispositioned identities. |
+| `project worktree retire [PATH] --checkout DIR --journal-root DIR` | Freshly revalidate the authorized worktree (refusing any concurrent drift, new lock, active process, or missing retained custody), perform non-force `git worktree remove`, verify post-removal absence and retained custody, and record the terminal outcome. Idempotent on resume. |
+| `project worktree report [PATH] --journal-root DIR [--no-redact] [--output FILE]` | Export a redacted (by default) per-worktree migration report summarizing removed, kept, deferred, pending, refused, failed, and report-only candidates and proving every removed worktree was revalidated with all useful state accounted for. |
 | `project parent checkout URL[#REVISION] [--project PATH] [--repository-fetch-*-seconds N]` | Clone or update a parent under `parents/<id>/` with submodules and Git LFS under the shared progress-aware Git deadline policy. Not lineage resolution. |
 | `project ci-plan [PATH] [--mode shard\|impact\|compose]` | Detect test frameworks and emit a fail-closed shard and impact-selection plan. Unavailable mechanisms are named; missing impact maps select the full suite. |
 | `project source-intelligence sync [PATH] [--binary COMMAND]` | Synchronize and verify the bounded project-local artifact for an explicitly configured external provider. |

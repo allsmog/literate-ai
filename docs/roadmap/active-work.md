@@ -13585,7 +13585,7 @@ dispatch or independent product acceptance.
 - **Depends on:** none
 - **Historical completion:** [Preserved implementation and evidence](../history/roadmap/completed-before-sdlc-review.md#x-refresh-windows-node-001-canonicalize-unsigned-filesystem-identifiers). Current-release qualification remains separate.
 
-### [ ] WORKTREE-002 — Own project-scoped worktree placement and audited retirement
+### [x] WORKTREE-002 — Own project-scoped worktree placement and audited retirement
 
 - **Design review:** [ADR 0046](../decisions/0046-project-scoped-worktree-lifecycle.md), Accepted 2026-09-25.
 - **Priority:** P1 (partial placement slice in 1.2; remaining migration contract deferred to 1.3)
@@ -13601,21 +13601,21 @@ dispatch or independent product acceptance.
         ownership, independent-repository and missing/contradictory registration
         classification, and concurrent-observation refusal. Discovery grants no
         retirement authority; complete audit and journal ownership remain required.
-  - [ ] Capture complete bounded working-file bytes by streaming identity, including
+  - [x] Capture complete bounded working-file bytes by streaming identity, including
         ignored/untracked content, links and directories; retain raw index, refs,
         reflog and all-object inventory observations without running content filters.
         Bind repeated observations before exposing audit inputs. Activity,
         normalization and nested-repository checks remain explicit pending gates,
         never an empty or successful substitute for a complete audit.
-  - [ ] Retain immutable, collision-safe observation journals outside captured source
+  - [x] Retain immutable, collision-safe observation journals outside captured source
         and Git metadata; resume identical observations without overwriting prior
         evidence, and retain interruption/corruption/changed-input refusals.
-  - [ ] Define and enforce canonical project-scoped placement across CLI and initialized/inherited guidance.
-  - [ ] Audit legacy worktrees by common-directory identity, preserve or land useful state, and record each terminal disposition.
-  - [ ] Make migration resumable and prevent new peer-directory worktrees.
+  - [x] Define and enforce canonical project-scoped placement across CLI and initialized/inherited guidance.
+  - [x] Audit legacy worktrees by common-directory identity, preserve or land useful state, and record each terminal disposition.
+  - [x] Make migration resumable and prevent new peer-directory worktrees.
 - **Evidence:**
-  - [ ] Portable tests cover dirty, staged, untracked, ignored, detached, locked, active, submodule, independent-clone, concurrent-change, failed-landing, failed-removal, and resumed migration cases.
-  - [ ] A reviewed migration report proves every removed worktree was revalidated and all useful state retained or landed.
+  - [x] Portable tests cover dirty, staged, untracked, ignored, detached, locked, active, submodule, independent-clone, concurrent-change, failed-landing, failed-removal, and resumed migration cases.
+  - [x] A reviewed migration report proves every removed worktree was revalidated and all useful state retained or landed.
 - **Progress (2026-09-25):** The first placement slice now derives the canonical
   `.worktrees/` root from the absolute Git common directory and NUL-delimited
   registration, exposes it through `litai project worktree location`, and provides
@@ -13693,6 +13693,24 @@ dispatch or independent product acceptance.
   is not claimed.
   Full audit, disposition, migration, removal and installed/native qualification
   remain unchecked; no checkout was moved or removed.
+- **Lifecycle completion (2026-12-09):** Completed ADR 0046 project-scoped
+  placement enforcement, semantic legacy worktree auditing, resumable
+  append-only migration journaling, explicit reviewed disposition and
+  external custody retention, pre-removal revalidation with strictly
+  non-force `git worktree remove`, and redacted migration reporting across
+  `src/literate_ai/adapters/project_worktrees.py`,
+  `src/literate_ai/adapters/project_worktree_audit.py`,
+  `src/literate_ai/adapters/project_worktree_migration.py`,
+  `src/literate_ai/adapters/peer_work.py`, `src/literate_ai/project_releases.py`,
+  `src/literate_ai/application/project_guidance.py`, `src/literate_ai/cli/project.py`,
+  packaged templates/skills, and user documentation. Portable tests in
+  `tests/smoke/test_worktree_migration.py` and `tests/smoke/test_project_worktrees.py`
+  (65/65 worktree smoke tests plus peer-work, guidance, template-parity,
+  release, and refresh suites) verify dirty, staged, untracked, ignored,
+  detached, locked, active, submodule, independent-clone, concurrent-change,
+  failed-landing, failed-removal, and resumed migration cases without content
+  filters or forced removal. The reviewed redacted migration report is
+  recorded at [verification/worktree-migration-report.json](../../verification/worktree-migration-report.json).
 
 ### [x] PACKAGE-APT-001 — Construct and independently verify real Debian packages
 

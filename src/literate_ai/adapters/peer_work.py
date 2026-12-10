@@ -93,7 +93,11 @@ def survey_peer_work(
     root = Path(str(inspect["git_root"]))
     current = _current_checkout(root)
     default_branch = _default_branch(root)
-    worktrees = _list_worktrees(root)
+    placements, worktree_inventory = _worktree_placement_inventory(root)
+    worktrees = tuple(
+        {**item, "placement": placements.get(item["path"], "unknown")}
+        for item in _list_worktrees(root)
+    )
     branches = _list_local_branches(root)
     runner = run_command or _run_text
     project = discover_project(path)
@@ -144,6 +148,8 @@ def survey_peer_work(
         "review_status": list(inspect.get("review_status") or ()),
         "issue_status": list(inspect.get("issue_status") or ()),
     }
+    if worktree_inventory is not None:
+        result["worktree_inventory"] = worktree_inventory
     result["identity"] = canonical_identity(result).uri
     return result
 
@@ -376,6 +382,29 @@ def _default_branch(root: Path) -> str:
     return "main"
 
 
+def _worktree_placement_inventory(
+    root: Path,
+) -> tuple[dict[str, str], dict[str, Any] | None]:
+    """Read project-scoped worktree placement classifications without mutation."""
+
+    from literate_ai.adapters.project_worktree_discovery import (
+        discover_project_worktrees,
+    )
+    from literate_ai.adapters.project_worktrees import ProjectWorktreeError
+
+    try:
+        discovered = discover_project_worktrees(root)
+    except ProjectWorktreeError:
+        return {}, None
+    placements = {
+        str(entry.path.resolve()): entry.classification for entry in discovered.entries
+    }
+    return placements, {
+        **discovered.to_dict(),
+        "discovery_identity": discovered.identity.uri,
+    }
+
+
 def _list_worktrees(root: Path) -> tuple[dict[str, str], ...]:
     completed = _git(root, "worktree", "list", "--porcelain")
     if completed.returncode:
@@ -576,6 +605,7 @@ def garbage_collect_peer_work(
     minimum_age_days = _minimum_age_days(repository_policy)
     current = _current_checkout(root)
     default = _default_branch(root)
+    placements, _ = _worktree_placement_inventory(root)
     worktrees = _list_worktrees(root)
     reviews = _list_reviews(root, inspect, run_command or _run_text)
     open_heads = {item["head"] for item in reviews}
@@ -603,6 +633,12 @@ def garbage_collect_peer_work(
         attached = [item for item in worktrees if item.get("branch") == branch]
         if any(item.get("status") != "clean" for item in attached):
             reasons.append("dirty-worktree")
+        if any(
+            Path(item["path"]).resolve() != Path(current["path"]).resolve()
+            and placements.get(item["path"]) != "project-worktree"
+            for item in attached
+        ):
+            reasons.append("legacy-peer-worktree-requires-migration")
         if repository_dirty and "dirty-worktree" not in reasons:
             reasons.append("dirty-state")
         age = now - marker.timestamp
@@ -867,7 +903,15 @@ def _gc_revalidation_reasons(
         reasons.append("protected-branch")
     if _git(root, "merge-base", "--is-ancestor", marker.head, default).returncode:
         reasons.append("branch-not-merged")
+    placements, _ = _worktree_placement_inventory(root)
     worktrees = _list_worktrees(root)
+    attached = [item for item in worktrees if item.get("branch") == branch]
+    if any(
+        Path(item["path"]).resolve() != Path(current["path"]).resolve()
+        and placements.get(item["path"]) != "project-worktree"
+        for item in attached
+    ):
+        reasons.append("legacy-peer-worktree-requires-migration")
     if any(item.get("status") != "clean" for item in worktrees):
         reasons.append("dirty-state")
     age = now - marker.timestamp

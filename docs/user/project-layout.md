@@ -113,6 +113,21 @@ or claim a passing run.
 The manifest's `source_intelligence` object is configuration authority. Default
 init selects provider `none` with every stage `off`.
 
+## Canonical worktree placement
+
+Linked Git worktrees belong beneath the ignored `<canonical-checkout>/.worktrees/`
+directory derived from the repository's absolute Git common directory (ADR 0046).
+Operators can locate both the canonical checkout and its `.worktrees/` root from
+either the canonical checkout or any linked worktree with
+`litai project worktree location`, allocate a new linked worktree with
+`litai project worktree create`, and inventory registered worktrees and sibling
+directories with `litai project worktree discover`. Parent contribution checkouts
+remain under `parents/<id>/` and are not treated as disposable worktrees. Legacy
+peer-directory worktrees are audited, dispositioned, and retired through the
+resumable `litai project worktree migrate`, `dispose`, `authorize`, `retire`, and
+`report` workflow rather than branch garbage collection or sibling directory
+sweeps.
+
 ## Framework origin and project updates
 
 `litai init` creates and validates the canonical scaffold, initial Component locks,

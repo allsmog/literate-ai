@@ -236,11 +236,25 @@ def project_guidance(path: Path, *, operation: str) -> dict[str, object]:
         skips.extend(tracker_skips)
 
     if operation == "develop":
-        requirements.append(
-            _requirement(
-                "development-posture",
-                "Use the "
-                f"{definition.agent_development_workflow} verification posture.",
+        requirements.extend(
+            (
+                _requirement(
+                    "development-posture",
+                    "Use the "
+                    f"{definition.agent_development_workflow} verification posture.",
+                ),
+                _requirement(
+                    "worktree-placement",
+                    "Create linked worktrees only beneath the canonical .worktrees/ "
+                    "root resolved by `litai project worktree location`; do not "
+                    "create top-level peer worktrees.",
+                ),
+            )
+        )
+        argv.append(
+            _command(
+                "worktree-location",
+                ("litai", "project", "worktree", "location"),
             )
         )
     elif operation == "land":
@@ -333,14 +347,29 @@ def project_guidance(path: Path, *, operation: str) -> dict[str, object]:
             )
     elif operation == "gc":
         configuration["branch_gc_minimum_age_days"] = policy.branch_gc_minimum_age_days
-        requirements.append(
-            _requirement(
-                "minimum-age",
-                "Collect only branches at least "
-                f"{policy.branch_gc_minimum_age_days} days old.",
+        requirements.extend(
+            (
+                _requirement(
+                    "minimum-age",
+                    "Collect only branches at least "
+                    f"{policy.branch_gc_minimum_age_days} days old.",
+                ),
+                _requirement(
+                    "legacy-worktree-migration",
+                    "Audit and retire legacy peer-directory worktrees via "
+                    "`litai project worktree`, not branch garbage collection.",
+                ),
             )
         )
-        argv.append(_command("gc-plan", ("litai", "project", "peer-work", "gc")))
+        argv.extend(
+            (
+                _command("gc-plan", ("litai", "project", "peer-work", "gc")),
+                _command(
+                    "worktree-discover",
+                    ("litai", "project", "worktree", "discover"),
+                ),
+            )
+        )
     else:
         requirements.append(
             _requirement(
