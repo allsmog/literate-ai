@@ -117,6 +117,7 @@ litai project worktree retire
 litai project worktree report
 litai project parent checkout
 litai project ci-plan
+litai project ci verify
 litai project guidance
 litai project mac-contract
 litai project adopt-original
@@ -563,6 +564,7 @@ root-integration acceptance still remain.
 | `onboard create PATH [--from URL[#REVISION]] [--refine REQUEST] [--apply --acknowledge] [--expect-plan SHA256]` | Plan creation without writes, then revalidate and call the existing init mutator only after explicit acknowledgement. |
 | `onboard adopt PATH [--profile native\|convert] [--default-branch BRANCH] [--provider-delegate cursor] [--apply --acknowledge] [--expect-plan SHA256]` | Default native adoption creates a contained `litai/` profile, shows every external integration file before acknowledgement (none unless `--provider-delegate cursor` is chosen), preserves native source/build/CI in place, and establishes no build qualification. Explicit `--profile convert` quarantines existing root entries, installs root framework catalogs, and relocates retained source under `components/legacy-project-wrapper/implementation/` at `wrapped`; conversion-only options include `--from`, `--root-plan` and `--run-baseline`. |
 | `onboard remove PATH [--source COMMIT --only PATH ...] [--apply --acknowledge] [--expect-plan SHA256]` | Plan or stage removal of unchanged owned files from a committed minimal native profile without committing; preserves customized files, untracked files, unrelated staging and runtime caches, and lists any selected external delegate before acknowledgement. |
+| `project ci verify [PATH] --pr NUMBER` | Read the accepted base policy's configured native GitHub Actions jobs for an open same-repository PR. Refuse missing, skipped, failed, ambiguous or stale results; start no jobs and grant no merge or release authority. See [native adoption](getting-started.md). |
 | `init [PATH] [--from URL[#REVISION]] [--repository-fetch-total-seconds N] [--repository-fetch-no-progress-seconds N] [--repository-fetch-connect-seconds N]` | Create a canonical project, optionally inheriting a complete repository ancestor DAG under an explicit bounded fetch policy. |
 | `graph [--format text\|json\|mermaid\|dot\|svg] [--output PATH] [--kind KIND] [--provenance PROJECT] [--ownership local\|inherited] [--inheritance inheritable\|private] [--edge-kind KIND]` | Solve effective repository/catalog authority, reject cycles, filter a closed view, and export the provenance DAG. Repeat kind, provenance, and edge-kind filters for unions. |
 | `update [PATH] [--apply] [--adopt-added] [--take-upstream PATH] [--keep-local PATH] [--repository-fetch-*-seconds N]` | Plan or safely apply inherited-catalog and framework-scaffold changes while preserving local authority and reporting the selected bounded fetch policy. Repeat resolution flags only for explicitly reviewed inherited-catalog paths. |
