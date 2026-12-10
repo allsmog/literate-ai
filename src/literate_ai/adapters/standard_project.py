@@ -59,6 +59,10 @@ from literate_ai.adapters.generation_preparation import (
     LockedComponentModelSelectionAdapter,
     LockedComponentNodePreparationAdapter,
 )
+from literate_ai.adapters.javascript_syntax_driver import (
+    chunked_python_driver,
+    standalone_syntax_source,
+)
 from literate_ai.adapters.lifecycle.cpp_acceptance import cpp_compile_driver_source
 from literate_ai.adapters.lifecycle.standard_bazel import (
     StandardBazelLifecyclePorts,
@@ -113,7 +117,10 @@ from literate_ai.adapters.models import (
 from literate_ai.adapters.models.coding_cli import (
     DEFAULT_MAXIMUM_GENERATION_CLI_STDERR_BYTES,
 )
-from literate_ai.adapters.multi_entrypoint_build import standalone_driver_source
+from literate_ai.adapters.multi_entrypoint_build import (
+    standalone_driver_payload,
+    standalone_driver_source,
+)
 from literate_ai.adapters.native_cpp_build import compiler_driver_source
 from literate_ai.adapters.registered_generation import register_source_generator
 from literate_ai.adapters.shared_cache_config import BoundSharedCache
@@ -532,7 +539,7 @@ class StandardAcceptedSourceContinuationError(RuntimeError):
         super().__init__(message)
 
 
-_STANDARD_BUILD_DRIVER = compiler_driver_source(
+_STANDARD_BUILD_BODY = (
     "import base64,json,os,pathlib,shutil,subprocess,sys,zlib;"
     "strategy,compiler_json,compiler_environment_encoded,root,relative,obj,export="
     "sys.argv[1:8];"
@@ -575,13 +582,14 @@ _STANDARD_BUILD_DRIVER = compiler_driver_source(
     "Code.string_to_quoted!(File.read!(path), file: path) end)';"
     "checks=[subprocess.run([*compiler,'-e',elixir_check,'--',"
     "*[str(p) for p in elixir_files]],capture_output=True,env=environment)] "
-    "if strategy=='elixir-tree' else "
-    "[subprocess.run([*compiler,'--check',str(p)],capture_output=True) "
-    "for p in files] "
-    "if strategy=='javascript-tree' else [];"
+    "if strategy=='elixir-tree' else [];"
+    "build_javascript_trees(compiler,pathlib.Path(root),[out],"
+    "pathlib.Path(obj),environment) "
+    "if strategy=='javascript-tree' else None;"
     "bad=next((p for p in checks if p.returncode),None);"
     "sys.stderr.buffer.write(bad.stderr) if bad else None;"
-    "shutil.copytree(root,out) if tree and bad is None else None;"
+    "shutil.copytree(root,out) if tree and bad is None "
+    "and strategy!='javascript-tree' else None;"
     "cmd=([*compiler,'build-exe',str(source),'-femit-bin='+str(out)] "
     "if strategy=='zig-executable' else "
     "([*compiler,'--edition=2021',str(source),'-o',str(out)] "
@@ -598,6 +606,12 @@ _STANDARD_BUILD_DRIVER = compiler_driver_source(
     "sys.stderr.buffer.write(built.stderr) if built else None;"
     "raise SystemExit((bad.returncode if bad else 0) or "
     "(built.returncode if built else 0))"
+)
+_STANDARD_BUILD_DRIVER = compiler_driver_source(_STANDARD_BUILD_BODY)
+_STANDARD_JAVASCRIPT_BUILD_DRIVER, _STANDARD_JAVASCRIPT_BUILD_PAYLOAD = (
+    chunked_python_driver(
+        compiler_driver_source(standalone_syntax_source() + "\n" + _STANDARD_BUILD_BODY)
+    )
 )
 
 
@@ -1666,6 +1680,15 @@ def _command_contract(
                 "platform_profile_identity": platform.identity.uri,
             }
         )
+        javascript_build = language.build_strategy.value == "javascript-tree"
+        standard_driver = (
+            _STANDARD_JAVASCRIPT_BUILD_DRIVER
+            if javascript_build
+            else _STANDARD_BUILD_DRIVER
+        )
+        standard_payload = (
+            _STANDARD_JAVASCRIPT_BUILD_PAYLOAD if javascript_build else ()
+        )
         if library_surface is not None:
             if language.target not in {"python", "javascript", "elixir"}:
                 raise StandardCommandProjectionError(
@@ -1675,7 +1698,7 @@ def _command_contract(
             build_argv = (
                 "{tool}",
                 "-c",
-                _STANDARD_BUILD_DRIVER,
+                standard_driver,
                 language.build_strategy.value,
                 json.dumps(compiler.command, separators=(",", ":")),
                 _encoded_toolchain_environment(getattr(compiler, "environment", ())),
@@ -1683,6 +1706,7 @@ def _command_contract(
                 ".",
                 "{object_root}",
                 "{export_path}",
+                *standard_payload,
             )
         elif len(entrypoints) > 1:
             output_descriptors = [
@@ -1699,7 +1723,7 @@ def _command_contract(
             build_argv = (
                 "{tool}",
                 "-c",
-                standalone_driver_source(),
+                standalone_driver_source(javascript=javascript_build),
                 language.build_strategy.value,
                 json.dumps(compiler.command, separators=(",", ":")),
                 _encoded_toolchain_environment(getattr(compiler, "environment", ())),
@@ -1708,12 +1732,13 @@ def _command_contract(
                 "{artifact_root}",
                 "{export_path}",
                 _encoded_multi_entrypoint_outputs(output_descriptors),
+                *standalone_driver_payload(javascript=javascript_build),
             )
         else:
             build_argv = (
                 "{tool}",
                 "-c",
-                _STANDARD_BUILD_DRIVER,
+                standard_driver,
                 language.build_strategy.value,
                 json.dumps(compiler.command, separators=(",", ":")),
                 _encoded_toolchain_environment(getattr(compiler, "environment", ())),
@@ -1721,6 +1746,7 @@ def _command_contract(
                 language.source_entrypoint,
                 "{object_root}",
                 "{export_path}",
+                *standard_payload,
             )
     elif bazel:
         build_system_tool = tools[build_system.toolchain]

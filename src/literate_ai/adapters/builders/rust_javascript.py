@@ -20,11 +20,13 @@ from literate_ai.security import (
     FailClosedBuildAuthorizationVerifier,
 )
 
+from ._javascript_syntax import JavaScriptSyntaxAdmission, javascript_grammar
 from ._process import run_bounded_process as _run_bounded_process
 from .javascript import (
     DEFAULT_JAVASCRIPT_BUILD_TIMEOUT_SECONDS,
     DEFAULT_NODE_STDERR_LIMIT_BYTES,
     DEFAULT_NODE_STDOUT_LIMIT_BYTES,
+    JAVASCRIPT_SOURCE_SUFFIXES,
     NodeToolchain,
     controlled_node_environment,
     discover_node_toolchain,
@@ -230,12 +232,31 @@ class GuardedRustJavaScriptBuilder:
             )
         frontend_root = frontend_source.parent
         frontend_scripts = tuple(
-            sorted(path for path in frontend_root.rglob("*.js") if path.is_file())
+            sorted(
+                path
+                for path in frontend_root.rglob("*")
+                if path.is_file() and path.suffix in JAVASCRIPT_SOURCE_SUFFIXES
+            )
         )
         if any(path.is_symlink() for path in frontend_scripts):
             raise BuildError(
                 "builder.source_symlink", "Frontend source symlinks are not allowed"
             )
+        # This role is relocated as a subtree. Its grammar authority must live
+        # inside that same subtree; do not borrow an enclosing package and then
+        # silently change its placement in the sealed artifact.
+        frontend_packages = tuple(
+            sorted(
+                {
+                    manifest.relative_to(resolved_source).as_posix()
+                    for script in frontend_scripts
+                    for _grammar, manifest, _package_bytes in [
+                        javascript_grammar(script, source_root=frontend_root)
+                    ]
+                    if manifest is not None
+                }
+            )
+        )
 
         destination_root = artifact_store.resolve()
         destination_root.mkdir(parents=True, exist_ok=True)
@@ -263,6 +284,7 @@ class GuardedRustJavaScriptBuilder:
                 resolved_source,
                 consumed_backend_files,
                 checked_frontend_files,
+                frontend_packages,
                 lifecycle_consumed_files,
                 build_system_consumed_files,
             )
@@ -296,6 +318,7 @@ class GuardedRustJavaScriptBuilder:
                 "compiler_identity": self.toolchain.compiler_identity,
                 "consumed_backend_files": list(consumed_backend_files),
                 "checked_frontend_files": list(checked_frontend_files),
+                "frontend_package_context_files": list(frontend_packages),
                 "lifecycle_consumed_files": list(lifecycle_consumed_files),
                 "build_system_consumed_files": list(build_system_consumed_files),
                 "build_input_consumption_identity": (
@@ -444,39 +467,58 @@ class GuardedRustJavaScriptBuilder:
     ) -> tuple[str, ...]:
         controlled_environment = controlled_node_environment(environment)
         copied: list[str] = []
-        for script in scripts:
-            relative_source = script.relative_to(source_root).as_posix()
-            self.toolchain.node.require_unchanged(controlled_environment)
+
+        def require_current():
             try:
-                completed = _run_bounded_process(
-                    [*self.toolchain.node.command, "--check", relative_source],
-                    cwd=source_root,
-                    environment=controlled_environment,
-                    timeout_seconds=self.node_timeout_seconds,
-                    stdout_limit_bytes=self.stdout_limit_bytes,
-                    stderr_limit_bytes=self.stderr_limit_bytes,
-                    error_prefix="builder.rust_javascript_frontend_check",
-                )
+                self.toolchain.node.require_unchanged(controlled_environment)
             finally:
-                try:
-                    self.toolchain.node.require_unchanged(controlled_environment)
-                finally:
-                    _require_source_tree_unchanged(source_root, source_digest)
-            if completed.returncode != 0:
-                detail = (completed.stdout + completed.stderr)[-4000:].decode(
-                    "utf-8", errors="replace"
-                )
-                raise BuildError(
-                    "builder.rust_javascript_frontend_check_failed",
-                    "JavaScript frontend syntax check failed: " + detail,
-                )
+                _require_source_tree_unchanged(source_root, source_digest)
+
+        syntax = JavaScriptSyntaxAdmission(
+            self.toolchain.node.command,
+            cwd=source_root,
+            environment=controlled_environment,
+            timeout_seconds=self.node_timeout_seconds,
+            stdout_limit_bytes=self.stdout_limit_bytes,
+            stderr_limit_bytes=self.stderr_limit_bytes,
+            require_current=require_current,
+            process_runner=_run_bounded_process,
+        )
+        package_context: dict[Path, bytes] = {}
+        for script in scripts:
+            grammar, manifest, package_bytes = javascript_grammar(
+                script, source_root=frontend_root
+            )
+            if manifest is not None:
+                assert package_bytes is not None
+                if package_context.setdefault(manifest, package_bytes) != package_bytes:
+                    raise BuildError(
+                        "builder.source_changed_during_build",
+                        "Frontend package context changed between source reads",
+                    )
+            checked_bytes = script.read_bytes()
+            try:
+                syntax.check(checked_bytes, grammar=grammar)
+            except BuildError as error:
+                if error.code == "builder.javascript_check_failed":
+                    raise BuildError(
+                        "builder.rust_javascript_frontend_check_failed", str(error)
+                    ) from error
+                raise
             relative_frontend = script.relative_to(frontend_root).as_posix()
             artifact_file = f"frontend/{relative_frontend}"
             target = staging.joinpath(*Path(artifact_file).parts)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(script.read_bytes())
+            target.write_bytes(checked_bytes)
             copied.append(artifact_file)
             _require_source_tree_unchanged(source_root, source_digest)
+        for manifest in sorted(package_context):
+            artifact_file = "frontend/" + manifest.relative_to(frontend_root).as_posix()
+            target = staging / artifact_file
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(package_context[manifest])
+            copied.append(artifact_file)
+        _require_source_tree_unchanged(source_root, source_digest)
         return tuple(copied)
 
 
