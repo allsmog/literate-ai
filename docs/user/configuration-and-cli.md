@@ -220,6 +220,28 @@ litai spec refresh
 litai spec conformance
 litai spec coverage
 litai spec diff
+
+# Continuous upstream shadow qualification (ADR 0063)
+litai shadow plan
+litai shadow create
+litai shadow status
+litai shadow sync plan
+litai shadow sync apply
+litai shadow pr-plan
+litai shadow pr-capture
+litai shadow pr-status
+litai shadow pr-operations
+litai shadow pr-source-plan
+litai shadow pr-source-stage
+litai shadow pr-source-status
+litai shadow qualify plan
+litai shadow qualify apply
+litai shadow repair plan
+litai shadow repair apply
+litai shadow repair export-plan
+litai shadow repair export
+litai shadow reconcile accept
+litai shadow reconcile reject
 ```
 
 `litai run COMPONENT --entrypoint NAME` selects one surface of a previously built
@@ -3133,6 +3155,48 @@ DNS, connection refusal, timeout, unknown/changed host keys and authentication f
 remain distinct. One failure never suppresses peer results. A nonzero exit status means
 at least one worker failed or was unsupported. Tests do not alter host-key policy,
 install credentials, mutate workspaces, or publish hardware observations.
+
+### Shadow qualification (`litai shadow`)
+
+`litai shadow` continuously qualifies an existing upstream Git repository through a
+separate Literate AI shadow repository without converting or mutating the upstream
+checkout (see [ADR 0063](../decisions/0063-continuous-upstream-shadow-qualification.md)).
+
+- **Custody and synchronization:** `litai shadow plan` and `create` bind a local
+  upstream checkout, its forge identity, and explicit branch refs into a versioned
+  shadow registry (`.literate-shadow/registry.json`), bounded source bundle, and
+  restart-safe sync journal. `litai shadow sync plan` / `apply` advance tracked
+  branches (with optional `--add-branch`, `--remote`, and `--resume`).
+- **PR lanes and staging:** `litai shadow pr-plan`, `pr-capture`, `pr-status`,
+  `pr-operations`, `pr-source-plan`, `pr-source-stage`, and `pr-source-status`
+  custody exact GitHub pull-request base and head commits in isolated bare lanes
+  and verify staged source inventories without executing untrusted upstream code.
+- **Mapped lifecycle qualification:** `litai shadow qualify plan` / `apply` map
+  declared upstream operations (`build`, `test`, `execute`, `accept`, `package`,
+  `retained-harness`) into isolated credential-stripped attempts, enforce
+  containment policy (`--require-isolation process-limited|os-sandboxed`), report
+  unsupported stages or unbound requirements as explicit gaps (never claiming
+  `admitted_green` on partial runs), refuse incomplete green results (empty test
+  inventories, unexplained skips, missing outputs, or failed acceptance oracles),
+  and classify failures deterministically (`code_defect`, `test_defect`,
+  `environment_failure`, `timeout`, `nondeterminism`, `projection_defect`,
+  `incomplete_green`, `unsupported_operation`) with optional `--base-branch`
+  head-vs-base regression attribution.
+- **Targeted shadow repair and upstream-layout export:** `litai shadow repair plan`
+  / `apply` test targeted fixes for repair-eligible findings in isolated shadow
+  lanes while refusing test-weakening edits and stale base digests. `litai shadow
+  repair export-plan` / `export` inverse-map the repair back to upstream layout,
+  three-way rebase onto the live upstream target branch in a fresh isolated Git
+  checkout (reporting conflict files on drift), and rerun actual upstream gates
+  without modifying the operator's upstream working tree.
+- **Outcome reconciliation and unified status:** `litai shadow reconcile accept`
+  verifies exact or squashed/adapted upstream merges via synchronized content and
+  fresh execution to prevent duplicate repair. `litai shadow reconcile reject`
+  retains rejection rationale, links, and optional local divergence, and when
+  `--upstream-claims-green` is given contests incomplete or invalid upstream
+  green-test claims instead of dismissing findings. `litai shadow status` exposes
+  the unified read-only summary across all verified lifecycle buckets without
+  restoring live admission from JSON alone.
 
 ### Standard lifecycle parallelism
 

@@ -101,6 +101,34 @@ def cli_subprocess_environment(
     return environment
 
 
+# Native seeds are copied after Git returns; detached maintenance must not
+# mutate their object directories while another test copies the fixture.
+_GIT_FOREGROUND = (
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "core.fsmonitor=false",
+)
+
+
+def git_at(root, *args, content=None):
+    try:
+        return subprocess.run(
+            ["git", *_GIT_FOREGROUND, "-C", str(root), *args],
+            input=content,
+            capture_output=True,
+            check=True,
+            timeout=20,
+        ).stdout
+    except subprocess.CalledProcessError as error:
+        error.add_note(error.stderr.decode("utf-8", errors="replace"))
+        raise
+
+
 class NativeRepositoryFixture(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
