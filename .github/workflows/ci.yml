@@ -140,12 +140,14 @@ jobs:
           node-version: "24"
           package-manager-cache: false
           cache: npm
-          cache-dependency-path: tools/openspec/package-lock.json
+          cache-dependency-path: |
+            tools/openspec/package-lock.json
+            tools/documentation/package-lock.json
       - name: Install documentation validation tools
         if: matrix.task == 'documentation'
         run: |
           python -m pip install -e .
-          make tools-install PYTHON=python
+          make documentation-tools-install PYTHON=python
       - name: Validate documentation and presentation artifacts
         if: matrix.task == 'documentation'
         run: >-
@@ -226,7 +228,9 @@ jobs:
           node-version: "24"
           package-manager-cache: false
           cache: npm
-          cache-dependency-path: tools/openspec/package-lock.json
+          cache-dependency-path: |
+            tools/openspec/package-lock.json
+            tools/documentation/package-lock.json
       - name: Verify native SBOM prerequisites and install, uninstall, and reinstall the CLI
         if: matrix.task == 'sample-composition'
         env:
@@ -266,7 +270,9 @@ jobs:
           node-version: "24"
           package-manager-cache: false
           cache: npm
-          cache-dependency-path: tools/openspec/package-lock.json
+          cache-dependency-path: |
+            tools/openspec/package-lock.json
+            tools/documentation/package-lock.json
       - name: Install Python contributor tools
         if: matrix.task == 'conformance'
         run: python -m pip install -e ".[dev]"
@@ -358,13 +364,19 @@ jobs:
           node-version: "24"
           package-manager-cache: false
           cache: npm
-          cache-dependency-path: tools/openspec/package-lock.json
+          cache-dependency-path: |
+            tools/openspec/package-lock.json
+            tools/documentation/package-lock.json
       - name: Install Python contributor tools
         if: matrix.task == 'windows-gates'
         run: python -m pip install -e ".[dev]"
       - name: Install isolated contributor tools
         if: matrix.task == 'windows-gates'
-        run: npm --prefix tools/openspec ci
+        run: |
+          npm --prefix tools/openspec ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix tools/documentation ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Detect, install, and expose required native toolchains
         if: matrix.task == 'windows-gates'
         shell: pwsh
@@ -408,6 +420,7 @@ jobs:
 
           @(
             (Resolve-Path "tools/openspec/node_modules/.bin").Path,
+            (Resolve-Path "tools/documentation/node_modules/.bin").Path,
             "C:\Program Files\LLVM\bin",
             "C:\ProgramData\chocolatey\bin"
           ) | ForEach-Object { Add-WorkflowPath $_ }
@@ -475,7 +488,9 @@ jobs:
         shell: pwsh
         run: |
           npm --prefix tools/openspec run openspec:check
-          npm --prefix tools/openspec run documentation:check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix tools/documentation run documentation:check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify the installed wheel outside the checkout
         if: matrix.task == 'windows-gates'
         run: python scripts/wheel_smoke.py
@@ -517,13 +532,19 @@ jobs:
           node-version: "24"
           package-manager-cache: false
           cache: npm
-          cache-dependency-path: tools/openspec/package-lock.json
+          cache-dependency-path: |
+            tools/openspec/package-lock.json
+            tools/documentation/package-lock.json
       - name: Install Python contributor tools
         if: matrix.task == 'windows-tests'
         run: python -m pip install -e ".[dev]"
       - name: Install isolated contributor tools
         if: matrix.task == 'windows-tests'
-        run: npm --prefix tools/openspec ci
+        run: |
+          npm --prefix tools/openspec ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix tools/documentation ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Detect, install, and expose required native toolchains
         if: matrix.task == 'windows-tests'
         shell: pwsh
@@ -567,6 +588,7 @@ jobs:
 
           @(
             (Resolve-Path "tools/openspec/node_modules/.bin").Path,
+            (Resolve-Path "tools/documentation/node_modules/.bin").Path,
             "C:\Program Files\LLVM\bin",
             "C:\ProgramData\chocolatey\bin"
           ) | ForEach-Object { Add-WorkflowPath $_ }
@@ -898,7 +920,9 @@ jobs:
           node-version: "24"
           package-manager-cache: false
           cache: npm
-          cache-dependency-path: tools/openspec/package-lock.json
+          cache-dependency-path: |
+            tools/openspec/package-lock.json
+            tools/documentation/package-lock.json
       - name: Install contributor tools
         timeout-minutes: 15
         run: python -m pip install -e ".[dev]"
