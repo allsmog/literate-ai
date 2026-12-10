@@ -36,7 +36,7 @@ class RetainedInputWalkTests(unittest.TestCase):
 
     def test_shared_prefix_open_cost_is_bounded_without_changing_the_manifest(self):
         @contextmanager
-        def legacy(_root):
+        def legacy(_root, *, lexical_cache_bytes=0):
             yield None
 
         original = os.open
@@ -75,7 +75,7 @@ class RetainedInputWalkTests(unittest.TestCase):
 
     def test_discovery_and_capture_reuse_prefixes_without_changing_inputs(self):
         @contextmanager
-        def legacy(_root):
+        def legacy(_root, *, lexical_cache_bytes=0):
             yield None
 
         original = os.open

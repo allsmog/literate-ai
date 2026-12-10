@@ -472,7 +472,12 @@ class ParallelUnittestTests(unittest.TestCase):
                     self._declare_checkpoint_authority()
                 self._repair_out_of_order(declared)
 
-    def _repair_out_of_order(self, declared: bool) -> None:
+    def test_delayed_worker_startup_keeps_repair_counts(self) -> None:
+        self._repair_out_of_order(False, startup_delay=1.0)
+
+    def _repair_out_of_order(
+        self, declared: bool, *, startup_delay: float = 0.0
+    ) -> None:
         self.module(
             "a",
             """
@@ -483,11 +488,25 @@ class ParallelUnittestTests(unittest.TestCase):
                     with Path("a.executions").open("a") as log:
                         log.write("a\\n")
                 def test_repair(self):
-                    # Fail only after the other worker has flushed its report.
-                    # A fixed sleep races process startup on a busy host.
-                    deadline = time.monotonic() + 20
-                    while not Path("b.finished").exists():
-                        self.assertLess(time.monotonic(), deadline)
+                    import json
+                    deadline = time.monotonic() + 10
+                    expected = {"test_b.Tests.test_fast", "test_b.Tests.test_skip"}
+                    while True:
+                        try:
+                            completed = json.loads(Path("state.json").read_text())
+                        except (
+                            FileNotFoundError,
+                            PermissionError,
+                            json.JSONDecodeError,
+                        ):
+                            completed = {}
+                        if expected.issubset(completed.get("completion_order", ())):
+                            break
+                        self.assertLess(
+                            time.monotonic(),
+                            deadline,
+                            "module B was not checkpointed before failure",
+                        )
                         time.sleep(.01)
                     self.assertTrue(Path("fixed").exists())
         """,
@@ -495,17 +514,22 @@ class ParallelUnittestTests(unittest.TestCase):
         self.module(
             "b",
             """
-            import atexit, unittest
+            import unittest
             from pathlib import Path
             class Tests(unittest.TestCase):
                 def test_fast(self):
-                    atexit.register(Path("b.finished").touch)
                     with Path("executions").open("a") as log:
                         log.write("b\\n")
                 @unittest.skip("intentional repair skip")
                 def test_skip(self): pass
         """,
         )
+        if startup_delay:
+            module = self.root / "test_b.py"
+            module.write_text(
+                f"import time\ntime.sleep({startup_delay})\n" + module.read_text(),
+                encoding="utf-8",
+            )
         first = self.run_suite()
         self.assertEqual(first.returncode, 1, first.stderr)
         (self.root / "fixed").touch()
