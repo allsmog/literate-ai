@@ -11,6 +11,9 @@
   adopt these controls and preserve owned package context. Full qualification and
   delivery remain open under #536.
 
+- Reuse bounded lexical path parsing during retained Cargo input capture while
+  keeping all filesystem observations, byte reads and currentness guards fresh (#432).
+
 - Accepted-source export qualification uses the actual admitted Python compiler
   for independent expected bytecode when the test interpreter differs (#424).
 
