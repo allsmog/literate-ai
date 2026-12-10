@@ -447,6 +447,12 @@ class PackagePlan:
         )
         if any(not isinstance(item, PackageInput) for item in inputs):
             fail("PackagePlan.inputs", "must contain PackageInput values")
+        root_is_library = any(
+            item.source_identity == self.root_artifact_identity
+            and item.kind is PackageFileKind.ARTIFACT
+            and item.role == "library"
+            for item in inputs
+        )
         entrypoints = _canonical(
             self.entrypoints,
             "PackagePlan.entrypoints",
@@ -454,6 +460,7 @@ class PackagePlan:
             required=(
                 self.package_kind is not PackageKind.DIRECTORY
                 and self.native_library_layout is None
+                and not (self.package_kind is PackageKind.ARCHIVE and root_is_library)
             ),
             maximum=256,
         )
@@ -754,6 +761,10 @@ class PackageResult:
             fail("PackageResult.artifacts", "must contain PackagedFile values")
         if any(item.target_identity != self.target_identity for item in artifacts):
             fail("PackageResult.artifacts", "must match the package target")
+        has_library_artifact = any(
+            item.kind is PackageFileKind.ARTIFACT and item.role == "library"
+            for item in files
+        )
         entrypoints = _canonical(
             self.entrypoints,
             "PackageResult.entrypoints",
@@ -761,6 +772,9 @@ class PackageResult:
             required=(
                 self.package_kind is not PackageKind.DIRECTORY
                 and self.native_library_layout is None
+                and not (
+                    self.package_kind is PackageKind.ARCHIVE and has_library_artifact
+                )
             ),
             maximum=256,
         )

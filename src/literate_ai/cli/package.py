@@ -10,6 +10,7 @@ import re
 import shutil
 import tempfile
 from argparse import Namespace
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -37,11 +38,13 @@ from literate_ai.adapters.packaging import (
     NativeMetadataArchiveAdapter,
     NativeZipPackageAdapter,
     NpmPackageAdapter,
+    WheelImportFile,
     WheelPackageAdapter,
     lifecycle_archive_package_plan,
     materialized_package_input_bytes,
     native_archive_package_plan,
     native_metadata_archive_plan,
+    project_wheel_import_files,
     requires_python_specifier,
     validate_materialized_package_root,
 )
@@ -54,6 +57,7 @@ from literate_ai.contracts import (
     canonical_json_bytes,
     merge_toolchain_constraints,
 )
+from literate_ai.contracts.executable_components.commands import LibraryImportSurface
 from literate_ai.contracts.executable_components.packages import (
     PackagePlan,
     PackageResult,
@@ -315,6 +319,20 @@ def _locked_requires_python(prepared: Any) -> str | None:
     return requires_python_specifier(merged)
 
 
+def _root_python_library_import_surface(
+    adapter: Any, root_revision: Any
+) -> LibraryImportSurface | None:
+    ports = getattr(getattr(adapter, "runtime", None), "lifecycle_ports", None)
+    contracts = getattr(ports, "contracts", None)
+    if not isinstance(contracts, Mapping):
+        return None
+    contract = contracts.get(getattr(root_revision, "uri", None))
+    surface = getattr(contract, "library_import_surface", None)
+    if isinstance(surface, LibraryImportSurface) and surface.language == "python":
+        return surface
+    return None
+
+
 def _build_packages(
     args: argparse.Namespace,
     project: Any,
@@ -432,11 +450,30 @@ def _build_packages(
                 adapter_authority: dict[str, object] | None = None
                 if name == "pip":
                     requires_python = _locked_requires_python(prepared)
-                    native_adapter = WheelPackageAdapter(
-                        distribution, version, requires_python=requires_python
+                    library_surface = _root_python_library_import_surface(
+                        adapter, integration.package_plan.root_component_revision
                     )
+                    import_files = project_wheel_import_files(
+                        integration.package_plan,
+                        materialized_root=input_root,
+                        distribution=distribution,
+                        library_import_surface=library_surface,
+                    )
+                    native_adapter = WheelPackageAdapter(
+                        distribution,
+                        version,
+                        requires_python=requires_python,
+                        import_files=import_files,
+                    )
+                    authority: dict[str, object] = {}
                     if requires_python is not None:
-                        adapter_authority = {"requires_python": requires_python}
+                        authority["requires_python"] = requires_python
+                    if import_files:
+                        authority["import_files"] = [
+                            item.to_dict() for item in import_files
+                        ]
+                    if authority:
+                        adapter_authority = authority
                     plan = native_archive_package_plan(
                         integration.package_plan,
                         packager_identity=native_adapter.packager_identity,
@@ -763,8 +800,25 @@ def _verify_packages(
                     "package.evidence_invalid",
                     "wheel evidence requires_python must be a string when present",
                 )
+            raw_import_files = record.get("import_files")
+            import_files: tuple[WheelImportFile, ...] = ()
+            if raw_import_files is not None:
+                if not isinstance(raw_import_files, list):
+                    _fail(
+                        "package.evidence_invalid",
+                        "wheel evidence import_files must be a list when present",
+                    )
+                try:
+                    import_files = tuple(
+                        WheelImportFile.from_dict(item) for item in raw_import_files
+                    )
+                except (TypeError, ValueError) as exc:
+                    _fail("package.evidence_invalid", str(exc))
             WheelPackageAdapter(
-                distribution, version, requires_python=requires_python
+                distribution,
+                version,
+                requires_python=requires_python,
+                import_files=import_files,
             ).verify_bytes(result, content)
         elif provider == "zip":
             NativeZipPackageAdapter().verify_bytes(result, content)
