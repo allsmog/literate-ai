@@ -221,10 +221,15 @@ class CleanWheelSourceProjectionTests(unittest.TestCase):
                 return str(alias_tmp / created.name)
 
             with (
-                mock.patch.object(wheel_smoke.tempfile, "mkdtemp", side_effect=fake_mkdtemp),
+                mock.patch.object(
+                    wheel_smoke.tempfile, "mkdtemp", side_effect=fake_mkdtemp
+                ),
                 wheel_smoke._runtime_directory() as workspace,
             ):
-                self.assertEqual(workspace, (real_tmp / "literate-wheel-smoke-case").resolve(strict=True))
+                self.assertEqual(
+                    workspace,
+                    (real_tmp / "literate-wheel-smoke-case").resolve(strict=True),
+                )
                 self.assertTrue(workspace.is_dir())
             self.assertFalse((real_tmp / "literate-wheel-smoke-case").exists())
 
