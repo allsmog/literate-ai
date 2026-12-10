@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add truthful versioned authored qualification origin, profile, acceptance,
+  plan, request, run, comparison, product, and reference contracts under
+  accepted ADR 0072, together with read-only `litai project qualify plan`,
+  exact-plan-acknowledged `litai project qualify apply`, shared Standard
+  regeneration/reopening hooks, bounded authored archive capture, and
+  original-identity POSIX/Darwin/Windows scratch retirement (#393).
+
 - JavaScript generation guidance now requires an explicit grammar/package-context
   decision and nonexecuting valid/invalid carrier controls before syntax admission.
   Guarded builders, the Standard npm lifecycle and standalone generated drivers
