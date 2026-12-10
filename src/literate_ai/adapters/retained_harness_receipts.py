@@ -622,6 +622,49 @@ def _stage_plan(inventory: dict[str, object]) -> list[dict[str, str]]:
     return plan
 
 
+def retained_wrapper_path(project: LoadedProject) -> Path:
+    """Select the placed wrapper when the root copy has been retired.
+
+    A root wrapper remains the legacy and mixed-unmigrated coordinate. Identical
+    copies are not ambiguous. Differing root and contained copies refuse.
+    """
+
+    root_wrapper = project.root / _WRAPPER_PATH
+    framework_wrapper = project.context.framework_path(_WRAPPER_PATH)
+    if root_wrapper.is_symlink() or (
+        framework_wrapper != root_wrapper and framework_wrapper.is_symlink()
+    ):
+        _error(
+            "retained_receipt.wrapper_invalid",
+            "retained harness wrapper must be a regular file",
+        )
+    root_present = root_wrapper.is_file()
+    framework_present = (
+        framework_wrapper != root_wrapper and framework_wrapper.is_file()
+    )
+    if root_present and framework_present:
+        try:
+            if root_wrapper.read_bytes() != framework_wrapper.read_bytes():
+                _error(
+                    "retained_receipt.wrapper_ambiguous",
+                    "root and contained retained wrappers disagree",
+                )
+        except OSError:
+            _error(
+                "retained_receipt.wrapper_invalid",
+                "retained harness wrapper is unavailable",
+            )
+        return root_wrapper
+    if root_present:
+        return root_wrapper
+    if framework_present:
+        return framework_wrapper
+    _error(
+        "retained_receipt.wrapper_invalid",
+        "retained harness wrapper is unavailable",
+    )
+
+
 def _load_retained_documents(
     project: LoadedProject,
 ) -> dict[str, dict[str, Any]]:
@@ -656,10 +699,8 @@ def _load_retained_documents(
             "retained harness inventory has an unsupported schema",
         )
     _inventory_phase_kinds(inventory)
-    wrapper = project.root / _WRAPPER_PATH
+    wrapper = retained_wrapper_path(project)
     try:
-        if wrapper.is_symlink() or not wrapper.is_file():
-            raise OSError
         content = wrapper.read_bytes()
     except OSError:
         _error(

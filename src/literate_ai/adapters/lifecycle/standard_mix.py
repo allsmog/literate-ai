@@ -665,9 +665,15 @@ class StandardMixLifecyclePorts(StandardCargoLifecyclePorts):
         observer()
         self._mix_observers[str(root.resolve())] = observer
 
-    def _write_resolved_sbom(self, plan, artifact_root):
+    def _write_resolved_sbom(
+        self, plan, artifact_root, *, managed_component_properties=None
+    ):
         if plan.component_revision.uri not in self.mix_targets:
-            return super()._write_resolved_sbom(plan, artifact_root)
+            return super()._write_resolved_sbom(
+                plan,
+                artifact_root,
+                managed_component_properties=managed_component_properties,
+            )
         observer = self._mix_observers.get(str(artifact_root.resolve()))
         if observer is None:
             raise LocalStandardLifecycleError(

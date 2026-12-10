@@ -768,10 +768,18 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         }
 
     def _write_resolved_sbom(
-        self, plan: StandardComponentBuildPlan, artifact_root: Path
+        self,
+        plan: StandardComponentBuildPlan,
+        artifact_root: Path,
+        *,
+        managed_component_properties=None,
     ) -> CycloneDxBomBinding:
         if plan.component_revision.uri not in self.cargo_targets:
-            return super()._write_resolved_sbom(plan, artifact_root)
+            return super()._write_resolved_sbom(
+                plan,
+                artifact_root,
+                managed_component_properties=managed_component_properties,
+            )
         evidence = self._validated_cargo_evidence(plan, artifact_root)
         manifest_digest = evidence["evidence_manifest_digest"]
         assert isinstance(manifest_digest, str)

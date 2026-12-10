@@ -247,8 +247,8 @@ class CommandWorkerReachabilityContractTests(unittest.TestCase):
                 "jump-sched",
                 ExecutionWorkerKind.REMOTE,
                 requirements=ExecutionRequirements(os_family="linux"),
-                workspace=str(root),
-                lifecycle_executable=sys.executable,
+                workspace="/scratch/litai",
+                lifecycle_executable="/opt/litai/bin/litai",
                 reachability=WorkerReachability(
                     (
                         sys.executable,

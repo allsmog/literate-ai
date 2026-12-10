@@ -313,3 +313,24 @@ class WorkerTelemetryProcessTests(unittest.TestCase):
         for value in (0, 65, True):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 native.OriginalProcessObservations(maximum_processes=value)
+
+    def test_wide_native_node_ids_serialize_losslessly_for_process_identity(self):
+        real_fstat = native.os.fstat
+        wide_dev = (1 << 63) + 11
+        wide_ino = (1 << 64) + 23
+
+        def wide_fstat(fd: int):
+            st = real_fstat(fd)
+            return SimpleNamespace(
+                st_dev=wide_dev,
+                st_ino=wide_ino,
+                st_mode=st.st_mode,
+            )
+
+        with mock.patch.object(native.os, "fstat", side_effect=wide_fstat):
+            job = self.job()
+            self.assertFalse(job.owner.registration_failed)
+            active = job.owner.active()
+            self.assertEqual(len(active), 1)
+            job.finish()
+        self.assertEqual(job.result["value"].returncode, 0)

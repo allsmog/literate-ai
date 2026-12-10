@@ -798,6 +798,7 @@
         "urn:literate-ai:schema:v1:project-test-receipt",
         "urn:literate-ai:schema:v1:project-test-receipt-provisional",
         "urn:literate-ai:schema:v1:project-test-receipt-finalized-candidate",
+        "urn:literate-ai:schema:v2:tested-pin-binding",
         "urn:literate-ai:schema:v2:known-test-failure-annotation",
         "urn:literate-ai:schema:v2:known-test-failure-outcome",
         "urn:literate-ai:schema:v2:known-test-failure-report",

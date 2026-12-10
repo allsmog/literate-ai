@@ -4,17 +4,33 @@ from __future__ import annotations
 
 import secrets
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from literate_ai._cache_lock import exclusive_cache_lock
+from literate_ai.contracts import (
+    DispatchResultStatus,
+    ExecutionDispatchResult,
+    ExecutionWorkerKind,
+    LifecycleDispatchAction,
+)
 from literate_ai.contracts._validation import contract_fields
 from literate_ai.contracts.identity import ContentIdentity
 from literate_ai.contracts.remote_evidence import RemoteEvidenceCustodyReceipt
 
+from .builders._process import bounded_process_cleanup_wait_seconds
+from .execution_dispatch import ExecutionDispatchAdapterError
 from .ssh_execution import SshLifecycleRequestHandler
-from .worker_lease_management import _configuration, _expiry, manage_lease
+from .worker_lease_management import (
+    JOURNAL_SCHEMA,
+    REQUEST_SCHEMA,
+    _configuration,
+    _expiry,
+    _lease_lock,
+    _unregister_owned,
+    manage_lease,
+)
 from .worker_provisioning import (
     LIMIT,
     operation_path,
@@ -26,6 +42,51 @@ from .worker_provisioning import (
 from .worker_registry import read_registry
 
 SCHEMA = "literate-ai/worker-lease-dispatch@1"
+_TERMINAL_STATUSES = frozenset(status.value for status in DispatchResultStatus)
+
+
+def _validate_terminal_outcome(value: object, dispatch: dict) -> None:
+    if not isinstance(value, dict):
+        refuse("dispatch_invalid", "Terminal outcome must be a JSON object.")
+    expected_keys = {
+        "result_identity",
+        "status",
+        "exit_status",
+        "custody_receipt_identity",
+        "evidence_manifest_identity",
+        "evidence_reference_identity",
+    }
+    if set(value) != expected_keys:
+        refuse("dispatch_invalid", "Terminal outcome has unexpected fields.")
+    if dispatch["state"] not in ("complete", "released"):
+        refuse(
+            "dispatch_invalid",
+            "Terminal outcome requires a completed or released dispatch.",
+        )
+    ContentIdentity.parse_uri(value["result_identity"])
+    if value["status"] not in _TERMINAL_STATUSES:
+        refuse("dispatch_invalid", "Terminal outcome status is invalid.")
+    exit_status = value["exit_status"]
+    if exit_status is not None and (type(exit_status) is not int):
+        refuse(
+            "dispatch_invalid", "Terminal outcome exit_status must be an int or null."
+        )
+    for field in (
+        "custody_receipt_identity",
+        "evidence_manifest_identity",
+        "evidence_reference_identity",
+    ):
+        item = value[field]
+        if item is not None:
+            ContentIdentity.parse_uri(item)
+    if (
+        "custody_receipt_identity" in dispatch
+        and value["custody_receipt_identity"] != dispatch["custody_receipt_identity"]
+    ):
+        refuse(
+            "dispatch_invalid",
+            "Terminal outcome custody receipt disagrees with dispatch custody.",
+        )
 
 
 class AdmittedLeaseDispatch:
@@ -36,6 +97,9 @@ class AdmittedLeaseDispatch:
         "_request_identity",
         "_worker_identity",
         "custody_receipt_identity",
+        "terminal_outcome",
+        "_release_callback",
+        "attempt",
     )
 
     def __init__(
@@ -44,11 +108,16 @@ class AdmittedLeaseDispatch:
         deadline_monotonic: float,
         request_identity: ContentIdentity,
         worker_identity: ContentIdentity,
+        attempt: str,
+        release_callback: Callable[[], dict] | None = None,
     ) -> None:
         self.deadline_monotonic = deadline_monotonic
         self._request_identity = request_identity
         self._worker_identity = worker_identity
+        self.attempt = attempt
         self.custody_receipt_identity: str | None = None
+        self.terminal_outcome: dict[str, object] | None = None
+        self._release_callback = release_callback
 
     def record_custody_receipt(self, receipt: RemoteEvidenceCustodyReceipt) -> None:
         if (
@@ -61,6 +130,47 @@ class AdmittedLeaseDispatch:
                 "Verified custody receipt must bind the admitted worker and request.",
             )
         self.custody_receipt_identity = receipt.identity.uri
+
+    def record_terminal_outcome(self, result: ExecutionDispatchResult) -> None:
+        if (
+            not isinstance(result, ExecutionDispatchResult)
+            or result.request_identity != self._request_identity
+            or result.worker_identity != self._worker_identity
+        ):
+            refuse(
+                "custody_invalid",
+                "Terminal dispatch outcome must bind the admitted worker and request.",
+            )
+        if result.custody_receipt is not None:
+            self.record_custody_receipt(result.custody_receipt)
+        self.terminal_outcome = {
+            "result_identity": result.identity.uri,
+            "status": result.status.value,
+            "exit_status": result.exit_status,
+            "custody_receipt_identity": (
+                None
+                if result.custody_receipt is None
+                else result.custody_receipt.identity.uri
+            ),
+            "evidence_manifest_identity": (
+                None
+                if result.evidence_manifest is None
+                else result.evidence_manifest.identity.uri
+            ),
+            "evidence_reference_identity": (
+                None
+                if result.evidence_reference is None
+                else result.evidence_reference.identity.uri
+            ),
+        }
+
+    def complete_release(self) -> dict:
+        if self._release_callback is None:
+            refuse(
+                "release_not_requested",
+                "Terminal release was not opted into for this dispatch.",
+            )
+        return self._release_callback()
 
 
 def validate_saved_dispatch(record):
@@ -78,7 +188,7 @@ def validate_saved_dispatch(record):
                 "cancellation_requested",
             }
         ),
-        optional=frozenset({"custody_receipt_identity"}),
+        optional=frozenset({"custody_receipt_identity", "terminal_outcome"}),
     )
     attempt = dispatch["attempt"]
     if (
@@ -101,6 +211,8 @@ def validate_saved_dispatch(record):
                 "Custody receipt identity requires a completed or released dispatch.",
             )
         ContentIdentity.parse_uri(dispatch["custody_receipt_identity"])
+    if "terminal_outcome" in dispatch:
+        _validate_terminal_outcome(dispatch["terminal_outcome"], dispatch)
     _expiry(dispatch["deadline_at"])
 
 
@@ -140,15 +252,59 @@ def _available(record, worker):
         refuse("registration_changed", "Managed worker registration changed.")
 
 
+def _release_request(record: dict) -> dict:
+    previous = record.get("management")
+    existing = previous["release_request"] if previous else None
+    if existing is not None:
+        return existing
+    return {
+        "schema": REQUEST_SCHEMA,
+        "operation": "release",
+        "nonce": secrets.token_hex(32),
+        "provision_request_identity": record["request_identity"],
+        "request_id": record["request"]["request_id"],
+        "worker_id": record["request"]["worker_id"],
+        "lease_id": record["response"]["lease_id"] if record["response"] else None,
+    }
+
+
+def _require_terminal_release_eligibility(worker, request) -> None:
+    if request.action is not LifecycleDispatchAction.RUN:
+        raise ExecutionDispatchAdapterError(
+            "execution.release_requires_run",
+            "terminal worker release is only supported for RUN dispatches",
+        )
+    if (
+        worker.kind is not ExecutionWorkerKind.SSH
+        or worker.provisioning_identity is None
+    ):
+        raise ExecutionDispatchAdapterError(
+            "execution.release_requires_managed_ssh",
+            "terminal worker release requires a selected managed SSH worker allocation",
+        )
+
+
 @contextmanager
-def admitted_lease_dispatch(config_path, state, worker, request, environment):
+def admitted_lease_dispatch(
+    config_path,
+    state,
+    worker,
+    request,
+    environment,
+    *,
+    release_after_run: bool = False,
+    deadline_monotonic: float | None = None,
+):
     """No timeout or controller crash silently forgets a possibly running job."""
+    if release_after_run:
+        _require_terminal_release_eligibility(worker, request)
     path = operation_path(state, worker.worker_id)
     lock = path.with_suffix(".lock")
     started, observed_at = time.monotonic(), datetime.now(UTC)
-    reserved_seconds = (
-        request.timeout_seconds + SshLifecycleRequestHandler.cleanup_wait_seconds()
-    )
+    ssh_cleanup_seconds = SshLifecycleRequestHandler.cleanup_wait_seconds()
+    provider_cleanup_seconds = bounded_process_cleanup_wait_seconds(has_stdin=True)
+    reserved_seconds = request.timeout_seconds + ssh_cleanup_seconds
+    effective_deadline = deadline_monotonic
 
     def current_time():
         # A backward wall-clock step during lookup/execution cannot extend TTL.
@@ -157,12 +313,30 @@ def admitted_lease_dispatch(config_path, state, worker, request, environment):
             observed_at + timedelta(seconds=time.monotonic() - started),
         )
 
-    with exclusive_cache_lock(lock):
-        _available(read_record(path), worker)
+    with _lease_lock(lock, effective_deadline):
+        initial_record = read_record(path)
+        _available(initial_record, worker)
+        if release_after_run:
+            config, _child = _configuration(config_path, environment, initial_record)
+            if effective_deadline is None:
+                # One absolute opt-in deadline covering observation, execution,
+                # cleanup waits, locks, and terminal provider release.
+                effective_deadline = (
+                    started
+                    + reserved_seconds
+                    + 2 * (config.timeout_seconds + provider_cleanup_seconds)
+                )
     # This is lookup only, never allocation. A second locked admission checks
     # concurrent observation, release or dispatch after the provider reply.
-    manage_lease(config_path, state, worker.worker_id, environment, operation="observe")
-    with exclusive_cache_lock(lock):
+    manage_lease(
+        config_path,
+        state,
+        worker.worker_id,
+        environment,
+        operation="observe",
+        deadline_monotonic=effective_deadline,
+    )
+    with _lease_lock(lock, effective_deadline):
         record = read_record(path)
         _available(record, worker)
         _configuration(config_path, environment, record)
@@ -194,7 +368,17 @@ def admitted_lease_dispatch(config_path, state, worker, request, environment):
         expires_at = _expiry(response["expires_at"])
         # fsync/publication is outside the handler's execution deadline. Never
         # start its fresh whole timeout if that work consumed the lease headroom.
-        execution_deadline = time.monotonic() + request.timeout_seconds
+        now_monotonic = time.monotonic()
+        execution_deadline = now_monotonic + request.timeout_seconds
+        if effective_deadline is not None:
+            if effective_deadline <= now_monotonic:
+                record["dispatch"]["state"] = "not-started"
+                write_private(path, record, limit=3 * LIMIT)
+                refuse(
+                    "deadline_exceeded",
+                    "Opt-in release deadline expired before launch.",
+                )
+            execution_deadline = min(execution_deadline, effective_deadline)
         deadline = current_time() + timedelta(seconds=reserved_seconds)
         if deadline >= expires_at:
             record["dispatch"]["state"] = "not-started"
@@ -203,10 +387,31 @@ def admitted_lease_dispatch(config_path, state, worker, request, environment):
                 "lease_deadline_insufficient",
                 "Lease headroom was consumed before launch.",
             )
+
+    def _complete_terminal_release() -> dict:
+        released = manage_lease(
+            config_path,
+            state,
+            worker.worker_id,
+            environment,
+            operation="release",
+            deadline_monotonic=effective_deadline,
+            expected_attempt=attempt,
+        )
+        if released["status"] != "released":
+            refuse(
+                "release_incomplete",
+                "Provider did not confirm terminal release; release intent and "
+                "custody references remain saved for explicit recovery.",
+            )
+        return released
+
     lease = AdmittedLeaseDispatch(
         deadline_monotonic=execution_deadline,
         request_identity=request.identity,
         worker_identity=worker.identity,
+        attempt=attempt,
+        release_callback=_complete_terminal_release if release_after_run else None,
     )
     complete = False
     try:
@@ -216,9 +421,14 @@ def admitted_lease_dispatch(config_path, state, worker, request, environment):
                 "dispatch_deadline_exceeded",
                 "Managed dispatch exceeded its lease deadline.",
             )
+        if effective_deadline is not None and time.monotonic() >= effective_deadline:
+            refuse(
+                "deadline_exceeded",
+                "Opt-in release deadline expired before committing release intent.",
+            )
         complete = True
     finally:
-        with exclusive_cache_lock(lock):
+        with _lease_lock(lock, effective_deadline if complete else None):
             record = read_record(path)
             dispatch = record.get("dispatch")
             if dispatch is None or dispatch["attempt"] != attempt:
@@ -235,4 +445,19 @@ def admitted_lease_dispatch(config_path, state, worker, request, environment):
                     dispatch["custody_receipt_identity"] = (
                         lease.custody_receipt_identity
                     )
-                write_private(path, record, limit=3 * LIMIT)
+                if complete and release_after_run:
+                    if lease.terminal_outcome is not None:
+                        dispatch["terminal_outcome"] = lease.terminal_outcome
+                    release_request = _release_request(record)
+                    record["status"] = "releasing"
+                    record["management"] = {
+                        "schema": JOURNAL_SCHEMA,
+                        "state": "pending",
+                        "request": release_request,
+                        "response": None,
+                        "release_request": release_request,
+                    }
+                    write_private(path, record, limit=3 * LIMIT)
+                    _unregister_owned(record)
+                else:
+                    write_private(path, record, limit=3 * LIMIT)

@@ -301,6 +301,50 @@ class ReleaseContributionsTests(unittest.TestCase):
             )
             self.assertFalse(result["roadmap_goals"]["ready"])
 
+    def test_in_progress_tilde_goal_is_open_and_acts_as_a_section_boundary(
+        self,
+    ) -> None:
+        roadmap = (
+            "### [x] TASK-001 — Completed\n\n"
+            "- **Release target:** 1.4.0\n"
+            "- **Implementation:**\n"
+            "  - [x] done\n\n"
+            "### [~] TASK-002 — In progress\n\n"
+            "- **Release target:** 1.4.0\n"
+            "- **Implementation:**\n"
+            "  - [x] partial\n"
+            "  - [ ] remaining\n"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self.repository(Path(temporary))
+            result = self.roadmap_sweep(
+                root,
+                roadmap=roadmap,
+                releases={"1.4.0": [{"id": "TASK-001"}, {"id": "TASK-002"}]},
+                release="1.4.0",
+            )
+            self.assertEqual(result["roadmap_goals"]["open"], ["TASK-002"])
+            self.assertEqual(result["roadmap_goals"]["invalid"], [])
+            self.assertFalse(result["roadmap_goals"]["ready"])
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self.repository(Path(temporary))
+            boundary_only = self.roadmap_sweep(
+                root,
+                roadmap=(
+                    "### [x] TASK-003 — Completed without release target\n\n"
+                    "- **Implementation:**\n"
+                    "  - [x] done\n\n"
+                    "### [~] TASK-002 — In progress for target release\n\n"
+                    "- **Release target:** 1.4.0\n"
+                ),
+                releases={"1.4.0": [{"id": "TASK-002"}]},
+                release="1.4.0",
+            )
+            self.assertEqual(boundary_only["roadmap_goals"]["open"], ["TASK-002"])
+            self.assertEqual(boundary_only["roadmap_goals"]["invalid"], [])
+            self.assertFalse(boundary_only["roadmap_goals"]["ready"])
+
     def test_merged_topic_worktree_is_resolved_from_a_secondary_checkout(self):
         with tempfile.TemporaryDirectory() as temporary:
             root, topic, secondary = self.merged_worktrees(Path(temporary))

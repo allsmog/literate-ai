@@ -209,13 +209,22 @@ def _json(contents: dict[str, bytes], relative: str) -> dict[str, Any]:
         ) from exc
 
 
+def _directory_device(path: Path) -> int:
+    return path.lstat().st_dev
+
+
 def _git_state(root: Path) -> dict[str, str] | None:
-    # Git itself resolves the applicable worktree. A canonical project may be
-    # nested in a larger repository; absence of a local marker is not absence
-    # of index authority. Refuse an unreadable/redirected marker, rather than
-    # treating failed discovery as an unversioned project.
+    # Git itself resolves the applicable worktree and stops at a filesystem
+    # boundary. A canonical project may be nested in a larger repository on
+    # the same volume; absence of a local marker is not absence of index
+    # authority. A marker on another volume is not this project's repository.
+    # Refuse an unreadable/redirected marker, rather than treating failed
+    # discovery as an unversioned project.
+    root_device = _directory_device(root)
     marker_found = False
     for ancestor in (root, *root.parents):
+        if _directory_device(ancestor) != root_device:
+            break
         try:
             marker = (ancestor / ".git").lstat()
         except FileNotFoundError:

@@ -318,6 +318,7 @@ def _adopt_plan(args: Namespace) -> dict[str, Any]:
         ),
         implementation_directory=implementation_directory,
         wrapper_component=wrapper_component,
+        explicit_build_command=getattr(args, "retained_build_command", None),
     )
     detected = detect_repo_flavors(path)
     selectors = apply_init_flavor_defaults(tuple(args.flavors or detected))
@@ -403,6 +404,7 @@ def _init_namespace(args: Namespace, *, convert: bool) -> Namespace:
         baseline_timeout_seconds=getattr(args, "baseline_timeout_seconds", None),
         baseline_diagnostic_chars=getattr(args, "baseline_diagnostic_chars", None),
         harness_workspace_link=list(getattr(args, "harness_workspace_link", ())),
+        retained_build_command=getattr(args, "retained_build_command", None),
         allow_unready=bool(getattr(args, "allow_unready", False)),
         repository_from=args.repository_from,
         default_branch=getattr(args, "default_branch", None),
@@ -460,6 +462,7 @@ def onboard_from_args(args: Namespace) -> dict[str, Any]:
             "baseline_timeout_seconds",
             "baseline_diagnostic_chars",
             "harness_workspace_link",
+            "retained_build_command",
         )
         if (
             any(getattr(args, key, None) for key in conversion_options)
