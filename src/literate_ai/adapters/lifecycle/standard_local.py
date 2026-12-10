@@ -1568,7 +1568,7 @@ class LocalStandardLifecyclePorts:
         self,
         providers: tuple[ArtifactExport, ...],
         *,
-        consumer_revision: ContentIdentity | None = None,
+        consumer_plan: StandardComponentBuildPlan | None = None,
     ) -> tuple[dict[str, object], ...]:
         pending = list(providers)
         closure: dict[str, ArtifactExport] = {}
@@ -1581,13 +1581,34 @@ class LocalStandardLifecyclePorts:
                 self._exports_by_identity[dependency.uri]
                 for dependency in item.dependency_artifact_identities
             )
-        bindings = tuple(
-            binding
-            for values in self._library_consumer_bindings.values()
-            for binding in values
-            if consumer_revision is not None
-            and binding.consumer_component_revision == consumer_revision
-        )
+        bindings = ()
+        if consumer_plan is not None:
+            if not isinstance(consumer_plan, StandardComponentBuildPlan):
+                raise LocalStandardLifecycleError(
+                    "provider materials require a typed BUILD plan"
+                )
+            revision = consumer_plan.component_revision.uri
+            inputs = self._plan_inputs_by_revision.get(revision)
+            if inputs is None:
+                # Provider-free and non-library compatibility callers have no
+                # import bindings. A library never acquires intent from history.
+                if any(
+                    self._contract(item.component_revision).is_library
+                    for item in providers
+                ):
+                    raise LocalStandardLifecycleError(
+                        "provider materials lack current BUILD intent"
+                    )
+            else:
+                if (
+                    self._plans_by_revision.get(revision) != consumer_plan
+                    or tuple(item.identity for item in providers)
+                    != inputs.intent.provider_artifact_identities
+                ):
+                    raise LocalStandardLifecycleError(
+                        "provider materials differ from current BUILD intent"
+                    )
+                bindings = self.library_consumer_bindings(inputs.intent)
         materials = []
         for item in sorted(closure.values(), key=lambda value: value.export_id):
             value: dict[str, object] = {
@@ -2303,6 +2324,8 @@ class LocalStandardLifecyclePorts:
         additional_build_evidence: Mapping[str, object] | None = None,
         python_observer: StandardPythonDependencyObserver | None = None,
         mix_observer: MixDependencyObserver | None = None,
+        native_cargo_graph=None,
+        native_cargo_manifest: str | None = None,
     ) -> CycloneDxBomBinding:
         source = self.source_trees.evidence(plan.request.source_tree_identity)
         from literate_ai.adapters.native_sdk_dependencies import (
@@ -2414,6 +2437,8 @@ class LocalStandardLifecyclePorts:
                 None if mix_observer is None else mix_observer.source
             ),
             mix_dependency_observer=mix_observer,
+            native_cargo_graph=native_cargo_graph,
+            native_cargo_manifest=native_cargo_manifest,
             allow_missing_cargo_lock=(
                 additional_build_evidence is not None
                 and additional_build_evidence.get("cargo_lifecycle_profile") is True
@@ -3153,7 +3178,7 @@ class LocalStandardLifecyclePorts:
             target.python_toolchain_identity,
         )
         provider_materials = self._provider_materials(
-            provider_artifacts, consumer_revision=plan.component_revision
+            provider_artifacts, consumer_plan=plan
         )
         cache_identity = canonical_identity(
             {
@@ -3538,7 +3563,7 @@ class LocalStandardLifecyclePorts:
         manifest_bytes = source_manifest.read_bytes()
         lockfile_bytes = source_lock.read_bytes()
         provider_materials = self._provider_materials(
-            provider_artifacts, consumer_revision=plan.component_revision
+            provider_artifacts, consumer_plan=plan
         )
         cache_identity = canonical_identity(
             {
@@ -3875,7 +3900,7 @@ class LocalStandardLifecyclePorts:
         source = self.source_trees.resolve(plan.request.source_tree_identity)
         source_identity = local_generated_source_tree_identity(source)
         provider_materials = self._provider_materials(
-            provider_artifacts, consumer_revision=plan.component_revision
+            provider_artifacts, consumer_plan=plan
         )
         javascript_imports = self._javascript_library_imports(
             plan, provider_artifacts, contract
@@ -4322,18 +4347,14 @@ class LocalStandardLifecyclePorts:
                 "transferred artifact is outside object custody"
             )
         tree = local_tree_identity(root)
-        materials = self._provider_materials(
-            inputs.providers, consumer_revision=plan.component_revision
-        )
+        materials = self._provider_materials(inputs.providers, consumer_plan=plan)
 
         def before_register():
             require_authority()
             if (
                 self.source_trees.evidence(plan.request.source_tree_identity).identity
                 != evidence.source_custody_identity
-                or self._provider_materials(
-                    inputs.providers, consumer_revision=plan.component_revision
-                )
+                or self._provider_materials(inputs.providers, consumer_plan=plan)
                 != materials
             ):
                 raise LocalStandardLifecycleError(
@@ -5801,6 +5822,19 @@ class LocalStandardLifecyclePorts:
         custody.require_unchanged()
         return evidence
 
+    def _project_export_destinations(self, closure, root_export, grouped_roots):
+        """Default package coordinates; specialized native layouts stay explicit."""
+        return {
+            item.identity.uri: (
+                f"root/{item.export_id}"
+                if item.identity in grouped_roots
+                else (
+                    f"components/{item.component_revision.digest[:16]}/{item.export_id}"
+                )
+            )
+            for item in closure
+        }
+
     def assemble_project_artifacts(
         self,
         component_lock: ComponentLock,
@@ -5939,16 +5973,9 @@ class LocalStandardLifecyclePorts:
         )
         root_export = exports[link_plan.root_artifact_identity.uri]
         grouped_roots = set(link_plan.resolved_root_artifact_identities)
-        destinations = {
-            item.identity.uri: (
-                f"root/{item.export_id}"
-                if item.identity in grouped_roots
-                else (
-                    f"components/{item.component_revision.digest[:16]}/{item.export_id}"
-                )
-            )
-            for item in closure
-        }
+        destinations = self._project_export_destinations(
+            closure, root_export, grouped_roots
+        )
         root_contract = self._contract(component_lock.root_revision)
         root_plan = self._plans_by_revision.get(component_lock.root_revision.uri)
         if root_plan is None:
@@ -6274,7 +6301,15 @@ class LocalStandardLifecyclePorts:
                 continue
             name, relative_path = binding
             relative = Path(relative_path)
-            target = path.parent / relative
+            try:
+                export_relative = relative.relative_to(export.export_id)
+            except ValueError:
+                # Existing sibling resources retain their declared semantics.
+                target = path.parent / relative
+            else:
+                # A package may explicitly relocate or rename the exact export.
+                # Bind its suffix to the original actual materialized location.
+                target = path / export_relative
             if target.is_symlink() or not target.exists():
                 raise LocalStandardLifecycleError(
                     f"packaged provider binding is unavailable: {export.export_id}"
