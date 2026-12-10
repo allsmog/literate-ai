@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Complete retained-project receipt promotion (`RETAINED-RECEIPT-PROMOTE-001`, #295):
+  capture per-action live command/dependency contexts under the original runtime owner,
+  verify native export members and complete historical admission without live-owner
+  rehydration, register the `retained-project-promotion-evidence@1`,
+  `retained-project-historical-admission@1`, and `retained-project-test-runner@2` v2
+  wire schemas, enforce strict read-only authority observation for retained planning
+  and promotion, expose the read-only runner diagnostic on `--retained-project-plan`,
+  and bound full authority re-checks to historical phase edges.
+
 - Failed native qualification now retains bounded original plan, run, case, and
   process diagnostics in a separate diagnostic-only archive without polluting
   qualified library products (#389).

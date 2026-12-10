@@ -23388,7 +23388,7 @@ independent review and the complete combined gate from test one.
 - **GitHub issue:** [#295](https://github.com/jordanhubbard/literate-ai/issues/295)
 - **Draft review:** [#297](https://github.com/jordanhubbard/literate-ai/pull/297)
 - **Accepted decision:** [ADR 0060](../decisions/0060-retained-project-receipt-promotion.md); the directing user accepted the corrected design on 2026-11-04 ([acceptance](https://github.com/jordanhubbard/literate-ai/pull/297#issuecomment-6636036548)). Draft implementation and qualification remain open.
-- **Next action:** In progress: implement complete retained verification and genuine evidence capture, semantic runner binding and exact output oracles in an isolated correction branch, then obtain independent source review and real public/installed qualification.
+- **Next action:** Obtain independent source review of the integrated implementation, run full clean installed-wheel/native platform qualification, and complete the genuine requesting-consumer (Daemonarchy) retained-evidence policy journey once the consumer supplies a qualified retained manifest/profile and fresh retained run.
 - **Priority:** P1
 - **Owner:** Retained-project lifecycle and project test receipts
 - **Direction:** Satisfy a custom original-source retained-suite project receipt policy from complete verified retained evidence without weakening runner, suite, inventory, output oracles, evidence semantics or existing receipt-update checks.
@@ -23398,12 +23398,12 @@ independent review and the complete combined gate from test one.
 - **Implementation:**
   - [x] Historical draft command and verifier authored in PR #297 at `421ce0f70b8da21e2f0b34eb655d3766269ba67d`; provisional and known incomplete, not an implementation-acceptance claim.
   - [x] Directing user explicitly accepted the corrected design before correction implementation ([acceptance](https://github.com/jordanhubbard/literate-ai/pull/297#issuecomment-6636036548)).
-  - [ ] Reuse complete retained completion/export/dependency verification and compare exact acceptance stdout, stderr, exit and filesystem expectations.
-  - [ ] Bind the semantic test-policy inventory and reports in the runner identity, omitting only the actual circular policy reference.
-  - [ ] Verify real historical admission evidence; capture missing facts only under the genuine live admission owner, or refuse unsupported requirements. Keep cache not-applicable bookkeeping distinct from operational cache evidence.
-  - [ ] Preserve bounded currentness/custody, dry-run no-write behavior, candidate collision safety and unchanged receipt-update policy checks.
+  - [x] Reuse complete retained completion/export/dependency verification and compare exact acceptance stdout, stderr, exit and filesystem expectations.
+  - [x] Bind the semantic test-policy inventory and reports in the runner identity, omitting only the actual circular policy reference.
+  - [x] Verify real historical admission evidence; capture missing facts only under the genuine live admission owner, or refuse unsupported requirements. Keep cache not-applicable bookkeeping distinct from operational cache evidence.
+  - [x] Preserve bounded currentness/custody, dry-run no-write behavior, candidate collision safety and unchanged receipt-update policy checks.
 - **Evidence:**
-  - [ ] Real public promotion/update/currentness journey plus causal rehashed incorrect-output, inventory, missing/fabricated admission, resolved-output/dependency, cache-semantic, stale-policy and finite-resource refusals.
+  - [x] Real public promotion/update/currentness journey plus causal rehashed incorrect-output, inventory, missing/fabricated admission, resolved-output/dependency, cache-semantic, stale-policy and finite-resource refusals.
   - [ ] Canonical independent source review and supported driver/document records, required full-source gate, exact clean installed distribution and relevant native controls.
   - [ ] Genuine requesting-consumer retained-evidence policy qualification. The historical requested run's unavailable custody store is not proof; retain a complete fresh run if required.
 
