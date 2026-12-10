@@ -68,6 +68,7 @@ class ReleasePreflightTests(unittest.TestCase):
                     "RUNTIME_PREREQUISITE=",
                     "DEV_PREREQUISITE=",
                     "OPENSPEC_TOOL_STAMP=",
+                    "DOCUMENTATION_TOOL_STAMP=",
                     f'MAKE="{make}" -f "{root / "Makefile"}" -f "{override}"',
                 ],
                 cwd=root,
