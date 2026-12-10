@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add reviewed `litai project native-child` (`plan-add`, `plan-revise`, `apply`,
+  `status`, `recover`) membership transactions with recoverable journaled
+  publication, complete accepted-specification intent comparison, wide native
+  filesystem identity custody, and explicit retained-parent refusal boundaries
+  (#315, #350; ADRs 0062 and 0066).
+
 - Generated project agent instructions lead to a standard-library bootstrap check
   before requiring LitAI, preserving the pinned runtime and custom instructions (#332).
 

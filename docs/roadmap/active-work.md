@@ -23666,11 +23666,12 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Conclusion:** Issue #315 is distinct from updates to a registered child and from Python library delivery. Accepted ADR 0062 defines a public recoverable registry and qualification-evidence transaction. The directing user explicitly accepted the design on 2026-11-07; implementation and qualification remain open.
 - **Depends on:** Accepted [ADR 0062](../decisions/0062-qualified-native-child-addition.md); reuse current qualification and transaction authority
 - **Completion prerequisites:** none
-- **Next action:** Implement the accepted public addition transaction with current qualification readers, exact stale-plan refusal and recoverable registry/evidence publication.
+- **Next action:** Run live two-build installed-wheel qualification (requires an authenticated coding CLI provider outside this cloud VM), independent source review, and post-merge exact-head CI to close the remaining Evidence gate.
 - **Implementation:**
-  - [ ] Propose and obtain design acceptance, then implement a public plan/apply transaction with current authority, registry, child and receipt binding plus recovery.
+  - [x] Propose and obtain design acceptance, then implement a public plan/apply transaction with current authority, registry, child and receipt binding plus recovery.
 - **Evidence:**
   - [ ] Qualify two dependency-free children through public APIs; reject unqualified, stale, changed, unsafe and duplicate inputs; verify rollback, installed/native behavior, independent review and exact-head CI.
+- **Implementation status:** Implemented `litai project native-child` (`plan-add`, `apply`, `status`, `recover`) with canonical authority/registry/child/receipt binding, recoverable journaled publication, wide native filesystem ID custody, and unmocked E2E CLI journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/e2e/test_native_child_parent_reader.py`, `tests/critical/test_native_child_*.py`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification against a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and post-merge exact-head CI.
 
 ### [ ] SHADOW-001 — Continuously qualify upstream branches through a separate shadow repository
 
@@ -23787,11 +23788,12 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Depends on:** Accepted ADR 0066 and shared qualification/transaction authority from ADR 0062
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Expose read-only revision planning, acknowledged apply, status and recovery using current canonical evidence readers and exact drift refusal.
-  - [ ] Preserve both child trees and unaffected children; reserve publication inputs and refuse incomplete or foreign recovery state.
+  - [x] Expose read-only revision planning, acknowledged apply, status and recovery using current canonical evidence readers and exact drift refusal.
+  - [x] Preserve both child trees and unaffected children; reserve publication inputs and refuse incomplete or foreign recovery state.
 - **Evidence:**
   - [ ] Use installed public CLI for a real v1/v2 plus unchanged sibling journey, prove actual consumer v2 behavior and fresh application acceptance.
   - [ ] Qualify stale inputs, unsigned/unqualified/wrong-target/unsafe/duplicate candidates, exact rollback, interruption and foreign-file preservation; require independent review and full exact-head native/platform gates.
+- **Implementation status:** Implemented `litai project native-child plan-revise` alongside `apply`, `status`, and `recover` using complete verified `SPECIFICATION` audit-subset comparison (`accepted_specifications`, admitting public-contract-only revisions while refusing identical accepted intent), wide native filesystem ID custody, preserved physical history and unaffected siblings, explicit refusal of unsupported original-source-authoritative `retained` parents (`native_child.parent_unqualified` without authority escalation or direct registry edits), and unmocked E2E CLI + consumer v1→v2 + interruption/recovery journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/critical/test_native_child_*.py`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification of v1/v2 + unchanged sibling from a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and post-merge exact-head native/platform CI.
 
 
 ### [x] WORKER-CPU-001 — Measure bounded native Windows CPU pressure

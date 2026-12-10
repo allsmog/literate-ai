@@ -125,6 +125,11 @@ litai project convert-stage advance
 litai project source-intelligence sync
 litai project source-intelligence check
 litai project identity migrate
+litai project native-child plan-add
+litai project native-child plan-revise
+litai project native-child apply
+litai project native-child status
+litai project native-child recover
 litai project retained-scope refresh
 litai project retained-harness readmit
 litai project retained-cargo check
@@ -590,6 +595,11 @@ root-integration acceptance still remain.
 | `project layout plan [--project PATH] [--migration] [--place-forward-skills \| --place-imported-catalogs] [--place-release-policy] [--rewrite-reference PATH]` | Inventory legacy and contained project placement. Use `--migration` in a retained legacy Git project to inspect the supported manifest and producer-record moves, held paths, and unresolved references. Review each proposed reference edit by repository-relative Markdown path. |
 | `project layout apply --project PATH --plan-identity SHA256 --acknowledge [--place-forward-skills \| --place-imported-catalogs] [--place-release-policy] [--rewrite-reference PATH]` | Apply the exact reviewed migration plan. Repeat the same reference approvals. The operation retains rollback data in the project's Git administration directory. |
 | `project layout recover --project APPLICATION_ROOT --plan-identity SHA256 --acknowledge` | Roll back a placement using exact original bytes, modes, and file identities. Recovery requires the application Git root and refuses changed or foreign files. |
+| `project native-child plan-add CHILD --selection FILE [--project PATH] [--output FILE]` | Inspect existing parent qualification and complete current child evidence, then plan an addition without building or registering the candidate. A saved plan must be outside the bound trees. |
+| `project native-child plan-revise ACTIVE_CHILD CHILD --selection FILE [--project PATH] [--output FILE]` | Plan switching active membership to a distinct qualified physical revision with the same logical Component identity and changed accepted intent. Preserve the original child tree. |
+| `project native-child apply PLAN --acknowledge PLAN_IDENTITY [--project PATH]` | Reopen the complete reviewed inputs and publish the registry and qualified conversion membership together. Missing or stale acknowledgement refuses. Policies requiring further execution refuse publication; no build, test receipt or consumer acceptance is manufactured. |
+| `project native-child status [PUBLICATION] [--plan-identity PLAN_IDENTITY] [--attempt HANDLE] [--project PATH]` | Inspect a retained operation and its current metadata without mutation. Discovery is bounded and requires unambiguous owned records. |
+| `project native-child recover PUBLICATION --acknowledge PLAN_IDENTITY --action finish\|rollback [--attempt HANDLE] [--project PATH]` | Resume an owned metadata transaction under fresh parent and child checks, or restore the original files. Foreign or mixed state remains unavailable to canonical readers until recovery succeeds. |
 | `project adopt-original [--project PATH] [--apply --acknowledge --expected-plan-identity SHA256]` | Review a validated canonical project's clean Git commit/tree and explicitly select original source authority with metadata-only writes. Preserve source layout; refuse stale plans, dirty or unsafe roots, existing evidence/authority and legacy conversion transitions. This grants no execution or release admission. |
 | `project convert-stage show [--project PATH]` | Read the canonical evidence-bound conversion authority state for an adopted project. |
 | `project convert-stage advance --to retained\|drafted\|qualified [--project PATH]` | Advance exactly one adjacent stage after independently verifying the current receipt or Component-promotion evidence. No command silently promotes a tree. |
@@ -1829,6 +1839,103 @@ child definition. Apply coordinates both files under the registry lock, retains 
 before/after metadata as history, and rolls back both if validation or retention fails.
 An uncoordinated registered-child rebind refuses. Concurrent metadata changes are never
 silently registered or overwritten during rollback.
+
+#### Qualified child addition and revision
+
+`project native-child` implements the accepted designs in
+[ADR 0062](../decisions/0062-qualified-native-child-addition.md) and
+[ADR 0066](../decisions/0066-qualified-native-child-revision.md) for adding or
+revising independently qualified native children under an already-qualified
+retained parent.
+
+The retained parent must already be qualified with a current retained-harness
+receipt and canonical wrapper lock. Original-source-authoritative `retained`
+parents remain explicitly unsupported; the CLI refuses them with
+`native_child.parent_unqualified` without escalating parent authority or
+editing the registry directly. Every active child and the candidate must have
+current independently qualified Component evidence. Select each Component's
+actual current provider, target, qualification profile, model and Flavors
+explicitly:
+
+```json
+{
+  "schema": "literate-ai/native-child-qualification-selection@1",
+  "components": [
+    {
+      "project": ".literate/native-projects/a",
+      "component": "components/library",
+      "target": "host",
+      "provider": "codex",
+      "profile": "qualification.json",
+      "model": null,
+      "flavors": []
+    },
+    {
+      "project": ".literate/native-projects/b",
+      "component": "components/library",
+      "target": "host",
+      "provider": "codex",
+      "profile": "qualification.json",
+      "model": null,
+      "flavors": []
+    }
+  ],
+  "limits": {}
+}
+```
+
+Profile and Component paths are relative to their child. Repeat entries for every
+qualified Component; selection must cover exactly the full active membership and
+candidate. Capture includes ignored and untracked child files under finite budgets;
+exceeding a budget refuses the plan rather than omitting files. Plans bind these
+physical trees as well as their reopened locks, verifier, policy and evidence.
+
+```console
+litai project native-child plan-add .literate/native-projects/b \
+  --project PARENT --selection selection.json --output /outside/parent/add.json
+# Review the complete plan, including renewal.required_work and identity.
+litai project native-child apply /outside/parent/add.json \
+  --project PARENT --acknowledge PLAN_ID
+litai project native-child status PUBLICATION_ID --project PARENT --attempt ATTEMPT
+litai project native-child status --project PARENT --plan-identity PLAN_ID
+```
+
+Revision uses `plan-revise ACTIVE_CHILD CANDIDATE` with the same options. Its
+selection also includes the old active tree. The candidate must preserve logical
+project identity and Component coordinates at a distinct direct physical path,
+with changed accepted intent (including reviewed public contract changes) and
+independent new qualification runs. Both trees remain intact. Store the
+publication identity and attempt handle from the result. If apply stops before
+returning its handle, `status --project PARENT` discovers the owned pending
+operation. After completion, `--plan-identity PLAN_ID` finds its retained record
+through a bounded scan of at most 4,096 attempts. Repeating apply with the same
+reviewed plan finishes its owned pending publication or verifies its completed
+result without replaying writes. A rolled-back operation requires a fresh plan
+before another apply.
+
+```console
+litai project native-child recover PUBLICATION_ID --project PARENT \
+  --attempt ATTEMPT --acknowledge PLAN_ID --action finish
+# Choose --action rollback instead to restore an incomplete attempt's old state.
+```
+
+Apply reopens the complete plan under the parent lock before activation. Recovery
+reopens the retained full plan and current evidence before each move, then verifies
+the complete parent through normal readers. Incomplete publication blocks ordinary
+registry, conversion and receipt readers. Recovery preserves foreign changes and
+refuses ambiguous custody; a completed transition cannot be reversed by recovery.
+A repeated recovery of the same completed outcome verifies the current state
+without replaying writes. Inspection refuses if a later transition replaced its
+bound metadata, and rechecks journal custody after reopening qualification.
+Corrupt, ambiguous and incomplete unactivated attempts require operator review;
+discovery preserves them and does not turn staging into an active publication.
+The journal alone never establishes current qualification.
+
+Only the built-in retained-harness policy currently supports receipt-preserving
+membership composition. Other policies report required renewed execution in the
+plan and refuse apply before publication. Parent-local promoted Components are
+currently unsupported. Publication preserves the actual retained receipt; consumer
+behavior, fresh application acceptance and release authorization remain separate.
 
 For a custom (non-Standard) receipt suite, rebind preserves its suite ID/version,
 required evidence kinds, and minimum test count. An independent harness runner stays

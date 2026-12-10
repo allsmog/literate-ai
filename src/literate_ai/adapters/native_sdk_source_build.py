@@ -20,11 +20,8 @@ from literate_ai.adapters.native_sdk_recipes import (
     NativeSdkRecipeSelection,
     select_native_sdk_recipes,
 )
-<<<<<<< HEAD
-from literate_ai.adapters.native_sdk_workspace import NativeSdkBuildWorkspace
-=======
 from literate_ai.adapters.native_sdk_source_custody import NativeSdkSourceInputClosure
->>>>>>> origin/fix/74-sdk-source-links
+from literate_ai.adapters.native_sdk_workspace import NativeSdkBuildWorkspace
 from literate_ai.adapters.source.repository_cache import QuarantineRepositorySourceCache
 from literate_ai.adapters.source.repository_git import (
     GitRepositorySourceAcquirer,
