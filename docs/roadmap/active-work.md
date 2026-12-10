@@ -23906,20 +23906,21 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Release target:** 1.5.0
 - **GitHub issue:** [#393](https://github.com/jordanhubbard/literate-ai/issues/393)
 
-- **Accepted design:** [ADR 0072](../decisions/0072-authored-native-graph-qualification.md) defines public authored admission, truthful versioned origin, unchanged oracle custody, complete regeneration and closed retained consumption. The directing user explicitly accepted ADR 0072 on 2026-11-10; implementation and qualification remain open.
-- **Next action:** Implement the origin-specific authored authority owner and versioned qualification contracts, then compose the public plan/apply route with the shared Standard runner and retained receiving validation. Preserve the source-derived front door and coordinate provider/inventory contributions without duplicating them.
-- **Priority:** P1 (blocking 1.4.0 release goal)
+- **Accepted design:** [ADR 0072](../decisions/0072-authored-native-graph-qualification.md) defines public authored admission, truthful versioned origin, unchanged oracle custody, complete regeneration and closed retained consumption. The directing user explicitly accepted ADR 0072 on 2026-11-10.
+- **Next action:** Land the remaining prerequisite Cargo provider projection (`CARGO-COMPAT-001` / `#345` / PR `#347`) and v2 retained Cargo receiver (`#223` / PR `#425`), then compose authored retained Cargo receiving/admission and qualify the genuine three-library beta/alpha/gamma diamond through installed public admission, two clean all-node model-forward runs, closed relocatable replay, and retained Cargo `check`/`materialize`/`admit`.
+- **Priority:** P1 (blocking 1.5.0 release goal)
 - **Owner:** Framework authored authority and qualification admission; PROJECT Goals 1, 2, 4 and 6
-- **Direction:** Include issue #393 in 1.4.0: provide a supported public qualification route for genuinely authored native dependency graphs.
-- **Conclusion:** Define reviewed authored admission independently of source-derived authority; never fabricate source promotion, inverse evidence or historical audits. A significant public admission design needs an ADR and directing-user acceptance before implementation. Preserve complete two-clean-run all-node generation, unchanged independent oracle, typed shared-provider identity and closed retained replay.
+- **Direction:** Include issue #393 in 1.5.0: provide a supported public qualification route for genuinely authored native dependency graphs.
+- **Conclusion:** Define reviewed authored admission independently of source-derived authority; never fabricate source promotion, inverse evidence or historical audits. Preserve complete two-clean-run all-node generation, unchanged independent oracle, typed shared-provider identity and closed retained replay.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
   - [x] Draft and obtain directing-user acceptance of ADR 0072 (2026-11-10).
-  - [ ] Implement truthful origin-specific authority, versioned profiles/plans/requests/results and the public acknowledged plan/apply route with current authored/lock/export custody.
+  - [x] Implement truthful origin-specific authority, versioned profiles/plans/requests/results and the public acknowledged plan/apply route with current authored/lock/export custody.
   - [ ] Compose complete shared Standard regeneration, unchanged independent-oracle custody, recoverable publication, closed capture/replay and ordinary retained Cargo receiving/admission.
 - **Evidence:**
   - [ ] Qualify a genuine three-library diamond through installed public admission, two clean all-node runs, closed relocatable replay and retained Cargo check/materialize/admit; refuse stale, substituted, missing or failed evidence and preserve source-derived admission.
+- **Landed foundation and exact remaining blockers:** Truthful versioned `QualificationOrigin` (`authored` vs `source-derived`), all 11 v2 authored-qualification schemas and contracts, current authored/lock/export custody (including contained `litai/literate.project.json` manifests), private all-node independent-oracle custody, per-node native verifier composition, shared Standard runner/capture/semantic-reopening hooks, recoverable publication with original-identity POSIX/Darwin (`kqueue` `KQ_NOTE_DELETE`)/Windows scratch retirement, and public `litai project qualify plan` / `litai project qualify apply` CLI routes are implemented and verified. Remaining open scope: (1) ordinary authored retained Cargo receiving/admission depends on unmerged prerequisite `CARGO-COMPAT-001` (`#345` / draft PR `#347` for Cargo provider dependency projection and `shared-siblings` layout) and `#223` (PR `#425` for v2 retained Cargo receiver foundations); (2) genuine three-library beta/alpha/gamma diamond qualification through installed public admission, two live model-forward clean all-node runs, closed relocatable replay, and retained Cargo `check`/`materialize`/`admit` awaits those prerequisites and live coding-CLI model execution.
 
 ### [x] CUDA-SIGNAL-001 — Keep vendor-only source attribution out of CUDA requirements
 
