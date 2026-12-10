@@ -109,6 +109,9 @@ _GENERIC_SYMBOL = re.compile(
     r"(?m)^\s*(?:export\s+)?(?:pub\s+)?(?:async\s+)?"
     r"(?:class|def|fn|func|function|interface|struct)\s+([A-Za-z_]\w*)"
 )
+_CUDA_ATTRIBUTION_RECORD = re.compile(
+    r"(?i)^(?:SPDX-(?:FileCopyrightText|License-Identifier)\s*:|Copyright\b)"
+)
 _TARGET_PATTERNS = (
     ("linux", "platform.os", re.compile(r"(?i)\blinux\b")),
     ("macos", "platform.os", re.compile(r"(?i)\b(?:macos|darwin)\b")),
@@ -119,8 +122,11 @@ _TARGET_PATTERNS = (
         "cuda",
         "accelerator",
         re.compile(
-            r"(?i)\b(?:cuda|nvcc)\b|\bcuda(?:_runtime(?:_api)?)?\.h\b|"
-            r"\b(?:cuda[A-Z]\w*|cuInit|cuDeviceGet|cuMemAlloc|cuLaunchKernel)\s*\("
+            r"(?i)\b(?:cuda|nvcc|CUDAToolkit)\b|"
+            r"\bcuda(?:_runtime(?:_api)?)?\.h\b|"
+            # Runtime identifiers include types; driver calls use SDK casing.
+            # A lowercase portable call such as cube() is not driver evidence.
+            r"\b(?-i:cuda[A-Z]\w*)\b|\b(?-i:cu[A-Z]\w*)\s*\("
         ),
     ),
     ("metal", "accelerator", re.compile(r"(?i)\b(?:metal|metalperformance)\b")),
@@ -312,12 +318,84 @@ def _python_symbols(text: str) -> tuple[str, ...]:
     return tuple(sorted(names))
 
 
+def _cuda_signal_text(path: str, text: str) -> str:
+    """Omit comment attribution records only from the bounded CUDA proposal."""
+
+    suffix = PurePosixPath(path).suffix.lower()
+    prefixes = ["//", "#"]
+    if suffix in {".sql", ".lua", ".luau", ".hs", ".lhs", ".ads", ".adb"}:
+        prefixes.append("--")
+    if suffix in {".lisp", ".cl", ".scm", ".ss", ".el", ".ini"}:
+        prefixes.append(";")
+    lines: list[str] = []
+    in_block = False
+    for original in text[:131072].splitlines():
+        kept_parts: list[str] = []
+        pos = 0
+        length = len(original)
+        while pos < length:
+            if in_block:
+                end = original.find("*/", pos)
+                if end == -1:
+                    body = original[pos:]
+                    if not _CUDA_ATTRIBUTION_RECORD.match(body.lstrip("\ufeff*! \t")):
+                        kept_parts.append(body)
+                    pos = length
+                else:
+                    body = original[pos:end]
+                    in_block = False
+                    if not _CUDA_ATTRIBUTION_RECORD.match(body.lstrip("\ufeff*! \t")):
+                        kept_parts.append(original[pos : end + 2])
+                    pos = end + 2
+                continue
+            start = pos
+            while pos < length and original[pos] in "\ufeff \t":
+                pos += 1
+            if pos >= length:
+                kept_parts.append(original[start:length])
+                break
+            if original.startswith("/*", pos):
+                end = original.find("*/", pos + 2)
+                if end == -1:
+                    body = original[pos + 2 :]
+                    in_block = True
+                    if not _CUDA_ATTRIBUTION_RECORD.match(body.lstrip("*! \t")):
+                        kept_parts.append(original[start:length])
+                    pos = length
+                else:
+                    body = original[pos + 2 : end]
+                    if not _CUDA_ATTRIBUTION_RECORD.match(body.lstrip("*! \t")):
+                        kept_parts.append(original[start : end + 2])
+                    pos = end + 2
+                continue
+            matched_line_comment = False
+            for prefix in prefixes:
+                if original.startswith(prefix, pos):
+                    record_pos = pos + len(prefix)
+                    strip_chars = "/!" if prefix == "//" else prefix
+                    while record_pos < length and original[record_pos] in strip_chars:
+                        record_pos += 1
+                    while record_pos < length and original[record_pos] in " \t":
+                        record_pos += 1
+                    if not _CUDA_ATTRIBUTION_RECORD.match(original[record_pos:]):
+                        kept_parts.append(original[start:length])
+                    pos = length
+                    matched_line_comment = True
+                    break
+            if not matched_line_comment:
+                kept_parts.append(original[start:length])
+                pos = length
+        lines.append("".join(kept_parts))
+    return path + "\n" + "\n".join(lines)
+
+
 def _signals(path: str, text: str, language: str | None) -> tuple[FlavorSignal, ...]:
     searchable = f"{path}\n{text[:131072]}"
+    cuda_searchable = _cuda_signal_text(path, text)
     result = {
         FlavorSignal(flavor_id, axis)
         for flavor_id, axis, pattern in _TARGET_PATTERNS
-        if pattern.search(searchable)
+        if pattern.search(cuda_searchable if flavor_id == "cuda" else searchable)
     }
     if PurePosixPath(path).suffix.lower() in {".cu", ".cuh"}:
         result.add(FlavorSignal("cuda", "accelerator"))
