@@ -46,6 +46,16 @@
 - Make parallel checkpoint repair test fixtures wait for module B's actual
   persisted checkpoint in `state.json` and add delayed-startup coverage (#533).
 
+- Accepted-source export qualification uses the actual admitted Python compiler
+  for independent expected bytecode when the test interpreter differs (#424).
+
+- Avoid redundant initial Cargo census metadata and semantic JSON work during
+  fresh input-currentness checks, retaining every payload hash and closing
+  namespace, physical-node and lineage check (#432).
+- Reuse bounded project/Flavor parsing within one native currentness check while
+  retaining every member guard, fresh graph and byte check, and closing Flavor
+  membership validation; each independent call gets a fresh observation (#432).
+
 - Failed native qualification now retains bounded original plan, run, case, and
   process diagnostics in a separate diagnostic-only archive without polluting
   qualified library products (#389).
