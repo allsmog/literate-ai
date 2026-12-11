@@ -583,6 +583,14 @@ def plan_retained_harness_readmission(
             "remote_workspace_links_unsupported",
             "remote readmission does not yet transport external workspace links",
         )
+    bridge_file = root / ".literate/retained-python-bridge.json"
+    if execution_worker is not None and (
+        bridge_file.exists() or bridge_file.is_symlink()
+    ):
+        _fail(
+            "remote_python_bridge_unsupported",
+            "remote readmission does not transport retained Python library bridges",
+        )
     source_tree = observe_retained_tree(implementation, new_inventory["source_scope"])[
         "source_tree"
     ]

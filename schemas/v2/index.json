@@ -1344,6 +1344,16 @@
         "urn:literate-ai:schema:v1:source-static-intake-review",
         "urn:literate-ai:schema:v1:source-static-intake-validation"
       ]
+    },
+    {
+      "file": "retained-python-bridge.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:retained-python-bridge-contracts",
+      "public_ids": [
+        "literate-ai/retained-python-workspace-plan@1",
+        "literate-ai/retained-python-bridge-binding@1",
+        "literate-ai/retained-python-source-retirement@1",
+        "literate-ai/retained-python-bridge-receipt@1"
+      ]
     }
   ]
 }

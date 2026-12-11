@@ -152,6 +152,7 @@ SDLC catalog (verbs unchanged; grouped for flow):
     litai project layout plan [--project PATH]
     litai project tracker inspect | peer-work | parent checkout | ci-plan
     litai project retained-cargo check | materialize | admit
+    litai project retained-python check | materialize | admit | retire
     litai project test-receipt run-retained | promote-retained | update | check
     litai project test-receipt require-current
     litai project test-receipt verify-evidence | publish-evidence
@@ -478,6 +479,10 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             from .retained_cargo import retained_cargo_from_args
 
             return retained_cargo_from_args(args), 0
+        if args.project_command == "retained-python":
+            from .retained_python import retained_python_from_args
+
+            return retained_python_from_args(args), 0
         if args.project_command == "test-checkpoint":
             from .test_checkpoints import test_checkpoint_from_args
 
@@ -2845,6 +2850,45 @@ def _parser() -> JsonArgumentParser:
             )
             retained.add_argument("--reviewed-tests")
             retained.add_argument("--tests-size", type=int)
+    retained_python = project_commands.add_parser(
+        "retained-python",
+        help="check, materialize, admit, or retire a retained Python library bridge",
+    )
+    retained_python_commands = retained_python.add_subparsers(
+        dest="retained_python_command", required=True, parser_class=JsonArgumentParser
+    )
+    for operation in ("check", "materialize", "admit", "retire"):
+        py_cmd = retained_python_commands.add_parser(operation)
+        py_cmd.add_argument("--project", default=".")
+        py_cmd.add_argument("--binding")
+        py_cmd.add_argument("--plan")
+        py_archive_source = py_cmd.add_mutually_exclusive_group(required=False)
+        py_archive_source.add_argument("--archive")
+        py_archive_source.add_argument(
+            "--archive-https", help="explicit HTTPS evidence CAS base URL"
+        )
+        py_cmd.add_argument(
+            "--archive-token-env",
+            help="environment variable containing the HTTPS bearer token",
+        )
+        py_cmd.add_argument("--offline", action="store_true")
+        if operation == "materialize":
+            py_cmd.add_argument("--destination", required=True)
+        elif operation == "admit":
+            py_cmd.add_argument("--prospective", action="store_true")
+            py_cmd.add_argument("--allow-host-execution", action="store_true")
+            py_cmd.add_argument("--acknowledge-source-retirement", action="store_true")
+            py_cmd.add_argument("--delta-blobs-dir")
+            py_cmd.add_argument("--source-retirement-identity")
+            py_cmd.add_argument("--receipt-out")
+            py_cmd.add_argument("--python")
+            py_cmd.add_argument("--timeout-seconds", type=int, default=120)
+        elif operation == "retire":
+            py_cmd.add_argument("--retirement", required=True)
+            py_cmd.add_argument("--prospective-receipt", required=True)
+            py_cmd.add_argument("--acknowledge-source-retirement", action="store_true")
+            py_cmd.add_argument("--delta-blobs-dir")
+            py_cmd.add_argument("--persist-binding", action="store_true")
     project_receipt = project_commands.add_parser("test-receipt")
     project_receipt_commands = project_receipt.add_subparsers(
         dest="test_receipt_command",
@@ -3931,6 +3975,7 @@ def main(
         "package.retained-project",
     }
     scoped_retained_cargo = command == "project.retained-cargo"
+    scoped_retained_python = command == "project.retained-python"
     scoped_worker_health = command == "worker.health"
     scoped_agent_entrypoints = command == "project.agent-entrypoints"
     scoped_authored_qualification = command == "project.qualify"
@@ -3964,6 +4009,7 @@ def main(
         and not scoped_orchestration
         and not scoped_evidence
         and not scoped_retained_cargo
+        and not scoped_retained_python
         and not deferred_retained_frontdoor
     ):
         maybe_host_self_update(raw)
@@ -3983,6 +4029,7 @@ def main(
         scoped_orchestration = (
             scoped_orchestration
             or scoped_retained_cargo
+            or scoped_retained_python
             or (
                 args.command == "project"
                 and getattr(args, "project_command", None) == "test-receipt"

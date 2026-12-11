@@ -788,3 +788,45 @@ redirection and foreign source changes still refuse; outputs remain preserved
 when the owner closes. This role changes no v1 behavior and grants no source
 retirement, execution, cleanup or durable admission authority. Actual maintained
 gates, complete native target coverage and independent admission remain required.
+
+## Retained Python library bridge
+
+ADR 0061 (`RETAINED-PYTHON-BRIDGE-001`) adds a Python retained-library bridge
+parallel to the Cargo retained bridge without altering Cargo or no-bridge
+retained Python contracts:
+
+- Closed contracts (`literate-ai/retained-python-workspace-plan@1`,
+  `literate-ai/retained-python-bridge-binding@1`,
+  `literate-ai/retained-python-source-retirement@1`, and
+  `literate-ai/retained-python-bridge-receipt@1`) bind verified committed-cache
+  native library children or qualification-archive source/wheel exports,
+  interpreter expectations, finite budgets, and explicit prospective deltas
+  without carrying trust flags.
+- `litai project retained-python check` reopens current consumer authority,
+  `.literate/native-projects.json`, provider `FileAuthorityProjectionStore`
+  `REGENERATIVELY_QUALIFIED_FUNGIBLE` projections, and
+  `FileSystemSourceCache("project-committed").verified_published_entries()` (or
+  pinned qualification-archive source/wheel exports and locked dependency
+  records via `reopen_standard_python_dependency_records`) read-only with zero
+  writes, imports, subprocesses, or offline network calls.
+- `litai project retained-python materialize` transactionally publishes verified
+  provider packages into private directories with exclusive publication and
+  foreign-file-preserving rollback.
+- `litai project retained-python admit --prospective --allow-host-execution`
+  qualifies proposed import changes and source retirement strictly inside a
+  disposable workspace through a manifest-verified `-I -S -B` Python launcher
+  that strips ambient `PYTHONPATH`/site-packages/`.pth` overrides, verifies
+  imported module origins strictly beneath sealed private package roots, and
+  leaves authored consumer source untouched.
+- `litai project retained-python retire --acknowledge-source-retirement` applies
+  the reviewed retirement plan atomically only after matching prospective proof
+  and shared-ownership checks.
+- When `.literate/retained-python-bridge.json` is active in a converted project,
+  `retained_harness_receipts.py` binds its reopened authority into versioned
+  `literate-ai/retained-project-authority@2` and
+  `literate-ai/retained-harness-request@2`, executes consumer gates through the
+  isolated `-I -S -B` launcher without widening `source_scope`, invalidates
+  `project test-receipt require-current` on any cache/authority/scope drift, and
+  refuses remote workers before dispatch (`remote_python_bridge_unsupported`).
+  Projects without `.literate/retained-python-bridge.json` retain exact `@1`
+  authority and execution behavior.
