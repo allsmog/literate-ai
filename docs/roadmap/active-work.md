@@ -979,7 +979,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Depends on:** SDLC-001, RELEASE-GATE-VALUE-001
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Draft and obtain explicit user acceptance for a Proposed ADR defining Tier 1 (default core), Tier 2 (path-triggered/on-demand language and OS packs), and Tier 3 (release-line/scheduled full matrix) support and qualification policies (per ADR 0006).
+  - [ ] Draft and obtain explicit user acceptance for a Proposed ADR defining Tier 1 (default core), Tier 2 (path-triggered/on-demand language and OS packs), and Tier 3 (release-line/scheduled full matrix) support and qualification policies (per ADR 0006). *(Proposed ADR drafted: [ADR 0084](../decisions/0084-tiered-on-demand-qualification.md); awaiting explicit user acceptance before cutover.)*
   - [ ] Update .github/ci-matrix.json and scripts/select_ci_profile.py so C++/Bazel/Conan, Elixir/Mix (all 6 cells), Rust/Cargo, FreeBSD, and non-host OS shards run only when matching paths change, on workflow_dispatch, on scheduled runs, or on release/* refs while failing closed on unrecognized shared core paths into Tier 1 fast conformance.
   - [ ] Decouple tests/conformance/support/sample_runner.py and test-receipt policy so scoped project/profile receipts declare their exact selected language/sample set rather than requiring wildcard '*' across all 32 samples.
   - [ ] Split the monolithic 41-minute ubuntu-latest Python 3.11 conformance job into balanced fast-core vs slow-integration shards with explicit per-shard timing budgets.
@@ -996,29 +996,29 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Depends on:** RELEASE-GATE-VALUE-001, TIER-QUAL-001
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Draft and obtain explicit user acceptance for a Proposed ADR defining release-train scope freezes, maximum blocking-goal WIP budgets per minor cut, default next-release routing for non-P0 mid-cycle issues, and explicit collateral opt-in/cadence policy (per ADR 0006).
+  - [ ] Draft and obtain explicit user acceptance for a Proposed ADR defining release-train scope freezes, maximum blocking-goal WIP budgets per minor cut, default next-release routing for non-P0 mid-cycle issues, and explicit collateral opt-in/cadence policy (per ADR 0006). *(Proposed ADR drafted: [ADR 0085](../decisions/0085-bounded-release-trains-and-patch-id-reuse.md); awaiting explicit user acceptance before schema cutover.)*
   - [ ] Implement cryptographic patch-equivalence (git patch-id + built artifact digest + base-dependency change check) in release qualification planning so unchanged verified lanes survive clean rebases while failing closed when touched inputs, callers, or toolchains change.
   - [ ] Update skills/agent/release-project/SKILL.md and release contribution sweeps to distinguish pre-existing base failures from candidate-introduced regressions and document the parallel next-release branch protocol (converging release/1.4.x while developing 1.5.0 on its own branch without cross-contaminating release-goals.json or version mirrors).
 - **Evidence:**
   - [ ] Negative and positive controls prove patch-id/artifact reuse rejects modified code, changed dependencies, or changed toolchains while carrying unchanged lane verdicts across clean rebases.
   - [ ] Dry-run and live release-plan verification prove a 1.5.0 release branch can operate in parallel with release/1.4.x without blocking 1.4.0 readiness or leaking version mirrors, and enforce configured scope-freeze checks.
-### [ ] EARLY-PRUNE-001 — Add upstream source-level pruning, adversarial interrogation, and 2-strike premise-attack checks
+### [x] EARLY-PRUNE-001 — Add upstream source-level pruning, adversarial interrogation, and 2-strike premise-attack checks
 
 - **Priority:** P0
 - **Release target:** 1.5.0
 - **Owner:** candidate repair, generation workflows, Makefile fast gates, and agent skills
 - **Direction:** Catch poor code generation and PR regressions close to the source in minutes instead of after 40-100 minute CI runs or blind multi-round repair loops.
-- **Conclusion:** 1.4.0 exhibits a 30.2% fix/rework commit rate and 40% recent CI failure rate with 41-100m Linux conformance turnaround, while candidate_repair.py matches only 5 post-build regexes. Adopt pstack's highest-signal upstream pruning controls: a <2m local fast-check target, an executable-repro adversarial interrogation skill (interrogate-change), richer pre-build static/contract pruning plus a 2-strike Attack-the-Premise tripwire in candidate repair, and a project-local native verification-skill generator.
+- **Conclusion:** 1.4.0 exhibits a 30.2% fix/rework commit rate and 40% recent CI failure rate with 41-100m Linux conformance turnaround, while candidate_repair.py matches only 5 post-build regexes. Adopted pstack's highest-signal upstream pruning controls: `make fast-check` (`scripts/fast_check.py`, measured ~10s local turnaround), `skills/agent/interrogate-change/` (executable-repro adversarial review runner `interrogate.py`), pre-build static/contract pruning and 2-strike Attack-the-Premise tripwire in `FilesystemStandardCandidateRepairAdapter` plus `workflows/production/{staging/,}workflow.md`, and `skills/agent/generate-verify-skill/` (native Launch/Doctor/Drive/Evidence/Cleanup skill and feature-map generator/checker `generate_verify_skill.py`).
 - **Depends on:** SDLC-001
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Add a Makefile fast-check target combining ruff check, targeted impact-selected unit tests for touched modules, and fast contract checks with a <2 minute target runtime on developer hosts.
-  - [ ] Author skills/agent/interrogate-change/SKILL.md (inspired by pstack /interrogate) requiring fresh-context or cross-model adversarial review where only findings proven by an executable failing command/repro survive and unverified nitpicks are explicitly dropped.
-  - [ ] Extend FilesystemStandardCandidateRepairAdapter and generation workflows with pre-build static/contract pruning (syntax, import/SBOM closure, entrypoint signature checks) and a 2-strike premise-challenge tripwire that halts blind retries after two failures sharing one root-cause class and emits a structured premise-test diagnostic.
-  - [ ] Author skills/agent/generate-verify-skill/SKILL.md (inspired by pstack /create-verification-skill and /maintain-verification-skill) for native-adopted repositories to generate and keep honest a minimal project-local Launch/Doctor/Drive/Evidence/Cleanup verification skill and feature map without requiring spec-led conversion.
+  - [x] Add a Makefile fast-check target combining ruff check, targeted impact-selected unit tests for touched modules, and fast contract checks with a <2 minute target runtime on developer hosts (`Makefile` `fast-check` -> `scripts/fast_check.py`).
+  - [x] Author skills/agent/interrogate-change/SKILL.md (inspired by pstack /interrogate) requiring fresh-context or cross-model adversarial review where only findings proven by an executable failing command/repro survive and unverified nitpicks are explicitly dropped (`skills/agent/interrogate-change/SKILL.md` + `scripts/interrogate.py`).
+  - [x] Extend FilesystemStandardCandidateRepairAdapter and generation workflows with pre-build static/contract pruning (syntax, import/SBOM closure, entrypoint signature checks) and a 2-strike premise-challenge tripwire that halts blind retries after two failures sharing one root-cause class and emits a structured premise-test diagnostic (`src/literate_ai/adapters/candidate_repair.py`, `workflows/production/staging/workflow.md`, `workflows/production/workflow.md`).
+  - [x] Author skills/agent/generate-verify-skill/SKILL.md (inspired by pstack /create-verification-skill and /maintain-verification-skill) for native-adopted repositories to generate and keep honest a minimal project-local Launch/Doctor/Drive/Evidence/Cleanup verification skill and feature map without requiring spec-led conversion (`skills/agent/generate-verify-skill/SKILL.md` + `scripts/generate_verify_skill.py`).
 - **Evidence:**
-  - [ ] Measured local fast-check turnaround (<2m) and seeded defect probes demonstrating early catch prior to full python-check/CI across Python, CLI, and contract changes.
-  - [ ] Unit and integration tests for candidate_repair.py proving pre-build pruning and 2-strike premise-tripwire behavior, plus end-to-end execution of generate-verify-skill and interrogate-change on a real native repository fixture with zero weakened fail-closed guards.
+  - [x] Measured local fast-check turnaround (~10s, budget <=120s) and seeded defect probes in `tests/smoke/test_fast_check_and_early_prune_skills.py` demonstrating early catch prior to full python-check/CI across Python, CLI, and contract changes.
+  - [x] Unit and integration tests in `tests/smoke/test_candidate_repair_pruning.py` and `tests/smoke/test_fast_check_and_early_prune_skills.py` proving pre-build pruning, 2-strike premise-tripwire behavior (including Standard lifecycle integration), and end-to-end execution of `generate-verify-skill` and `interrogate-change` on a real native repository fixture with zero weakened fail-closed guards.
 ### [ ] SELF-EVAL-001 — Build blinded skill ablation evaluation and recurring-mistake structural correction loop
 
 - **Priority:** P1

@@ -23,4 +23,7 @@ the generate token bound further. Pair it with `routing/production/routing.json`
 
 ## Stage: generate
 
-Generate the complete source tree for the exact approved plan and recipe.
+Generate the complete source tree for the exact approved plan and recipe. Generated
+candidates must clear pre-build static/contract pruning (syntax, import/SBOM closure,
+and entrypoint signature checks) and obey the 2-strike premise-challenge halt on
+repeated root-cause rejections.
