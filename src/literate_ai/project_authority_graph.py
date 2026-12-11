@@ -326,6 +326,11 @@ def project_authority_graph(
         )
     except PromotionAuthoringError as exc:
         raise AuthorityGraphError(exc.code, exc.message) from exc
+    fw_prefix = (
+        ""
+        if project.framework_root == project.root
+        else f"{project.framework_root.relative_to(project.root).as_posix()}/"
+    )
     authoring_supplier_node_id: str | None = None
     authoring_supplier_provenance: str | None = None
     authoring_roles_by_path: dict[str, PromotionAuthoringRole] = {}
@@ -369,12 +374,18 @@ def project_authority_graph(
                 ),
             )
         )
-        authoring_roles_by_path = authoring_provenance.role_by_path()
+        authoring_roles_by_path = {
+            f"{fw_prefix}{path}": role
+            for path, role in authoring_provenance.role_by_path().items()
+        }
     imports = CatalogImportsFile.load(project.framework_root)
     if authoring_roles_by_path:
         for item in imports.imports:
             for imported_file in item.files:
-                if imported_file.path in authoring_roles_by_path:
+                if (
+                    imported_file.path in authoring_roles_by_path
+                    or f"{fw_prefix}{imported_file.path}" in authoring_roles_by_path
+                ):
                     raise AuthorityGraphError(
                         "graph.promotion_authoring_provenance_conflict",
                         "overridden promotion authoring path cannot remain "
@@ -493,7 +504,9 @@ def project_authority_graph(
                         provenance = project_id
                 elif (
                     authoring_provenance is not None
-                    and relative.startswith("skills/specification-to-source/")
+                    and relative.startswith(
+                        f"{fw_prefix}skills/specification-to-source/"
+                    )
                     and import_record is None
                 ):
                     inherited = False
@@ -600,9 +613,10 @@ def project_authority_graph(
 
     if authoring_provenance is not None:
         for role in authoring_provenance.roles:
-            if role.path in entity_by_path:
+            role_project_path = f"{fw_prefix}{role.path}"
+            if role_project_path in entity_by_path:
                 continue
-            role_file = project.root.joinpath(*PurePath(role.path).parts)
+            role_file = project.framework_root.joinpath(*PurePath(role.path).parts)
             if not role_file.is_file() or role_file.is_symlink():
                 continue
             current_identity = _identity(role_file)
@@ -624,12 +638,12 @@ def project_authority_graph(
                     inherited=False,
                     inheritable=True,
                     properties=(
-                        ("path", role.path),
+                        ("path", role_project_path),
                         ("identity", current_identity),
                     ),
                 )
             )
-            entity_by_path[role.path] = role_node_id
+            entity_by_path[role_project_path] = role_node_id
             edges.append(
                 AuthorityGraphEdge(
                     authoring_supplier_node_id if matches_supplier else project_node_id,

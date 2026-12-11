@@ -4169,7 +4169,7 @@ class FilesystemProjectInitializationAdapter:
             )
 
             for role in authoring_override.provenance.roles:
-                role_target = resolved_target.joinpath(*Path(role.path).parts)
+                role_target = framework_root.joinpath(*Path(role.path).parts)
                 if role_target.is_symlink() or (
                     role_target.exists() and not role_target.is_file()
                 ):
@@ -4180,15 +4180,15 @@ class FilesystemProjectInitializationAdapter:
                     )
                 role_target.parent.mkdir(parents=True, exist_ok=True)
                 role_target.write_bytes(authoring_override.role_bytes[role.path])
-                created.append(role.path)
-            authoring_path = resolved_target.joinpath(
+                created.append(_coord(role.path))
+            authoring_path = framework_root.joinpath(
                 *Path(PROMOTION_AUTHORING_FILE).parts
             )
             authoring_path.parent.mkdir(parents=True, exist_ok=True)
             authoring_path.write_bytes(
                 canonical_json_bytes(authoring_override.provenance.to_dict()) + b"\n"
             )
-            created.append(PROMOTION_AUTHORING_FILE)
+            created.append(_coord(PROMOTION_AUTHORING_FILE))
         # Component-lock identities bind the effective pre-lock project authority
         # graph.  Persist the already-resolved lineage before creating any initial
         # locks so graph projection observes the same authority that initialization

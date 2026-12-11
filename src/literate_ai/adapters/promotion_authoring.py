@@ -138,8 +138,12 @@ class PromotionAuthoringOverride:
         role_paths = {role.path for role in self.provenance.roles}
         for inherited_file in item.files:
             destination = inherited_file.destination
-            if destination in role_paths or destination.startswith(
-                _SPEC_TO_SOURCE_PREFIX
+            canonical = destination.removeprefix("litai/")
+            if (
+                destination in role_paths
+                or canonical in role_paths
+                or destination.startswith(_SPEC_TO_SOURCE_PREFIX)
+                or canonical.startswith(_SPEC_TO_SOURCE_PREFIX)
             ):
                 return True
         return False
