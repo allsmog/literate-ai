@@ -317,7 +317,11 @@
     "literate-ai/collaboration-mismatch-candidate@1",
     "literate-ai/collaboration-artifact-acceptance@1",
     "literate-ai/project-layout-catalog-continuation@1",
-    "literate-ai/project-layout-catalog-continuation-result@1"
+    "literate-ai/project-layout-catalog-continuation-result@1",
+    "urn:literate-ai:schema:v5:source-promotion-provenance",
+    "urn:literate-ai:schema:v1:source-static-intake-plan",
+    "urn:literate-ai:schema:v1:source-static-intake-review",
+    "urn:literate-ai:schema:v1:source-static-intake-validation"
   ],
   "read_paths": [
     {
