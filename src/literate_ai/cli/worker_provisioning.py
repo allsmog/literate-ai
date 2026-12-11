@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 from literate_ai._cache_lock import CacheLockError
@@ -12,7 +13,11 @@ from literate_ai.adapters.user_assets import (
     resolve_worker_config_path,
 )
 from literate_ai.adapters.user_paths import UserPathError, resolve_user_paths
-from literate_ai.adapters.worker_lease_management import manage_lease
+from literate_ai.adapters.worker_lease_management import (
+    MAX_RECONCILE_FILES,
+    manage_lease,
+    reconcile_leases,
+)
 from literate_ai.adapters.worker_provisioning import (
     configure,
     discover_help,
@@ -45,6 +50,7 @@ def add_provisioning_arguments(commands):
         "recover",
         "observe",
         "release",
+        "reconcile",
     ):
         parser = actions.add_parser(name)
         if name == "configure":
@@ -69,6 +75,39 @@ def add_provisioning_arguments(commands):
             parser.add_argument(
                 "--cancel-attempt",
                 help="cancel the exact outstanding attempt reported by status",
+            )
+        if name == "reconcile":
+            parser.add_argument(
+                "--worker-id",
+                action="append",
+                default=[],
+                help="reconcile selected managed worker IDs; omit to scan all",
+            )
+            parser.add_argument(
+                "--reap",
+                action="store_true",
+                help=(
+                    "invoke bounded idempotent provider release for eligible "
+                    "expired or orphaned leases"
+                ),
+            )
+            parser.add_argument(
+                "--acknowledge",
+                action="store_true",
+                help="authorize provider release when --reap is requested",
+            )
+            parser.add_argument(
+                "--max-leases",
+                type=int,
+                default=MAX_RECONCILE_FILES,
+                help=(
+                    f"maximum managed lease records to scan (1..{MAX_RECONCILE_FILES})"
+                ),
+            )
+            parser.add_argument(
+                "--timeout-seconds",
+                type=int,
+                help="overall reconciliation deadline in seconds (1..3600)",
             )
     launch = commands.add_parser(
         "provision", help="explicitly request and register a dynamic SSH worker"
@@ -143,6 +182,40 @@ def provisioning_from_args(args):
                 expired_only=getattr(args, "expired_only", False),
                 cancel_attempt=getattr(args, "cancel_attempt", None),
             )
+        elif operation == "reconcile":
+            if not 1 <= args.max_leases <= MAX_RECONCILE_FILES:
+                raise CliFailure(
+                    "cli.usage",
+                    f"--max-leases must be between 1 and {MAX_RECONCILE_FILES}.",
+                )
+            if args.timeout_seconds is not None and not (
+                1 <= args.timeout_seconds <= 3600
+            ):
+                raise CliFailure(
+                    "cli.usage",
+                    "--timeout-seconds must be between 1 and 3600.",
+                )
+            if args.reap and not args.acknowledge:
+                raise CliFailure(
+                    "worker.provisioner_acknowledgement_required",
+                    "Reaping managed leases requires --acknowledge.",
+                )
+            deadline_monotonic = (
+                None
+                if args.timeout_seconds is None
+                else time.monotonic() + args.timeout_seconds
+            )
+            reconciliation = reconcile_leases(
+                config_path,
+                state,
+                os.environ,
+                reap=bool(args.reap),
+                worker_ids=args.worker_id or None,
+                max_files=args.max_leases,
+                deadline_monotonic=deadline_monotonic,
+            )
+            result["reconciliation"] = reconciliation
+            return result, 0 if reconciliation["ok"] else 1
         else:
             requirements = (
                 ExecutionRequirements.from_dict(read_private(Path(args.requirements)))

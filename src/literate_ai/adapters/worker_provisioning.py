@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 from dataclasses import replace
 from pathlib import Path
 
 from literate_ai._cache_lock import exclusive_cache_lock
+from literate_ai._filesystem import stat_is_link_or_reparse
 from literate_ai.contracts import (
     ExecutionRequirements,
     ExecutionWorker,
@@ -37,9 +39,35 @@ def refuse(code, message):
 
 
 def read_private(path, *, limit=LIMIT):
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
+    target = Path(path)
+    try:
+        lstat = target.lstat()
+    except OSError:
         refuse("invalid_file", "Expected a bounded regular private JSON file.")
-    return json.loads(path.read_text(encoding="utf-8"))
+    if stat_is_link_or_reparse(lstat) or not stat.S_ISREG(lstat.st_mode):
+        refuse("invalid_file", "Expected a bounded regular private JSON file.")
+    if lstat.st_size > limit:
+        refuse("too_large", "Private provisioning file exceeds its size limit.")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(target, flags)
+    except OSError:
+        refuse("invalid_file", "Expected a bounded regular private JSON file.")
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode):
+            refuse("invalid_file", "Expected a bounded regular private JSON file.")
+        if metadata.st_size > limit:
+            refuse("too_large", "Private provisioning file exceeds its size limit.")
+        with os.fdopen(descriptor, "rb") as stream:
+            descriptor = -1
+            payload = stream.read(limit + 1)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    if len(payload) > limit:
+        refuse("too_large", "Private provisioning file exceeds its size limit.")
+    return json.loads(payload.decode("utf-8"))
 
 
 def write_private(path, value, *, limit=LIMIT):
