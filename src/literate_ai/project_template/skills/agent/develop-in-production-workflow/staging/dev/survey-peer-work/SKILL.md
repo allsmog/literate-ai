@@ -26,6 +26,32 @@ work. Inspect open tracker items as well as reviews, unmerged local and remote
 branches, and attached worktrees. Ask before switching branches; never interpret
 unknown CI as green.
 
+### GitHub issue work ownership (ADR 0064)
+
+On GitHub repositories, the issue's native `assignees` field is the sole shared
+work-ownership authority; identity comes exclusively from the authenticated GitHub
+account (`--actor`, branches, worktrees, and chat claims are never substitutes).
+`litai project peer-work survey --when start` surfaces open issues assigned to
+the current authenticated account as `recommended_issues` to start or resume and
+keeps issues assigned only to others in `occupied_issues` out of selectable work.
+
+Before beginning implementation on a GitHub issue, run
+`litai project peer-work issue-work --action start --issue ISSUE [--authorize-external-write]`:
+an already-assigned sole owner or verified collaborator resumes without rewriting
+the assignee field, while an unassigned open issue requires explicit
+`--authorize-external-write` and a fresh readback confirming sole assignment.
+Stop immediately on unavailable GitHub state, closed issues, occupied issues, or
+conflicting readbacks. Multiple assignees permit work only after the current
+owner invites a named collaborator (`--action invite --collaborator LOGIN --authorize-external-write`)
+and that collaborator accepts (`--action accept --authorize-external-write`) in
+attributed GitHub comments. Use `--action handoff --to LOGIN --authorize-external-write`
+or `--action relinquish --authorize-external-write` for explicit transfers or
+releases; pausing or ending a session preserves ownership, and closed issues keep
+their historical assignee unless explicitly handed off or relinquished. Before
+publishing a branch or PR, reverify ownership with
+`litai project peer-work issue-work --action verify --issue ISSUE`. Non-GitHub
+forges report this ownership mode as unsupported without local simulation.
+
 During a release cycle, this survey feeds `litai release contributions sweep`.
 Every open issue or review receives a current-cycle `include` or `defer`
 disposition whose machine-readable comment and milestone agree. An included,

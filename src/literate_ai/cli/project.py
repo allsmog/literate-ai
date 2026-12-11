@@ -1571,8 +1571,12 @@ def _select_retained_execution_worker(
 
 
 def project_peer_work_from_args(args) -> dict[str, Any]:
-    """Survey, mark, or safely collect peer branches and worktrees."""
+    """Survey, mark, collect peer branches/worktrees, or manage GitHub issue work."""
 
+    from literate_ai.adapters.issue_work_ownership import (
+        IssueWorkOwnershipError,
+        run_issue_work,
+    )
     from literate_ai.adapters.peer_work import (
         PeerWorkError,
         garbage_collect_peer_work,
@@ -1583,10 +1587,63 @@ def project_peer_work_from_args(args) -> dict[str, Any]:
     try:
         action = getattr(args, "peer_work_action", None)
         path = args.path
-        if action not in {None, "status", "survey", "mark", "gc"}:
+        if action not in {None, "status", "survey", "mark", "gc", "issue-work"}:
             if path != ".":
                 raise CliFailure("cli.usage", "peer-work accepts only one path")
             path, action = action, None
+        issue_work_flags_present = any(
+            (
+                getattr(args, "issue", None) is not None,
+                getattr(args, "issue_action", None) is not None,
+                getattr(args, "collaborator", None) is not None,
+                getattr(args, "to_member", None) is not None,
+                bool(getattr(args, "authorize_external_write", False)),
+            )
+        )
+        if action == "issue-work":
+            if getattr(args, "actor", None) is not None:
+                raise CliFailure(
+                    "project.issue_work_actor_not_allowed",
+                    "issue-work resolves identity from the authenticated GitHub "
+                    "account; --actor is not accepted",
+                )
+            if any(
+                (
+                    getattr(args, "when", None) is not None,
+                    getattr(args, "state", None) is not None,
+                    getattr(args, "branch", None) is not None,
+                    getattr(args, "reason", None) is not None,
+                    bool(getattr(args, "push", False)),
+                    bool(getattr(args, "apply", False)),
+                    bool(getattr(args, "authorize_delete", False)),
+                )
+            ):
+                raise CliFailure(
+                    "cli.usage",
+                    "peer-work issue-work does not accept survey, mark, or gc options",
+                )
+            issue_number = getattr(args, "issue", None)
+            if issue_number is None:
+                raise CliFailure(
+                    "cli.usage",
+                    "peer-work issue-work requires --issue NUMBER",
+                )
+            return run_issue_work(
+                Path(path),
+                action=getattr(args, "issue_action", None) or "check",
+                issue_number=issue_number,
+                collaborator=getattr(args, "collaborator", None),
+                to_member=getattr(args, "to_member", None),
+                authorize_external_write=bool(
+                    getattr(args, "authorize_external_write", False)
+                ),
+            )
+        if issue_work_flags_present:
+            raise CliFailure(
+                "cli.usage",
+                "--issue, --action, --collaborator, --to, and "
+                "--authorize-external-write require peer-work issue-work",
+            )
         if action == "mark":
             if not args.state or not args.branch or not args.actor:
                 raise CliFailure(
@@ -1613,7 +1670,7 @@ def project_peer_work_from_args(args) -> dict[str, Any]:
         if when is None:
             raise CliFailure("cli.usage", "a peer-work action or --when is required")
         return survey_peer_work(Path(path), when=when)
-    except PeerWorkError as exc:
+    except (PeerWorkError, IssueWorkOwnershipError) as exc:
         raise CliFailure(exc.code, exc.message) from None
 
 

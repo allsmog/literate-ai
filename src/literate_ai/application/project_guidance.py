@@ -132,6 +132,48 @@ def _tracker_commands(
                 ),
             )
         )
+        if tracker.forge == "github":
+            argv.extend(
+                (
+                    _command(
+                        "issue-work-check",
+                        (
+                            "litai",
+                            "project",
+                            "peer-work",
+                            "issue-work",
+                            "--action",
+                            "check",
+                            "--issue",
+                            "ISSUE",
+                        ),
+                    ),
+                    _command(
+                        "issue-work-start",
+                        (
+                            "litai",
+                            "project",
+                            "peer-work",
+                            "issue-work",
+                            "--action",
+                            "start",
+                            "--issue",
+                            "ISSUE",
+                            "--authorize-external-write",
+                        ),
+                    ),
+                )
+            )
+        else:
+            skips.append(
+                {
+                    "id": "issue-work-ownership-unsupported",
+                    "reason": (
+                        "GitHub assignee issue ownership is unsupported for "
+                        f"forge {tracker.forge}"
+                    ),
+                }
+            )
     elif operation == "land":
         # Name the target branch explicitly rather than trusting the forge's
         # repository default to match the project's policy.
@@ -166,6 +208,32 @@ def _tracker_commands(
                 _command("ci-status", tracker.ci_status),
             )
         )
+        if tracker.forge == "github":
+            argv.append(
+                _command(
+                    "issue-work-verify",
+                    (
+                        "litai",
+                        "project",
+                        "peer-work",
+                        "issue-work",
+                        "--action",
+                        "verify",
+                        "--issue",
+                        "ISSUE",
+                    ),
+                )
+            )
+        else:
+            skips.append(
+                {
+                    "id": "issue-work-ownership-unsupported",
+                    "reason": (
+                        "GitHub assignee issue ownership is unsupported for "
+                        f"forge {tracker.forge}"
+                    ),
+                }
+            )
         if merge:
             argv.append(_command("review-merge", merge))
     elif operation == "issue-close":
@@ -251,6 +319,18 @@ def project_guidance(path: Path, *, operation: str) -> dict[str, object]:
                 ),
             )
         )
+        if tracker.forge == "github":
+            requirements.append(
+                _requirement(
+                    "issue-work-ownership",
+                    "Before beginning implementation on a GitHub issue, perform a "
+                    "fresh assignee check and claim/resume via "
+                    "`litai project peer-work issue-work --action start --issue ISSUE "
+                    "[--authorize-external-write]`; honor assigned open issues as "
+                    "recommended work, leave issues assigned only to others intact, "
+                    "and stop on conflict or unavailable GitHub state.",
+                )
+            )
         argv.append(
             _command(
                 "worktree-location",
@@ -269,6 +349,17 @@ def project_guidance(path: Path, *, operation: str) -> dict[str, object]:
                 ),
             )
         )
+        if tracker.forge == "github":
+            requirements.append(
+                _requirement(
+                    "issue-work-recheck",
+                    "Before publishing a branch or pull request for a GitHub issue, "
+                    "reverify assignee ownership via `litai project peer-work "
+                    "issue-work --action verify --issue ISSUE`; "
+                    "if ownership changed or conflicts, stop issue work and report "
+                    "the changed authority.",
+                )
+            )
         if policy.pull_request_labels:
             configuration["pull_request_labels"] = list(policy.pull_request_labels)
             requirements.append(

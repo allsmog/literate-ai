@@ -13,10 +13,20 @@ from pathlib import Path
 from typing import Any, Literal
 
 from literate_ai.adapters._processes import run_with_tree_kill
+from literate_ai.adapters.issue_work_ownership import (
+    IssueWorkOwnershipError,
+    resolve_authenticated_github_account,
+    resolve_github_repository,
+)
 from literate_ai.adapters.project_tracker import (
     ProjectTrackerError,
     _git_environment,
     inspect_project_tracker,
+)
+from literate_ai.application.issue_work_ownership import (
+    IssueWorkDomainError,
+    classify_survey_issue_ownership,
+    parse_assignee_logins,
 )
 from literate_ai.application.project_tracker import classify_release_relevance
 from literate_ai.contracts.identity import canonical_identity
@@ -107,7 +117,56 @@ def survey_peer_work(
         else None
     )
     reviews = _list_reviews(root, inspect, runner, repository_policy=policy)
-    issues = _list_issues(root, inspect, runner) if when == "start" else ()
+    authenticated_account: str | None = None
+    issue_ownership: dict[str, Any]
+    if when == "start":
+        if inspect.get("forge") == "github" and inspect.get("issue_status"):
+            try:
+                repo = resolve_github_repository(inspect)
+                authenticated_account = resolve_authenticated_github_account(
+                    root,
+                    host=repo.host,
+                    run_command=lambda cmd, cwd, timeout, _inp: runner(
+                        cmd, cwd, timeout
+                    ),
+                )
+            except IssueWorkOwnershipError as exc:
+                raise PeerWorkError(exc.code, exc.message) from exc
+            issue_ownership = {
+                "supported": True,
+                "forge": "github",
+                "authority": "github-assignees",
+                "authenticated_account": authenticated_account,
+            }
+        else:
+            forge_name = str(inspect.get("forge") or "unsupported")
+            issue_ownership = {
+                "supported": False,
+                "forge": forge_name,
+                "reason": (
+                    f"GitHub assignee issue ownership is unsupported for forge "
+                    f"{forge_name!r}; no local simulation is permitted"
+                ),
+            }
+    else:
+        issue_ownership = {
+            "supported": inspect.get("forge") == "github",
+            "forge": inspect.get("forge"),
+        }
+    issues = (
+        _list_issues(root, inspect, runner, current_member=authenticated_account)
+        if when == "start"
+        else ()
+    )
+    recommended_issues = tuple(item for item in issues if item.get("recommended"))
+    selectable_issues = tuple(
+        item
+        for item in issues
+        if item.get("selectable") and not item.get("recommended")
+    )
+    occupied_issues = tuple(
+        item for item in issues if item.get("ownership") == "occupied"
+    )
     local_heads = {item["name"] for item in branches}
     release_branches = _release_branches(root)
     merged_terminal = tuple(
@@ -132,11 +191,16 @@ def survey_peer_work(
         "when": when,
         "forge": inspect["forge"],
         "cli": inspect["cli"],
+        "authenticated_account": authenticated_account,
+        "issue_ownership": issue_ownership,
         "current": current,
         "default_branch": default_branch,
         "reviews": list(reviews if when == "start" else end_reviews),
         "green_reviews": list(green if when == "start" else ()),
         "issues": [dict(item) for item in issues],
+        "recommended_issues": [dict(item) for item in recommended_issues],
+        "selectable_issues": [dict(item) for item in selectable_issues],
+        "occupied_issues": [dict(item) for item in occupied_issues],
         "worktrees": [dict(item) for item in worktrees],
         "collectable_worktrees": [],
         "collectable_branches": (
@@ -242,14 +306,35 @@ def classify_github_review(
     }
 
 
-def classify_github_issue(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """Classify one `gh issue list --json` object."""
+def classify_github_issue(
+    payload: Mapping[str, Any], *, current_member: str | None = None
+) -> dict[str, Any]:
+    """Classify one `gh issue list --json` object including assignee ownership."""
 
     number = payload.get("number")
+    raw_assignees = payload.get("assignees")
+    if raw_assignees is None:
+        if current_member is not None:
+            raise PeerWorkError(
+                "project.peer_work_issues_invalid",
+                "GitHub issue payload is missing required assignees field",
+            )
+        assignees: tuple[str, ...] = ()
+    else:
+        try:
+            assignees = parse_assignee_logins(raw_assignees)
+        except IssueWorkDomainError as exc:
+            raise PeerWorkError(
+                "project.peer_work_issues_invalid", exc.message
+            ) from exc
+    ownership = classify_survey_issue_ownership(
+        assignees, current_member=current_member
+    )
     return {
         "number": number if isinstance(number, int) else None,
         "title": payload.get("title") if isinstance(payload.get("title"), str) else "",
         "url": payload.get("url") if isinstance(payload.get("url"), str) else "",
+        **ownership,
     }
 
 
@@ -308,6 +393,8 @@ def _list_issues(
     root: Path,
     inspect: dict[str, Any],
     runner: CommandRunner,
+    *,
+    current_member: str | None = None,
 ) -> tuple[dict[str, Any], ...]:
     argv = inspect.get("issue_status")
     if not isinstance(argv, list) or not argv:
@@ -342,7 +429,7 @@ def _list_issues(
     issues = []
     for item in payload:
         if isinstance(item, dict):
-            issues.append(classify_github_issue(item))
+            issues.append(classify_github_issue(item, current_member=current_member))
     issues.sort(key=lambda item: item["number"] or 0)
     return tuple(issues)
 

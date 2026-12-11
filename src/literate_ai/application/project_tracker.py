@@ -54,7 +54,7 @@ _GITHUB_ISSUE_STATUS = (
     "--state",
     "open",
     "--json",
-    "number,title,url",
+    "number,title,url,assignees",
 )
 _GITLAB_LIST_ISSUES = ("glab", "issue", "list")
 _GITLAB_LIST_MRS = ("glab", "mr", "list")

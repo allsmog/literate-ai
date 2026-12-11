@@ -13,7 +13,10 @@ Named skips are outcomes to report, not permission to invent forge commands.
 
 ## What to run
 
-Use a truthful title and body grounded in the queue item. Resolve peer-work and
-merge conflicts deliberately, wait for required CI, and never force-push or
-rewrite published history. If a release line needs the landed fix, follow
-`skills/agent/release-project/backport/SKILL.md`.
+Use a truthful title and body grounded in the queue item. Before publishing a
+branch or pull request for a GitHub issue, reverify assignee ownership with
+`litai project peer-work issue-work --action verify --issue ISSUE`; if ownership
+changed or conflicts, stop issue work and report the changed authority. Resolve
+peer-work and merge conflicts deliberately, wait for required CI, and never
+force-push or rewrite published history. If a release line needs the landed fix,
+follow `skills/agent/release-project/backport/SKILL.md`.

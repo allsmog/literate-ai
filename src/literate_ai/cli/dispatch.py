@@ -2459,18 +2459,27 @@ def _parser() -> JsonArgumentParser:
     )
     project_peer_work = project_commands.add_parser(
         "peer-work",
-        help="survey, mark, or safely collect peer branches and worktrees",
+        help=(
+            "survey, mark, collect peer branches/worktrees, or manage GitHub "
+            "issue work ownership"
+        ),
     )
     project_peer_work.add_argument(
         "peer_work_action",
         nargs="?",
-        help="status, survey, mark, or gc; legacy invocations may put PATH here",
+        help=(
+            "status, survey, mark, gc, or issue-work; legacy invocations may "
+            "put PATH here"
+        ),
     )
     project_peer_work.add_argument("path", nargs="?", default=".")
     project_peer_work.add_argument(
         "--when",
         choices=("start", "end"),
-        help="start lists green open PRs/MRs; end lists leftover worktrees",
+        help=(
+            "start lists green open PRs/MRs and issue ownership; "
+            "end lists leftover worktrees"
+        ),
     )
     project_peer_work.add_argument("--state", choices=("merged", "dead"))
     project_peer_work.add_argument("--branch")
@@ -2479,6 +2488,46 @@ def _parser() -> JsonArgumentParser:
     project_peer_work.add_argument("--push", action="store_true")
     project_peer_work.add_argument("--apply", action="store_true")
     project_peer_work.add_argument("--authorize-delete", action="store_true")
+    project_peer_work.add_argument(
+        "--issue",
+        type=int,
+        default=None,
+        help="GitHub issue number for peer-work issue-work",
+    )
+    project_peer_work.add_argument(
+        "--action",
+        dest="issue_action",
+        choices=(
+            "check",
+            "verify",
+            "start",
+            "invite",
+            "accept",
+            "handoff",
+            "relinquish",
+        ),
+        default=None,
+        help=(
+            "issue-work operation (default: check): check, verify, start, "
+            "invite, accept, handoff, or relinquish"
+        ),
+    )
+    project_peer_work.add_argument(
+        "--collaborator",
+        default=None,
+        help="named GitHub login to invite for collaboration (--action invite)",
+    )
+    project_peer_work.add_argument(
+        "--to",
+        dest="to_member",
+        default=None,
+        help="incoming GitHub login for ownership handoff (--action handoff)",
+    )
+    project_peer_work.add_argument(
+        "--authorize-external-write",
+        action="store_true",
+        help="explicitly authorize GitHub assignee or comment mutations",
+    )
     project_worktree = project_commands.add_parser(
         "worktree",
         help="manage canonical .worktrees/ placement and audited legacy retirement",
