@@ -32,6 +32,7 @@ from literate_ai.adapters.models import (
     RecipeSkill,
     validate_portable_application,
 )
+from literate_ai.adapters.retained_catalog import selected_catalog_namespace
 from literate_ai.adapters.specifications import (
     SPECIFICATION_PROVIDER_ERRORS,
     LoadedOpenSpec,
@@ -622,6 +623,9 @@ def _flavor_authority_closure(
 ) -> PinnedInputClosure:
     boundary = project_boundary(root, legacy=root)
     closure = PinnedInputClosure()
+    namespace = selected_catalog_namespace(boundary)
+    if namespace is not None:
+        namespace.include_in(closure)
     prefix = f"flavor:{definition.coordinate.uri}"
     _pin_project_manifest(closure, root, label_prefix=prefix)
     closure.pin(
@@ -1410,10 +1414,15 @@ def _flavor_definition_paths(roots: Sequence[Path]) -> tuple[Path, ...]:
                 "generate.invalid_flavor", "Flavor root cannot be a symlink"
             )
         root = configured.resolve(strict=True)
+        project = discover_project(root)
+        namespace = (
+            selected_catalog_namespace(project.root) if project is not None else None
+        )
         direct = tuple(
             candidate
             for candidate in (root / "flavor.md", root / "flavor.json")
-            if candidate.is_file()
+            if (namespace is None or namespace.admits(candidate))
+            and candidate.is_file()
         )
         if len(direct) > 1:
             raise CliFailure(
@@ -1424,12 +1433,15 @@ def _flavor_definition_paths(roots: Sequence[Path]) -> tuple[Path, ...]:
             definition_paths.add(direct[0])
         else:
             for child in root.iterdir():
+                if namespace is not None and not namespace.admits(child):
+                    continue
                 if not child.is_dir():
                     continue
                 candidates = tuple(
                     candidate
                     for candidate in (child / "flavor.md", child / "flavor.json")
-                    if candidate.is_file()
+                    if (namespace is None or namespace.admits(candidate))
+                    and candidate.is_file()
                 )
                 if len(candidates) > 1:
                     raise CliFailure(
@@ -1443,6 +1455,8 @@ def _flavor_definition_paths(roots: Sequence[Path]) -> tuple[Path, ...]:
                             "Flavor catalog entries cannot be symlinks",
                         )
                     definition_paths.add(candidate)
+        if namespace is not None:
+            namespace.require_current()
     return tuple(sorted(definition_paths))
 
 

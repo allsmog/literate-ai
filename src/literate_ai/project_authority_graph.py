@@ -257,6 +257,9 @@ def project_authority_graph(
         )
     _selection, lineage = FilesystemRepositoryLineageStore(project.root).load()
     project_id = project.definition.project_id
+    from literate_ai.adapters.retained_catalog import selected_catalog_namespace
+
+    namespace = selected_catalog_namespace(project.root)
     project_node_id = f"repository:{project_id}"
     lineage_graph = repository_lineage_authority_graph(lineage)
     nodes: list[AuthorityGraphNode] = list(lineage_graph.nodes)
@@ -277,6 +280,11 @@ def project_authority_graph(
             project_id,
             inherited=False,
             inheritable=True,
+            properties=(
+                (("retained_catalog_coordinates", namespace.coordinate_identity),)
+                if namespace is not None
+                else ()
+            ),
         )
     )
     for parent in lineage.selected_parents:
@@ -355,7 +363,15 @@ def project_authority_graph(
                 if kind == "skill"
                 else component_manifests(catalog_root, sentinel)
                 if kind == "component"
-                else tuple(catalog_root.rglob(sentinel))
+                else tuple(
+                    path
+                    for path in (
+                        catalog_root.rglob(sentinel)
+                        if namespace is None
+                        else namespace.walk(catalog_root)
+                    )
+                    if path.name == sentinel
+                )
             )
             for path in sorted(candidates):
                 if path.is_symlink() or not path.is_file():
@@ -623,6 +639,8 @@ def project_authority_graph(
     graph = AuthorityGraph.create(project_id, nodes, edges)
     if flavor_observation is not None:
         flavor_observation.require_current(flavor_roots)
+    if namespace is not None:
+        namespace.require_current()
     return graph
 
 

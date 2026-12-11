@@ -280,7 +280,9 @@ class RetainedProjectTreeInputTests(unittest.TestCase):
                     with (
                         mock.patch.object(inputs, "_inventory", side_effect=inventory),
                         self.assertRaisesRegex(
-                            ValueError, "hard link topology changed during verification"
+                            ValueError,
+                            "(bytes or mode|hard link topology) "
+                            "changed during verification",
                         ),
                     ):
                         if capture:

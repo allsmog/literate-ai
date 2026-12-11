@@ -24,6 +24,10 @@ from literate_ai.adapters.flavor_markdown import (
     FlavorMarkdownError,
     parse_flavor_markdown,
 )
+from literate_ai.adapters.retained_catalog import (
+    SelectedCatalogNamespace,
+    selected_catalog_namespace,
+)
 from literate_ai.adapters.source.repository_git import (
     GitRepositorySourceAcquirer,
     GitRepositorySourceCapturer,
@@ -868,6 +872,7 @@ def component_catalog_manifest_paths(
         "component.lock.json",
     }:
         raise ValueError("unsupported Component catalog manifest names")
+    namespace = selected_catalog_namespace(boundary)
     budget = _CatalogBudget(limits=scale_limits)
     paths: set[Path] = set()
     for configured_root in roots:
@@ -889,6 +894,7 @@ def component_catalog_manifest_paths(
                 directory,
                 budget=budget,
                 code="component_lock.component_unsafe",
+                namespace=namespace,
             )
             for candidate, metadata in children:
                 if stat.S_ISDIR(metadata.st_mode):
@@ -901,6 +907,8 @@ def component_catalog_manifest_paths(
                 if candidate.name in manifest_names:
                     budget.admit_authority_file(metadata)
                     paths.add(candidate)
+    if namespace is not None:
+        namespace.require_current()
     return tuple(sorted(paths))
 
 
@@ -1298,6 +1306,7 @@ def _flavor_definition_paths(
     boundary: Path,
     scale_limits: ProjectScaleLimits | None = None,
 ) -> tuple[Path, ...]:
+    namespace = selected_catalog_namespace(boundary)
     budget = _CatalogBudget(limits=scale_limits)
     paths: set[Path] = set()
     for configured in roots:
@@ -1311,7 +1320,10 @@ def _flavor_definition_paths(
             root, boundary=boundary, code="component_lock.flavor_root_unsafe"
         )
         entries = _catalog_entries(
-            root, budget=budget, code="component_lock.flavor_unsafe"
+            root,
+            budget=budget,
+            code="component_lock.flavor_unsafe",
+            namespace=namespace,
         )
         for candidate, metadata in entries:
             if stat.S_ISREG(metadata.st_mode) and candidate.name in {
@@ -1327,6 +1339,7 @@ def _flavor_definition_paths(
                 candidate,
                 budget=budget,
                 code="component_lock.flavor_unsafe",
+                namespace=namespace,
             ):
                 if stat.S_ISREG(nested_metadata.st_mode) and nested.name in {
                     "flavor.md",
@@ -1334,6 +1347,8 @@ def _flavor_definition_paths(
                 }:
                     budget.admit_authority_file(nested_metadata)
                     paths.add(nested)
+    if namespace is not None:
+        namespace.require_current()
     by_parent: dict[Path, set[str]] = {}
     for path in paths:
         by_parent.setdefault(path.parent, set()).add(path.name)
@@ -2266,12 +2281,15 @@ def _catalog_entries(
     *,
     budget: _CatalogBudget,
     code: str,
+    namespace: SelectedCatalogNamespace | None = None,
 ) -> tuple[tuple[Path, os.stat_result], ...]:
     try:
         require_safe_directory(directory)
         entries: list[tuple[Path, os.stat_result]] = []
         with os.scandir(directory) as stream:
             for entry in stream:
+                if namespace is not None and not namespace.admits(Path(entry.path)):
+                    continue
                 budget.admit_entry()
                 metadata = entry.stat(follow_symlinks=False)
                 if stat_is_link_or_reparse(metadata):

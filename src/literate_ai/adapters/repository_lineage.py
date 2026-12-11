@@ -108,6 +108,23 @@ def _document_bytes(value: dict[str, object]) -> bytes:
     ).encode("utf-8")
 
 
+def serialize_repository_lineage(
+    selection: RepositoryParentSelection, lineage: RepositoryLineage
+) -> tuple[bytes, bytes]:
+    """Render matching parent/lineage authority without changing its storage."""
+
+    if not isinstance(selection, RepositoryParentSelection) or not isinstance(
+        lineage, RepositoryLineage
+    ):
+        raise TypeError("repository-lineage replacement requires typed contracts")
+    if lineage.selection != selection:
+        raise RepositoryLineageStoreError(
+            "repository_lineage.selection_mismatch",
+            "replacement lineage does not bind the selected repository parents",
+        )
+    return _document_bytes(selection.to_dict()), _document_bytes(lineage.to_dict())
+
+
 def _metadata_path(root: Path, relative: str) -> Path:
     path = ProjectConfigurationStore.context(root.resolve()).framework_root
     for part in Path(relative).parts:
@@ -196,15 +213,9 @@ class FilesystemRepositoryLineageStore:
         expected_lineage_identity: ContentIdentity | None = None,
         expected_absent: bool = False,
     ) -> None:
-        if not isinstance(selection, RepositoryParentSelection) or not isinstance(
-            lineage, RepositoryLineage
-        ):
-            raise TypeError("repository-lineage replacement requires typed contracts")
-        if lineage.selection != selection:
-            raise RepositoryLineageStoreError(
-                "repository_lineage.selection_mismatch",
-                "replacement lineage does not bind the selected repository parents",
-            )
+        parent_content, lineage_content = serialize_repository_lineage(
+            selection, lineage
+        )
         if not isinstance(expected_absent, bool):
             raise TypeError("expected-absence guard must be boolean")
         if expected_absent and (
@@ -257,9 +268,9 @@ class FilesystemRepositoryLineageStore:
                 previous_lineage = (
                     lineage_path.read_bytes() if lineage_path.is_file() else None
                 )
-                self._atomic_write(parent_path, _document_bytes(selection.to_dict()))
+                self._atomic_write(parent_path, parent_content)
                 try:
-                    self._atomic_write(lineage_path, _document_bytes(lineage.to_dict()))
+                    self._atomic_write(lineage_path, lineage_content)
                 except Exception:
                     self._restore(parent_path, previous_parent)
                     self._restore(lineage_path, previous_lineage)
@@ -968,4 +979,5 @@ __all__ = [
     "REPOSITORY_PARENT_FILE",
     "RepositoryLineageStoreError",
     "repository_parent_reference",
+    "serialize_repository_lineage",
 ]

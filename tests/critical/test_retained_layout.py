@@ -194,11 +194,33 @@ class RetainedLayoutTests(unittest.TestCase):
                 resolve_structural_layout(
                     root, {**lift_shift, "previous_layout_identity": "bad"}
                 )
-            (root / ".literate/new-framework-file.json").write_text(
-                "{}\n", encoding="utf-8"
-            )
+            # Names below a shared ancestor do not establish framework ownership.
+            for relative in (
+                ".literate/new-framework-file.json",
+                ".literate/native/original-source.py",
+                "components/original-project/source.py",
+                "docs/original-project.md",
+            ):
+                original = root / relative
+                original.parent.mkdir(parents=True, exist_ok=True)
+                original.write_text("original input\n", encoding="utf-8")
+                resolved = resolve_structural_layout(root, lift_shift)
+                self.assertEqual(resolved.implementation_root, root)
+                self.assertEqual(
+                    resolved.framework_owned_paths,
+                    frozenset(document["framework_owned_paths"]),
+                )
+                self.assertFalse(resolved.is_framework_owned_file(relative))
+                self.assertEqual(
+                    original.read_text(encoding="utf-8"), "original input\n"
+                )
+            self.assertEqual(resolved.layout_identity, lift_shift["layout_identity"])
+            for relative in document["framework_owned_paths"]:
+                self.assertTrue(resolved.is_framework_owned_file(relative))
+            for ancestor in (".", ".literate", "components", "docs"):
+                self.assertFalse(resolved.is_framework_owned_file(ancestor))
             with self.assertRaises(RetainedLayoutError):
-                resolve_structural_layout(root, lift_shift)
+                resolve_legacy_layout(root, lift_shift)
 
     def test_direct_declaration_refuses_legacy_qualification(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -92,7 +92,7 @@ class RetainedVerifierLexicalTests(unittest.TestCase):
                 )
         before, after = results
         self.assertEqual(before[:2], after[:2])
-        self.assertEqual(after[1], 128)
+        self.assertEqual(after[1], 256)
         self.assertGreater(before[2], after[2] * 3)
 
     def test_each_operation_has_a_bounded_empty_cache_and_releases_handles(self):

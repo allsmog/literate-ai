@@ -404,6 +404,24 @@ def _safe_destination(root: Path, relative: str) -> Path:
     return path
 
 
+def render_inherited_catalogs(
+    plan: InheritedCatalogPlan,
+    *,
+    materialized_at: str | None = None,
+) -> tuple[InheritedCatalogFile, ...]:
+    """Prepare exact payload/provenance bytes without changing a project tree."""
+
+    if not isinstance(plan, InheritedCatalogPlan):
+        raise TypeError("inherited catalog rendering requires a typed plan")
+    return tuple(inherited for item in plan.items for inherited in item.files) + (
+        InheritedCatalogFile(
+            CatalogImportsFile.PATH,
+            catalog_imports_for_plan(plan, materialized_at=materialized_at).to_bytes(),
+            False,
+        ),
+    )
+
+
 def materialize_inherited_catalogs(
     target: Path,
     plan: InheritedCatalogPlan,
@@ -416,29 +434,26 @@ def materialize_inherited_catalogs(
             "repository_catalog.target_invalid",
             "inherited catalog target must be an initialized directory",
         )
-    for item in plan.items:
-        for inherited in item.files:
-            destination = _safe_destination(root, inherited.destination)
-            if destination.exists() and (
-                destination.is_symlink() or not destination.is_file()
-            ):
-                raise RepositoryCatalogError(
-                    "repository_catalog.path_conflict",
-                    "inherited catalog conflicts with a non-file: "
-                    f"{inherited.destination}",
-                )
+    rendered = render_inherited_catalogs(plan)
+    for inherited in rendered:
+        destination = _safe_destination(root, inherited.destination)
+        if destination.exists() and (
+            destination.is_symlink() or not destination.is_file()
+        ):
+            raise RepositoryCatalogError(
+                "repository_catalog.path_conflict",
+                f"inherited catalog conflicts with a non-file: {inherited.destination}",
+            )
 
     created: list[str] = []
-    for item in plan.items:
-        for inherited in item.files:
-            destination = _safe_destination(root, inherited.destination)
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(inherited.content)
-            if os.name != "nt":
-                os.chmod(destination, 0o755 if inherited.executable else 0o644)
-            created.append(inherited.destination)
-    catalog_imports_for_plan(plan).save(root)
-    created.append(CatalogImportsFile.PATH)
+    for index, inherited in enumerate(rendered):
+        destination = _safe_destination(root, inherited.destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(inherited.content)
+        # Provenance historically uses ordinary file creation/preserved mode.
+        if os.name != "nt" and index < len(rendered) - 1:
+            os.chmod(destination, 0o755 if inherited.executable else 0o644)
+        created.append(inherited.destination)
     return tuple(sorted(set(created)))
 
 
@@ -520,4 +535,5 @@ __all__ = [
     "catalog_imports_for_plan",
     "materialize_inherited_catalogs",
     "plan_inherited_catalogs",
+    "render_inherited_catalogs",
 ]

@@ -630,15 +630,17 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                 + ([] if changed else ["before workspace creation"]),
             )
             # Intact source proves the scan budget using real inode opens:
-            # two canonical scans; the unchanged custom route has two full
-            # registration guards, two measurements and an authority fallback.
+            # each verification scan opens the source twice (opening and
+            # closing byte-verification passes), so two canonical scans open
+            # four times; the unchanged custom route has two full registration
+            # guards, two measurements and an authority fallback (ten opens).
             # A changed source may be refused by its metadata before opening it;
             # require the same budget, not completion of a refused scan.
-            read_budget = 2 if measurement == "canonical" else 5
+            read_budget = 4 if measurement == "canonical" else 10
             if changed:
                 self.assertLessEqual(len(reads), read_budget)
                 if measurement == "custom":
-                    self.assertGreaterEqual(len(reads), 4)
+                    self.assertGreaterEqual(len(reads), 8)
             else:
                 self.assertEqual(len(reads), read_budget)
             self.assertEqual(len(measurements), 2 if measurement == "custom" else 0)

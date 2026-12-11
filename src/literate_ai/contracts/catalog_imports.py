@@ -269,16 +269,19 @@ class CatalogImportsFile:
 
         return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
 
-    def save(self, project_root: Path) -> None:
+    def to_bytes(self) -> bytes:
+        """Serialize the same provenance bytes for storage or private staging."""
+
         import json
 
+        return (json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n").encode(
+            "utf-8"
+        )
+
+    def save(self, project_root: Path) -> None:
         path = project_root / self.PATH
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        path.write_bytes(self.to_bytes())
 
     def all_source_project_ids(self) -> frozenset[str]:
         """All project IDs this project has imported from (direct + transitive)."""

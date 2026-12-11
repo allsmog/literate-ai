@@ -37,7 +37,17 @@ def _node(value):
         # Writes below separately owned excluded outputs may change timestamps,
         # but may not replace a captured physical directory or its permissions.
         return value.st_dev, value.st_ino, value.st_mode, value.st_uid, value.st_gid
-    return (*_stamp(value), value.st_nlink, value.st_uid, value.st_gid)
+    return (
+        value.st_dev,
+        value.st_ino,
+        value.st_mode,
+        value.st_size,
+        value.st_mtime_ns,
+        value.st_ctime_ns,
+        value.st_nlink,
+        value.st_uid,
+        value.st_gid,
+    )
 
 
 @dataclass(frozen=True, slots=True)

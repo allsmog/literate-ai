@@ -103,14 +103,20 @@ class RetainedFilesystemWorkspace:
         observed = {}
         aliases = set()
         total = 0
+        directory_members = {}
+        directory_frames = {}
+        file_frames = {}
         while pending:
             name, expected_stamp = pending.pop()
             directory = self.root / name
             require_safe_directory(directory)
             if _stamp(directory.lstat()) != expected_stamp:
                 raise ValueError("retained.filesystem.directory-changed")
+            directory_frames[name] = expected_stamp
             with os.scandir(directory) as children:
+                directory_members[name] = set()
                 for child in children:
+                    directory_members[name].add(child.name)
                     path = f"{name}/{child.name}" if name else child.name
                     canonical_relative_posix_paths(
                         (path,), label="observed verifier path"
@@ -146,10 +152,31 @@ class RetainedFilesystemWorkspace:
                         observed[path] = RetainedFilesystemState(
                             path, "file", size, digest, mode
                         )
+                        file_frames[path] = (*_stamp(metadata), metadata.st_nlink)
                     else:
                         raise ValueError("retained.filesystem.link-or-special-node")
             if _stamp(directory.lstat()) != expected_stamp:
                 raise ValueError("retained.filesystem.directory-changed")
+        for name, expected_names in directory_members.items():
+            directory = self.root / name
+            require_safe_directory(directory)
+            if _stamp(directory.lstat()) != directory_frames[name]:
+                raise ValueError("retained.filesystem.directory-changed")
+            actual_names = set()
+            with os.scandir(directory) as children:
+                for child in children:
+                    if len(actual_names) >= self.case.limits.max_entries:
+                        raise ValueError("retained.filesystem.entry-budget-or-alias")
+                    actual_names.add(child.name)
+            if actual_names != expected_names:
+                raise ValueError("retained.filesystem.directory-changed")
+        for path, expected in file_frames.items():
+            member = observed[path]
+            actual = (self.root / path).lstat()
+            if (*_stamp(actual), actual.st_nlink) != expected or _stream(
+                self.root, path, member.size
+            ) != (member.size, 0o755 if member.mode & 0o111 else 0o644, member.sha256):
+                raise ValueError("retained.filesystem.file-changed")
         for expected in self.case.expected:
             if expected.path not in observed:
                 observed[expected.path] = RetainedFilesystemState(

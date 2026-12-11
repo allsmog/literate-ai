@@ -711,9 +711,7 @@ class RetainedHarnessReceiptTests(unittest.TestCase):
             blocked_candidate = workspace / "declared-candidate.json"
             status, blocked = receipt("run-retained", blocked_candidate)
             self.assertEqual(status, 2, blocked)
-            self.assertEqual(
-                blocked["error"]["code"], "retained_receipt.lift_shift_invalid"
-            )
+            self.assertEqual(blocked["error"]["code"], "project.catalog_layout_invalid")
             self.assertFalse(blocked_candidate.exists())
 
     def test_remote_worker_is_selected_exactly_and_finalized_by_coordinator(

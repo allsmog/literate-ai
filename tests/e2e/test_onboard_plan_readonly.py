@@ -34,6 +34,44 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
             for path in self.root.rglob("*")
         }
 
+    def test_selected_plan_reports_original_runtime_collisions_without_effects(
+        self,
+    ):
+        from literate_ai.adapters.lifecycle_lock import project_lifecycle_lock_path
+
+        primary = project_lifecycle_lock_path(self.root)
+        primary.parent.mkdir(parents=True)
+        for path in (primary, primary.with_name(primary.name + ".owner.json")):
+            with self.subTest(path=path):
+                path.write_bytes(b"original runtime coordinate")
+                before = self.snapshot()
+                with chdir(self.root):
+                    status, envelope = invoke(
+                        "onboard",
+                        "adopt",
+                        ".",
+                        "--profile",
+                        "convert",
+                        "--implementation-directory",
+                        ".",
+                    )
+                self.assertEqual(status, 0, envelope)
+                relative = path.relative_to(self.root).as_posix()
+                self.assertIn(
+                    relative,
+                    envelope["result"]["conversion"]["retained_placement"][
+                        "source_collisions"
+                    ],
+                )
+                self.assertIn(
+                    {"code": "retained-layout.source-collision", "path": relative},
+                    envelope["result"]["blockers"],
+                )
+                self.assertEqual(self.snapshot(), before)
+                if path != primary:
+                    self.assertFalse(primary.exists())
+                path.unlink()
+
     def plan(self):
         status, envelope = invoke(
             "onboard",
@@ -46,7 +84,119 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
         )
         self.assertEqual(status, 0, envelope)
         self.assertFalse(envelope["result"]["writes"])
+        self.assertNotIn(
+            "retained_original_namespace", envelope["result"]["conversion"]
+        )
         return envelope["result"]
+
+    @unittest.skipIf(os.name == "nt", "POSIX original namespace foundation")
+    def test_selected_plan_binds_ignored_source_and_original_directory_geometry(self):
+        (self.root / ".gitignore").write_bytes(b"build/\n")
+        (self.root / "build").mkdir()
+        payload = self.root / "build/original.bin"
+        payload.write_bytes(b"original\0")
+        empty = self.root / ".literate"
+        empty.mkdir(mode=0o711)
+        with chdir(self.root):
+            before = self.snapshot()
+            args = (
+                "onboard",
+                "adopt",
+                ".",
+                "--profile",
+                "convert",
+                "--implementation-directory",
+                ".",
+            )
+            status, envelope = invoke(*args)
+            self.assertEqual(status, 0, envelope)
+            first = envelope["result"]
+            evidence = first["conversion"]["retained_original_namespace"]
+            self.assertEqual(evidence["state"], "observed")
+            self.assertEqual(evidence["files"], 4)
+            self.assertIn(
+                {"path": ".literate", "mode": 0o711}, evidence["directory_geometry"]
+            )
+            self.assertEqual(self.snapshot(), before)
+            status, same = invoke(*args)
+            self.assertEqual(status, 0, same)
+            self.assertEqual(first["plan_identity"], same["result"]["plan_identity"])
+            payload.write_bytes(b"changed\0")
+            status, changed = invoke(*args)
+            self.assertEqual(status, 0, changed)
+            self.assertNotEqual(
+                first["plan_identity"], changed["result"]["plan_identity"]
+            )
+            self.assertNotEqual(
+                evidence["content_identity"],
+                changed["result"]["conversion"]["retained_original_namespace"][
+                    "content_identity"
+                ],
+            )
+            self.assertFalse(changed["result"]["apply_supported"])
+
+    @unittest.skipIf(os.name == "nt", "POSIX original namespace foundation")
+    def test_selected_plan_refuses_source_change_during_harness_inspection(self):
+        from literate_ai.adapters import project_initialization as initialization
+
+        original = initialization.inspect_harness
+        foreign = self.root / "concurrent-original"
+
+        def inspect_and_change(*args, **kwargs):
+            result = original(*args, **kwargs)
+            foreign.write_bytes(b"preserve concurrent source")
+            return result
+
+        with (
+            chdir(self.root),
+            mock.patch.object(
+                initialization, "inspect_harness", side_effect=inspect_and_change
+            ),
+        ):
+            status, envelope = invoke(
+                "onboard",
+                "adopt",
+                ".",
+                "--profile",
+                "convert",
+                "--implementation-directory",
+                ".",
+            )
+        self.assertEqual(status, 2, envelope)
+        self.assertEqual(
+            envelope["error"]["code"], "project.convert_original_namespace_changed"
+        )
+        self.assertEqual(foreign.read_bytes(), b"preserve concurrent source")
+        self.assertFalse((self.root / "literate.project.json").exists())
+
+    @unittest.skipIf(os.name == "nt", "POSIX original namespace foundation")
+    def test_selected_plan_refuses_declared_bounds_without_mutation(self):
+        from literate_ai.adapters import project_initialization as initialization
+        from literate_ai.contracts.retained_project import RetainedProjectLimits
+
+        with (
+            chdir(self.root),
+            mock.patch.object(
+                initialization,
+                "_RETAINED_LAYOUT_PLAN_LIMITS",
+                RetainedProjectLimits(1, 1, 1),
+            ),
+        ):
+            before = self.snapshot()
+            status, envelope = invoke(
+                "onboard",
+                "adopt",
+                ".",
+                "--profile",
+                "convert",
+                "--implementation-directory",
+                ".",
+            )
+            self.assertEqual(self.snapshot(), before)
+        self.assertEqual(status, 2, envelope)
+        self.assertEqual(
+            envelope["error"]["code"], "project.convert_original_namespace_rejected"
+        )
 
     def test_selected_retained_placement_is_read_only_and_cannot_apply_yet(self):
         with chdir(self.root):
@@ -76,6 +226,10 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
             )
             self.assertEqual(status, 0, envelope)
             plan = envelope["result"]
+            self.assertEqual(
+                plan["conversion"]["retained_original_namespace"]["state"],
+                "unsupported-platform" if os.name == "nt" else "observed",
+            )
             self.assertEqual(self.snapshot(), before)
             self.assertEqual(
                 plan["conversion"]["retained_placement"],
@@ -212,9 +366,99 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
                 envelope["result"]["conversion"]["retained_placement"][
                     "source_collisions"
                 ],
-                [".literate", "AGENTS.md", "docs/README.md"],
+                ["AGENTS.md", "docs/README.md"],
             )
             self.assertFalse(envelope["result"]["apply_supported"])
+            self.assertEqual(self.snapshot(), before)
+
+    def test_shared_metadata_ancestor_preserves_unreserved_original_inputs(self):
+        original = self.root / ".literate/native/original.bin"
+        original.parent.mkdir(parents=True)
+        original.write_bytes(b"original\r\n\x00")
+        with chdir(self.root):
+            before = self.snapshot()
+            status, envelope = invoke(
+                "onboard",
+                "adopt",
+                ".",
+                "--profile",
+                "convert",
+                "--implementation-directory",
+                ".",
+            )
+            self.assertEqual(status, 0, envelope)
+            self.assertEqual(
+                envelope["result"]["conversion"]["retained_placement"][
+                    "source_collisions"
+                ],
+                [],
+            )
+            self.assertFalse(envelope["result"]["apply_supported"])
+            self.assertEqual(self.snapshot(), before)
+
+    def test_exact_framework_file_and_blocked_ancestor_are_collisions(self):
+        for coordinate in (
+            ".literate/retained-layout.json",
+            ".literate/initialization-origin.json",
+            ".literate/initialization-baseline.json",
+            ".literate/harness-inventory.json",
+            ".literate/legacy-harness-baseline.json",
+            ".literate/legacy-wrapper-parity.json",
+            ".literate/legacy-lift-shift.json",
+            ".literate/imports.json",
+            ".literate/repository-parent.json",
+            ".literate/repository-lineage.json",
+            "docs/decisions/0001-legacy-project-lift-and-shift.md",
+            "docs/decisions/0002-native-literate-ai-rewrite.md",
+            "docs/roadmap/native-rewrite-program.md",
+            "skills/specification-to-source/legacy-project-shim/SKILL.md",
+            "flavors/legacy-project-shim/flavor.md",
+            "flavors/legacy-project-shim/openspec/spec.md",
+            "workflows/legacy-adoption/workflow.md",
+            "routing/legacy-adoption.json",
+        ):
+            with self.subTest(coordinate=coordinate):
+                original = self.root / coordinate
+                original.parent.mkdir(parents=True, exist_ok=True)
+                original.write_bytes(b"original\n")
+                with chdir(self.root):
+                    before = self.snapshot()
+                    status, envelope = invoke(
+                        "onboard",
+                        "adopt",
+                        ".",
+                        "--profile",
+                        "convert",
+                        "--implementation-directory",
+                        ".",
+                    )
+                    self.assertEqual(status, 0, envelope)
+                    self.assertEqual(
+                        envelope["result"]["conversion"]["retained_placement"][
+                            "source_collisions"
+                        ],
+                        [coordinate],
+                    )
+                    self.assertEqual(self.snapshot(), before)
+                original.unlink()
+        (self.root / ".literate").rmdir()
+        (self.root / ".literate").write_bytes(b"original ancestor file\n")
+        with chdir(self.root):
+            before = self.snapshot()
+            status, envelope = invoke(
+                "onboard",
+                "adopt",
+                ".",
+                "--profile",
+                "convert",
+                "--implementation-directory",
+                ".",
+            )
+            self.assertEqual(status, 0, envelope)
+            collisions = envelope["result"]["conversion"]["retained_placement"][
+                "source_collisions"
+            ]
+            self.assertIn(".literate/retained-layout.json", collisions)
             self.assertEqual(self.snapshot(), before)
 
     @unittest.skipUnless(

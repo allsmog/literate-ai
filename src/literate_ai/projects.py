@@ -1868,8 +1868,11 @@ def project_skill_catalog(project: LoadedProject) -> AgentSkillCatalog:
     roots = project.roots("skill")
     if not roots:
         raise ProjectError("project.skill_invalid", "project declares no skill roots")
+    from literate_ai.adapters.retained_catalog import selected_catalog_namespace
+
+    namespace = selected_catalog_namespace(project.root)
     try:
-        return AgentSkillCatalog.discover(
+        result = AgentSkillCatalog.discover(
             project.root,
             catalog_roots=roots,
             root_manifests=(project.agent_skill,),
@@ -1880,7 +1883,11 @@ def project_skill_catalog(project: LoadedProject) -> AgentSkillCatalog:
                 for old, new in contained_catalog_coordinates(project.root).items()
                 if old.startswith("skills/")
             },
+            admit_path=namespace.admits if namespace is not None else None,
         )
+        if namespace is not None:
+            namespace.require_current()
+        return result
     except AgentSkillCatalogError as exc:
         raise ProjectError(exc.code, exc.message) from exc
 
@@ -1904,12 +1911,18 @@ def _skill_manifest_paths(
             if skill.manifest_path is not None
         )
     else:
+        from literate_ai.adapters.retained_catalog import selected_catalog_namespace
+
+        namespace = selected_catalog_namespace(project.root)
         try:
             manifests = AgentSkillCatalog.discover_manifest_paths(
                 project.root,
                 catalog_roots=roots,
                 root_manifests=(project.agent_skill,),
+                admit_path=namespace.admits if namespace is not None else None,
             )
+            if namespace is not None:
+                namespace.require_current()
         except AgentSkillCatalogError as exc:
             code = (
                 "project.skill_ambiguous"
@@ -1953,6 +1966,9 @@ def source_to_specification_skill_paths(
 def documentation_files(project: LoadedProject) -> tuple[Path, ...]:
     """Return every bounded regular file admitted by documentation roots."""
 
+    from literate_ai.adapters.retained_catalog import selected_catalog_namespace
+
+    namespace = selected_catalog_namespace(project.root)
     configured_roots = project.roots("documentation")
     resolved_roots: list[Path] = []
     for configured_root in configured_roots:
@@ -1998,7 +2014,12 @@ def documentation_files(project: LoadedProject) -> tuple[Path, ...]:
     entries = 0
     total_bytes = 0
     for configured_root, root in zip(configured_roots, resolved_roots, strict=True):
-        for configured in configured_root.rglob("*"):
+        candidates = (
+            configured_root.rglob("*")
+            if namespace is None
+            else namespace.walk(configured_root)
+        )
+        for configured in candidates:
             entries += 1
             if entries > DEFAULT_MAXIMUM_DOCUMENTATION_ENTRIES:
                 raise ProjectError(
@@ -2057,6 +2078,8 @@ def documentation_files(project: LoadedProject) -> tuple[Path, ...]:
                     "project.documentation_limit",
                     "declared documentation contains too many files",
                 )
+    if namespace is not None:
+        namespace.require_current()
     return tuple(sorted(paths))
 
 

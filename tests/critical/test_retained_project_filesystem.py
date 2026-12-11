@@ -96,6 +96,35 @@ class RetainedFilesystemObserverTests(unittest.TestCase):
         self.assertFalse(self.workspace.matches(self.workspace.observe()))
         self.assertNotEqual(observed.identity, self.workspace.observe().identity)
 
+    def test_timestamp_only_change_keeps_the_same_content_observation(self):
+        path = self.workspace.root / "data"
+        path.write_bytes(b"abc")
+        before = self.workspace.observe()
+        node = path.stat()
+        os.utime(path, ns=(node.st_atime_ns, node.st_mtime_ns + 1000000000))
+        self.assertEqual(self.workspace.observe(), before)
+
+    def test_same_size_late_edit_with_preserved_mtime_refuses(self):
+        path = self.workspace.root / "data"
+        path.write_bytes(b"abc")
+        stream = observer._stream
+        changed = False
+
+        def read_and_change(*args, **kwargs):
+            nonlocal changed
+            result = stream(*args, **kwargs)
+            if args[1] == "data" and not changed:
+                changed = True
+                node = path.stat()
+                path.write_bytes(b"bad")
+                os.utime(path, ns=(node.st_atime_ns, node.st_mtime_ns))
+            return result
+
+        with patch.object(observer, "_stream", read_and_change):
+            with self.assertRaisesRegex(ValueError, "file-changed"):
+                self.workspace.observe()
+        self.assertEqual(path.read_bytes(), b"bad")
+
     @unittest.skipIf(os.name == "nt", "requires POSIX links and special nodes")
     def test_symlinks_hardlinks_and_special_nodes_refuse_without_following(self):
         outside = self.root / "outside"

@@ -67,9 +67,22 @@ def capture_retained_source_scope(
 
 
 def copy_retained_source_tree(
-    source_root: Path, destination_root: Path, scope: object
+    source_root: Path, destination_root: Path, scope: object, *, source_context=None
 ) -> None:
     """Copy only the captured authored-source paths into a fresh directory."""
+
+    if (
+        isinstance(scope, dict)
+        and scope.get("schema") == "literate-ai/retained-source-scope@2"
+    ):
+        from .harness_complete_copy import copy_complete_harness_tree
+
+        copy_complete_harness_tree(
+            source_root, destination_root, scope, source_context=source_context
+        )
+        return
+    if source_context is not None:
+        raise ValueError("Selected source context requires a complete harness scope")
 
     source = source_root.resolve()
     paths, _excluded = _validated_scope(scope)
@@ -91,6 +104,14 @@ def copy_retained_source_tree(
 
 def observe_retained_tree(root: Path, scope: object) -> dict[str, Any]:
     """Observe pre-command source authority and post-command artifacts separately."""
+
+    if (
+        isinstance(scope, dict)
+        and scope.get("schema") == "literate-ai/retained-source-scope@2"
+    ):
+        from .harness_complete_tree import observe_complete_harness_tree
+
+        return observe_complete_harness_tree(root, scope)
 
     resolved = root.resolve()
     original_paths, declared_excluded = _validated_scope(scope)

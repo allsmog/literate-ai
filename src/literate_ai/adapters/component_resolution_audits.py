@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
+from literate_ai._cache_lock import CacheLockError
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
     path_is_link_or_reparse,
@@ -21,6 +21,8 @@ from literate_ai._filesystem import (
 )
 from literate_ai.contracts.component_locking import ComponentResolutionAudit
 from literate_ai.contracts.identity import canonical_json_bytes
+
+from .runtime_mutex_origins import component_runtime_cache_lock
 
 _PORTABLE_TARGET = re.compile(r"^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$")
 _AUDIT_PREFIX = "component.resolution-audit."
@@ -126,7 +128,7 @@ class ComponentResolutionAuditStore:
         expected = _audit_bytes(expected_current)
         replacement = snapshot.content
         try:
-            with exclusive_cache_lock(self.write_lock_path):
+            with component_runtime_cache_lock(self.root, self.write_lock_path):
                 self._require_root_current()
                 if self._read_bytes(required=False) != expected:
                     return False
@@ -181,7 +183,7 @@ class ComponentResolutionAuditStore:
                 "resolution audit exceeds the persisted byte limit",
             )
         try:
-            with exclusive_cache_lock(self.write_lock_path):
+            with component_runtime_cache_lock(self.root, self.write_lock_path):
                 self._require_root_current()
                 current = self._read_bytes(required=False)
                 if current == content:
