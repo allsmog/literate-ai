@@ -1585,9 +1585,10 @@ class LoadedProject:
 
     @property
     def context(self) -> ProjectContext:
+        framework_directory = getattr(self.definition, "framework_directory", None)
         framework = (
-            self.root / self.definition.framework_directory
-            if self.definition.framework_directory is not None
+            self.root / framework_directory
+            if framework_directory is not None
             else self.root
         )
         return ProjectContext(self.root, framework)
@@ -2067,7 +2068,7 @@ def configured_catalog_path(boundary: Path, base: Path, uri: str, *, kind: str) 
             snapshot = store.read()
             declared = getattr(snapshot.definition, field_name)
             if (
-                snapshot.definition.framework_directory == "litai"
+                getattr(snapshot.definition, "framework_directory", None) == "litai"
                 and f"litai/{root_name}" in declared
                 and root_name not in declared
             ):
@@ -2109,9 +2110,10 @@ def configured_component_coordinate(project: LoadedProject, coordinate: str) -> 
     placement = contained_catalog_coordinates(project.root).get(relative.as_posix())
     if placement is None:
         if (
-            project.definition.framework_directory == "litai"
-            and f"litai/{path.parts[0]}" in project.definition.component_roots
-            and path.parts[0] not in project.definition.component_roots
+            getattr(project.definition, "framework_directory", None) == "litai"
+            and f"litai/{path.parts[0]}"
+            in getattr(project.definition, "component_roots", ())
+            and path.parts[0] not in getattr(project.definition, "component_roots", ())
             and not (project.root / relative).exists()
             and (project.root / "litai" / relative).is_file()
         ):
