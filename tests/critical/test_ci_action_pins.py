@@ -477,10 +477,17 @@ class CiActionPinTests(unittest.TestCase):
         self.assertEqual(freebsd["needs"], "profile")
         self.assertEqual(freebsd["if"], "needs.profile.outputs.freebsd_acl == 'true'")
         macos = workflow["jobs"]["macos-qualification"]
-        self.assertEqual(macos["needs"], "profile")
+        # Receipt discovery is an ordering dependency only. The profile output
+        # still decides whether qualification runs, and the discovery result is
+        # not consulted.
         self.assertEqual(
-            macos["if"], "needs.profile.outputs.full_qualification == 'true'"
+            macos["needs"], ["profile", "receipt-evidence-discovery-macos"]
         )
+        self.assertIn(
+            "needs.profile.outputs.full_qualification == 'true'",
+            macos["if"],
+        )
+        self.assertNotIn("receipt-evidence-discovery-macos", macos["if"])
         steps = workflow["jobs"]["checks"]["steps"]
         documentation_steps = [
             step for step in steps if step.get("if") == "matrix.task == 'documentation'"
