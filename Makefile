@@ -181,6 +181,10 @@ python-check: python-version $(DEV_PREREQUISITE) ## Validate the Python framewor
 	$(RUN_PYTHON_COMMAND) scripts/check_host_path_policy.py .
 	LITAI_REQUIRE_PINNED_PIP_WHEEL=1 PYTHONPATH=src $(STEP) python-check -- $(RUN_PYTHON_COMMAND) scripts/run_checkpointed_unittests.py --state "$(PYTHON_TEST_CHECKPOINT)" --start-directory "$(PYTHON_TEST_START_DIRECTORY)" --pattern "$(PYTHON_TEST_PATTERN)" --verbosity "$(PYTHON_TEST_VERBOSITY)" --workers "$(PYTHON_TEST_WORKERS)" --worker-timeout "$(PYTHON_TEST_WORKER_TIMEOUT)" --report "$(PYTHON_TEST_REPORT)"
 
+.PHONY: fast-check
+fast-check: python-version $(DEV_PREREQUISITE) ## Fast (<2m) local pre-push gate: ruff check, contract checks, and impact tests.
+	$(STEP) fast-check -- $(RUN_PYTHON_COMMAND) scripts/fast_check.py --repository "$(CURDIR)" --ruff $(RUFF)
+
 .PHONY: finite-acceptance-check
 finite-acceptance-check: python-version $(RUNTIME_PREREQUISITE) ## Verify fractional application/library acceptance and identity compatibility.
 	PYTHONPATH=src $(RUN_PYTHON_COMMAND) -m unittest \
