@@ -1286,6 +1286,26 @@
         "literate-ai/authenticated-worker-telemetry-request@1",
         "literate-ai/authenticated-worker-telemetry-response@1"
       ]
+    },
+    {
+      "file": "cross-provider-collaboration.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts",
+      "public_ids": [
+        "literate-ai/collaboration-member@1",
+        "literate-ai/collaboration-membership-mapping@1",
+        "literate-ai/collaboration-artifact-ref@1",
+        "literate-ai/collaboration-work-ref@1",
+        "literate-ai/collaboration-surface-capability@1",
+        "literate-ai/collaboration-agent-run@1",
+        "literate-ai/collaboration-observation-event@1",
+        "literate-ai/collaboration-requirement-revision@1",
+        "literate-ai/collaboration-context-package@1",
+        "literate-ai/collaboration-handoff@1",
+        "literate-ai/collaboration-run-receipt@1",
+        "literate-ai/collaboration-sync-ack@1",
+        "literate-ai/collaboration-mismatch-candidate@1",
+        "literate-ai/collaboration-artifact-acceptance@1"
+      ]
     }
   ]
 }
