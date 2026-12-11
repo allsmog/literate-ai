@@ -205,9 +205,13 @@ class RetainedPackageTreeCustodyTests(unittest.TestCase):
 
             def failing_open(*args, **kwargs):
                 nonlocal dir_fd_calls
-                if kwargs.get("dir_fd") is not None:
+                if (
+                    kwargs.get("dir_fd") is not None
+                    and isinstance(args[0], str)
+                    and args[0].endswith(".rs")
+                ):
                     dir_fd_calls += 1
-                    if dir_fd_calls == 8:
+                    if dir_fd_calls == 3:
                         raise OSError(errno.EMFILE, "Too many open files")
                 fd = orig_open(*args, **kwargs)
                 opened.add(fd)
@@ -381,9 +385,13 @@ class RetainedSourceInputCustodyTests(unittest.TestCase):
 
                 def fail_emfile(*args, **kwargs):
                     nonlocal calls
-                    if kwargs.get("dir_fd") is not None:
+                    if (
+                        kwargs.get("dir_fd") is not None
+                        and isinstance(args[0], str)
+                        and args[0].endswith(".py")
+                    ):
                         calls += 1
-                        if calls == 8:
+                        if calls == 3:
                             raise OSError(errno.EMFILE, "Too many open files")
                     fd = orig_open(*args, **kwargs)
                     opened.add(fd)
