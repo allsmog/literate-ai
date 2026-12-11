@@ -219,7 +219,7 @@ class QuarantineStore:
             try:
                 descriptor = os.open(
                     lock,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
                     0o600,
                 )
             except FileExistsError as exc:
@@ -317,7 +317,7 @@ class QuarantineStore:
             try:
                 descriptor = os.open(
                     lock,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
                     0o600,
                 )
             except FileExistsError as exc:
@@ -707,7 +707,11 @@ def _copy_entry(source: Path, target: Path, entry: SourceEntry) -> None:
         return
     if os.name != "nt":
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700)
+        descriptor = os.open(
+            target,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+            0o700,
+        )
         try:
             with os.fdopen(descriptor, "wb") as output:
                 digest, size, _ = read_source_entry(
@@ -741,7 +745,9 @@ def _copy_entry(source: Path, target: Path, entry: SourceEntry) -> None:
         raise QuarantineError(f"source executable mode changed: {entry.path}")
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     source_fd = os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    target_fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700)
+    target_fd = os.open(
+        target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o700
+    )
     digest = hashlib.sha256()
     size = 0
     try:
@@ -929,7 +935,11 @@ def _make_read_only(tree: Path) -> None:
 
 def _create_immutable(path: Path, content: bytes) -> None:
     try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+        descriptor = os.open(
+            path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+            0o400,
+        )
     except FileExistsError as exc:
         if path.is_symlink() or not path.is_file() or path.read_bytes() != content:
             raise QuarantineError(

@@ -5131,7 +5131,11 @@ def _configure_opencode_interface(
         # provider data. Never ask the CLI to discover ambient user configuration.
         _require_opencode_v1_configuration(selection, workspace, environment)
         path = Path(environment["OPENCODE_CONFIG_DIR"]) / "opencode.json"
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(
+            path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             stream.write(
                 _opencode_literal_configuration(

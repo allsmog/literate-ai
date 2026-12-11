@@ -59,7 +59,11 @@ class SQLiteBuildGrantConsumptionStore:
         if not path.is_absolute() or any(p.is_symlink() for p in (path, *path.parents)):
             raise AuthorizationError("security.admission_store_unavailable")
         try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            fd = os.open(
+                path,
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0),
+                0o600,
+            )
             os.close(fd)
             with closing(
                 sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)
