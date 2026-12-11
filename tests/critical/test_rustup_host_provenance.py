@@ -481,6 +481,193 @@ class RustupHostProvenanceTests(unittest.TestCase):
                     obs.alternative_provider.selected_executable, expected_selected
                 )
 
+    def test_homebrew_paired_env_wrappers_prove_rustup_on_macos(self):
+        fixture = _build_rustup_fixture(
+            self.root / "homebrew-rustup-inner", proxy_mode="symlink"
+        )
+        prefix = self.root / "homebrew-prefix"
+        cellar = prefix / "Cellar" / "rustup" / "1.29.3"
+        libexec_bin = cellar / "libexec" / "bin"
+        cellar_bin = cellar / "bin"
+        opt_dir = prefix / "opt"
+        prefix_bin = prefix / "bin"
+        etc_dir = prefix / "etc" / "rustup"
+        for directory in (libexec_bin, cellar_bin, opt_dir, prefix_bin, etc_dir):
+            directory.mkdir(parents=True, exist_ok=True)
+        settings = etc_dir / "settings.toml"
+        settings.write_text('default_toolchain = "stable"\n', encoding="utf-8")
+
+        real_rustup = libexec_bin / "rustup"
+        real_rustup.write_bytes(fixture["rustup"].read_bytes())
+        real_rustup.chmod(0o755)
+        for tool in ("rustc", "cargo"):
+            os.symlink("rustup", libexec_bin / tool)
+
+        for name in ("rustup", "rustc", "cargo"):
+            wrapper = cellar_bin / name
+            wrapper.write_text(
+                "#!/bin/bash\n"
+                f'RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS="{settings}" '
+                f'exec "{libexec_bin / name}"  "$@"\n',
+                encoding="utf-8",
+            )
+            wrapper.chmod(0o555)
+
+        os.symlink(os.path.relpath(cellar, opt_dir), opt_dir / "rustup")
+        os.symlink(
+            os.path.relpath(cellar_bin / "rustup", prefix_bin), prefix_bin / "rustup"
+        )
+
+        _, macos_sbom = host_install.load_host_install_sbom(
+            _REPO_ROOT / "flavors",
+            HostInstallTarget("macos", "arm64"),
+            flavor_names=("lang-rust", "build-cargo"),
+        )
+        opt_bin = opt_dir / "rustup" / "bin"
+        for label, path_value in (
+            ("opt-rustup-bin", str(opt_bin)),
+            ("prefix-bin-ahead", os.pathsep.join((str(prefix_bin), str(opt_bin)))),
+        ):
+            env = {**os.environ, "PATH": path_value}
+            for capability, expected_selected in (
+                ("rustc", fixture["default_rustc"]),
+                ("cargo", fixture["default_cargo"]),
+            ):
+                with self.subTest(layout=label, capability=capability):
+                    obs = self._observe(
+                        capability,
+                        environment=env,
+                        package_present=False,
+                        sbom=macos_sbom,
+                    )
+                    self.assertTrue(obs.ready, obs.to_dict())
+                    self.assertEqual(obs.source_kind, "alternative-provider")
+                    self.assertEqual(obs.provider, "rustup")
+                    self.assertIsNone(obs.manager_package)
+                    self.assertFalse(obs.manager_installed)
+                    assert obs.alternative_provider is not None
+                    self.assertEqual(
+                        obs.alternative_provider.invocation_kind, "multicall-proxy"
+                    )
+                    self.assertEqual(
+                        obs.alternative_provider.selected_executable,
+                        expected_selected,
+                    )
+
+        direct_env = {
+            **os.environ,
+            "PATH": os.pathsep.join((str(fixture["default_bin"]), str(opt_bin))),
+        }
+        direct_obs = self._observe(
+            "rustc", environment=direct_env, package_present=False, sbom=macos_sbom
+        )
+        self.assertTrue(direct_obs.ready, direct_obs.to_dict())
+        assert direct_obs.alternative_provider is not None
+        self.assertEqual(
+            direct_obs.alternative_provider.invocation_kind, "direct-toolchain"
+        )
+
+    def test_paired_env_wrapper_refuses_tampering_mismatches_and_disallowed_env(self):
+        fixture = _build_rustup_fixture(
+            self.root / "bad-wrapper-inner", proxy_mode="symlink"
+        )
+        libexec_bin = self.root / "bad-wrapper-libexec" / "bin"
+        libexec_bin.mkdir(parents=True)
+        real_rustup = libexec_bin / "rustup"
+        real_rustup.write_bytes(fixture["rustup"].read_bytes())
+        real_rustup.chmod(0o755)
+        os.symlink("rustup", libexec_bin / "rustc")
+        unrelated_rustc = libexec_bin / "other-dir" / "rustc"
+        unrelated_rustc.parent.mkdir()
+        unrelated_rustc.write_bytes(fixture["default_rustc"].read_bytes())
+        unrelated_rustc.chmod(0o755)
+
+        _, macos_sbom = host_install.load_host_install_sbom(
+            _REPO_ROOT / "flavors",
+            HostInstallTarget("macos", "arm64"),
+            flavor_names=("lang-rust", "build-cargo"),
+        )
+        _, windows_sbom = host_install.load_host_install_sbom(
+            _REPO_ROOT / "flavors",
+            HostInstallTarget("windows", "x86_64"),
+            flavor_names=("lang-rust", "build-cargo"),
+        )
+
+        settings_a = self.root / "settings-a.toml"
+        settings_b = self.root / "settings-b.toml"
+        settings_a.write_text('default_toolchain = "stable"\n', encoding="utf-8")
+        settings_b.write_text('default_toolchain = "stable"\n', encoding="utf-8")
+
+        def _wrap(env_assign: str, target: Path, extra: str = "") -> str:
+            return f'#!/bin/bash\n{env_assign} exec "{target}" {extra} "$@"\n'
+
+        fallback_a = f'RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS="{settings_a}"'
+        fallback_b = f'RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS="{settings_b}"'
+        cases = (
+            (
+                "mismatched-env-value",
+                _wrap(fallback_a, libexec_bin / "rustup"),
+                _wrap(fallback_b, libexec_bin / "rustc"),
+                macos_sbom,
+            ),
+            (
+                "disallowed-env-var",
+                _wrap(
+                    'DYLD_INSERT_LIBRARIES="/tmp/evil.dylib"', libexec_bin / "rustup"
+                ),
+                _wrap('DYLD_INSERT_LIBRARIES="/tmp/evil.dylib"', libexec_bin / "rustc"),
+                macos_sbom,
+            ),
+            (
+                "extra-exec-argument",
+                _wrap(fallback_a, libexec_bin / "rustup"),
+                _wrap(fallback_a, libexec_bin / "rustc", "--verbose"),
+                macos_sbom,
+            ),
+            (
+                "different-underlying-binary",
+                _wrap(fallback_a, libexec_bin / "rustup"),
+                _wrap(fallback_a, unrelated_rustc),
+                macos_sbom,
+            ),
+            (
+                "windows-rejects-bash-wrapper",
+                _wrap(fallback_a, libexec_bin / "rustup"),
+                _wrap(fallback_a, libexec_bin / "rustc"),
+                windows_sbom,
+            ),
+        )
+        for label, rustup_script, rustc_script, sbom in cases:
+            with self.subTest(case=label):
+                bin_dir = self.root / f"case-{label}"
+                bin_dir.mkdir()
+                _write_executable(bin_dir / "rustup", rustup_script)
+                _write_executable(bin_dir / "rustc", rustc_script)
+                env = {**os.environ, "PATH": str(bin_dir)}
+                obs = self._observe(
+                    "rustc", environment=env, package_present=False, sbom=sbom
+                )
+                self.assertFalse(obs.ready, obs.to_dict())
+                self.assertIsNone(obs.alternative_provider)
+                self.assertIsNone(obs.provider)
+
+        # Wrapper in a separate directory from the manager wrapper must refuse.
+        dir_mgr = self.root / "split-mgr"
+        dir_tool = self.root / "split-tool"
+        dir_mgr.mkdir()
+        dir_tool.mkdir()
+        _write_executable(dir_mgr / "rustup", _wrap(fallback_a, libexec_bin / "rustup"))
+        _write_executable(dir_tool / "rustc", _wrap(fallback_a, libexec_bin / "rustc"))
+        split_env = {
+            **os.environ,
+            "PATH": os.pathsep.join((str(dir_tool), str(dir_mgr))),
+        }
+        split_obs = self._observe(
+            "rustc", environment=split_env, package_present=False, sbom=macos_sbom
+        )
+        self.assertFalse(split_obs.ready, split_obs.to_dict())
+        self.assertIsNone(split_obs.alternative_provider)
+
     def test_native_package_is_preferred_and_does_not_invoke_rustup(self):
         fixture = _build_rustup_fixture(self.root / "native-pref", proxy_mode="symlink")
         env = {**os.environ, "PATH": str(fixture["cargo_bin"])}
@@ -1328,9 +1515,9 @@ class RustupHostReadinessAndWheelTests(unittest.TestCase):
             self.assertIsNone(payload["forged_provider"])
             self.assertFalse(payload["forged_manager_installed"])
             if self._has_real_rustup_only_host():
-                self.assertEqual(payload["host_rustc_provider"], "rustup")
-                self.assertEqual(payload["host_cargo_provider"], "rustup")
-                self.assertFalse(payload["host_rustc_manager_installed"])
+                self.assertEqual(payload["host_rustc_provider"], "rustup", payload)
+                self.assertEqual(payload["host_cargo_provider"], "rustup", payload)
+                self.assertFalse(payload["host_rustc_manager_installed"], payload)
 
 
 if __name__ == "__main__":

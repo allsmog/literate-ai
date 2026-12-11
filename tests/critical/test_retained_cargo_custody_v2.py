@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import resource
+import sys
 import tempfile
 import tracemalloc
 import unittest
@@ -40,7 +41,7 @@ def _id(seed: str) -> ContentIdentity:
 class RetainedCargoCustodyV2Tests(unittest.TestCase):
     def test_closed_relative_symlinks_chained_symlinks_and_complete_hardlinks(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "tree"
+            root = Path(directory).resolve() / "tree"
             (root / "dir").mkdir(parents=True)
             target = root / "dir" / "data.txt"
             target.write_bytes(b"hello-world")
@@ -92,7 +93,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
         # 1. Escaping relative symlink.
         with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
+            base = Path(directory).resolve()
             outside = base / "secret.txt"
             outside.write_bytes(b"outside")
             root = base / "owned"
@@ -103,7 +104,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
         # 2. Absolute symlink even pointing inside root.
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "owned"
+            root = Path(directory).resolve() / "owned"
             root.mkdir()
             (root / "file.txt").write_bytes(b"inside")
             (root / "abs").symlink_to(str(root / "file.txt"))
@@ -112,7 +113,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
         # 3. Dangling relative symlink.
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "owned"
+            root = Path(directory).resolve() / "owned"
             root.mkdir()
             (root / "dangling").symlink_to("does-not-exist.txt")
             with self.assertRaises(ValueError):
@@ -120,7 +121,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
         # 4. Cyclic symlink.
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "owned"
+            root = Path(directory).resolve() / "owned"
             root.mkdir()
             (root / "a").symlink_to("b")
             (root / "b").symlink_to("a")
@@ -129,7 +130,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
         # 5. Symlink targeting an excluded scratch root.
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "owned"
+            root = Path(directory).resolve() / "owned"
             (root / "scratch").mkdir(parents=True)
             (root / "scratch" / "out.txt").write_bytes(b"out")
             (root / "peek").symlink_to("scratch/out.txt")
@@ -140,7 +141,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
         # 6. Incomplete/external hard-link (st_nlink > links inside owned root).
         with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
+            base = Path(directory).resolve()
             outside = base / "external.txt"
             outside.write_bytes(b"shared")
             root = base / "owned"
@@ -151,7 +152,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
         # 7. Portable case-collision refusal.
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "owned"
+            root = Path(directory).resolve() / "owned"
             root.mkdir()
             (root / "Foo.rs").write_bytes(b"a")
             (root / "foo.rs").write_bytes(b"b")
@@ -161,7 +162,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
     def test_large_streaming_closure_over_10000_entries_and_256mib(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "large-closure"
+            root = Path(directory).resolve() / "large-closure"
             root.mkdir()
             # 10,100 files across 100 subdirectories = 10,200 entries (>10,000 entries)
             # plus 33 x 8 MiB = 264 MiB payload (>256 MiB total bytes).
@@ -215,7 +216,8 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
                 64 * 1024 * 1024,
                 f"Python heap peak {peak_py_bytes} bytes exceeded streaming bound",
             )
-            rss_delta_bytes = (rss_after_kb - rss_before_kb) * 1024
+            rss_unit_bytes = 1 if sys.platform == "darwin" else 1024
+            rss_delta_bytes = (rss_after_kb - rss_before_kb) * rss_unit_bytes
             self.assertLess(
                 rss_delta_bytes,
                 160 * 1024 * 1024,
@@ -296,7 +298,7 @@ class RetainedCargoCustodyV2Tests(unittest.TestCase):
 
     def test_complete_cargo_home_external_roots_and_budget_in_identity_chain(self):
         with tempfile.TemporaryDirectory() as directory:
-            base = Path(directory)
+            base = Path(directory).resolve()
             workspace = base / "ws"
             cargo_home = base / "cargo-home"
             ext_root = base / "vendor-ext"

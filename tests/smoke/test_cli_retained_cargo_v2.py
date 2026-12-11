@@ -159,7 +159,7 @@ class RetainedCargoCliV2Tests(unittest.TestCase):
     def test_v2_cli_check_and_materialize_and_refusals(self):
         with tempfile.TemporaryDirectory() as directory:
             reviewed, fixture, common_args, tests_bytes, provider_reader, _ = (
-                self._base_v2_setup(Path(directory))
+                self._base_v2_setup(Path(directory).resolve())
             )
             root = reviewed.project.root
 
@@ -277,7 +277,7 @@ class RetainedCargoCliV2Tests(unittest.TestCase):
     ):
         with tempfile.TemporaryDirectory() as directory:
             reviewed, fixture, common_args, tests_bytes, _, perm = self._base_v2_setup(
-                Path(directory), with_exclusion=True
+                Path(directory).resolve(), with_exclusion=True
             )
             root = reviewed.project.root
             retirement = RetainedCargoSourceRetirement(

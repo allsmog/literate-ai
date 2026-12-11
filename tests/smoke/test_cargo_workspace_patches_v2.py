@@ -346,7 +346,7 @@ class CargoWorkspacePatchesV2Tests(unittest.TestCase):
 
     def test_real_offline_crates_io_patch_with_external_and_local_consumers(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             metadata, plan, manifest_bytes, lock_bytes = (
                 self._build_offline_patched_workspace(
                     root,
@@ -401,7 +401,7 @@ class CargoWorkspacePatchesV2Tests(unittest.TestCase):
     def test_real_offline_custom_sparse_registry_patch_and_binding_refusal(self):
         sparse_url = "sparse+https://registry.example.invalid/index/"
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             metadata, plan, manifest_bytes, lock_bytes = (
                 self._build_offline_patched_workspace(
                     root,
