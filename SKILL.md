@@ -21,11 +21,7 @@ errors, and identity rules. Do not restate those in this file.
 
 ## Keep Windows-portable paths
 
-Use short, shallow, conservative names. Windows `MAX_PATH` is 260 characters for the
-full absolute path. Applications can declare long-path awareness, and a machine's
-registry can be changed to match, but do not assume the target host has done either.
-Avoid reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
-`LPT1`–`LPT9`), characters `<>:"/\|?*`, and trailing dots or spaces in any segment.
+Use short, shallow POSIX-relative names portable across Windows (`litai project validate` enforces path-length, reserved-name, and character limits structurally).
 
 ## Follow agent skills by path
 
@@ -138,5 +134,4 @@ Use Markdown under declared `documentation_roots`. Start at
 [the documentation index](docs/README.md), then
 [getting started](docs/user/getting-started.md) and
 [the framework flow](docs/user/framework-flow.md). Use the [release gate inventory](docs/development/release-gates.md) for current
-qualification boundaries. Format authored changes before qualification; formatter
-and external skill-evaluator results are optional developer diagnostics. Do not copy detailed protocols into this entry point.
+qualification boundaries. Do not copy detailed protocols into this entry point.

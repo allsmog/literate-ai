@@ -24,6 +24,7 @@ boundaries. Keeping them separate is the important part.
 | Agent development posture | `skills/agent/develop-in-production-workflow/` plus `staging/` and `staging/dev/` (`survey-peer-work/` and `land/` under `dev`) | Agent surveying peer PRs/worktrees and choosing when remote CI gates a land | No |
 | Project requirements | `skills/agent/track-project-requirements/` | Agent maintaining `PROJECT.md` | No |
 | User-directed work queue | `skills/agent/record-user-directed-work/` | Agent recording queue items and changelog outcomes | No |
+| Recurring-mistake structural correction | `skills/agent/correct-recurring-mistakes/` | Maintainer mining recurring Git defect classes and encoding structural checks (`litai skills mine-mistakes`, `litai skills check-enforcers`) | No |
 | Operator MCP catalog | `skills/agent/configure-operator-mcp/` | Agent discovering session MCPs and writing platform-resolved user `mcps.json` | No |
 | Release Jira association | `skills/agent/associate-release-jira/` | Agent associating a major/minor cut with Jira when that MCP is available | No |
 | Channel work ingest | `skills/agent/ingest-channel-work/` | Agent admitting inbound recipient envelopes into the queue | No |
@@ -281,8 +282,11 @@ and `make skills-check`; these commands do not replace application acceptance.
 
 For materially behavior-shaping guidance, review its actual effect in the affected
 application scenario and retain the affected E2E evidence. Do not count an evaluator
-score or a newly added regression as a historical product-bug catch. Exact Literate
-AI skill bytes remain recipe authority.
+score or a newly added regression as a historical product-bug catch. Use the
+provider-neutral blinded ablation harness (`litai skills ablate`) and recurring-mistake
+structural enforcers (`litai skills check-enforcers --prove-history`) documented in
+[Blinded skill ablation and recurring-mistake structural correction](self-eval-ablation-and-correction.md)
+for behavioral proof. Exact Literate AI skill bytes remain recipe authority.
 
 Literate AI's generation and inverse skills are compact, content-pinned `SKILL.md`
 contracts. Each canonical file directly includes the standard Agent Skill discovery
