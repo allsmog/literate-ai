@@ -1,0 +1,1079 @@
+{
+  "schema": "literate-ai/http-cache-reference-freebsd-two-worker-qualification@1",
+  "goal": "HTTP-CACHE-REFERENCE-001",
+  "issue": 236,
+  "evidence_item": "Retain real two-FreeBSD-worker shared-cache and throughput qualification under issue 236; reference-server tests alone do not complete that issue.",
+  "date": "2026-11-28",
+  "candidate": {
+    "commit": "178421aefa565da6dfb3b08eebb21c23a524b109",
+    "worktree_clean_at_build": true,
+    "wheel": "literate_ai-1.4.0-py3-none-any.whl",
+    "wheel_sha256": "5bd4b193be447a398b1fd5248d9766bba377d9337af4ac77c00195f33984e388",
+    "wheel_build": "pip wheel --no-deps (non-editable) from the candidate worktree",
+    "same_wheel_sha256_installed_on": [
+      "msibsd-local",
+      "freebsd-local",
+      "cache-host (sparky, Linux aarch64)"
+    ]
+  },
+  "topology": {
+    "cache_host": {
+      "role": "third host serving the reference cache (issue 236 topology: both workers reach a third host)",
+      "os": "Linux 7.0.0-1025-nvidia aarch64",
+      "python": "3.15.2"
+    },
+    "server_command": "LITAI_CACHE_READER_TOKEN/LITAI_CACHE_WRITER_TOKEN supplied via environment; python -I -m literate_ai.adapters.cache.http_reference --configuration <private>/config.json --root <private physical root> --port 48765 (default budgets: 64 MiB pending, 4 connections, 30 s deadline)",
+    "tls": "socat OPENSSL-LISTEN on cache-host 127.0.0.1:48766 (-T 60, max-children=8) terminating TLS for a run-scoped self-signed localhost certificate, forwarding to the loopback reference listener; clients keep tls_required=true and trust only that certificate via SSL_CERT_FILE",
+    "reachability": "ssh -N -R 127.0.0.1:48766:127.0.0.1:48766 from cache-host to each worker; no LAN listener was opened, so only the two intended workers could reach the proxy",
+    "client_endpoint": "https://localhost:48766/cache",
+    "configured_namespace": "qual-freebsd",
+    "artifact_namespace": "package",
+    "writer_group": "one writer credential shared by both workers; a distinct reader credential for read-only phases",
+    "ports_closed_after_run": true,
+    "credential_files_removed_after_run": true
+  },
+  "workers": {
+    "msibsd-local": {
+      "endpoint_alias": "msibsd.local",
+      "uname_srm": "FreeBSD 16.0-CURRENT amd64",
+      "freebsd_version_ku": [
+        "16.0-CURRENT",
+        "16.0-CURRENT"
+      ],
+      "kern_version_head": "FreeBSD 16.0-CURRENT #0 n290239-cb38d6498a24: Thu Nov  5 04:24:05 UTC 2026",
+      "vm_guest": "none",
+      "ncpu": 24,
+      "cpu_model": "Intel(R) Core(TM) Ultra 9 285HX",
+      "physmem_bytes": 33708634112,
+      "python": "Python 3.12.15",
+      "installed_literate_ai": "1.4.0",
+      "venv_note": "python3.12 --system-site-packages venv: pinned cryptography 50.0.1 satisfied by FreeBSD py312-cryptography-50.0.1 pkg; rpds-py 2026.9.1 wheel built on freebsd-local (no Rust on this host)"
+    },
+    "freebsd-local": {
+      "endpoint_alias": "freebsd.local",
+      "uname_srm": "FreeBSD 16.0-CURRENT amd64",
+      "freebsd_version_ku": [
+        "16.0-CURRENT",
+        "16.0-CURRENT"
+      ],
+      "kern_version_head": "FreeBSD 16.0-CURRENT #14 main-n289479-a6deeaa2fb3b: Sun Sep 20 23:46:53 PDT 2026",
+      "vm_guest": "kvm",
+      "ncpu": 8,
+      "cpu_model": "Intel Xeon Processor (Skylake, IBRS)",
+      "physmem_bytes": 8541151232,
+      "python": "Python 3.12.14",
+      "installed_literate_ai": "1.4.0",
+      "venv_note": "python3.12 venv; all dependencies resolved from PyPI (sdists built locally with Rust)",
+      "physicality_note": "kern.vm_guest=kvm: a FreeBSD guest on a separate physical host, matching the issue-236 precedent of a FreeBSD guest worker; it is a distinct physical machine from msibsd-local (kern.vm_guest=none)"
+    }
+  },
+  "workload": {
+    "description": "Four real FreeBSD native units (bzip2, lua, sqlite3, zstd library archives) from a pinned FreeBSD source subset, compiled with -O2 -fPIC and archived as deterministic static libraries; each unit is a package-namespace artifact with target/ABI/SBOM identities",
+    "source": "/usr/src subset from msibsd-local (base n290239-cb38d6498a24), lua luaconf.h from luaconf.h.dist; identical tarball on both workers",
+    "source_tree_tar_sha256": "72bb1bd9f3de0d70db22b790f8a3b5548f6044d37e4e470b377437ae6d69ee4e",
+    "toolchain": "llvm19-19.1.7_4 FreeBSD pkg (clang-19, llvm-ar, libLLVM, libclang-cpp, resource headers) extracted unprivileged into each worker workspace; identical bytes on both",
+    "toolchain_tar_sha256": "2b07621f47c9f00de116e2891bad4d4c27470db0a82092edcc21c0d7f7ea91f3",
+    "sysroot": "/usr/include from msibsd-local used via --sysroot on both workers",
+    "sysroot_tar_sha256": "8873a8e4cd4bb9febce1019e18896c5989448048605abb51c1a3fc6a107dbfad",
+    "toolchain_identity_observed": {
+      "archiver": "toolchain/usr/local/llvm19/bin/llvm-ar",
+      "archiver_sha256": "f017e4e0b8c3b98013b32a8b9ba8206c3991bea784dc43082e434d652cb67d39",
+      "compiler": "toolchain/usr/local/llvm19/bin/clang-19 (llvm19-19.1.7_4 pkg)",
+      "compiler_sha256": "74257db98dcd955d2da79d4688566fc9c9ddfb969624dae68569f2d0cf4ebdeb",
+      "compiler_version": "clang version 19.1.7",
+      "libclang_cpp_sha256": "88b147dd00fbb4f3e62eef2affd5326be3e18a502b83c5267480b247d70f2610",
+      "libllvm_sha256": "36b3b98fd81783f0ce1ef3035d5bfcc1c9b70a96aac4398f3678fce7ff557923",
+      "pkg_abi": "FreeBSD:16:amd64",
+      "resource_headers_sha256": "7379b8cf61980a8afd445bd2f19d669248c4d5e2fcde70dfc49139fb8fa2d607",
+      "sysroot_sha256": "155598988ec68b64a223aaba262668f4a75646d7f214bf402a7169135eb5e718",
+      "target_triple": "x86_64-portbld-freebsd16.0"
+    },
+    "toolchain_identity_equal_across_workers": true,
+    "why_hermetic": "Installed base clang/llvm19 packages differ by build across the two hosts and their /usr/include differs, so exact keys never matched with host toolchains; the shared extracted toolchain and sysroot are what make cross-worker reuse exact rather than approximated",
+    "compatible_update": "LUA_IDSIZE 60 -> 80 in contrib/lua/src/luaconf.h on both trees (luaconf.h sha256 91d8b8f9ef49ca5f348870648307d9e71edbee8f8a5747a9f6c43f50e3be4ba4)"
+  },
+  "harness": {
+    "driver": "qual_unit.py (kept with the run outputs on the cache host; not committed)",
+    "driver_sha256": "346cfc032541b0b68a1faa9428ad8620e0af1c12f35c320b628c19a2e7393b75",
+    "public_product_surface": "server: python -m literate_ai.adapters.cache.http_reference (documented operator entry point); clients: literate_ai.adapters.cache.HttpSharedArtifactCache get/put with SharedCacheArtifactManifest and SharedCacheConfiguration from the installed wheel. No litai CLI subcommand drives artifact-namespace HTTP reuse in this candidate.",
+    "key": "canonical identity of unit name, flags, every translation unit's preprocessed (-E -P) bytes, provider (clang-19/llvm-ar/libLLVM/libclang-cpp/resource-header digests), target triple, pkg ABI and sysroot digest",
+    "consumer_acceptance": "a relayed producer manifest is accepted as the expected manifest only when key, configuration storage identity, provider, target, ABI, SBOM, source authority, media type and mode equal the consumer's own derivation; HttpSharedArtifactCache.get then verifies the complete manifest, payload digest and size. Relayed manifests reached workers through the controller (scp), which stands in for producer authority records because the adapter has no key-only lookup."
+  },
+  "tampering": {
+    "sqlite3_object": {
+      "path": "objects/d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+      "size": 1630528,
+      "before_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+      "after_sha256": "60d84acc2af4b7a114fe468643bfc178b9745bb0aff348f2984cafedcbcbe56b"
+    },
+    "zstd_manifest": {
+      "path": "manifests/f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a.json",
+      "before_sha256": "48c3ecaba33c01189b7f1df6d06a2a13c9289af276fb80389587e06a8a5eabc2",
+      "after_sha256": "77a90145e92dfea185de949a97e0a54c4f1a10fabbb56d58f337483403eb76e5",
+      "change": "mode 420 -> 384"
+    },
+    "relay_forgeries": {
+      "bzip2": "payload_identity/size replaced with a digest of 20 forged bytes",
+      "lua": "provider_identity replaced with a foreign digest"
+    }
+  },
+  "phases": {
+    "p0_local_baseline_msibsd-local": {
+      "worker": "msibsd-local",
+      "phase": "p0-local-baseline",
+      "mode": "nocache",
+      "jobs": 24,
+      "counts": {
+        "built": 4,
+        "hit": 0,
+        "miss": 0,
+        "published": 0,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 20.303,
+      "bytes_restored": 0,
+      "fetch_seconds_total": 0,
+      "restore_mib_per_second": null,
+      "loadavg_after": [
+        2.82,
+        1.97,
+        1.54
+      ],
+      "units": {
+        "bzip2": {
+          "build_seconds": 0.708,
+          "derive_seconds": 0.12,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "result": "built",
+          "sources": 7,
+          "unit_seconds": 0.828,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "build_seconds": 0.915,
+          "derive_seconds": 0.489,
+          "payload_sha256": "612cf9f8fc5c687ef6893c16d709dd9833ea4da79106623bd8288c7f7149d717",
+          "result": "built",
+          "sources": 33,
+          "unit_seconds": 1.405,
+          "key": "sha256:dcd8deb8d4032a79af70a87b60145998bf004c85cb740a65d851e7706e965f89"
+        },
+        "sqlite3": {
+          "build_seconds": 14.259,
+          "derive_seconds": 0.142,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "result": "built",
+          "sources": 1,
+          "unit_seconds": 14.402,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "build_seconds": 2.534,
+          "derive_seconds": 0.435,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "result": "built",
+          "sources": 26,
+          "unit_seconds": 2.969,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p0-local-baseline --mode nocache --report reports/<phase>.json"
+    },
+    "p0_local_baseline_freebsd-local": {
+      "worker": "freebsd-local",
+      "phase": "p0-local-baseline",
+      "mode": "nocache",
+      "jobs": 8,
+      "counts": {
+        "built": 4,
+        "hit": 0,
+        "miss": 0,
+        "published": 0,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 53.177,
+      "bytes_restored": 0,
+      "fetch_seconds_total": 0,
+      "restore_mib_per_second": null,
+      "loadavg_after": [
+        3.2,
+        6.4,
+        6.5
+      ],
+      "units": {
+        "bzip2": {
+          "build_seconds": 2.08,
+          "derive_seconds": 0.397,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "result": "built",
+          "sources": 7,
+          "unit_seconds": 2.481,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "build_seconds": 2.897,
+          "derive_seconds": 1.476,
+          "payload_sha256": "612cf9f8fc5c687ef6893c16d709dd9833ea4da79106623bd8288c7f7149d717",
+          "result": "built",
+          "sources": 33,
+          "unit_seconds": 4.383,
+          "key": "sha256:dcd8deb8d4032a79af70a87b60145998bf004c85cb740a65d851e7706e965f89"
+        },
+        "sqlite3": {
+          "build_seconds": 35.214,
+          "derive_seconds": 0.573,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "result": "built",
+          "sources": 1,
+          "unit_seconds": 35.822,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "build_seconds": 6.505,
+          "derive_seconds": 1.334,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "result": "built",
+          "sources": 26,
+          "unit_seconds": 7.854,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p0-local-baseline --mode nocache --report reports/<phase>.json"
+    },
+    "p1_cold_populate_msibsd-local": {
+      "worker": "msibsd-local",
+      "phase": "p1-cold-populate",
+      "mode": "cache",
+      "jobs": 24,
+      "counts": {
+        "built": 4,
+        "hit": 0,
+        "miss": 4,
+        "published": 4,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 20.086,
+      "bytes_restored": 0,
+      "fetch_seconds_total": 0,
+      "restore_mib_per_second": null,
+      "loadavg_after": [
+        1.82,
+        1.82,
+        1.52
+      ],
+      "units": {
+        "bzip2": {
+          "build_seconds": 0.63,
+          "derive_seconds": 0.097,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "publish_seconds": 0.204,
+          "published": true,
+          "result": "miss-built",
+          "sources": 7,
+          "unit_seconds": 0.931,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "build_seconds": 0.799,
+          "derive_seconds": 0.449,
+          "payload_sha256": "612cf9f8fc5c687ef6893c16d709dd9833ea4da79106623bd8288c7f7149d717",
+          "publish_seconds": 0.359,
+          "published": true,
+          "result": "miss-built",
+          "sources": 33,
+          "unit_seconds": 1.608,
+          "key": "sha256:dcd8deb8d4032a79af70a87b60145998bf004c85cb740a65d851e7706e965f89"
+        },
+        "sqlite3": {
+          "build_seconds": 13.355,
+          "derive_seconds": 0.12,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "publish_seconds": 0.533,
+          "published": true,
+          "result": "miss-built",
+          "sources": 1,
+          "unit_seconds": 14.009,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "build_seconds": 2.199,
+          "derive_seconds": 0.443,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "publish_seconds": 0.331,
+          "published": true,
+          "result": "miss-built",
+          "sources": 26,
+          "unit_seconds": 2.975,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p1-cold-populate --mode cache --configuration private/client-writer.json --credential-file private/writer.token --manifests-out reports/m1.json --report reports/<phase>.json"
+    },
+    "p2_warm_unchanged_freebsd-local": {
+      "worker": "freebsd-local",
+      "phase": "p2-warm-unchanged-consumer",
+      "mode": "cache",
+      "jobs": 8,
+      "counts": {
+        "built": 0,
+        "hit": 4,
+        "miss": 0,
+        "published": 0,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 7.084,
+      "bytes_restored": 2971414,
+      "fetch_seconds_total": 0.437,
+      "restore_mib_per_second": 6.48,
+      "loadavg_after": [
+        2.46,
+        5.34,
+        6.08
+      ],
+      "units": {
+        "bzip2": {
+          "bytes": 95482,
+          "derive_seconds": 0.42,
+          "fetch_seconds": 0.101,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "result": "hit",
+          "sources": 7,
+          "unit_seconds": 0.523,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "bytes": 528570,
+          "derive_seconds": 1.492,
+          "fetch_seconds": 0.096,
+          "payload_sha256": "612cf9f8fc5c687ef6893c16d709dd9833ea4da79106623bd8288c7f7149d717",
+          "result": "hit",
+          "sources": 33,
+          "unit_seconds": 1.593,
+          "key": "sha256:dcd8deb8d4032a79af70a87b60145998bf004c85cb740a65d851e7706e965f89"
+        },
+        "sqlite3": {
+          "bytes": 1630528,
+          "derive_seconds": 0.415,
+          "fetch_seconds": 0.14,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "result": "hit",
+          "sources": 1,
+          "unit_seconds": 0.567,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "bytes": 716834,
+          "derive_seconds": 1.335,
+          "fetch_seconds": 0.1,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "result": "hit",
+          "sources": 26,
+          "unit_seconds": 1.444,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p2-warm-unchanged-consumer --mode cache --configuration private/client-writer.json --credential-file private/writer.token --manifests-in reports/m1.json --report reports/<phase>.json"
+    },
+    "p2_warm_unchanged_msibsd-local": {
+      "worker": "msibsd-local",
+      "phase": "p2-warm-unchanged-producer",
+      "mode": "cache",
+      "jobs": 24,
+      "counts": {
+        "built": 0,
+        "hit": 4,
+        "miss": 0,
+        "published": 0,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 2.41,
+      "bytes_restored": 2971414,
+      "fetch_seconds_total": 0.701,
+      "restore_mib_per_second": 4.04,
+      "loadavg_after": [
+        1.62,
+        1.77,
+        1.51
+      ],
+      "units": {
+        "bzip2": {
+          "bytes": 95482,
+          "derive_seconds": 0.094,
+          "fetch_seconds": 0.111,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "result": "hit",
+          "sources": 7,
+          "unit_seconds": 0.205,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "bytes": 528570,
+          "derive_seconds": 0.441,
+          "fetch_seconds": 0.18,
+          "payload_sha256": "612cf9f8fc5c687ef6893c16d709dd9833ea4da79106623bd8288c7f7149d717",
+          "result": "hit",
+          "sources": 33,
+          "unit_seconds": 0.622,
+          "key": "sha256:dcd8deb8d4032a79af70a87b60145998bf004c85cb740a65d851e7706e965f89"
+        },
+        "sqlite3": {
+          "bytes": 1630528,
+          "derive_seconds": 0.116,
+          "fetch_seconds": 0.246,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "result": "hit",
+          "sources": 1,
+          "unit_seconds": 0.363,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "bytes": 716834,
+          "derive_seconds": 0.478,
+          "fetch_seconds": 0.164,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "result": "hit",
+          "sources": 26,
+          "unit_seconds": 0.643,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p2-warm-unchanged-producer --mode cache --configuration private/client-writer.json --credential-file private/writer.token --manifests-in reports/m1.json --report reports/<phase>.json"
+    },
+    "p3_read_only_freebsd-local": {
+      "worker": "freebsd-local",
+      "phase": "p3-read-only-consumer",
+      "mode": "cache",
+      "jobs": 8,
+      "counts": {
+        "built": 0,
+        "hit": 4,
+        "miss": 0,
+        "published": 0,
+        "refused": 4
+      },
+      "refusals": [
+        {
+          "code": "shared_cache.read_only",
+          "stage": "read-only-put",
+          "unit": "bzip2"
+        },
+        {
+          "code": "shared_cache.read_only",
+          "stage": "read-only-put",
+          "unit": "lua"
+        },
+        {
+          "code": "shared_cache.read_only",
+          "stage": "read-only-put",
+          "unit": "sqlite3"
+        },
+        {
+          "code": "shared_cache.read_only",
+          "stage": "read-only-put",
+          "unit": "zstd"
+        }
+      ],
+      "wall_seconds": 7.142,
+      "bytes_restored": 2971414,
+      "fetch_seconds_total": 0.393,
+      "restore_mib_per_second": 7.21,
+      "loadavg_after": [
+        2.61,
+        5.22,
+        6.02
+      ],
+      "units": {
+        "bzip2": {
+          "bytes": 95482,
+          "derive_seconds": 0.446,
+          "fetch_seconds": 0.097,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "read_only_publish": "shared_cache.read_only",
+          "result": "hit",
+          "sources": 7,
+          "unit_seconds": 0.547,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "bytes": 528570,
+          "derive_seconds": 1.44,
+          "fetch_seconds": 0.089,
+          "payload_sha256": "612cf9f8fc5c687ef6893c16d709dd9833ea4da79106623bd8288c7f7149d717",
+          "read_only_publish": "shared_cache.read_only",
+          "result": "hit",
+          "sources": 33,
+          "unit_seconds": 1.538,
+          "key": "sha256:dcd8deb8d4032a79af70a87b60145998bf004c85cb740a65d851e7706e965f89"
+        },
+        "sqlite3": {
+          "bytes": 1630528,
+          "derive_seconds": 0.499,
+          "fetch_seconds": 0.117,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "read_only_publish": "shared_cache.read_only",
+          "result": "hit",
+          "sources": 1,
+          "unit_seconds": 0.642,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "bytes": 716834,
+          "derive_seconds": 1.282,
+          "fetch_seconds": 0.09,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "read_only_publish": "shared_cache.read_only",
+          "result": "hit",
+          "sources": 26,
+          "unit_seconds": 1.386,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p3-read-only-consumer --mode cache --configuration private/client-reader.json --credential-file private/reader.token --manifests-in reports/m1.json --try-publish-read-only --report reports/<phase>.json"
+    },
+    "p3b_reader_credential_write_msibsd-local": {
+      "worker": "msibsd-local",
+      "phase": "p3b-reader-credential-write-refusal",
+      "mode": "cache",
+      "jobs": 24,
+      "counts": {
+        "built": 4,
+        "hit": 0,
+        "miss": 4,
+        "published": 0,
+        "refused": 4
+      },
+      "refusals": [
+        {
+          "code": "shared_cache.transport_failed",
+          "stage": "put",
+          "unit": "bzip2"
+        },
+        {
+          "code": "shared_cache.transport_failed",
+          "stage": "put",
+          "unit": "lua"
+        },
+        {
+          "code": "shared_cache.transport_failed",
+          "stage": "put",
+          "unit": "sqlite3"
+        },
+        {
+          "code": "shared_cache.transport_failed",
+          "stage": "put",
+          "unit": "zstd"
+        }
+      ],
+      "wall_seconds": 19.486,
+      "bytes_restored": 0,
+      "fetch_seconds_total": 0,
+      "restore_mib_per_second": null,
+      "loadavg_after": [
+        1.87,
+        1.81,
+        1.53
+      ],
+      "units": {
+        "bzip2": {
+          "build_seconds": 0.513,
+          "derive_seconds": 0.089,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "publish_seconds": 0.033,
+          "result": "miss-built",
+          "sources": 7,
+          "unit_seconds": 0.635,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "build_seconds": 0.784,
+          "derive_seconds": 0.429,
+          "payload_sha256": "612cf9f8fc5c687ef6893c16d709dd9833ea4da79106623bd8288c7f7149d717",
+          "publish_seconds": 0.032,
+          "result": "miss-built",
+          "sources": 33,
+          "unit_seconds": 1.246,
+          "key": "sha256:dcd8deb8d4032a79af70a87b60145998bf004c85cb740a65d851e7706e965f89"
+        },
+        "sqlite3": {
+          "build_seconds": 13.557,
+          "derive_seconds": 0.12,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "publish_seconds": 0.033,
+          "result": "miss-built",
+          "sources": 1,
+          "unit_seconds": 13.712,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "build_seconds": 2.875,
+          "derive_seconds": 0.479,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "publish_seconds": 0.041,
+          "result": "miss-built",
+          "sources": 26,
+          "unit_seconds": 3.396,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p3b-reader-credential-write-refusal --mode cache --configuration private/client-writer.json --credential-file private/reader.token --report reports/<phase>.json"
+    },
+    "p4_updated_local_baseline_freebsd-local": {
+      "worker": "freebsd-local",
+      "phase": "p4-updated-local-baseline",
+      "mode": "nocache",
+      "jobs": 8,
+      "counts": {
+        "built": 4,
+        "hit": 0,
+        "miss": 0,
+        "published": 0,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 51.514,
+      "bytes_restored": 0,
+      "fetch_seconds_total": 0,
+      "restore_mib_per_second": null,
+      "loadavg_after": [
+        3.14,
+        4.73,
+        5.76
+      ],
+      "units": {
+        "bzip2": {
+          "build_seconds": 1.849,
+          "derive_seconds": 0.466,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "result": "built",
+          "sources": 7,
+          "unit_seconds": 2.318,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "build_seconds": 2.648,
+          "derive_seconds": 1.472,
+          "payload_sha256": "61cf98b534a581955489920cd88df3d0eb8ccf94f727a167a09f9fc3b3811665",
+          "result": "built",
+          "sources": 33,
+          "unit_seconds": 4.13,
+          "key": "sha256:92c95ef28c4161dc9d89953c07c7698dbfd57cb09cad16e19a802cb38ccb821c"
+        },
+        "sqlite3": {
+          "build_seconds": 34.099,
+          "derive_seconds": 0.497,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "result": "built",
+          "sources": 1,
+          "unit_seconds": 34.609,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "build_seconds": 6.801,
+          "derive_seconds": 1.201,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "result": "built",
+          "sources": 26,
+          "unit_seconds": 8.017,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p4-updated-local-baseline --mode nocache --report reports/<phase>.json"
+    },
+    "p4_updated_local_baseline_msibsd-local": {
+      "worker": "msibsd-local",
+      "phase": "p4-updated-local-baseline",
+      "mode": "nocache",
+      "jobs": 24,
+      "counts": {
+        "built": 4,
+        "hit": 0,
+        "miss": 0,
+        "published": 0,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 21.967,
+      "bytes_restored": 0,
+      "fetch_seconds_total": 0,
+      "restore_mib_per_second": null,
+      "loadavg_after": [
+        3.99,
+        2.29,
+        1.71
+      ],
+      "units": {
+        "bzip2": {
+          "build_seconds": 0.634,
+          "derive_seconds": 0.115,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "result": "built",
+          "sources": 7,
+          "unit_seconds": 0.749,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "build_seconds": 0.924,
+          "derive_seconds": 0.538,
+          "payload_sha256": "61cf98b534a581955489920cd88df3d0eb8ccf94f727a167a09f9fc3b3811665",
+          "result": "built",
+          "sources": 33,
+          "unit_seconds": 1.463,
+          "key": "sha256:92c95ef28c4161dc9d89953c07c7698dbfd57cb09cad16e19a802cb38ccb821c"
+        },
+        "sqlite3": {
+          "build_seconds": 15.555,
+          "derive_seconds": 0.117,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "result": "built",
+          "sources": 1,
+          "unit_seconds": 15.673,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "build_seconds": 2.978,
+          "derive_seconds": 0.48,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "result": "built",
+          "sources": 26,
+          "unit_seconds": 3.459,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p4-updated-local-baseline --mode nocache --report reports/<phase>.json"
+    },
+    "p4_compatible_update_freebsd-local": {
+      "worker": "freebsd-local",
+      "phase": "p4-compatible-update-consumer",
+      "mode": "cache",
+      "jobs": 8,
+      "counts": {
+        "built": 1,
+        "hit": 3,
+        "miss": 1,
+        "published": 1,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 9.493,
+      "bytes_restored": 2442844,
+      "fetch_seconds_total": 0.29,
+      "restore_mib_per_second": 8.03,
+      "loadavg_after": [
+        3.53,
+        4.75,
+        5.75
+      ],
+      "units": {
+        "bzip2": {
+          "bytes": 95482,
+          "derive_seconds": 0.444,
+          "fetch_seconds": 0.079,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "result": "hit",
+          "sources": 7,
+          "unit_seconds": 0.524,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "build_seconds": 2.842,
+          "derive_seconds": 1.412,
+          "payload_sha256": "61cf98b534a581955489920cd88df3d0eb8ccf94f727a167a09f9fc3b3811665",
+          "publish_seconds": 0.168,
+          "published": true,
+          "result": "miss-built",
+          "sources": 33,
+          "unit_seconds": 4.433,
+          "key": "sha256:92c95ef28c4161dc9d89953c07c7698dbfd57cb09cad16e19a802cb38ccb821c"
+        },
+        "sqlite3": {
+          "bytes": 1630528,
+          "derive_seconds": 0.488,
+          "fetch_seconds": 0.12,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "result": "hit",
+          "sources": 1,
+          "unit_seconds": 0.618,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "bytes": 716834,
+          "derive_seconds": 1.299,
+          "fetch_seconds": 0.091,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "result": "hit",
+          "sources": 26,
+          "unit_seconds": 1.398,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p4-compatible-update-consumer --mode cache --configuration private/client-writer.json --credential-file private/writer.token --manifests-in reports/m1.json --manifests-out reports/m4.json --report reports/<phase>.json"
+    },
+    "p4_compatible_update_msibsd-local": {
+      "worker": "msibsd-local",
+      "phase": "p4-compatible-update-producer-reuses-consumer-publication",
+      "mode": "cache",
+      "jobs": 24,
+      "counts": {
+        "built": 0,
+        "hit": 4,
+        "miss": 0,
+        "published": 0,
+        "refused": 0
+      },
+      "refusals": [],
+      "wall_seconds": 2.621,
+      "bytes_restored": 2971478,
+      "fetch_seconds_total": 0.665,
+      "restore_mib_per_second": 4.26,
+      "loadavg_after": [
+        2.85,
+        2.23,
+        1.72
+      ],
+      "units": {
+        "bzip2": {
+          "bytes": 95482,
+          "derive_seconds": 0.122,
+          "fetch_seconds": 0.102,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "result": "hit",
+          "sources": 7,
+          "unit_seconds": 0.225,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "bytes": 528634,
+          "derive_seconds": 0.541,
+          "fetch_seconds": 0.154,
+          "payload_sha256": "61cf98b534a581955489920cd88df3d0eb8ccf94f727a167a09f9fc3b3811665",
+          "result": "hit",
+          "sources": 33,
+          "unit_seconds": 0.696,
+          "key": "sha256:92c95ef28c4161dc9d89953c07c7698dbfd57cb09cad16e19a802cb38ccb821c"
+        },
+        "sqlite3": {
+          "bytes": 1630528,
+          "derive_seconds": 0.133,
+          "fetch_seconds": 0.244,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "result": "hit",
+          "sources": 1,
+          "unit_seconds": 0.378,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "bytes": 716834,
+          "derive_seconds": 0.544,
+          "fetch_seconds": 0.165,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "result": "hit",
+          "sources": 26,
+          "unit_seconds": 0.711,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p4-compatible-update-producer-reuses-consumer-publication --mode cache --configuration private/client-writer.json --credential-file private/writer.token --manifests-in reports/m14.json --report reports/<phase>.json"
+    },
+    "p5_tampered_unverified_freebsd-local": {
+      "worker": "freebsd-local",
+      "phase": "p5-tampered-and-unverified-entries",
+      "mode": "cache",
+      "jobs": 8,
+      "counts": {
+        "built": 4,
+        "hit": 0,
+        "miss": 4,
+        "published": 2,
+        "refused": 6
+      },
+      "refusals": [
+        {
+          "code": "shared_cache.manifest_mismatch",
+          "stage": "get",
+          "unit": "bzip2"
+        },
+        {
+          "code": "relayed manifest provider_identity differs from local derivation",
+          "stage": "relay",
+          "unit": "lua"
+        },
+        {
+          "code": "shared_cache.transport_failed",
+          "stage": "get",
+          "unit": "sqlite3"
+        },
+        {
+          "code": "shared_cache.transport_failed",
+          "stage": "put",
+          "unit": "sqlite3"
+        },
+        {
+          "code": "shared_cache.manifest_mismatch",
+          "stage": "get",
+          "unit": "zstd"
+        },
+        {
+          "code": "shared_cache.transport_failed",
+          "stage": "put",
+          "unit": "zstd"
+        }
+      ],
+      "wall_seconds": 54.204,
+      "bytes_restored": 0,
+      "fetch_seconds_total": 0.184,
+      "restore_mib_per_second": null,
+      "loadavg_after": [
+        2.36,
+        4.03,
+        5.38
+      ],
+      "units": {
+        "bzip2": {
+          "build_seconds": 1.784,
+          "derive_seconds": 0.409,
+          "fetch_seconds": 0.069,
+          "payload_sha256": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+          "publish_seconds": 0.158,
+          "published": true,
+          "result": "miss-built",
+          "sources": 7,
+          "unit_seconds": 2.424,
+          "key": "sha256:e3d5e34c66ca69c000fc29becfbc11527e1c63e8b390bb5ef5c1a52f05db6c48"
+        },
+        "lua": {
+          "build_seconds": 2.597,
+          "derive_seconds": 1.437,
+          "payload_sha256": "61cf98b534a581955489920cd88df3d0eb8ccf94f727a167a09f9fc3b3811665",
+          "publish_seconds": 0.188,
+          "published": true,
+          "result": "miss-built",
+          "sources": 33,
+          "unit_seconds": 4.232,
+          "key": "sha256:92c95ef28c4161dc9d89953c07c7698dbfd57cb09cad16e19a802cb38ccb821c"
+        },
+        "sqlite3": {
+          "build_seconds": 35.229,
+          "derive_seconds": 0.443,
+          "fetch_seconds": 0.059,
+          "payload_sha256": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+          "publish_seconds": 0.089,
+          "result": "miss-built",
+          "sources": 1,
+          "unit_seconds": 35.855,
+          "key": "sha256:d9458f934bbdc3f5897241f97031a126945524b5f2bf971c2fe41bd888d2c3ae"
+        },
+        "zstd": {
+          "build_seconds": 7.047,
+          "derive_seconds": 1.346,
+          "fetch_seconds": 0.056,
+          "payload_sha256": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898",
+          "publish_seconds": 0.124,
+          "result": "miss-built",
+          "sources": 26,
+          "unit_seconds": 8.585,
+          "key": "sha256:f120be249c3d222233c73fc046d9b750848ed1fcefb1aa914729a527589a6a4a"
+        }
+      },
+      "command": "venv/bin/python -I qual_unit.py --tree tree --out out/<phase> --phase p5-tampered-and-unverified-entries --mode cache --configuration private/client-writer.json --credential-file private/writer.token --manifests-in reports/m5.json --report reports/<phase>.json"
+    }
+  },
+  "totals": {
+    "hit": 19,
+    "miss": 13,
+    "published": 7,
+    "refused": 14,
+    "built": 29
+  },
+  "scenario_results": {
+    "cold": "p1: 4 misses built and published (payload-before-manifest conditional PUT with read-back) by msibsd-local",
+    "warm_cross_worker": "p2: freebsd-local 4/4 verified hits on entries published by msibsd-local, bytes equal to its own local build",
+    "read_only": "p3: reader credential with read-only policy, 4/4 verified hits; 4 publication attempts refused client-side (shared_cache.read_only) before any network write. p3b: reader credential under a read-write client policy, 4 PUTs refused by the server (403 -> shared_cache.transport_failed)",
+    "compatible_update": "p4: freebsd-local 3 hits + 1 miss (lua) rebuilt and published; msibsd-local then 4/4 hits including the lua entry published by freebsd-local",
+    "corrupt_and_unverified": "p5: corrupt sqlite3 object refused by the server's read-side digest check (409 -> shared_cache.transport_failed) and its republication refused; tampered zstd manifest refused by the client (shared_cache.manifest_mismatch) and its conflicting republication refused; forged bzip2 relay refused by client verification (shared_cache.manifest_mismatch); forged lua relay refused before network access. All four units were rebuilt locally; no tampered or unverified byte was used (p5 payloads equal the local updated build)."
+  },
+  "reproducibility": {
+    "p0_keys_equal_across_workers": true,
+    "p0_payloads_equal_across_workers": true,
+    "p4base_keys_equal_across_workers": true,
+    "p4base_payloads_equal_across_workers": true,
+    "lua_key_changed_by_update": true,
+    "other_keys_unchanged_by_update": true,
+    "restored_equals_local_build": {
+      "p1_msibsd-local": true,
+      "p2_freebsd-local": true,
+      "p2_msibsd-local": true,
+      "p3_freebsd-local": true,
+      "p4_freebsd-local": true,
+      "p4_msibsd-local": true,
+      "p5_freebsd-local": true
+    },
+    "payload_sha256_unchanged_tree": {
+      "bzip2": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+      "lua": "612cf9f8fc5c687ef6893c16d709dd9833ea4da79106623bd8288c7f7149d717",
+      "sqlite3": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+      "zstd": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898"
+    },
+    "payload_sha256_updated_tree": {
+      "bzip2": "2e353ce9243ae16880337b2caeb90df54855fa7baa423f43cf0c1cb2f2d45ead",
+      "lua": "61cf98b534a581955489920cd88df3d0eb8ccf94f727a167a09f9fc3b3811665",
+      "sqlite3": "d7b134fadd55f18ff72e964af3fb4c6d7acd3d4d191eaa8510e94053d2129f13",
+      "zstd": "9f2b1e4e008c2d7dc99a2db66da55f2512caf0a577bf1e7ba8c0d8bab3943898"
+    }
+  },
+  "throughput": {
+    "unchanged_rerun_freebsd-local": {
+      "local_build_wall_seconds": 53.177,
+      "cached_rerun_wall_seconds": 7.084,
+      "speedup": 7.51,
+      "cross_worker": "restored entries published by msibsd-local"
+    },
+    "unchanged_rerun_msibsd-local": {
+      "local_build_wall_seconds": 20.303,
+      "cached_rerun_wall_seconds": 2.41,
+      "speedup": 8.42
+    },
+    "read_only_rerun_freebsd-local": {
+      "local_build_wall_seconds": 53.177,
+      "cached_rerun_wall_seconds": 7.142,
+      "speedup": 7.45
+    },
+    "compatible_update_rerun_freebsd-local": {
+      "local_build_wall_seconds": 51.514,
+      "cached_rerun_wall_seconds": 9.493,
+      "speedup": 5.43,
+      "hits": 3,
+      "misses_rebuilt_and_published": 1
+    },
+    "compatible_update_rerun_msibsd-local": {
+      "local_build_wall_seconds": 21.967,
+      "cached_rerun_wall_seconds": 2.621,
+      "speedup": 8.38,
+      "cross_worker": "lua entry published by freebsd-local"
+    },
+    "cold_populate_overhead_msibsd-local": {
+      "local_build_wall_seconds": 20.303,
+      "cold_populate_wall_seconds": 20.086
+    },
+    "note": "Wall seconds include hashing of the toolchain binaries, libraries and sysroot and per-translation-unit preprocessing for key derivation on every run, plus verified HTTPS restore; restore rates are latency-dominated because the four package payloads total about 2.8 MiB (2,971,414 bytes)."
+  },
+  "observations": [
+    "The reference listener binds loopback only, as documented; remote access required an operator TLS terminator plus restricted reachability, provided here by socat and SSH reverse tunnels.",
+    "The HTTP artifact adapter verifies against a complete expected manifest; consumers need producer manifests from an authority record. No key-only discovery or litai CLI composition exists in this candidate (LayeredSharedArtifactCache has no production caller).",
+    "Neither corrupted server entry was repaired or evicted by the reference server; republishing identical correct bytes under the same key is refused while the corrupt/conflicting entry remains, so recovery needs operator removal or expiry.",
+    "freebsd-local was concurrently used by another session (load average up to ~7 before the runs); absolute timings on that worker include that contention.",
+    "One socat 'Broken pipe' write error was logged during the run; no client operation failed unexpectedly."
+  ],
+  "not_established": [
+    "FreeBSD buildworld/buildkernel/poudriere unit keying or speedups (issue 236 'Required' item 1)",
+    "production HTTPS reverse-proxy deployment",
+    "framework-composed (litai CLI) shared artifact reuse",
+    "release qualification"
+  ],
+  "release_qualified": false,
+  "roadmap_checkbox_ticked": false
+}

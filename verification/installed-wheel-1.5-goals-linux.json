@@ -1,0 +1,196 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goals": [
+    "RETAINED-RECEIPT-PROMOTE-001",
+    "QUALIFIED-CHILD-ADD-001",
+    "QUALIFIED-CHILD-REVISION-001",
+    "ACCEPTED-CACHE-DISCOVERY-001",
+    "HTTP-CACHE-REFERENCE-001"
+  ],
+  "issues": [196, 197, 236, 295, 315, 350],
+  "date": "2026-12-10",
+  "classification": "native Linux non-editable installed-wheel qualification at origin/main d48318d39; external consumer, live coding-CLI, independent review, and non-Linux platform gates remain separately tracked",
+  "source_revision": "d48318d393b95c65883a33b90858d8cdfb8f1732",
+  "platform": "linux-x86_64",
+  "python": "3.12.3",
+  "wheel": {
+    "name": "literate_ai-1.4.0-py3-none-any.whl",
+    "identity": "sha256:7812fe8c79457125d1539d6a95d42b9007137ad9e3240c278a070f9f61b15667",
+    "archive_bytes": 4921814,
+    "framework_distribution": "sha256:5e683ec8732fdd10ae1ac996ba9b27c998681c0fbcc8e916bc13668e824e35ad",
+    "framework_members": 1525,
+    "standard_lifecycle_policy": "sha256:a5ca0d6d13daff0199f218c5e4af723a2cec87b927e75dd3a731c511b5d85ac7",
+    "qualified_wheel_manifest_identity": "sha256:73823f68f77cc713ea8709e21821c24c213a7a1b41547fbe807c09d302878a6d",
+    "canonical_wheel_check_exit_code": 0,
+    "noneditable_isolated_venv_outside_checkout": true,
+    "all_loaded_framework_modules_inside_wheel_prefix": true
+  },
+  "canonical_wheel_check_highlights": {
+    "ok": true,
+    "cache_continuation": {
+      "platform": "linux",
+      "qualified": true,
+      "default": {
+        "admissions": 2,
+        "exact_builds": 2,
+        "history_unchanged": true,
+        "runs": 2
+      },
+      "project_relative": {
+        "admissions": 2,
+        "exact_builds": 2,
+        "history_unchanged": true,
+        "runs": 2
+      }
+    },
+    "source_admission_lifecycle": {
+      "admissions": 12,
+      "unique_cache_entries": 12,
+      "restored_workers": 39,
+      "tests_executed": 36,
+      "generator_fallbacks": 0,
+      "missing_membership_fail_closed": true,
+      "early_receipt_rejected": true
+    },
+    "project_update_origin": {
+      "distribution_name": "literate-ai",
+      "distribution_version": "1.4.0",
+      "git_revision": "d48318d393b95c65883a33b90858d8cdfb8f1732",
+      "repository_url": "https://github.com/jordanhubbard/literate-ai"
+    }
+  },
+  "isolated_installed_wheel_suites": {
+    "RETAINED-RECEIPT-PROMOTE-001": {
+      "modules": [
+        "tests.critical.test_retained_receipt_promotion",
+        "tests.critical.test_retained_promotion_contract",
+        "tests.critical.test_retained_promotion_public_readonly",
+        "tests.critical.test_retained_promotion_capture_scope",
+        "tests.critical.test_retained_promotion_schemas",
+        "tests.critical.test_retained_receipt_promotion_public_journey",
+        "tests.critical.test_receipt_evidence_script"
+      ],
+      "tests_run": 44,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "ok": true,
+      "loaded_framework_modules": 620,
+      "all_modules_inside_wheel_prefix": true,
+      "elapsed_seconds": 128.304,
+      "installed_cli_subprocess_journey": {
+        "ok": true,
+        "zero_mocks": true,
+        "litai_executable_inside_prefix": true,
+        "commands_executed": 10,
+        "sequence": [
+          "lock",
+          "project documentation-review",
+          "project adopt-original (plan)",
+          "project adopt-original (apply)",
+          "build --retained-project-plan",
+          "build --authorize-retained-project --allow-host-execution --retain-promotion-evidence",
+          "project test-receipt promote-retained --dry-run",
+          "project test-receipt promote-retained",
+          "project test-receipt update",
+          "project test-receipt require-current"
+        ],
+        "retained_receipt_identity": "sha256:0d11935e8dffa6fa0d4871a521f6dc4714e32afe58d5c8f5d487fca01850ba99",
+        "promotion_evidence_identity": "sha256:d646fd85a34b89ceaaaa3e978ae010c940839809beb35972d26ce3c196bbf65e",
+        "promoted_candidate_identity": "sha256:8804c63a459213530dc281922b3bb9ec591a93f320aca6d98e3f23588ac1839c",
+        "receipt_current": true
+      },
+      "goal_complete": false,
+      "remaining_external_gates": [
+        "Genuine requesting-consumer (Daemonarchy) retained-evidence policy qualification with a consumer-supplied qualified retained manifest/profile and fresh retained run"
+      ]
+    },
+    "QUALIFIED-CHILD-ADD-AND-REVISION-001": {
+      "goals": [
+        "QUALIFIED-CHILD-ADD-001",
+        "QUALIFIED-CHILD-REVISION-001"
+      ],
+      "modules": [
+        "tests.e2e.test_native_child_lifecycle_journey",
+        "tests.e2e.test_native_child_parent_reader",
+        "tests.e2e.test_native_child_replacement",
+        "tests.critical.test_native_child_plans",
+        "tests.critical.test_native_child_publication",
+        "tests.critical.test_native_child_stat_identity",
+        "tests.critical.test_native_child_transactions"
+      ],
+      "tests_run": 108,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "ok": true,
+      "loaded_framework_modules": 569,
+      "all_modules_inside_wheel_prefix": true,
+      "elapsed_seconds": 567.377,
+      "goal_complete": false,
+      "remaining_external_gates": [
+        "Live two-build coding-CLI qualification against a non-editable installed wheel (no authenticated coding CLI provider is installed in this cloud VM)",
+        "Independent source review and full cross-platform (macOS/Windows) exact-head native gates"
+      ]
+    },
+    "ACCEPTED-CACHE-DISCOVERY-001": {
+      "modules": [
+        "tests.smoke.test_standard_source_cache_roundtrip",
+        "tests.smoke.test_source_cache_publication",
+        "tests.critical.test_source_cache",
+        "tests.critical.test_source_cache_hardening",
+        "tests.critical.test_source_cache_retirement",
+        "tests.critical.test_source_materialization",
+        "tests.critical.test_retained_source_cache_trust",
+        "tests.e2e.test_accepted_retained_source_export",
+        "tests.e2e.test_rebuild_source_cache_protocol"
+      ],
+      "tests_run": 29,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "ok": true,
+      "loaded_framework_modules": 605,
+      "all_modules_inside_wheel_prefix": true,
+      "elapsed_seconds": 242.515,
+      "goal_complete": false,
+      "remaining_external_gates": [
+        "Native Windows cache-specific qualification and aligned-worker native SSH materialization/run qualification"
+      ]
+    },
+    "HTTP-CACHE-REFERENCE-001": {
+      "modules": [
+        "tests.critical.test_http_reference_cache",
+        "tests.critical.test_shared_cache",
+        "tests.critical.test_shared_cache_config"
+      ],
+      "tests_run": 14,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "ok": true,
+      "loaded_framework_modules": 293,
+      "all_modules_inside_wheel_prefix": true,
+      "elapsed_seconds": 8.948,
+      "reference_service_byte_identical_since_freebsd_two_worker_commit_178421aef": true,
+      "verified_byte_identical_paths": [
+        "src/literate_ai/adapters/cache/http_reference.py",
+        "src/literate_ai/adapters/cache/http_artifacts.py",
+        "src/literate_ai/adapters/cache/layered_artifacts.py",
+        "src/literate_ai/adapters/cache/shared_artifacts.py",
+        "src/literate_ai/adapters/shared_cache_config.py",
+        "docs/user/reference-http-cache.md"
+      ],
+      "two_freebsd_worker_evidence": "verification/http-cache-reference-freebsd-two-worker-qualification.json",
+      "goal_complete": true
+    }
+  },
+  "totals": {
+    "tests_run": 195,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "all_passed": true
+  },
+  "release_attestation": false
+}
