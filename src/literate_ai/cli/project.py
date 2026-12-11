@@ -1415,7 +1415,6 @@ def project_layout_from_args(args) -> dict[str, Any]:
                 journal_path,
                 recover_framework_authority,
             )
-            from literate_ai.projects import ProjectConfigurationStore
 
             if args.layout_command == "plan":
                 if not args.migration:
