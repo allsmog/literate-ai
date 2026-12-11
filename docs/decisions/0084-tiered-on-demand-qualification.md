@@ -1,6 +1,6 @@
 # ADR 0084: Tiered On-Demand Language and OS Qualification and Scoped Test Receipts
 
-- Status: Proposed
+- Status: Accepted (2026-12-10, accepted by directing user Jordan Hubbard)
 - Date: 2026-12-10
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.5.0
@@ -87,10 +87,11 @@ for `1.5.0`:
      to the exact subset they qualified.
 
 4. **Governance and cutover boundary (ADR 0006):**
-   - This ADR is **Proposed**. No modification to `.github/ci-matrix.json`,
-     `scripts/select_ci_profile.py`, Flavor tier metadata, `ProjectTestReceiptPolicy`,
-     or `tests/conformance/support/sample_runner.py` receipt scope rules may land until
-     the directing user explicitly accepts this ADR.
+   - Explicitly **Accepted** on `2026-12-10` by directing user Jordan Hubbard for
+     `1.5.0`, authorizing the cutover of `.github/ci-matrix.json`,
+     `scripts/select_ci_profile.py`, `.github/workflows/ci.yml`,
+     `ProjectTestReceiptPolicy`, `ProjectTestReceipt`, and
+     `tests/conformance/support/sample_runner*` receipt-scope enforcement.
 
 ## Consequences
 

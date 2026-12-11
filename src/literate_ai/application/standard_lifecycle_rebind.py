@@ -164,6 +164,9 @@ def _receipt_policy(
         runner_identity=driver.identity,
         required_evidence_kinds=policy.required_evidence_kinds,
         minimum_test_count=policy.minimum_test_count,
+        receipt_scope=(
+            None if configured_receipt is None else configured_receipt.receipt_scope
+        ),
     )
 
 

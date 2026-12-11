@@ -16,6 +16,7 @@ from literate_ai.contracts import (
     ProjectTestEvidence,
     ProjectTestReceipt,
     ProjectTestReceiptProvisional,
+    ProjectTestReceiptScope,
     ProjectTestSummary,
     RebuildSourceCacheControl,
     RebuildSourceCacheDecision,
@@ -340,6 +341,7 @@ def project_test_receipt(
     source_cache_decision: RebuildSourceCacheDecision | None = None,
     source_cache_lifecycle_path: Path | None = None,
     tested_pin_binding_expectation: object | None = None,
+    receipt_scope: ProjectTestReceiptScope | None = None,
 ) -> ProjectTestReceipt:
     """Collapse one complete passing report into a tiny content-addressed receipt.
 
@@ -364,6 +366,17 @@ def project_test_receipt(
         raise SampleFailure(
             "sample test runner does not match the identity authorized by "
             "project policy"
+        )
+    if receipt_scope is not None and not isinstance(
+        receipt_scope, ProjectTestReceiptScope
+    ):
+        raise SampleFailure("receipt_scope must be a ProjectTestReceiptScope")
+    effective_scope = (
+        receipt_scope if receipt_scope is not None else ProjectTestReceiptScope()
+    )
+    if not effective_scope.satisfies(policy.effective_receipt_scope):
+        raise SampleFailure(
+            "executed receipt scope does not satisfy project test receipt policy"
         )
     if report.get("schema") != REPORT_SCHEMA or report.get("passed") is not True:
         raise SampleFailure(
@@ -876,6 +889,7 @@ def project_test_receipt(
         summary=ProjectTestSummary(total, total, 0, 0),
         result_identity=result_identity,
         evidence=evidence,
+        receipt_scope=receipt_scope,
     )
     try:
         lifecycle.validate_against(
