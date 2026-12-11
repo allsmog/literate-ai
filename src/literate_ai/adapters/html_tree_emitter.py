@@ -16,11 +16,17 @@ from html.parser import HTMLParser
 from pathlib import PurePosixPath
 
 from literate_ai.contracts.blobs import BlobRef
+from literate_ai.contracts.html_tree_unit_cards import HtmlTreeUnitPackageJoin
 from literate_ai.contracts.html_trees import HtmlTreeRenderRequest
 from literate_ai.contracts.native_tree_shards import ComposedNativeTree
 
 from .html_emitter import _STYLE, _definition
 from .html_tree_projection import project_html_tree
+from .html_tree_unit_cards import (
+    emit_html_tree_unit_pages,
+    unit_card_page_path,
+    unit_index_page_path,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +36,8 @@ class HtmlTreePage:
     ordinal: int
     commitment: BlobRef
     content: bytes
+    page_kind: str = "directory"
+    unit_identity: str | None = None
 
 
 class _PageBuffer:
@@ -125,7 +133,11 @@ class _StaticInspection(HTMLParser):
 
 
 def emit_html_tree_pages(
-    tree: ComposedNativeTree, request: HtmlTreeRenderRequest, *, reserved_memory_bytes=0
+    tree: ComposedNativeTree,
+    request: HtmlTreeRenderRequest,
+    *,
+    reserved_memory_bytes=0,
+    unit_join: HtmlTreeUnitPackageJoin | None = None,
 ):
     """Yield all directory pages, refusing rather than truncating any group.
 
@@ -139,6 +151,8 @@ def emit_html_tree_pages(
         request, HtmlTreeRenderRequest
     ):
         raise TypeError("html.tree.typed-observation-and-request-required")
+    if unit_join is not None and not isinstance(unit_join, HtmlTreeUnitPackageJoin):
+        raise TypeError("html.tree.unit.typed-unit-join-required")
     limits = request.limits
     if (
         type(reserved_memory_bytes) is not int
@@ -155,8 +169,21 @@ def emit_html_tree_pages(
         tree,
         request,
         reserved_memory_bytes=reserved_memory_bytes + rendering_memory,
+        unit_join=unit_join,
     )
     records = {reference.identity: raw for reference, raw in projection.records}
+    unit_summary_doc = (
+        None
+        if projection.unit_summary is None
+        else json.loads(records[projection.unit_summary.identity])
+    )
+    unit_name_by_id = (
+        {}
+        if unit_summary_doc is None
+        else {
+            row["unit_identity"]: row["unit_name"] for row in unit_summary_doc["units"]
+        }
+    )
     generated_bytes = 0
     page_count = 0
     for reference, raw in projection.records:
@@ -180,6 +207,8 @@ def emit_html_tree_pages(
                 '<nav aria-label="Directory navigation">'
             )
             append(link(directory_page_path("."), "Tree root"))
+            if unit_summary_doc is not None:
+                append(link(unit_index_page_path(0), "Component cards"))
             if coordinate != ".":
                 append(
                     link(
@@ -195,14 +224,43 @@ def emit_html_tree_pages(
                 )
             if ordinal + 1 < record["page_count"]:
                 append(link(directory_page_path(coordinate, ordinal + 1), "Next page"))
+            if unit_summary_doc is None:
+                notice = (
+                    "</nav><p>Metadata only; file contents are not included. "
+                    "A directory is not an admitted Component or package.</p><dl>"
+                )
+                unit_definitions = ""
+            else:
+                notice = (
+                    "</nav><p>Metadata only; file contents are not included. "
+                    "A directory is not an admitted Component or package; "
+                    "unit ownership shown below is bound to the selected "
+                    "ADR 0052 package graph.</p><dl>"
+                )
+                owning_units = record.get("owning_units", [])
+                if owning_units:
+                    owning_markup = ", ".join(
+                        link(unit_card_page_path(uid, 0), unit_name_by_id[uid])
+                        for uid in owning_units
+                    )
+                else:
+                    owning_markup = "None (shared structural ancestor)"
+                unit_definitions = (
+                    _definition("Package status", unit_summary_doc["status"]["state"])
+                    + _definition("Package graph", unit_summary_doc["graph_identity"])
+                    + _definition(
+                        "Package set plan", unit_summary_doc["set_plan_identity"]
+                    )
+                    + f"<dt>Owning units</dt><dd>{owning_markup}</dd>"
+                )
             append(
-                "</nav><p>Metadata only; file contents are not included. "
-                "A directory is not an admitted Component or package.</p><dl>"
+                notice
                 + _definition("Children", str(record["child_count"]))
                 + _definition("Page", f"{ordinal + 1} of {record['page_count']}")
                 + _definition("Observed tree", record["source_identity"])
                 + _definition("Render request", record["request_identity"])
                 + _definition("Directory commitment", reference.identity)
+                + unit_definitions
                 + "</dl><section><h2>Children</h2><ul>"
             )
             start = ordinal * limits.max_groups_per_page
@@ -223,9 +281,21 @@ def emit_html_tree_pages(
                         + escape(child["target"])
                         + "</code></p>"
                     )
+                    owner_id = child.get("owner_unit_identity")
+                    owner_markup = (
+                        ""
+                        if owner_id is None
+                        else "<p>Unit: "
+                        + link(
+                            unit_card_page_path(owner_id, 0),
+                            unit_name_by_id[owner_id],
+                        )
+                        + f" (<code>{escape(owner_id)}</code>)</p>"
+                    )
                     append(
                         f"<li><strong>{label}</strong> · {escape(child['kind'])}"
                         + target
+                        + owner_markup
                         + f"<p><code>{escape(child['identity'])}</code></p></li>"
                     )
             if record["child_count"] == 0:
@@ -244,5 +314,19 @@ def emit_html_tree_pages(
             generated_bytes += len(content)
             page_count += 1
             yield HtmlTreePage(path, coordinate, ordinal, reference, content)
+    if unit_summary_doc is not None:
+        for unit_page in emit_html_tree_unit_pages(
+            projection,
+            records,
+            limits,
+            generated_bytes,
+            directory_page_path_fn=directory_page_path,
+            page_buffer_cls=_PageBuffer,
+            inspect_cls=_StaticInspection,
+            page_cls=HtmlTreePage,
+        ):
+            generated_bytes += len(unit_page.content)
+            page_count += 1
+            yield unit_page
     if page_count != projection.page_count:
         raise ValueError("html.tree.incomplete-page-generation")

@@ -20,9 +20,14 @@ from literate_ai.storage import FileSystemCAS
 
 from .html_tree_emitter import emit_html_tree_pages
 from .html_tree_generation import stage_html_tree_generation
-from .html_tree_generation_check import _ExistingGenerationCAS
+from .html_tree_generation_check import (
+    _BASE_MANIFEST_KEYS,
+    _UNIT_JOIN_MANIFEST_KEYS,
+    _ExistingGenerationCAS,
+)
 from .html_tree_generation_files import observe_html_tree_generation_files
 from .html_tree_output_initialization import _node, _read_at
+from .html_tree_unit_cards import read_html_tree_unit_package_join
 from .native_tree_shards import _document, read_native_tree
 from .retained_project_inputs import _root
 
@@ -193,23 +198,11 @@ def observe_published_html_tree_generation(
         store = _PublishedGenerationCAS(path, manifest, read, current, limits)
         try:
             document = _document(store, manifest, limits.max_index_bytes)
+            has_unit_join = isinstance(document, dict) and "unit_join" in document
             if (
                 type(document) is not dict
                 or set(document)
-                != {
-                    "schema",
-                    "request_identity",
-                    "source_index",
-                    "projection_root",
-                    "root_page",
-                    "root_page_path",
-                    "page_shards",
-                    "page_count",
-                    "page_bytes",
-                    "directory_count",
-                    "source_member_count",
-                    "metadata_bytes_before_manifest",
-                }
+                != (_UNIT_JOIN_MANIFEST_KEYS if has_unit_join else _BASE_MANIFEST_KEYS)
                 or document.get("schema")
                 != "literate-ai/retained-tree-html-generation@1"
                 or document.get("request_identity") != request.identity.uri
@@ -217,6 +210,18 @@ def observe_published_html_tree_generation(
                 or not 0 < document["page_count"] <= limits.max_pages
             ):
                 raise ValueError("html.tree.published-manifest-context-differs")
+            extra_records = 0
+            if has_unit_join:
+                unit_count = document.get("unit_count")
+                unit_page_count = document.get("unit_page_count")
+                if (
+                    type(unit_count) is not int
+                    or not 0 < unit_count <= 1_000_000
+                    or type(unit_page_count) is not int
+                    or not 0 < unit_page_count <= document["page_count"]
+                ):
+                    raise ValueError("html.tree.published-manifest-context-differs")
+                extra_records = 4 * unit_count + 2 * unit_page_count + 64
             source = BlobRef.from_dict(document["source_index"])
             store.set_record_limit(2)
             index = NativeTreeIndex.from_dict(
@@ -229,6 +234,7 @@ def observe_published_html_tree_generation(
                 3 * index.member_count
                 + 3 * len(index.shards)
                 + 2 * document["page_count"]
+                + extra_records
                 + 32
             )
             reader_memory = 8192 * records + 32 * limits.max_index_bytes
@@ -248,9 +254,17 @@ def observe_published_html_tree_generation(
                 maximum_index_bytes=limits.max_index_bytes,
                 maximum_metadata_memory_bytes=limits.max_metadata_memory_bytes,
             )
+            unit_join = None
+            if has_unit_join:
+                unit_join = read_html_tree_unit_package_join(
+                    tree,
+                    store,
+                    BlobRef.from_dict(document["unit_join"]),
+                    limits=limits,
+                )
             reserved = reserved_memory_bytes + reader_memory
             for page in emit_html_tree_pages(
-                tree, request, reserved_memory_bytes=reserved
+                tree, request, reserved_memory_bytes=reserved, unit_join=unit_join
             ):
                 store.observe_page(page)
             del page
@@ -259,6 +273,7 @@ def observe_published_html_tree_generation(
                 request,
                 _ExistingGenerationCAS(store),
                 reserved_memory_bytes=reserved,
+                unit_join=unit_join,
             )
             if staged.manifest != manifest:
                 raise ValueError("html.tree.published-generation-closure-differs")

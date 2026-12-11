@@ -73,6 +73,21 @@
     },
     {
       "$ref": "literate-ai/retained-tree-html-rerender-plan-result@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-unit-join-selection@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-unit-join@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-unit-member-group@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-unit-card@1"
+    },
+    {
+      "$ref": "literate-ai/retained-tree-html-unit-summary@1"
     }
   ],
   "$defs": {
@@ -402,6 +417,18 @@
             }
           ],
           "description": "Exact captured raw alias target, displayed as escaped text. May contain parent segments; only canonical complete-tree capture establishes alias resolution and closure."
+        },
+        "owner_unit_identity": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          ],
+          "description": "Optional owning ADR 0052 retained unit identity when projected with a verified per-unit package join."
         }
       },
       "allOf": [
@@ -512,38 +539,98 @@
           "items": {
             "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
           }
+        },
+        "unit_summary": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "owning_units": {
+          "type": "array",
+          "maxItems": 1000000,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
         }
       }
     },
     "page": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "path",
-        "directory",
-        "ordinal",
-        "directory_commitment",
-        "content"
-      ],
-      "properties": {
-        "path": {
-          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "directory",
+            "ordinal",
+            "directory_commitment",
+            "content"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+            },
+            "directory": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+            },
+            "ordinal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8388607
+            },
+            "directory_commitment": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+            },
+            "content": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/htmlBlob"
+            }
+          }
         },
-        "directory": {
-          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
-        },
-        "ordinal": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 8388607
-        },
-        "directory_commitment": {
-          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
-        },
-        "content": {
-          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/htmlBlob"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "page_kind",
+            "unit_identity",
+            "ordinal",
+            "card_commitment",
+            "content"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+            },
+            "page_kind": {
+              "enum": [
+                "unit-index",
+                "unit-card"
+              ]
+            },
+            "unit_identity": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                }
+              ]
+            },
+            "ordinal": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8388607
+            },
+            "card_commitment": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+            },
+            "content": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/htmlBlob"
+            }
+          }
         }
-      }
+      ]
     },
     "pageShard": {
       "$id": "literate-ai/retained-tree-html-page-shard@1",
@@ -648,6 +735,28 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9223372036854775807
+        },
+        "unit_join": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "unit_summary": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "unit_index_page_path": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+        },
+        "unit_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "unit_page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "unit_status": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitPackageStatus"
         }
       },
       "description": "Canonical retained generation manifest. Staging-only metadata_record_count is deliberately not a wire field. Full CAS replay enforces record identities, ordering, counts, closure and the request policy."
@@ -777,6 +886,13 @@
         },
         "output_plan": {
           "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/outputPlan"
+        },
+        "unit_join_selection": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitJoinSelection"
+        },
+        "unit_join_selection_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
         }
       },
       "description": "Read-only observed plan. The enclosing public result carries its canonical identity separately to avoid a hash cycle. This record cannot restore live ownership."
@@ -905,6 +1021,22 @@
         },
         "published": {
           "const": true
+        },
+        "unit_summary": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "unit_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "unit_page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "unit_status": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitPackageStatus"
         },
         "index_signature": {
           "type": "array",
@@ -1047,6 +1179,22 @@
         },
         "writes_authorized": {
           "const": false
+        },
+        "unit_summary": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "unit_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "unit_page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "unit_status": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitPackageStatus"
         }
       },
       "description": "Descriptive current-source and complete-output observations from an actual read-only context; no later source exclusion, recovery or publication authority."
@@ -4411,6 +4559,747 @@
           }
         }
       ]
+    },
+    "unitPackageStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "operator_schema",
+        "admitted",
+        "native_verified",
+        "archive_bytes_verified",
+        "link_complete",
+        "release_authorized",
+        "archive_bytes"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "planned",
+            "result-recorded",
+            "inspected",
+            "executed-verified"
+          ]
+        },
+        "operator_schema": {
+          "enum": [
+            null,
+            "literate-ai/retained-unit-package-inspection@1",
+            "literate-ai/retained-unit-package-execution@1"
+          ]
+        },
+        "admitted": {
+          "type": "boolean"
+        },
+        "native_verified": {
+          "type": "boolean"
+        },
+        "archive_bytes_verified": {
+          "type": "boolean"
+        },
+        "link_complete": {
+          "type": "boolean"
+        },
+        "release_authorized": {
+          "const": false
+        },
+        "archive_bytes": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          ]
+        }
+      }
+    },
+    "unitDependencyEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit_identity",
+        "unit_name",
+        "kind",
+        "target_identity",
+        "required_abi",
+        "required_version"
+      ],
+      "properties": {
+        "unit_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "unit_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "enum": [
+            "build-input",
+            "runtime",
+            "tree-link"
+          ]
+        },
+        "target_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "required_abi": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          ]
+        },
+        "required_version": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          ]
+        }
+      }
+    },
+    "unitJoinSelection": {
+      "$id": "literate-ai/retained-tree-html-unit-join-selection@1",
+      "description": "Explicit selection binding ADR 0052 per-unit package CAS artifacts into a retained tree HTML render.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "graph_index",
+        "set_plan",
+        "per_unit_limits",
+        "max_units",
+        "max_dependencies",
+        "max_metadata_bytes",
+        "result_index",
+        "link_proof",
+        "operator_record"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-unit-join-selection@1"
+        },
+        "graph_index": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "set_plan": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "per_unit_limits": {
+          "$ref": "urn:literate-ai:schema:v2:native-tree-index-contracts#/$defs/index/properties/limits"
+        },
+        "max_units": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "max_dependencies": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000000
+        },
+        "max_metadata_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 536870912
+        },
+        "result_index": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+            }
+          ]
+        },
+        "link_proof": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+            }
+          ]
+        },
+        "operator_record": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+            }
+          ]
+        }
+      }
+    },
+    "unitJoinDescriptor": {
+      "$id": "literate-ai/retained-tree-html-unit-join@1",
+      "description": "Closed retained descriptor binding a staged HTML generation to verified ADR 0052 per-unit package metadata.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "tree_identity",
+        "graph_index",
+        "set_plan",
+        "per_unit_limits",
+        "max_units",
+        "max_dependencies",
+        "max_metadata_bytes",
+        "result_index",
+        "link_proof",
+        "operator_record",
+        "status"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-unit-join@1"
+        },
+        "tree_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "graph_index": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "set_plan": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+        },
+        "per_unit_limits": {
+          "$ref": "urn:literate-ai:schema:v2:native-tree-index-contracts#/$defs/index/properties/limits"
+        },
+        "max_units": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "max_dependencies": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000000
+        },
+        "max_metadata_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 536870912
+        },
+        "result_index": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+            }
+          ]
+        },
+        "link_proof": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+            }
+          ]
+        },
+        "operator_record": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitPackageStatus"
+        }
+      }
+    },
+    "unitMemberGroup": {
+      "$id": "literate-ai/retained-tree-html-unit-member-group@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "unit_identity",
+        "ordinal",
+        "members"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-unit-member-group@1"
+        },
+        "unit_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "ordinal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048575
+        },
+        "members": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16384,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "coordinate",
+              "kind",
+              "directory",
+              "target"
+            ],
+            "properties": {
+              "coordinate": {
+                "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+              },
+              "kind": {
+                "enum": [
+                  "file",
+                  "symlink",
+                  "hardlink",
+                  "empty-directory"
+                ]
+              },
+              "directory": {
+                "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+              },
+              "target": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "unitCard": {
+      "$id": "literate-ai/retained-tree-html-unit-card@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "unit_identity",
+        "unit_name",
+        "component",
+        "provider",
+        "abi",
+        "version",
+        "source_identity",
+        "request_identity",
+        "graph_identity",
+        "set_plan_identity",
+        "provenance",
+        "owned_directories",
+        "member_count",
+        "page_count",
+        "member_groups",
+        "dependencies",
+        "dependents",
+        "status",
+        "result"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-unit-card@1"
+        },
+        "unit_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "unit_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "component": {
+          "$ref": "urn:literate-ai:schema:v2:retained-unit-package-definition-contracts#/$defs/definition/properties/component"
+        },
+        "provider": {
+          "const": "pkg"
+        },
+        "abi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "graph_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "set_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "retained_plan_identity",
+            "receipt_identity",
+            "component_lock_identity",
+            "recipe_identity",
+            "target_identity",
+            "source_bom_identity",
+            "resolved_bom_identity",
+            "license_identity",
+            "payload_identity"
+          ],
+          "properties": {
+            "retained_plan_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "receipt_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "component_lock_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "recipe_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "target_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "source_bom_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "resolved_bom_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "license_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "payload_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        "owned_directories": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1048577,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+          }
+        },
+        "member_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "member_groups": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1048576,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "maxItems": 4000000,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitDependencyEdge"
+          }
+        },
+        "dependents": {
+          "type": "array",
+          "maxItems": 4000000,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitDependencyEdge"
+          }
+        },
+        "status": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitPackageStatus"
+        },
+        "result": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "unit_plan_identity",
+                "archive"
+              ],
+              "properties": {
+                "unit_plan_identity": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "archive": {
+                  "$ref": "urn:literate-ai:schema:v1:blob-ref"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "unitSummary": {
+      "$id": "literate-ai/retained-tree-html-unit-summary@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "source_identity",
+        "request_identity",
+        "graph_identity",
+        "set_plan_identity",
+        "set_result_identity",
+        "unit_count",
+        "ownership_count",
+        "dependency_count",
+        "index_page_count",
+        "unit_page_count",
+        "build_order",
+        "verification_order",
+        "status",
+        "units"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-unit-summary@1"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "graph_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "set_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "set_result_identity": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          ]
+        },
+        "unit_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "ownership_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "dependency_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4000000
+        },
+        "index_page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "unit_page_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8388608
+        },
+        "build_order": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000000,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "verification_order": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000000,
+          "items": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        },
+        "status": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/unitPackageStatus"
+        },
+        "units": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unit_identity",
+              "unit_name",
+              "component",
+              "provider",
+              "abi",
+              "version",
+              "member_count",
+              "dependency_count",
+              "dependent_count",
+              "page_count",
+              "card",
+              "card_page_path",
+              "archive_bytes",
+              "archive_identity"
+            ],
+            "properties": {
+              "unit_identity": {
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "unit_name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "component": {
+                "$ref": "urn:literate-ai:schema:v2:retained-unit-package-definition-contracts#/$defs/definition/properties/component"
+              },
+              "provider": {
+                "const": "pkg"
+              },
+              "abi": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "member_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1048576
+              },
+              "dependency_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4000000
+              },
+              "dependent_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4000000
+              },
+              "page_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8388608
+              },
+              "card": {
+                "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/indexBlob"
+              },
+              "card_page_path": {
+                "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/coordinate"
+              },
+              "archive_bytes": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9223372036854775807
+                  }
+                ]
+              },
+              "archive_identity": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

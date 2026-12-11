@@ -90,7 +90,10 @@ def _file_record(value):
     patterns = {
         "control": r"owner\.json",
         "metadata": r"[0-9a-f]{64}\.json",
-        "payload": r"(?:manifest\.json|d-[0-9a-f]{64}-[0-9]+\.html)",
+        "payload": (
+            r"(?:manifest\.json|d-[0-9a-f]{64}-[0-9]+\.html"
+            r"|u-index-[0-9]+\.html|u-[0-9a-f]{64}-[0-9]+\.html)"
+        ),
     }
     if (
         type(group) is not str

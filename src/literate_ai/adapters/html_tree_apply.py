@@ -18,6 +18,7 @@ from literate_ai.cache_directories import (
     ensure_cache_directory,
     require_cache_directory_current,
 )
+from literate_ai.contracts.html_tree_unit_cards import HtmlTreeUnitJoinSelection
 from literate_ai.contracts.html_trees import HtmlTreeViewDeclaration
 from literate_ai.contracts.identity import (
     ContentIdentity,
@@ -43,6 +44,7 @@ from .html_tree_journal import (
 from .html_tree_output_checkpoint import snapshot_html_tree_output_checkpoint
 from .html_tree_output_initialization import initialize_html_tree_output
 from .html_tree_render import _framework, _renderer_identity, plan_html_tree_render
+from .html_tree_unit_cards import read_html_tree_unit_package_join
 from .repository_refresh import _local_identity_wire
 from .retained_project_inputs import _root
 
@@ -81,6 +83,8 @@ def apply_initial_html_tree(
     acknowledged_plan_identity,
     state_root,
     require_declaration_current,
+    unit_join_selection=None,
+    unit_custody_root=None,
 ):
     """Apply one fresh full-plan acknowledgement, returning descriptive facts.
 
@@ -99,9 +103,20 @@ def apply_initial_html_tree(
         or not callable(require_declaration_current)
     ):
         raise TypeError("html.tree.typed-initial-apply-required")
+    if (unit_join_selection is None) != (unit_custody_root is None):
+        raise ValueError("html.tree.unit.join-selection-and-custody-root-required")
+    unit_store = None
+    if unit_join_selection is not None:
+        if not isinstance(unit_join_selection, HtmlTreeUnitJoinSelection):
+            raise TypeError("html.tree.unit.typed-join-selection-required")
+        unit_custody = _root(Path(unit_custody_root))
+        require_safe_directory(unit_custody)
+        unit_store = FileSystemCAS(unit_custody, create=False)
     require_declaration_current()
     root = _root(Path(root))
-    plan = plan_html_tree_render(root, declaration)
+    plan = plan_html_tree_render(
+        root, declaration, unit_join_selection=unit_join_selection
+    )
     require_declaration_current()
     if canonical_identity(plan) != acknowledged_plan_identity:
         raise ValueError("html.tree.full-plan-acknowledgement-mismatch")
@@ -120,7 +135,12 @@ def apply_initial_html_tree(
         _private_directory(state)
     else:
         require_declaration_current()
-        if plan_html_tree_render(root, declaration) != plan:
+        if (
+            plan_html_tree_render(
+                root, declaration, unit_join_selection=unit_join_selection
+            )
+            != plan
+        ):
             raise ValueError("html.tree.initial-plan-changed")
         require_declaration_current()
         require_safe_directory(state, allow_missing=True)
@@ -202,7 +222,12 @@ def apply_initial_html_tree(
             require_paths()
 
         require_current()
-        if plan_html_tree_render(root, declaration) != plan:
+        if (
+            plan_html_tree_render(
+                root, declaration, unit_join_selection=unit_join_selection
+            )
+            != plan
+        ):
             raise ValueError("html.tree.initial-plan-changed")
         require_current()
         for path in (managed, target):
@@ -276,11 +301,21 @@ def apply_initial_html_tree(
                     root, request, store, output_owner=owner, retain_payloads=False
                 ) as observed:
                     require_current()
+                    unit_join = None
+                    if unit_join_selection is not None:
+                        assert unit_store is not None
+                        unit_join = read_html_tree_unit_package_join(
+                            observed.tree,
+                            unit_store,
+                            unit_join_selection,
+                            limits=request.limits,
+                        )
                     staged = stage_html_tree_generation(
                         observed.tree,
                         request,
                         store,
                         reserved_memory_bytes=owner.retained_memory_bytes,
+                        unit_join=unit_join,
                     )
                     require_current()
                     observed.require_current()
@@ -351,6 +386,12 @@ def apply_initial_html_tree(
                         "page_bytes": staged.page_bytes,
                         "published": True,
                     }
+                    if staged.unit_summary is not None:
+                        assert staged.unit_status is not None
+                        result["unit_summary"] = staged.unit_summary.to_dict()
+                        result["unit_count"] = staged.unit_count
+                        result["unit_page_count"] = staged.unit_page_count
+                        result["unit_status"] = staged.unit_status.to_dict()
                     record("published", result)
                     del snapshot
                 require_current()

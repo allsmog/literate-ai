@@ -1196,7 +1196,12 @@
         "literate-ai/retained-tree-html-collection-plan@1",
         "literate-ai/retained-tree-html-collection-plan-result@1",
         "literate-ai/retained-tree-html-collection-result@1",
-        "literate-ai/retained-tree-html-collection-apply-result@1"
+        "literate-ai/retained-tree-html-collection-apply-result@1",
+        "literate-ai/retained-tree-html-unit-join-selection@1",
+        "literate-ai/retained-tree-html-unit-join@1",
+        "literate-ai/retained-tree-html-unit-member-group@1",
+        "literate-ai/retained-tree-html-unit-card@1",
+        "literate-ai/retained-tree-html-unit-summary@1"
       ]
     },
     {

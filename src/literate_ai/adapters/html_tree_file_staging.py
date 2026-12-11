@@ -27,6 +27,7 @@ from .html_tree_generation import (
     stage_html_tree_generation,
 )
 from .html_tree_generation_check import _ExistingGenerationCAS
+from .html_tree_unit_cards import reopen_staged_html_tree_unit_join
 from .repository_refresh import _local_identity_wire
 from .retained_project_inputs import _root
 
@@ -162,12 +163,17 @@ def stage_html_tree_files(
         raise ValueError("html.tree.invalid-memory-reservation")
     # The public receipt is descriptive data. Verify its complete deterministic
     # CAS closure before trusting its sizes for allocation or creating any files.
+    existing_store = _ExistingGenerationCAS(store.root)
+    unit_join = reopen_staged_html_tree_unit_join(
+        staged.manifest, tree, request, existing_store
+    )
     if (
         stage_html_tree_generation(
             tree,
             request,
-            _ExistingGenerationCAS(store.root),
+            existing_store,
             reserved_memory_bytes=reserved_memory_bytes,
+            unit_join=unit_join,
         )
         != staged
     ):
@@ -344,7 +350,10 @@ def stage_html_tree_files(
 
         try:
             for page in emit_html_tree_pages(
-                tree, request, reserved_memory_bytes=reserved_memory_bytes + map_memory
+                tree,
+                request,
+                reserved_memory_bytes=reserved_memory_bytes + map_memory,
+                unit_join=unit_join,
             ):
                 write("payload", page.path, page.content)
             del page
@@ -353,6 +362,7 @@ def stage_html_tree_files(
                 request,
                 MaterializingCAS(store.root),
                 reserved_memory_bytes=reserved_memory_bytes + map_memory,
+                unit_join=unit_join,
             )
             if checked != staged:
                 raise ValueError("html.tree.physical-generation-manifest-mismatch")
