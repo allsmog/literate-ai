@@ -1,0 +1,1523 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts",
+  "oneOf": [
+    {
+      "$ref": "literate-ai/collaboration-member@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-membership-mapping@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-artifact-ref@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-work-ref@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-surface-capability@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-agent-run@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-observation-event@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-requirement-revision@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-context-package@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-handoff@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-run-receipt@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-sync-ack@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-mismatch-candidate@1"
+    },
+    {
+      "$ref": "literate-ai/collaboration-artifact-acceptance@1"
+    }
+  ],
+  "$defs": {
+    "sha256_uri": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nullable_sha256_uri": {
+      "anyOf": [
+        {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hex64": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "timestamp_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "nullable_string": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullable_commit_sha": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "surface_kind": {
+      "enum": [
+        "cli",
+        "desktop",
+        "web",
+        "hosted",
+        "mcp-gateway"
+      ]
+    },
+    "coverage_level": {
+      "enum": [
+        "native-telemetry",
+        "adapter-observed",
+        "mcp-gateway-only",
+        "unknown",
+        "unsupported"
+      ]
+    },
+    "control_kind": {
+      "enum": [
+        "notify",
+        "deliver-context",
+        "checkpoint-confirm",
+        "manual-refresh",
+        "hold-boundary"
+      ]
+    },
+    "member_permission": {
+      "enum": [
+        "read-evidence",
+        "read-transcripts",
+        "revise-intent",
+        "control-run",
+        "accept-outcome",
+        "confirm-association"
+      ]
+    },
+    "work_record_state": {
+      "enum": [
+        "finding",
+        "hypothesis",
+        "proposal",
+        "accepted-decision"
+      ]
+    },
+    "evidence_source_kind": {
+      "enum": [
+        "agent-statement",
+        "collector-observation",
+        "external-test-result",
+        "human-acceptance"
+      ]
+    },
+    "member": {
+      "$id": "literate-ai/collaboration-member@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_identity",
+        "member_identity",
+        "display_handle",
+        "permissions",
+        "revoked",
+        "enrollment_provenance_identity"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-member@1"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "display_handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "permissions": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/member_permission"
+          }
+        },
+        "revoked": {
+          "type": "boolean"
+        },
+        "enrollment_provenance_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        }
+      }
+    },
+    "membership_mapping": {
+      "$id": "literate-ai/collaboration-membership-mapping@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_identity",
+        "member_identity",
+        "provider_id",
+        "provider_account_id",
+        "connection_identity",
+        "collector_identity",
+        "issuer_identity",
+        "issued_at_ms",
+        "expires_at_ms",
+        "revoked",
+        "attestation_signature"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-membership-mapping@1"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "provider_account_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "connection_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "collector_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "issuer_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "issued_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        },
+        "expires_at_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "revoked": {
+          "type": "boolean"
+        },
+        "attestation_signature": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/hex64"
+        }
+      }
+    },
+    "artifact_ref": {
+      "$id": "literate-ai/collaboration-artifact-ref@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "repository_identity",
+        "artifact_path",
+        "content_identity",
+        "custody_reference",
+        "commit_sha",
+        "document_revision_identity"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-artifact-ref@1"
+        },
+        "repository_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "artifact_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "content_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "custody_reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "commit_sha": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_commit_sha"
+        },
+        "document_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        }
+      }
+    },
+    "work_ref": {
+      "$id": "literate-ai/collaboration-work-ref@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "project_identity",
+        "repository_identity",
+        "work_item_id",
+        "association_status",
+        "confirmed_by_member_identity",
+        "issue_ref",
+        "branch_name",
+        "commit_sha",
+        "document_revision_identity",
+        "local_path_hint",
+        "hint_host_scope",
+        "hint_collector_identity"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-work-ref@1"
+        },
+        "project_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "repository_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "association_status": {
+          "enum": [
+            "confirmed",
+            "proposed-ambiguous"
+          ]
+        },
+        "confirmed_by_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "issue_ref": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_string"
+        },
+        "branch_name": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_string"
+        },
+        "commit_sha": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_commit_sha"
+        },
+        "document_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "local_path_hint": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_string"
+        },
+        "hint_host_scope": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_string"
+        },
+        "hint_collector_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "association_status": {
+                "const": "confirmed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "confirmed_by_member_identity": {
+                "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "confirmed_by_member_identity": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "surface_capability": {
+      "$id": "literate-ai/collaboration-surface-capability@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "provider_id",
+        "surface",
+        "coverage",
+        "observable_events",
+        "available_controls",
+        "evidence_sources",
+        "freshness_seconds",
+        "known_gaps",
+        "mcp_gateway_scoped_only",
+        "opentelemetry_verified",
+        "opentelemetry_test_evidence_identity",
+        "disconnected"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-surface-capability@1"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "surface": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/surface_kind"
+        },
+        "coverage": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/coverage_level"
+        },
+        "observable_events": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "available_controls": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/control_kind"
+          }
+        },
+        "evidence_sources": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/evidence_source_kind"
+          }
+        },
+        "freshness_seconds": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 31536000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "known_gaps": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "mcp_gateway_scoped_only": {
+          "type": "boolean"
+        },
+        "opentelemetry_verified": {
+          "type": "boolean"
+        },
+        "opentelemetry_test_evidence_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "disconnected": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "disconnected": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coverage": {
+                "enum": [
+                  "unknown",
+                  "unsupported"
+                ]
+              },
+              "available_controls": {
+                "maxItems": 0
+              },
+              "freshness_seconds": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "opentelemetry_verified": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "opentelemetry_test_evidence_identity": {
+                "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "opentelemetry_test_evidence_identity": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "agent_run": {
+      "$id": "literate-ai/collaboration-agent-run@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "run_identity",
+        "workspace_identity",
+        "work_reference",
+        "provider_id",
+        "surface",
+        "connection_identity",
+        "collector_identity",
+        "provider_account_id",
+        "membership_mapping_identity",
+        "run_initiator_member_identity",
+        "work_owner_member_identity",
+        "service_actor_identity",
+        "outcome_approver_member_identity",
+        "capability_report_identity",
+        "cost_basis_status",
+        "measured_cost_micro_usd",
+        "started_at_ms"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-agent-run@1"
+        },
+        "run_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_reference": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/work_ref"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "surface": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/surface_kind"
+        },
+        "connection_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "collector_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "provider_account_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "membership_mapping_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "run_initiator_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_owner_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "service_actor_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "outcome_approver_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "capability_report_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "cost_basis_status": {
+          "enum": [
+            "measured",
+            "estimated",
+            "unknown"
+          ]
+        },
+        "measured_cost_micro_usd": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9223372036854775807
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "started_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "cost_basis_status": {
+                "const": "unknown"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "measured_cost_micro_usd": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "measured_cost_micro_usd": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9223372036854775807
+              }
+            }
+          }
+        }
+      ]
+    },
+    "observation_event": {
+      "$id": "literate-ai/collaboration-observation-event@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "event_id",
+        "source_id",
+        "source_sequence",
+        "collector_identity",
+        "run_identity",
+        "provenance_identity",
+        "evidence_source",
+        "record_state",
+        "visibility",
+        "allowed_member_identities",
+        "contains_full_transcript",
+        "summary",
+        "artifact_refs",
+        "assumptions",
+        "observed_at_ms",
+        "provenance_signature"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-observation-event@1"
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "source_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "source_sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9223372036854775807
+        },
+        "collector_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "run_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "provenance_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "evidence_source": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/evidence_source_kind"
+        },
+        "record_state": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/work_record_state"
+        },
+        "visibility": {
+          "enum": [
+            "workspace",
+            "restricted"
+          ]
+        },
+        "allowed_member_identities": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+          }
+        },
+        "contains_full_transcript": {
+          "type": "boolean"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "artifact_refs": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/artifact_ref"
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}=[^\\x00-\\x1f]{1,256}$"
+          }
+        },
+        "observed_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        },
+        "provenance_signature": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/hex64"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "visibility": {
+                "const": "workspace"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "allowed_member_identities": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "requirement_revision": {
+      "$id": "literate-ai/collaboration-requirement-revision@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_identity",
+        "work_item_id",
+        "revision_number",
+        "prior_revision_identity",
+        "state",
+        "objective",
+        "acceptance_criteria",
+        "constraints",
+        "dependencies",
+        "assigned_run_identities",
+        "decision_owner_member_identity",
+        "authored_by_member_identity",
+        "approved_by_member_identity",
+        "evidence_identities",
+        "approved_at_ms"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-requirement-revision@1"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "revision_number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "prior_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "state": {
+          "const": "accepted-decision"
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "acceptance_criteria": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "assigned_run_identities": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+          }
+        },
+        "decision_owner_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "authored_by_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "approved_by_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "evidence_identities": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+          }
+        },
+        "approved_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "revision_number": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "prior_revision_identity": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "prior_revision_identity": {
+                "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "context_package": {
+      "$id": "literate-ai/collaboration-context-package@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_identity",
+        "target_run_identity",
+        "target_member_identity",
+        "work_item_id",
+        "requirement_revision_identity",
+        "requirement_revision_number",
+        "objective",
+        "constraints",
+        "dependencies",
+        "decision_owner_member_identity",
+        "included_evidence_identities",
+        "omitted_restricted_evidence_count",
+        "inherits_restricted_visibility",
+        "includes_full_transcripts",
+        "assembled_at_ms"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-context-package@1"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "target_run_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "target_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "requirement_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "requirement_revision_number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "constraints": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "decision_owner_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "included_evidence_identities": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+          }
+        },
+        "omitted_restricted_evidence_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "inherits_restricted_visibility": {
+          "type": "boolean"
+        },
+        "includes_full_transcripts": {
+          "type": "boolean"
+        },
+        "assembled_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        }
+      }
+    },
+    "handoff": {
+      "$id": "literate-ai/collaboration-handoff@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_identity",
+        "work_item_id",
+        "from_run_identity",
+        "from_member_identity",
+        "to_member_identity",
+        "requirement_revision_identity",
+        "established_findings",
+        "evidence_identities",
+        "accepted_constraints",
+        "remaining_uncertainty",
+        "claims_incorporation",
+        "inherits_restricted_visibility",
+        "created_at_ms"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-handoff@1"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "from_run_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "from_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "to_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "requirement_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "established_findings": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "evidence_identities": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+          }
+        },
+        "accepted_constraints": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "remaining_uncertainty": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "claims_incorporation": {
+          "const": false
+        },
+        "inherits_restricted_visibility": {
+          "type": "boolean"
+        },
+        "created_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        }
+      }
+    },
+    "run_receipt": {
+      "$id": "literate-ai/collaboration-run-receipt@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_identity",
+        "work_item_id",
+        "run_identity",
+        "requirement_revision_identity",
+        "requirement_revision_number",
+        "state",
+        "provider_id",
+        "surface",
+        "control_used",
+        "checkpoint_identity",
+        "context_package_identity",
+        "run_initiator_member_identity",
+        "work_owner_member_identity",
+        "collector_identity",
+        "recorded_at_ms",
+        "incorporation_proven",
+        "artifact_compliance_proven",
+        "receipt_signature"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-run-receipt@1"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "run_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "requirement_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "requirement_revision_number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "state": {
+          "enum": [
+            "notification-pending",
+            "delivered",
+            "application-confirmed",
+            "application-unconfirmed",
+            "offline",
+            "manual-refresh-required"
+          ]
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "surface": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/surface_kind"
+        },
+        "control_used": {
+          "anyOf": [
+            {
+              "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/control_kind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checkpoint_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "context_package_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "run_initiator_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_owner_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "collector_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "recorded_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        },
+        "incorporation_proven": {
+          "type": "boolean"
+        },
+        "artifact_compliance_proven": {
+          "const": false
+        },
+        "receipt_signature": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/hex64"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "application-confirmed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "checkpoint_identity": {
+                "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+              },
+              "control_used": {
+                "const": "checkpoint-confirm"
+              },
+              "incorporation_proven": {
+                "const": true
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "checkpoint_identity": {
+                "type": "null"
+              },
+              "incorporation_proven": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "sync_ack": {
+      "$id": "literate-ai/collaboration-sync-ack@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "source_id",
+        "collector_identity",
+        "acknowledged_through_sequence",
+        "accepted_event_ids",
+        "deduplicated_event_ids",
+        "missing_sequence_ranges",
+        "synced_at_ms"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-sync-ack@1"
+        },
+        "source_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "collector_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "acknowledged_through_sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807
+        },
+        "accepted_event_ids": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "deduplicated_event_ids": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "missing_sequence_ranges": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          }
+        },
+        "synced_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        }
+      }
+    },
+    "mismatch_candidate": {
+      "$id": "literate-ai/collaboration-mismatch-candidate@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_identity",
+        "work_item_id",
+        "requirement_revision_identity",
+        "mismatch_kind",
+        "assumption_key",
+        "conflicting_values",
+        "artifact_refs",
+        "evidence_event_ids",
+        "review_required",
+        "auto_hold_eligible"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-mismatch-candidate@1"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "requirement_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "mismatch_kind": {
+          "enum": [
+            "deterministic-conflict",
+            "heuristic-drift"
+          ]
+        },
+        "assumption_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "conflicting_values": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "artifact_refs": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/artifact_ref"
+          }
+        },
+        "evidence_event_ids": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "review_required": {
+          "const": true
+        },
+        "auto_hold_eligible": {
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mismatch_kind": {
+                "const": "heuristic-drift"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "auto_hold_eligible": {
+                "const": false
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "conflicting_values": {
+                "minItems": 2
+              },
+              "artifact_refs": {
+                "minItems": 1
+              },
+              "evidence_event_ids": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "artifact_acceptance": {
+      "$id": "literate-ai/collaboration-artifact-acceptance@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "workspace_identity",
+        "work_item_id",
+        "boundary",
+        "requirement_revision_identity",
+        "artifact_refs",
+        "evidence_identities",
+        "evidence_requirement_revision_identity",
+        "approver_member_identity",
+        "require_current_coverage",
+        "disposition",
+        "policy_identity",
+        "enforcement_point_supported",
+        "checked_at_ms",
+        "outcome_notes"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/collaboration-artifact-acceptance@1"
+        },
+        "workspace_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "work_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "boundary": {
+          "enum": [
+            "controlled-operation",
+            "review",
+            "merge",
+            "release",
+            "deployment"
+          ]
+        },
+        "requirement_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "artifact_refs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/artifact_ref"
+          }
+        },
+        "evidence_identities": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+          }
+        },
+        "evidence_requirement_revision_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "approver_member_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/nullable_sha256_uri"
+        },
+        "require_current_coverage": {
+          "type": "boolean"
+        },
+        "disposition": {
+          "enum": [
+            "accepted",
+            "review-requested",
+            "held",
+            "refused-stale-evidence",
+            "refused-unattributed",
+            "refused-unauthorized"
+          ]
+        },
+        "policy_identity": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/sha256_uri"
+        },
+        "enforcement_point_supported": {
+          "type": "boolean"
+        },
+        "checked_at_ms": {
+          "$ref": "urn:literate-ai:schema:v2:cross-provider-collaboration-contracts#/$defs/timestamp_ms"
+        },
+        "outcome_notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      }
+    }
+  }
+}
