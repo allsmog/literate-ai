@@ -201,13 +201,24 @@ class FilesystemStandardSourceRestorer:
         self.entry_selections = dict(entry_selections)
 
     def require_applicable_selections(self, prepared_nodes):
+        """Refuse a selection that names no current planned accepted-source lookup.
+
+        Selections are keyed by the accepted-source lookup identity: the reusable
+        derivation without the transaction-local planned request, which differs in
+        every invocation. The resolver indexes accepted entries by that identity,
+        and restoration still binds the exact selected entry identity, its
+        Component lock and the worker's admission checks.
+        """
         if not self.entry_selections:
             return
         if self.cache_key is None:
             raise StandardSourceCacheRestorationError(
                 "explicit entry selection requires prepared derivation keys"
             )
-        keys = {self.cache_key(node).identity for node in prepared_nodes}
+        keys = {
+            self.cache_key(node).accepted_source_lookup_identity
+            for node in prepared_nodes
+        }
         if self.entry_selections.keys() - keys:
             raise StandardSourceCacheRestorationError(
                 "explicit cache entry does not match a current planned derivation"
@@ -227,7 +238,9 @@ class FilesystemStandardSourceRestorer:
             key,
             force_regeneration=force_regeneration,
             component_lock_identity=component_lock_identity,
-            entry_identity=self.entry_selections.get(key.identity),
+            entry_identity=self.entry_selections.get(
+                key.accepted_source_lookup_identity
+            ),
         )
         standard = tuple(
             item

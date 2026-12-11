@@ -782,10 +782,14 @@ def _standard_rebuild_one_component(
         )
 
         try:
+            # Discover in the same custody the lifecycle restores from: a
+            # remote receiver binds a restored attempt build directory that
+            # differs from the operator environment's default.
             current_provider = discover_accepted_source_provider_binding(
                 project.root,
                 entry_identities=entry_identities,
                 component_lock_identity=prepared.locked_authority_snapshot.authority.lock.identity,
+                cache_root=directories.build_dir / "accepted-source-cache",
             )
             if current_provider is None:
                 raise CliFailure(
