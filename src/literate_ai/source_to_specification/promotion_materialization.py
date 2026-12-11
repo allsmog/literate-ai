@@ -39,6 +39,14 @@ from literate_ai.contracts import (
 )
 
 from .errors import SourceToSpecificationError
+from .promotion_authoring import (
+    AUTHORING_SOURCE_PROMOTION_PROVENANCE_SCHEMA,
+    FRAMEWORK_DISTRIBUTION_ROOT_LABEL,
+    PROMOTION_AUTHORING_FILE,
+    PromotionAuthoringError,
+    PromotionAuthoringProvenance,
+    load_optional_project_promotion_authoring,
+)
 
 if TYPE_CHECKING:
     from .qualification_lifecycle import QualificationLifecycleResult
@@ -728,6 +736,7 @@ class VerifiedSourcePromotionEvidence:
     authored_asset_bindings: tuple[ReviewedSourceAssetBinding, ...] = dataclass_field(
         default=(), metadata={"omit_empty": True}
     )
+    authoring_provenance: PromotionAuthoringProvenance | None = None
 
     def __post_init__(self) -> None:
         validate_asset_bindings(self.authored_asset_bindings)
@@ -803,6 +812,13 @@ class VerifiedSourcePromotionEvidence:
                     "promotion.lifecycle_evidence_invalid",
                     "promotion generation closure must be typed",
                 )
+        if self.authoring_provenance is not None and not isinstance(
+            self.authoring_provenance, PromotionAuthoringProvenance
+        ):
+            raise SourcePromotionError(
+                "promotion.authoring_provenance_invalid",
+                "promotion authoring provenance must be typed",
+            )
         if self.standard_rebind_migration is not None:
             if not isinstance(
                 self.standard_rebind_migration,
@@ -1567,17 +1583,31 @@ def verify_source_promotion_evidence(
     }
     schema = record.get("schema") if isinstance(record, dict) else None
     expected_fields = (
-        common_fields | {"inverse_evidence_reference"}
+        common_fields
+        | {
+            "inverse_evidence_reference",
+            "repository_parent_selection_identity",
+            "repository_lineage_identity",
+            "authoring_provenance_reference",
+        }
+        if schema == AUTHORING_SOURCE_PROMOTION_PROVENANCE_SCHEMA
+        else common_fields | {"inverse_evidence_reference"}
         if schema == SOURCE_PROMOTION_PROVENANCE_SCHEMA
         else common_fields | {"inverse_evidence_reference", "authored_asset_bindings"}
         if schema == ASSET_SOURCE_PROMOTION_PROVENANCE_SCHEMA
         else common_fields
     )
+    allowed_fields = (
+        expected_fields | {"authored_asset_bindings"}
+        if schema == AUTHORING_SOURCE_PROMOTION_PROVENANCE_SCHEMA
+        else expected_fields
+    )
     if (
         not isinstance(record, dict)
-        or set(record) != expected_fields
+        or not (expected_fields <= set(record) <= allowed_fields)
         or schema
         not in {
+            AUTHORING_SOURCE_PROMOTION_PROVENANCE_SCHEMA,
             SOURCE_PROMOTION_PROVENANCE_SCHEMA,
             ASSET_SOURCE_PROMOTION_PROVENANCE_SCHEMA,
             PREVIOUS_SOURCE_PROMOTION_PROVENANCE_SCHEMA,
@@ -1605,7 +1635,10 @@ def verify_source_promotion_evidence(
         ReviewedSourceAssetBinding.from_dict(item) for item in raw_bindings
     )
     validate_asset_bindings(asset_bindings)
-    if schema == ASSET_SOURCE_PROMOTION_PROVENANCE_SCHEMA and not asset_bindings:
+    if (
+        schema == ASSET_SOURCE_PROMOTION_PROVENANCE_SCHEMA
+        or "authored_asset_bindings" in record
+    ) and not asset_bindings:
         raise SourcePromotionError(
             "promotion.asset_binding_invalid",
             "asset promotion requires nonempty bindings",
@@ -1643,6 +1676,7 @@ def verify_source_promotion_evidence(
     if schema in {
         SOURCE_PROMOTION_PROVENANCE_SCHEMA,
         ASSET_SOURCE_PROMOTION_PROVENANCE_SCHEMA,
+        AUTHORING_SOURCE_PROMOTION_PROVENANCE_SCHEMA,
     }:
         reference = record["inverse_evidence_reference"]
         if reference is not None:
@@ -1681,6 +1715,131 @@ def verify_source_promotion_evidence(
                     "inverse evidence custody does not match its content identity",
                 )
             inverse_evidence_custody = inverse_value
+    authoring_provenance: PromotionAuthoringProvenance | None = None
+    if schema == AUTHORING_SOURCE_PROMOTION_PROVENANCE_SCHEMA:
+        parent_sel_id = _content_identity(
+            record["repository_parent_selection_identity"],
+            "promotion record repository_parent_selection_identity",
+        )
+        lineage_id = _content_identity(
+            record["repository_lineage_identity"],
+            "promotion record repository_lineage_identity",
+        )
+        auth_ref = record["authoring_provenance_reference"]
+        if (
+            not isinstance(auth_ref, dict)
+            or set(auth_ref) != {"kind", "identity", "path"}
+            or auth_ref.get("kind") != "promotion-authoring-provenance"
+            or auth_ref.get("path") != "authoring-provenance.json"
+        ):
+            raise SourcePromotionError(
+                "promotion.authoring_provenance_invalid",
+                "authoring provenance reference is not exact and typed",
+            )
+        expected_auth_id = _content_identity(
+            auth_ref.get("identity"), "authoring provenance identity"
+        )
+        auth_content = _read_regular_file(
+            Path(project_root),
+            PurePosixPath("provenance/source-promotion")
+            / promotion_identity.digest
+            / "authoring-provenance.json",
+            max_bytes=4 * 1024 * 1024,
+        )
+        try:
+            auth_value = json.loads(auth_content)
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise SourcePromotionError(
+                "promotion.authoring_provenance_invalid",
+                "authoring provenance is invalid JSON",
+            ) from error
+        try:
+            authoring_provenance = PromotionAuthoringProvenance.from_dict(
+                auth_value, path="authoring-provenance.json"
+            )
+        except PromotionAuthoringError as exc:
+            raise SourcePromotionError(exc.code, exc.message) from exc
+        if authoring_provenance.identity != expected_auth_id.uri:
+            raise SourcePromotionError(
+                "promotion.authoring_provenance_mismatch",
+                "authoring provenance does not match its content identity",
+            )
+        if (
+            authoring_provenance.repository_lineage.parent_selection_identity
+            != parent_sel_id.uri
+            or authoring_provenance.repository_lineage.lineage_identity
+            != lineage_id.uri
+        ):
+            raise SourcePromotionError(
+                "promotion.authoring_lineage_mismatch",
+                "authoring provenance lineage differs from promotion record",
+            )
+        intent = authoring_provenance.accepted_intent
+        if (
+            intent.source_snapshot_identity != record["source_snapshot_identity"]
+            or intent.specification_set_identity != record["specification_set_identity"]
+            or intent.review_identity != record["review_identity"]
+            or intent.component_graph_identity != record["component_graph_identity"]
+        ):
+            raise SourcePromotionError(
+                "promotion.authoring_intent_mismatch",
+                "authoring provenance accepted intent differs from promotion record",
+            )
+        from literate_ai.adapters.repository_lineage import (
+            FilesystemRepositoryLineageStore,
+            RepositoryLineageStoreError,
+        )
+
+        try:
+            current_selection, current_lineage = FilesystemRepositoryLineageStore(
+                Path(project_root)
+            ).load()
+        except RepositoryLineageStoreError as exc:
+            raise SourcePromotionError(exc.code, exc.message) from exc
+        if (
+            current_selection.identity != parent_sel_id
+            or current_lineage.identity != lineage_id
+            or tuple(item.uri for item in current_lineage.selected_parents)
+            != authoring_provenance.repository_lineage.selected_parents
+        ):
+            raise SourcePromotionError(
+                "promotion.authoring_lineage_mismatch",
+                "current project repository lineage differs from sealed promotion "
+                "authoring provenance",
+            )
+        try:
+            project_authoring = load_optional_project_promotion_authoring(
+                Path(project_root)
+            )
+        except PromotionAuthoringError as exc:
+            raise SourcePromotionError(exc.code, exc.message) from exc
+        if project_authoring is None or project_authoring != authoring_provenance:
+            raise SourcePromotionError(
+                "promotion.authoring_provenance_mismatch",
+                f"{PROMOTION_AUTHORING_FILE} is missing or differs from sealed "
+                "promotion authoring provenance",
+            )
+        from literate_ai.contracts import CatalogImportsFile
+
+        imports_file = CatalogImportsFile.load(Path(project_root))
+        overridden_paths = {role.path for role in authoring_provenance.roles}
+        for imported in imports_file.imports:
+            for imported_file in imported.files:
+                if imported_file.path in overridden_paths:
+                    raise SourcePromotionError(
+                        "promotion.authoring_provenance_conflict",
+                        "inherited catalog provenance attributes overridden "
+                        f"authoring path {imported_file.path!r} to an inherited parent",
+                    )
+    else:
+        spurious = Path(project_root).joinpath(
+            *PurePosixPath(PROMOTION_AUTHORING_FILE).parts
+        )
+        if spurious.exists() or spurious.is_symlink():
+            raise SourcePromotionError(
+                "promotion.authoring_provenance_unexpected",
+                f"inherited promotion record must not carry {PROMOTION_AUTHORING_FILE}",
+            )
     if record["source_snapshot_identity"] != projection.source_snapshot_identity.uri:
         raise SourcePromotionError(
             "promotion.evidence_mismatch", "promotion source snapshot does not match"
@@ -1813,6 +1972,63 @@ def verify_source_promotion_evidence(
         )
     closure = projection.generation_closure
     audits = tuple(parsed_audits[identity] for identity in sorted(parsed_audits))
+    if authoring_provenance is not None:
+        audit_entries = {
+            entry.target_path: entry for audit in audits for entry in audit.entries
+        }
+        role_kind_map = {
+            "workflow": PromotionInputKind.WORKFLOW,
+            "routing-policy": PromotionInputKind.ROUTING_POLICY,
+            "forward-skill": PromotionInputKind.FORWARD_SKILL,
+        }
+        for role in authoring_provenance.roles:
+            entry = audit_entries.get(role.path)
+            if (
+                entry is None
+                or entry.kind is not role_kind_map[role.role]
+                or entry.source_root_label != FRAMEWORK_DISTRIBUTION_ROOT_LABEL
+                or entry.content_identity != role.content_identity
+                or entry.byte_count != role.byte_count
+            ):
+                raise SourcePromotionError(
+                    "promotion.authoring_audit_mismatch",
+                    f"generation input audit does not bind selected authoring role "
+                    f"{role.path!r} from {FRAMEWORK_DISTRIBUTION_ROOT_LABEL}",
+                )
+        if authoring_provenance.qualification_profile_identity is not None:
+            profile_entries = [
+                entry
+                for entry in audit_entries.values()
+                if entry.target_path.endswith("/qualification/profile.json")
+            ]
+            if len(profile_entries) != 1:
+                raise SourcePromotionError(
+                    "promotion.authoring_profile_mismatch",
+                    "authoring provenance binds a qualification profile missing "
+                    "from the promotion audit",
+                )
+            profile_raw = _read_regular_file(
+                Path(project_root),
+                _portable_path(
+                    profile_entries[0].target_path, label="qualification profile"
+                ),
+                max_bytes=max(profile_entries[0].byte_count, 1),
+            )
+            try:
+                profile_doc = json.loads(profile_raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise SourcePromotionError(
+                    "promotion.authoring_profile_mismatch",
+                    "audited qualification profile is invalid JSON",
+                ) from exc
+            if (
+                canonical_identity(profile_doc).uri
+                != authoring_provenance.qualification_profile_identity
+            ):
+                raise SourcePromotionError(
+                    "promotion.authoring_profile_mismatch",
+                    "audited qualification profile differs from authoring provenance",
+                )
     if closure is None:
         return VerifiedSourcePromotionEvidence(
             audits,
@@ -1823,6 +2039,7 @@ def verify_source_promotion_evidence(
             inverse_evidence_custody_identity=inverse_evidence_custody_identity,
             standard_rebind_migration=standard_rebind_migration,
             authored_asset_bindings=asset_bindings,
+            authoring_provenance=authoring_provenance,
         )
     from .qualification_lifecycle import QualificationLifecycleResult
 
@@ -1928,6 +2145,7 @@ def verify_source_promotion_evidence(
         inverse_evidence_custody_identity=inverse_evidence_custody_identity,
         standard_rebind_migration=standard_rebind_migration,
         authored_asset_bindings=asset_bindings,
+        authoring_provenance=authoring_provenance,
     )
 
 

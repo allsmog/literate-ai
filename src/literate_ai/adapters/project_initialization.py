@@ -3056,6 +3056,7 @@ class FilesystemProjectInitializationAdapter:
         harness_workspace_links: tuple[HarnessWorkspaceLink, ...] = (),
         allow_unready: bool = False,
         parent_selection: RepositoryParentSelection | None = None,
+        authoring_override: Any = None,
         default_branch: str | None = None,
         root_plan: Path | None = None,
         explicit_build_command: str | None = None,
@@ -3254,6 +3255,29 @@ class FilesystemProjectInitializationAdapter:
         inherited_catalogs = authoring.catalogs
         standard_binding = authoring.standard_binding
         prerequisites = authoring.prerequisites
+        if authoring_override is not None:
+            from literate_ai.adapters.promotion_authoring import (
+                PromotionAuthoringOverride,
+                withhold_overridden_inherited_catalogs,
+            )
+
+            if not isinstance(authoring_override, PromotionAuthoringOverride):
+                raise ProjectInitializationError(
+                    "promotion.authoring_invalid",
+                    "authoring override must be a typed PromotionAuthoringOverride",
+                )
+            if (
+                repository_lineage.identity
+                != authoring_override.expected_lineage_identity
+            ):
+                raise ProjectInitializationError(
+                    "promotion.authoring_lineage_changed",
+                    "resolved repository lineage changed after authoring plan review",
+                )
+            if inherited_catalogs.items or inherited_catalogs.decisions:
+                inherited_catalogs = withhold_overridden_inherited_catalogs(
+                    inherited_catalogs, authoring_override
+                )
         del bootstrap_tools
         tool_bootstrap: dict[str, object] = {
             "state": "disabled",
@@ -3716,6 +3740,32 @@ class FilesystemProjectInitializationAdapter:
                 )
             except RepositoryCatalogError as exc:
                 raise ProjectInitializationError(exc.code, exc.message) from exc
+        if authoring_override is not None:
+            from literate_ai.source_to_specification.promotion_authoring import (
+                PROMOTION_AUTHORING_FILE,
+            )
+
+            for role in authoring_override.provenance.roles:
+                role_target = resolved_target.joinpath(*Path(role.path).parts)
+                if role_target.is_symlink() or (
+                    role_target.exists() and not role_target.is_file()
+                ):
+                    raise ProjectInitializationError(
+                        "promotion.authoring_target_unsafe",
+                        "authoring role destination is not a regular file: "
+                        f"{role.path}",
+                    )
+                role_target.parent.mkdir(parents=True, exist_ok=True)
+                role_target.write_bytes(authoring_override.role_bytes[role.path])
+                created.append(role.path)
+            authoring_path = resolved_target.joinpath(
+                *Path(PROMOTION_AUTHORING_FILE).parts
+            )
+            authoring_path.parent.mkdir(parents=True, exist_ok=True)
+            authoring_path.write_bytes(
+                canonical_json_bytes(authoring_override.provenance.to_dict()) + b"\n"
+            )
+            created.append(PROMOTION_AUTHORING_FILE)
         # Component-lock identities bind the effective pre-lock project authority
         # graph.  Persist the already-resolved lineage before creating any initial
         # locks so graph projection observes the same authority that initialization

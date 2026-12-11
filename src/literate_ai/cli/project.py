@@ -432,6 +432,7 @@ def init_project_from_args(args) -> dict[str, Any]:
                 harness_workspace_links=harness_workspace_links,
                 allow_unready=allow_unready,
                 parent_selection=parent_selection,
+                authoring_override=getattr(args, "authoring_override", None),
                 default_branch=getattr(args, "default_branch", None),
                 root_plan=(
                     Path(args.root_plan).expanduser()

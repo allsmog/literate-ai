@@ -186,6 +186,7 @@ lists the per-project fields and their defaults.
 - [GitHub assignees for issue work ownership](decisions/0064-github-assignees-for-issue-work-ownership.md)
 - [Cross-provider shared work and per-run receipts](decisions/0065-cross-provider-shared-work-and-run-receipts.md)
 - [Qualified native child revision](decisions/0066-qualified-native-child-revision.md)
+- [Independent promotion authoring selection](decisions/0069-independent-promotion-authoring-selection.md)
 - [Reviewed retained command renewal](decisions/0070-reviewed-retained-command-renewal.md)
 - [Proposed tiered on-demand language and OS qualification](decisions/0084-tiered-on-demand-qualification.md)
 - [Bounded release trains and patch-id reuse](decisions/0085-bounded-release-trains-and-patch-id-reuse.md)

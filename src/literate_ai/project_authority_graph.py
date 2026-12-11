@@ -37,6 +37,11 @@ from literate_ai.projects import (
     discover_project,
     project_skill_catalog,
 )
+from literate_ai.source_to_specification.promotion_authoring import (
+    PromotionAuthoringError,
+    PromotionAuthoringRole,
+    load_optional_project_promotion_authoring,
+)
 
 _BASELINE_PATH = ".literate/initialization-baseline.json"
 _ENTITY_LAYOUT = (
@@ -307,7 +312,66 @@ def project_authority_graph(
         if lineage.selected_parents
         else None
     )
+    try:
+        authoring_provenance = load_optional_project_promotion_authoring(
+            project.framework_root
+        )
+    except PromotionAuthoringError as exc:
+        raise AuthorityGraphError(exc.code, exc.message) from exc
+    authoring_supplier_node_id: str | None = None
+    authoring_supplier_provenance: str | None = None
+    authoring_roles_by_path: dict[str, PromotionAuthoringRole] = {}
+    if authoring_provenance is not None:
+        bound_lineage = authoring_provenance.repository_lineage
+        if (
+            bound_lineage.parent_selection_identity != _selection.identity.uri
+            or bound_lineage.lineage_identity != lineage.identity.uri
+            or bound_lineage.selected_parents
+            != tuple(item.uri for item in lineage.selected_parents)
+        ):
+            raise AuthorityGraphError(
+                "graph.promotion_authoring_lineage_mismatch",
+                "promotion authoring provenance differs from project repository "
+                "lineage",
+            )
+        supplier = authoring_provenance.supplier
+        authoring_supplier_node_id = (
+            f"framework-distribution:{supplier.distribution_name}"
+            f"@{supplier.distribution_version}"
+        )
+        authoring_supplier_provenance = (
+            f"framework-distribution:{supplier.distribution_name}"
+            f"@{supplier.distribution_version}#{supplier.distribution_identity}"
+        )
+        nodes.append(
+            AuthorityGraphNode(
+                authoring_supplier_node_id,
+                "framework-distribution",
+                f"{supplier.distribution_name}@{supplier.distribution_version}",
+                project_id,
+                authoring_supplier_provenance,
+                inherited=False,
+                inheritable=False,
+                properties=(
+                    ("closure_identity", authoring_provenance.closure_identity),
+                    ("distribution_identity", supplier.distribution_identity or ""),
+                    ("distribution_name", supplier.distribution_name or ""),
+                    ("distribution_version", supplier.distribution_version or ""),
+                    ("mode", authoring_provenance.mode.value),
+                ),
+            )
+        )
+        authoring_roles_by_path = authoring_provenance.role_by_path()
     imports = CatalogImportsFile.load(project.framework_root)
+    if authoring_roles_by_path:
+        for item in imports.imports:
+            for imported_file in item.files:
+                if imported_file.path in authoring_roles_by_path:
+                    raise AuthorityGraphError(
+                        "graph.promotion_authoring_provenance_conflict",
+                        "overridden promotion authoring path cannot remain "
+                        f"attributed to an inherited parent: {imported_file.path}",
+                    )
     imported = {(item.kind, item.name): item for item in imports.imports}
     entity_by_path: dict[str, str] = {}
     component_by_coordinate: dict[tuple[str, str], str] = {}
@@ -397,14 +461,44 @@ def project_authority_graph(
                 import_source = (
                     import_record.source.project_id if import_unchanged else None
                 )
-                inherited = baseline_match or import_source is not None
-                provenance = import_source or (
-                    identity_to_node[lineage.selected_parents[-1].uri].removeprefix(
-                        "repository:"
+                authoring_role = authoring_roles_by_path.get(relative)
+                framework_supplied = False
+                if authoring_role is not None:
+                    if import_record is not None:
+                        raise AuthorityGraphError(
+                            "graph.promotion_authoring_provenance_conflict",
+                            "overridden promotion authoring path cannot remain "
+                            f"attributed to an inherited parent: {relative}",
+                        )
+                    inherited = False
+                    if (
+                        current_identity == authoring_role.content_identity
+                        and authoring_supplier_provenance is not None
+                    ):
+                        provenance = authoring_supplier_provenance
+                        framework_supplied = True
+                    else:
+                        provenance = project_id
+                elif (
+                    authoring_provenance is not None
+                    and relative.startswith("skills/specification-to-source/")
+                    and import_record is None
+                ):
+                    inherited = False
+                    if baseline_match and authoring_supplier_provenance is not None:
+                        provenance = authoring_supplier_provenance
+                        framework_supplied = True
+                    else:
+                        provenance = project_id
+                else:
+                    inherited = baseline_match or import_source is not None
+                    provenance = import_source or (
+                        identity_to_node[lineage.selected_parents[-1].uri].removeprefix(
+                            "repository:"
+                        )
+                        if baseline_match and lineage.selected_parents
+                        else project_id
                     )
-                    if baseline_match and lineage.selected_parents
-                    else project_id
-                )
                 node_id = f"{kind}:{name}"
                 authoring = (
                     _component_authoring(path, project_root=project.root)
@@ -444,7 +538,9 @@ def project_authority_graph(
                         )
                     )
                 source_id = (
-                    f"repository:{import_source}"
+                    authoring_supplier_node_id
+                    if framework_supplied
+                    else f"repository:{import_source}"
                     if import_source is not None
                     else selected_parent
                     if inherited
@@ -489,6 +585,46 @@ def project_authority_graph(
                             "local content differs from imported identity",
                         )
                     )
+
+    if authoring_provenance is not None:
+        for role in authoring_provenance.roles:
+            if role.path in entity_by_path:
+                continue
+            role_file = project.root.joinpath(*PurePath(role.path).parts)
+            if not role_file.is_file() or role_file.is_symlink():
+                continue
+            current_identity = _identity(role_file)
+            role_kind = "workflow" if role.role == "workflow" else "routing"
+            role_label = role.path
+            role_node_id = f"{role_kind}:{role_label}"
+            matches_supplier = (
+                current_identity == role.content_identity
+                and authoring_supplier_provenance is not None
+                and authoring_supplier_node_id is not None
+            )
+            nodes.append(
+                AuthorityGraphNode(
+                    role_node_id,
+                    role_kind,
+                    role_label,
+                    project_id,
+                    authoring_supplier_provenance if matches_supplier else project_id,
+                    inherited=False,
+                    inheritable=True,
+                    properties=(
+                        ("path", role.path),
+                        ("identity", current_identity),
+                    ),
+                )
+            )
+            entity_by_path[role.path] = role_node_id
+            edges.append(
+                AuthorityGraphEdge(
+                    authoring_supplier_node_id if matches_supplier else project_node_id,
+                    role_node_id,
+                    "defines",
+                )
+            )
 
     candidate_by_origin: dict[tuple[str, str, str], str] = {}
     for decision in imports.decisions:

@@ -486,6 +486,15 @@
       ]
     },
     {
+      "file": "promotion-authoring.schema.json",
+      "root_id": "urn:literate-ai:schema:v1:promotion-authoring-contracts",
+      "public_ids": [
+        "literate-ai/promotion-authoring-plan@1",
+        "literate-ai/promotion-authoring-provenance@1",
+        "literate-ai/source-promotion-authoring-provenance@1"
+      ]
+    },
+    {
       "file": "rebuild-cache-v1.schema.json",
       "root_id": "urn:literate-ai:schema:v1:rebuild-source-cache-contracts",
       "public_ids": [
