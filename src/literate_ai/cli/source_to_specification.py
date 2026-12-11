@@ -4006,17 +4006,26 @@ def _spec_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
                 "qualification.source_mismatch",
                 "source baseline does not match the accepted source snapshot",
             )
+        authored_asset_bindings = getattr(
+            verified_promotion, "authored_asset_bindings", ()
+        )
+        authored_assets = getattr(locked_authority.root_authoring, "assets", ())
         try:
             validate_bound_component_assets(
-                verified_promotion.authored_asset_bindings,
+                authored_asset_bindings,
                 component_coordinate,
-                locked_authority.root_authoring.assets,
+                authored_assets,
             )
-            source_exclusion = promotion_service.assess_source_exclusion(
-                component_audit,
-                inventory,
-                authored_asset_bindings=verified_promotion.authored_asset_bindings,
-            )
+            if authored_asset_bindings:
+                source_exclusion = promotion_service.assess_source_exclusion(
+                    component_audit,
+                    inventory,
+                    authored_asset_bindings=authored_asset_bindings,
+                )
+            else:
+                source_exclusion = promotion_service.assess_source_exclusion(
+                    component_audit, inventory
+                )
         except SourceToSpecificationError as exc:
             raise CliFailure(exc.code, exc.message) from exc
         if not source_exclusion.source_excluded:
