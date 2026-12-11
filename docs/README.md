@@ -136,6 +136,7 @@ lists the per-project fields and their defaults.
 - [User-directed work loop](architecture/user-directed-work-loop.md)
 - [Project release protocol](architecture/project-releases.md)
 - [Skill architecture](architecture/skills.md)
+- [pstack vs. Literate AI comparison and release-cycle assessment](architecture/pstack-comparison-assessment.md)
 - [Superpowers skills assessment](architecture/superpowers-skills-assessment.md)
 - [Authoring and machine-record formats](architecture/authoring-and-record-formats.md)
 - [Mission specifications, hierarchy, and readable authoring](architecture/mission-specification-composition.md)
@@ -188,6 +189,7 @@ lists the per-project fields and their defaults.
 ## Migration and roadmap
 
 - [Active work resumption queue](roadmap/active-work.md)
+- [1.5.0 release-velocity, upstream pruning, and subtraction program](roadmap/1.5-velocity-and-pruning.md)
 - [Prefix-installed CLI self-update](roadmap/prefix-cli-self-update.md)
 - [Operator adoption program](roadmap/operator-adoption.md)
 - [0.9.0 executable-authority program](roadmap/0.9.0-executable-authority.md)
