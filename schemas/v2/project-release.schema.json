@@ -679,7 +679,129 @@
           "pattern": "^[^{}]*(?:\\{version\\}[^{}]*)?$",
           "minLength": 1,
           "maxLength": 256
+        },
+        "roadmap_goal_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/relative_path"
         }
+      }
+    },
+    "scope_override_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "approved_by", "approval_reference", "reason"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$"
+        },
+        "approved_by": {
+          "const": "user"
+        },
+        "approval_reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      }
+    },
+    "release_scope_freeze_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frozen_releases": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$"
+            }
+          }
+        },
+        "approved_overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/scope_override_record"
+            }
+          }
+        },
+        "enforce_on_existing_release_line": {
+          "type": "boolean"
+        },
+        "default_next_milestone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "release_train_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_blocking_goals": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "applies_to_releases_at_or_after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "scope_freeze": {
+          "$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/release_scope_freeze_policy"
+        },
+        "collateral_opt_in_releases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "parallel_release_lines": {
+          "type": "boolean"
+        },
+        "roadmap_goal_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/relative_path"
+        }
+      }
+    },
+    "release_train_plan_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parallel_release_lines",
+        "other_release_lines",
+        "version_mirror_isolated",
+        "pre_release_state_ready"
+      ],
+      "properties": {
+        "parallel_release_lines": {"type": "boolean"},
+        "other_release_lines": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^release/[0-9]+\\.[0-9]+\\.x$"
+          }
+        },
+        "version_mirror_isolated": {"type": "boolean"},
+        "pre_release_state_ready": {"type": "boolean"},
+        "active_blocking_goals": {"type": "integer", "minimum": 0},
+        "effective_blocking_goals": {"type": "integer", "minimum": 0},
+        "max_blocking_goals": {"type": ["integer", "null"], "minimum": 1},
+        "scope_frozen": {"type": "boolean"},
+        "default_next_milestone": {"type": ["string", "null"], "maxLength": 256}
       }
     },
     "collateral_policy": {
@@ -698,6 +820,11 @@
           "minItems": 1,
           "uniqueItems": true,
           "items": {"enum": ["initial", "minor", "major"]}
+        },
+        "opt_in_releases": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1, "maxLength": 128}
         },
         "artifacts": {
           "type": "object",
@@ -874,7 +1001,8 @@
         "default_branch": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"},
         "contributions": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/contributions_policy"},
         "collateral": {"type": "array", "items": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/collateral_policy"}},
-        "qualification": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/qualification_policy"}
+        "qualification": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/qualification_policy"},
+        "release_train": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/release_train_policy"}
       }
     },
     "release_plan": {
@@ -925,6 +1053,8 @@
         "provider": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/provider"},
         "contributions": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/contribution_summary"},
         "collateral": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/collateral_summary"},
+        "dry_run": {"type": "boolean"},
+        "release_train": {"$ref": "urn:literate-ai:schema:v2:project-release-contracts#/$defs/release_train_plan_summary"},
         "release_line": {
           "type": "object",
           "additionalProperties": false,

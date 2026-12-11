@@ -113,6 +113,7 @@ _REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _MAJOR_MINOR = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 _RELEASE_LINE = re.compile(r"^release/(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.x$")
 _RELEASE_ENGINEER = re.compile(r"^- `([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))`$")
+_GOAL_ID = re.compile(r"^[A-Z][A-Z0-9-]*-[0-9]+$")
 
 
 class ProjectReleaseError(RuntimeError):
@@ -206,6 +207,228 @@ class ReleaseContributionsPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class ScopeOverrideRecord:
+    """Explicit directing-user scope override for a frozen release train (ADR 0085)."""
+
+    goal_id: str
+    approved_by: str
+    approval_reference: str
+    reason: str
+
+    @classmethod
+    def from_dict(cls, value: object, *, path: str) -> ScopeOverrideRecord:
+        data = _mapping(value, path)
+        _keys(data, path, {"id", "approved_by", "approval_reference", "reason"})
+        goal_id = _string(data["id"], f"{path}.id")
+        if _GOAL_ID.fullmatch(goal_id) is None:
+            _fail(f"{path}.id", "must be a canonical roadmap goal ID")
+        approved_by = _string(data["approved_by"], f"{path}.approved_by")
+        if approved_by != "user":
+            _fail(
+                f"{path}.approved_by",
+                "scope overrides require directing-user approval ('user')",
+            )
+        approval_reference = _string(
+            data["approval_reference"], f"{path}.approval_reference"
+        )
+        reason = _string(data["reason"], f"{path}.reason")
+        return cls(goal_id, approved_by, approval_reference, reason)
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "id": self.goal_id,
+            "approved_by": self.approved_by,
+            "approval_reference": self.approval_reference,
+            "reason": self.reason,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseScopeFreezePolicy:
+    """Scope-freeze baseline and approved override records per release train."""
+
+    frozen_releases: dict[str, tuple[str, ...]]
+    approved_overrides: dict[str, tuple[ScopeOverrideRecord, ...]]
+    enforce_on_existing_release_line: bool = True
+    default_next_milestone: str | None = None
+
+    @classmethod
+    def from_dict(cls, value: object, *, path: str) -> ReleaseScopeFreezePolicy:
+        data = _mapping(value, path)
+        allowed_keys = {
+            "frozen_releases",
+            "approved_overrides",
+            "enforce_on_existing_release_line",
+            "default_next_milestone",
+        }
+        unknown = sorted(set(data) - allowed_keys)
+        if unknown:
+            _fail(path, f"unexpected fields: {', '.join(unknown)}")
+        frozen_raw = data.get("frozen_releases", {})
+        frozen_map = _mapping(frozen_raw, f"{path}.frozen_releases")
+        frozen_releases: dict[str, tuple[str, ...]] = {}
+        for release_key, goals_raw in sorted(frozen_map.items()):
+            goals = _strings(
+                goals_raw, f"{path}.frozen_releases.{release_key}", minimum=0
+            )
+            if len(set(goals)) != len(goals) or any(
+                _GOAL_ID.fullmatch(g) is None for g in goals
+            ):
+                _fail(
+                    f"{path}.frozen_releases.{release_key}",
+                    "must contain unique canonical roadmap goal IDs",
+                )
+            frozen_releases[release_key] = goals
+        overrides_raw = data.get("approved_overrides", {})
+        overrides_map = _mapping(overrides_raw, f"{path}.approved_overrides")
+        approved_overrides: dict[str, tuple[ScopeOverrideRecord, ...]] = {}
+        for release_key, entries_raw in sorted(overrides_map.items()):
+            if not isinstance(entries_raw, list):
+                _fail(
+                    f"{path}.approved_overrides.{release_key}",
+                    "must be an array of scope override records",
+                )
+            parsed_overrides = tuple(
+                ScopeOverrideRecord.from_dict(
+                    item, path=f"{path}.approved_overrides.{release_key}[{idx}]"
+                )
+                for idx, item in enumerate(entries_raw)
+            )
+            override_ids = [item.goal_id for item in parsed_overrides]
+            if len(set(override_ids)) != len(override_ids):
+                _fail(
+                    f"{path}.approved_overrides.{release_key}",
+                    "override goal IDs must be unique",
+                )
+            approved_overrides[release_key] = parsed_overrides
+        enforce = data.get("enforce_on_existing_release_line", True)
+        if not isinstance(enforce, bool):
+            _fail(f"{path}.enforce_on_existing_release_line", "must be boolean")
+        default_next_raw = data.get("default_next_milestone")
+        default_next = (
+            None
+            if default_next_raw is None
+            else _string(default_next_raw, f"{path}.default_next_milestone")
+        )
+        return cls(
+            frozen_releases=frozen_releases,
+            approved_overrides=approved_overrides,
+            enforce_on_existing_release_line=enforce,
+            default_next_milestone=default_next,
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        result: dict[str, object] = {
+            "frozen_releases": {
+                k: list(v) for k, v in sorted(self.frozen_releases.items())
+            },
+            "approved_overrides": {
+                k: [item.to_dict() for item in v]
+                for k, v in sorted(self.approved_overrides.items())
+            },
+            "enforce_on_existing_release_line": self.enforce_on_existing_release_line,
+        }
+        if self.default_next_milestone is not None:
+            result["default_next_milestone"] = self.default_next_milestone
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseTrainPolicy:
+    """Bounded release-train policy (ADR 0085): WIP caps, freeze, parallel lines."""
+
+    max_blocking_goals: int | None = None
+    applies_to_releases_at_or_after: str | None = None
+    scope_freeze: ReleaseScopeFreezePolicy | None = None
+    collateral_opt_in_releases: tuple[str, ...] = ()
+    parallel_release_lines: bool = True
+    roadmap_goal_manifest: str | None = None
+
+    @classmethod
+    def from_dict(cls, value: object, *, path: str) -> ReleaseTrainPolicy:
+        data = _mapping(value, path)
+        allowed_keys = {
+            "max_blocking_goals",
+            "applies_to_releases_at_or_after",
+            "scope_freeze",
+            "collateral_opt_in_releases",
+            "parallel_release_lines",
+            "roadmap_goal_manifest",
+        }
+        unknown = sorted(set(data) - allowed_keys)
+        if unknown:
+            _fail(path, f"unexpected fields: {', '.join(unknown)}")
+        max_blocking = data.get("max_blocking_goals")
+        if max_blocking is not None and (
+            type(max_blocking) is not int or not 1 <= max_blocking <= 1000
+        ):
+            _fail(
+                f"{path}.max_blocking_goals",
+                "must be an integer between 1 and 1000",
+            )
+        applies_floor_raw = data.get("applies_to_releases_at_or_after")
+        applies_floor = (
+            None
+            if applies_floor_raw is None
+            else _string(applies_floor_raw, f"{path}.applies_to_releases_at_or_after")
+        )
+        scope_freeze_raw = data.get("scope_freeze")
+        scope_freeze = (
+            None
+            if scope_freeze_raw is None
+            else ReleaseScopeFreezePolicy.from_dict(
+                scope_freeze_raw, path=f"{path}.scope_freeze"
+            )
+        )
+        opt_in_raw = data.get("collateral_opt_in_releases", ())
+        opt_in = (
+            ()
+            if opt_in_raw == ()
+            else _strings(opt_in_raw, f"{path}.collateral_opt_in_releases", minimum=0)
+        )
+        if len(set(opt_in)) != len(opt_in):
+            _fail(
+                f"{path}.collateral_opt_in_releases",
+                "opt-in release versions must be unique",
+            )
+        parallel = data.get("parallel_release_lines", True)
+        if not isinstance(parallel, bool):
+            _fail(f"{path}.parallel_release_lines", "must be boolean")
+        manifest_raw = data.get("roadmap_goal_manifest")
+        manifest = (
+            None
+            if manifest_raw is None
+            else _relative_path(manifest_raw, f"{path}.roadmap_goal_manifest")
+        )
+        return cls(
+            max_blocking_goals=max_blocking,
+            applies_to_releases_at_or_after=applies_floor,
+            scope_freeze=scope_freeze,
+            collateral_opt_in_releases=opt_in,
+            parallel_release_lines=parallel,
+            roadmap_goal_manifest=manifest,
+        )
+
+    def to_dict(self) -> dict[str, object]:
+        result: dict[str, object] = {
+            "parallel_release_lines": self.parallel_release_lines,
+        }
+        if self.max_blocking_goals is not None:
+            result["max_blocking_goals"] = self.max_blocking_goals
+        if self.applies_to_releases_at_or_after is not None:
+            result["applies_to_releases_at_or_after"] = (
+                self.applies_to_releases_at_or_after
+            )
+        if self.scope_freeze is not None:
+            result["scope_freeze"] = self.scope_freeze.to_dict()
+        if self.collateral_opt_in_releases:
+            result["collateral_opt_in_releases"] = list(self.collateral_opt_in_releases)
+        if self.roadmap_goal_manifest is not None:
+            result["roadmap_goal_manifest"] = self.roadmap_goal_manifest
+        return result
+
+
+@dataclass(frozen=True, slots=True)
 class ReleaseCollateralPolicy:
     name: str
     ecosystem: str
@@ -216,10 +439,12 @@ class ReleaseCollateralPolicy:
     publication_receipt_path: str
     presentation_resource_id: str
     narrative_resource_id: str
+    opt_in_releases: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, value: object, *, path: str) -> ReleaseCollateralPolicy:
         data = _mapping(value, path)
+        opt_in_raw = data.pop("opt_in_releases", None)
         _keys(
             data,
             path,
@@ -246,6 +471,14 @@ class ReleaseCollateralPolicy:
                 f"{path}.required_for",
                 "must contain unique initial, minor, or major release classes",
             )
+        opt_in_releases: tuple[str, ...] = ()
+        if opt_in_raw is not None:
+            opt_in_releases = _strings(opt_in_raw, f"{path}.opt_in_releases", minimum=0)
+            if len(set(opt_in_releases)) != len(opt_in_releases):
+                _fail(
+                    f"{path}.opt_in_releases",
+                    "opt-in release versions must be unique",
+                )
         artifacts = _mapping(data["artifacts"], f"{path}.artifacts")
         _keys(artifacts, f"{path}.artifacts", {"presentation", "narrative"})
         resources = _mapping(data["resources"], f"{path}.resources")
@@ -269,6 +502,7 @@ class ReleaseCollateralPolicy:
             _relative_path(data["publication_receipt"], f"{path}.publication_receipt"),
             resource_ids[0],
             resource_ids[1],
+            opt_in_releases,
         )
 
     def to_dict(self) -> dict[str, object]:
@@ -277,6 +511,11 @@ class ReleaseCollateralPolicy:
             "name": self.name,
             "ecosystem": self.ecosystem,
             "required_for": list(self.required_for),
+            **(
+                {"opt_in_releases": list(self.opt_in_releases)}
+                if self.opt_in_releases
+                else {}
+            ),
             "artifacts": {
                 "presentation": self.presentation_path,
                 "narrative": self.narrative_path,
@@ -314,6 +553,7 @@ class ReleasePolicy:
     authenticated_receipt: dict[str, Any] | None = None
     qualification: ReleaseQualificationPolicy | None = None
     readme_latest_release: ReadmeLatestReleasePolicy | None = None
+    release_train: ReleaseTrainPolicy | None = None
 
     @classmethod
     def from_dict(cls, value: object) -> ReleasePolicy:
@@ -338,6 +578,7 @@ class ReleasePolicy:
         # is required to cover them (see literate_ai.release_qualification).
         qualification_raw = data.pop("qualification", None)
         readme_raw = data.pop("readme_latest_release", None)
+        release_train_raw = data.pop("release_train", None)
         if authenticated_receipt is not None:
             from literate_ai.adapters.release_evidence import (
                 validate_release_evidence_policy,
@@ -561,6 +802,16 @@ class ReleasePolicy:
                 readme = ReadmeLatestReleasePolicy.from_dict(readme_raw)
             except (ValueError, TypeError) as exc:
                 _fail("release_policy.readme_latest_release", str(exc))
+        release_train = None
+        if release_train_raw is not None:
+            if schema != RELEASE_POLICY_SCHEMA:
+                _fail(
+                    "release_policy.release_train",
+                    "requires policy @2",
+                )
+            release_train = ReleaseTrainPolicy.from_dict(
+                release_train_raw, path="release_policy.release_train"
+            )
         return cls(
             schema,
             version_scheme,
@@ -584,6 +835,7 @@ class ReleasePolicy:
             authenticated_receipt,
             qualification,
             readme,
+            release_train,
         )
 
     @property
@@ -649,6 +901,11 @@ class ReleasePolicy:
             **(
                 {"collateral": [item.to_dict() for item in self.collateral]}
                 if self.collateral
+                else {}
+            ),
+            **(
+                {"release_train": self.release_train.to_dict()}
+                if self.release_train is not None
                 else {}
             ),
         }
@@ -1496,19 +1753,125 @@ def _resolve_release_line_plan(
     )
 
 
+def _major_minor_tuple(version: str, scheme: str) -> tuple[int, int]:
+    canonical = _canonical_version(version, scheme)
+    if scheme == "semver":
+        parsed = SemanticVersion.parse(canonical)
+        return parsed.major, parsed.minor
+    parsed = Version(canonical)
+    parts = (*parsed.release, 0, 0)
+    return int(parts[0]), int(parts[1])
+
+
+def _version_on_ref(root: Path, policy: ReleasePolicy, ref: str) -> str | None:
+    """Read the policy's version_authority at an arbitrary Git ref without checkout."""
+    binding = policy.version_authority
+    completed = _git(root, "show", f"{ref}:{binding.path}", check=False)
+    if completed.returncode != 0:
+        return None
+    text = completed.stdout
+    try:
+        if binding.format == "json-pointer":
+            document = json.loads(text)
+            value = _json_pointer_value(
+                document, binding.selectors[0], source=f"{ref}:{binding.path}"
+            )
+            return _canonical_version(str(value), policy.version_scheme)
+        if binding.format == "python-constant":
+            match = re.search(
+                rf"^{re.escape(binding.selectors[0])}\s*=\s*['\"]([^'\"]+)['\"]",
+                text,
+                re.MULTILINE,
+            )
+            if match is None:
+                return None
+            return _canonical_version(match.group(1), policy.version_scheme)
+        if binding.format == "quoted-constant":
+            match = re.search(
+                rf"^\s*{re.escape(binding.selectors[0])}\s*=\s*\"([^\"]+)\"",
+                text,
+                re.MULTILINE,
+            )
+            if match is None:
+                return None
+            return _canonical_version(match.group(1), policy.version_scheme)
+    except (ValueError, ProjectReleaseError):
+        return None
+    return None
+
+
+def _sibling_release_lines(
+    root: Path, policy: ReleasePolicy, *, current_branch: str
+) -> tuple[str, ...]:
+    """List other local or remote release/<M>.<m>.x branches without mutation."""
+    lines: set[str] = set()
+    for namespace, strip_prefix in (
+        ("refs/heads/release/", "refs/heads/"),
+        (f"refs/remotes/{policy.remote}/release/", f"refs/remotes/{policy.remote}/"),
+    ):
+        completed = _git(
+            root,
+            "for-each-ref",
+            "--format=%(refname)",
+            namespace,
+            check=False,
+        )
+        if completed.returncode != 0:
+            continue
+        for raw in completed.stdout.splitlines():
+            ref = raw.strip()
+            if not ref.startswith(strip_prefix):
+                continue
+            name = ref[len(strip_prefix) :]
+            if _RELEASE_LINE.fullmatch(name) and name != current_branch:
+                lines.add(name)
+    return tuple(sorted(lines))
+
+
+def _validate_parallel_release_line_isolation(
+    root: Path,
+    policy: ReleasePolicy,
+    *,
+    branch: str,
+    current: str,
+    next_version: str,
+) -> dict[str, object]:
+    """Verify release-line branches do not leak future-line version mirrors."""
+    match = _RELEASE_LINE.fullmatch(branch)
+    if match is not None:
+        line_mm = (int(match.group(1)), int(match.group(2)))
+        current_mm = _major_minor_tuple(current, policy.version_scheme)
+        if current_mm > line_mm:
+            raise ProjectReleaseError(
+                "release.version_mirror_contamination",
+                f"branch {branch!r} carries future version {current} outside "
+                f"release/{line_mm[0]}.{line_mm[1]}.x",
+            )
+    siblings = _sibling_release_lines(root, policy, current_branch=branch)
+    return {
+        "branch": branch,
+        "other_release_lines": list(siblings),
+        "version_mirror_isolated": True,
+    }
+
+
 def _require_stable_cut_contains_default_branch(
     root: Path,
     policy: ReleasePolicy,
     *,
     release_class: str,
     candidate_revision: str,
+    version: str | None = None,
 ) -> None:
     """Keep a first stable line cut from omitting current release-intent trunk work.
 
     Patch lines deliberately select bounded fixes and therefore need not contain
     unrelated newer default-branch work. A schema-v2 initial, major, or minor cut is
     different: while repository policy is in its pre-release state, the release line
-    must contain the live remote default branch at every release phase.
+    must contain the live remote default branch at every release phase — UNLESS
+    ``release_train.parallel_release_lines`` is enabled and the remote default
+    branch has already advanced to a strictly newer major.minor line (e.g. main
+    advanced to 1.5.0 while release/1.4.x converges 1.4.0).
     """
 
     if (
@@ -1538,6 +1901,16 @@ def _require_stable_cut_contains_default_branch(
             f"remote default branch {policy.default_branch!r} advanced to an "
             "unfetched revision; fetch it and re-plan",
         )
+    if (
+        policy.release_train is not None
+        and policy.release_train.parallel_release_lines
+        and version is not None
+    ):
+        default_version = _version_on_ref(root, policy, default_revision)
+        if default_version is not None and _major_minor_tuple(
+            default_version, policy.version_scheme
+        ) > _major_minor_tuple(version, policy.version_scheme):
+            return
     ancestor = _git(
         root,
         "merge-base",
@@ -1696,11 +2069,41 @@ def _next_version(
     return str(candidate)
 
 
+def _validate_standalone_release_train_goals(
+    root: Path,
+    policy: ReleasePolicy,
+    *,
+    version: str,
+) -> dict[str, object] | None:
+    """Validate release-train WIP cap and scope freeze when no forge sweep runs."""
+    train = policy.release_train
+    if train is None or train.roadmap_goal_manifest is None:
+        return None
+    from literate_ai.release_contributions import (
+        ReleaseContributionsError,
+        require_release_contributions_ready,
+        validate_release_roadmap_goals,
+    )
+
+    try:
+        roadmap_goals = validate_release_roadmap_goals(
+            root,
+            release=version,
+            manifest_path=train.roadmap_goal_manifest,
+            release_train=train.to_dict(),
+        )
+        require_release_contributions_ready({"roadmap_goals": roadmap_goals})
+    except ReleaseContributionsError as exc:
+        raise ProjectReleaseError(exc.code, exc.message) from exc
+    return roadmap_goals
+
+
 def create_release_plan(
     project: Path,
     *,
     transition: str,
     explicit_version: str | None,
+    dry_run: bool = False,
 ) -> dict[str, object]:
     root, policy = load_release_policy(project)
     _require_semver_release(policy)
@@ -1725,8 +2128,18 @@ def create_release_plan(
         explicit_version,
         scheme=policy.version_scheme,
     )
+    pre_release_state_ready = True
     if policy.schema == RELEASE_POLICY_SCHEMA:
-        _require_pre_release_target(root, policy, next_version)
+        if dry_run:
+            try:
+                _require_pre_release_target(root, policy, next_version)
+            except ProjectReleaseError as exc:
+                if exc.code == "release.state_mismatch":
+                    pre_release_state_ready = False
+                else:
+                    raise
+        else:
+            _require_pre_release_target(root, policy, next_version)
     released = _released_tag_versions(root, policy)
     canonical_next = _canonical_version(next_version, policy.version_scheme)
     if canonical_next in released:
@@ -1735,6 +2148,13 @@ def create_release_plan(
             f"release tag already exists: {policy.tag_prefix}{canonical_next}",
         )
     snapshot = _git_snapshot(root)
+    isolation = _validate_parallel_release_line_isolation(
+        root,
+        policy,
+        branch=str(snapshot["branch"]),
+        current=current,
+        next_version=next_version,
+    )
     release_class, stable_predecessor = _derived_release_class(
         next_version, released, scheme=policy.version_scheme
     )
@@ -1743,8 +2163,16 @@ def create_release_plan(
         policy,
         release_class=release_class,
         candidate_revision=str(snapshot["head"]),
+        version=next_version,
     )
     contributions = _release_contribution_summary(root, policy, version=next_version)
+    standalone_goals = (
+        None
+        if contributions is not None
+        else _validate_standalone_release_train_goals(
+            root, policy, version=next_version
+        )
+    )
     collateral = _required_release_collateral(
         root,
         policy,
@@ -1792,8 +2220,43 @@ def create_release_plan(
         ),
         "collateral": collateral,
     }
+    if dry_run:
+        result["dry_run"] = True
     if contributions is not None:
         result["contributions"] = contributions
+    if policy.release_train is not None or dry_run:
+        train_goals_meta = None
+        if isinstance(contributions, dict) and isinstance(
+            contributions.get("roadmap_goals"), dict
+        ):
+            train_goals_meta = contributions["roadmap_goals"].get("release_train")
+        elif isinstance(standalone_goals, dict):
+            train_goals_meta = standalone_goals.get("release_train")
+        result["release_train"] = {
+            "parallel_release_lines": (
+                policy.release_train.parallel_release_lines
+                if policy.release_train is not None
+                else False
+            ),
+            "other_release_lines": isolation["other_release_lines"],
+            "version_mirror_isolated": isolation["version_mirror_isolated"],
+            "pre_release_state_ready": pre_release_state_ready,
+            **(
+                {
+                    "active_blocking_goals": train_goals_meta["active_blocking_goals"],
+                    "effective_blocking_goals": train_goals_meta[
+                        "effective_blocking_goals"
+                    ],
+                    "max_blocking_goals": train_goals_meta["max_blocking_goals"],
+                    "scope_frozen": train_goals_meta["scope_frozen"],
+                    "default_next_milestone": train_goals_meta[
+                        "default_next_milestone"
+                    ],
+                }
+                if isinstance(train_goals_meta, dict)
+                else {}
+            ),
+        }
     if release_line is not None:
         result["release_line"] = release_line
     placement = _release_placement_identity(root, policy)
@@ -1888,6 +2351,9 @@ def _release_contribution_summary(
             remote=policy.remote,
             default_branch=policy.default_branch or "main",
             roadmap_goal_manifest=configured.roadmap_goal_manifest,
+            release_train=(
+                None if policy.release_train is None else policy.release_train.to_dict()
+            ),
         )
         require_release_contributions_ready(result)
     except ReleaseContributionsError as exc:
@@ -1928,7 +2394,15 @@ def _required_release_collateral(
 ) -> list[dict[str, object]]:
     summaries: list[dict[str, object]] = []
     for deliverable in policy.collateral:
-        if release_class not in deliverable.required_for:
+        is_required = (
+            release_class in deliverable.required_for
+            or version in deliverable.opt_in_releases
+            or (
+                policy.release_train is not None
+                and version in policy.release_train.collateral_opt_in_releases
+            )
+        )
+        if not is_required:
             continue
         report_path = _binding_path(root, deliverable.verification_report_path)
         report = _read_json(
@@ -2058,8 +2532,11 @@ def _revalidate_release_closure(
             policy,
             release_class=release_class,
             candidate_revision=revision,
+            version=version or None,
         )
     contributions = _release_contribution_summary(root, policy, version=version)
+    if contributions is None:
+        _validate_standalone_release_train_goals(root, policy, version=version)
     collateral = _required_release_collateral(
         root,
         policy,
@@ -2613,6 +3090,11 @@ def prepare_release(
     break_glass_reason: str | None = None,
 ) -> dict[str, object]:
     plan = _load_record(plan_path, RELEASE_PLAN_SCHEMA)
+    if plan.get("dry_run") is True:
+        raise ProjectReleaseError(
+            "release.plan_dry_run_forbidden",
+            "cannot prepare a dry-run release plan; generate a live plan first",
+        )
     root, policy = load_release_policy(project)
     _require_release_placement(root, policy, plan)
     _require_semver_release(policy)
@@ -4060,6 +4542,11 @@ def _check_release(
     break_glass_reason: str | None = None,
 ) -> dict[str, object]:
     plan = _load_record(plan_path, RELEASE_PLAN_SCHEMA)
+    if plan.get("dry_run") is True:
+        raise ProjectReleaseError(
+            "release.plan_dry_run_forbidden",
+            "cannot check a dry-run release plan; generate a live plan first",
+        )
     root, policy = load_release_policy(project)
     _require_release_placement(root, policy, plan)
     _require_semver_release(policy)
