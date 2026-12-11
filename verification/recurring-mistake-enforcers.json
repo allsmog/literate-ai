@@ -1,0 +1,292 @@
+{
+  "all_proven": true,
+  "enforcer_hierarchy": [
+    "architecture",
+    "types_lint_ci",
+    "behavior_test",
+    "prose_last"
+  ],
+  "head_commit": "013a47acb46d2166b3ca1713ec033187a29e50f5",
+  "proof_identity": "sha256:eecabac5a6d29d4b26faf3b61de83cfb21b65d19a909c0120de0e0cbada1c16b",
+  "proofs": [
+    {
+      "class_id": "schema-public-id-unregistered",
+      "enforcer_level": "types_lint_ci",
+      "enforcer_symbol": "literate_ai.recurring_mistake_correction:check_schema_public_id_index",
+      "head_check": {
+        "enforcer_id": "schema-public-id-unregistered",
+        "finding_count": 0,
+        "findings": [],
+        "passed": true,
+        "target": "013a47acb46d2166b3ca1713ec033187a29e50f5"
+      },
+      "historical_fix_commits": [
+        "64b2dfa006623e06774a220b785271ccf8690c42",
+        "5eee157f0b89dcd254890c4fbcd6d4107f893512"
+      ],
+      "pre_fix_checks": [
+        {
+          "commit": "1cbeebbe2535f6866f1e250427f9f61280837ea4",
+          "failed_as_expected": true,
+          "finding_count": 1,
+          "findings": [
+            {
+              "enforcer_id": "schema-public-id-unregistered",
+              "message": "nested schema $id 'urn:literate-ai:schema:v2:tested-pin-binding' is missing from schemas/v2/index.json public_ids",
+              "path": "schemas/v2/testing.schema.json"
+            }
+          ],
+          "spec": "64b2dfa006623e06774a220b785271ccf8690c42~1"
+        },
+        {
+          "commit": "e456f4a10402a8718c718df0671519fecb384269",
+          "failed_as_expected": true,
+          "finding_count": 2,
+          "findings": [
+            {
+              "enforcer_id": "schema-public-id-unregistered",
+              "message": "nested schema $id 'urn:literate-ai:schema:v1:retained-allocation-inspection-request' is missing from schemas/v2/index.json public_ids",
+              "path": "schemas/v2/worker-provisioning.schema.json"
+            },
+            {
+              "enforcer_id": "schema-public-id-unregistered",
+              "message": "nested schema $id 'urn:literate-ai:schema:v1:retained-allocation-inspection-response' is missing from schemas/v2/index.json public_ids",
+              "path": "schemas/v2/worker-provisioning.schema.json"
+            }
+          ],
+          "spec": "5eee157f0b89dcd254890c4fbcd6d4107f893512~1"
+        }
+      ],
+      "proven": true,
+      "working_tree_check": {
+        "enforcer_id": "schema-public-id-unregistered",
+        "finding_count": 0,
+        "findings": [],
+        "passed": true,
+        "target": "working-tree"
+      }
+    },
+    {
+      "class_id": "agent-skill-template-drift",
+      "enforcer_level": "types_lint_ci",
+      "enforcer_symbol": "literate_ai.recurring_mistake_correction:check_agent_skill_template_parity",
+      "head_check": {
+        "enforcer_id": "agent-skill-template-drift",
+        "finding_count": 0,
+        "findings": [],
+        "passed": true,
+        "target": "013a47acb46d2166b3ca1713ec033187a29e50f5"
+      },
+      "historical_fix_commits": [
+        "fc98330bdfdb66374556e836a10167defb5401ad",
+        "868d2272b21eb9f4ad2a30d1441567e3c7148b87"
+      ],
+      "pre_fix_checks": [
+        {
+          "commit": "0325c8d1b94578c324414ba7d6ae7ebe7535b63e",
+          "failed_as_expected": true,
+          "finding_count": 4,
+          "findings": [
+            {
+              "enforcer_id": "agent-skill-template-drift",
+              "message": "skills/agent/SKILL.md diverges from src/literate_ai/project_template/skills/agent/SKILL.md",
+              "path": "skills/agent/SKILL.md"
+            },
+            {
+              "enforcer_id": "agent-skill-template-drift",
+              "message": "skills/agent/ci-test-plan/SKILL.md diverges from src/literate_ai/project_template/skills/agent/ci-test-plan/SKILL.md",
+              "path": "skills/agent/ci-test-plan/SKILL.md"
+            },
+            {
+              "enforcer_id": "agent-skill-template-drift",
+              "message": "skills/agent/release-project/SKILL.md diverges from src/literate_ai/project_template/skills/agent/release-project/SKILL.md",
+              "path": "skills/agent/release-project/SKILL.md"
+            },
+            {
+              "enforcer_id": "agent-skill-template-drift",
+              "message": "skills/agent/release-project/ci-status/SKILL.md diverges from src/literate_ai/project_template/skills/agent/release-project/ci-status/SKILL.md",
+              "path": "skills/agent/release-project/ci-status/SKILL.md"
+            }
+          ],
+          "spec": "fc98330bdfdb66374556e836a10167defb5401ad~1"
+        },
+        {
+          "commit": "eeafd8a1598c160fc493c871bfd0ac504fe01a4a",
+          "failed_as_expected": true,
+          "finding_count": 1,
+          "findings": [
+            {
+              "enforcer_id": "agent-skill-template-drift",
+              "message": "skills/agent/release-project/SKILL.md diverges from src/literate_ai/project_template/skills/agent/release-project/SKILL.md",
+              "path": "skills/agent/release-project/SKILL.md"
+            }
+          ],
+          "spec": "868d2272b21eb9f4ad2a30d1441567e3c7148b87~1"
+        }
+      ],
+      "proven": true,
+      "working_tree_check": {
+        "enforcer_id": "agent-skill-template-drift",
+        "finding_count": 0,
+        "findings": [],
+        "passed": true,
+        "target": "working-tree"
+      }
+    },
+    {
+      "class_id": "roadmap-goal-heading-and-anchor-drift",
+      "enforcer_level": "types_lint_ci",
+      "enforcer_symbol": "literate_ai.recurring_mistake_correction:check_roadmap_goal_heading_and_anchors",
+      "head_check": {
+        "enforcer_id": "roadmap-goal-heading-and-anchor-drift",
+        "finding_count": 0,
+        "findings": [],
+        "passed": true,
+        "target": "013a47acb46d2166b3ca1713ec033187a29e50f5"
+      },
+      "historical_fix_commits": [
+        "64f648c494fd48e33163744a31a15806e5f771ef",
+        "a003e46c6e4a97d13460c5defa8863a37157e4b1"
+      ],
+      "pre_fix_checks": [
+        {
+          "commit": "78b4ad5f029e48196b50d2b5815223eed6f4ab96",
+          "failed_as_expected": true,
+          "finding_count": 1,
+          "findings": [
+            {
+              "enforcer_id": "roadmap-goal-heading-and-anchor-drift",
+              "message": "Owning queue item anchor active-work.md#test-cache-001-complete-dependency-bound-qualification-reuse does not match any heading or explicit anchor",
+              "path": "docs/roadmap/pinned-test-dispatch.md"
+            }
+          ],
+          "spec": "64f648c494fd48e33163744a31a15806e5f771ef~1"
+        },
+        {
+          "commit": "ccbdbe8eb20cb213599f8db6caf0d29ca2bddcb6",
+          "failed_as_expected": true,
+          "finding_count": 1,
+          "findings": [
+            {
+              "enforcer_id": "roadmap-goal-heading-and-anchor-drift",
+              "message": "release goal TEST-CACHE-001 uses non-canonical heading marker [~]; expected [ ] or [x]",
+              "path": "docs/roadmap/active-work.md"
+            }
+          ],
+          "spec": "a003e46c6e4a97d13460c5defa8863a37157e4b1~1"
+        }
+      ],
+      "proven": true,
+      "working_tree_check": {
+        "enforcer_id": "roadmap-goal-heading-and-anchor-drift",
+        "finding_count": 0,
+        "findings": [],
+        "passed": true,
+        "target": "working-tree"
+      }
+    },
+    {
+      "class_id": "runtime-source-test-import-leak",
+      "enforcer_level": "types_lint_ci",
+      "enforcer_symbol": "literate_ai.recurring_mistake_correction:check_runtime_source_test_imports",
+      "head_check": {
+        "enforcer_id": "runtime-source-test-import-leak",
+        "finding_count": 0,
+        "findings": [],
+        "passed": true,
+        "target": "013a47acb46d2166b3ca1713ec033187a29e50f5"
+      },
+      "historical_fix_commits": [
+        "9f2d948e93e95fc34dbdf77e64a0037d4f139432"
+      ],
+      "pre_fix_checks": [
+        {
+          "commit": "99cc88356247253490bc4ffd1c170807fc69a2ce",
+          "failed_as_expected": true,
+          "finding_count": 1,
+          "findings": [
+            {
+              "enforcer_id": "runtime-source-test-import-leak",
+              "message": "runtime source imports from forbidden test package '_pytest.junitxml'",
+              "path": "src/literate_ai/application/receipt_evidence_junit.py:132"
+            }
+          ],
+          "spec": "9f2d948e93e95fc34dbdf77e64a0037d4f139432~1"
+        }
+      ],
+      "proven": true,
+      "working_tree_check": {
+        "enforcer_id": "runtime-source-test-import-leak",
+        "finding_count": 0,
+        "findings": [],
+        "passed": true,
+        "target": "working-tree"
+      }
+    }
+  ],
+  "rule_to_enforcer_table": [
+    {
+      "class_id": "schema-public-id-unregistered",
+      "enforcer_level": "types_lint_ci",
+      "enforcer_rank": 2,
+      "enforcer_symbol": "literate_ai.recurring_mistake_correction:check_schema_public_id_index",
+      "higher_level_infeasible_reason": null,
+      "historical_fix_commits": [
+        "64b2dfa006623e06774a220b785271ccf8690c42",
+        "5eee157f0b89dcd254890c4fbcd6d4107f893512"
+      ],
+      "pre_fix_proof_commits": [
+        "64b2dfa006623e06774a220b785271ccf8690c42~1",
+        "5eee157f0b89dcd254890c4fbcd6d4107f893512~1"
+      ],
+      "rule": "Every schemas/v2/*.schema.json file and nested $id declaration must be registered in schemas/v2/index.json"
+    },
+    {
+      "class_id": "agent-skill-template-drift",
+      "enforcer_level": "types_lint_ci",
+      "enforcer_rank": 2,
+      "enforcer_symbol": "literate_ai.recurring_mistake_correction:check_agent_skill_template_parity",
+      "higher_level_infeasible_reason": null,
+      "historical_fix_commits": [
+        "fc98330bdfdb66374556e836a10167defb5401ad",
+        "868d2272b21eb9f4ad2a30d1441567e3c7148b87"
+      ],
+      "pre_fix_proof_commits": [
+        "fc98330bdfdb66374556e836a10167defb5401ad~1",
+        "868d2272b21eb9f4ad2a30d1441567e3c7148b87~1"
+      ],
+      "rule": "Every shared skills/agent/**/SKILL.md must stay byte-identical to its src/literate_ai/project_template/skills/agent/ copy outside the explicit divergence allowlist"
+    },
+    {
+      "class_id": "roadmap-goal-heading-and-anchor-drift",
+      "enforcer_level": "types_lint_ci",
+      "enforcer_rank": 2,
+      "enforcer_symbol": "literate_ai.recurring_mistake_correction:check_roadmap_goal_heading_and_anchors",
+      "higher_level_infeasible_reason": null,
+      "historical_fix_commits": [
+        "64f648c494fd48e33163744a31a15806e5f771ef",
+        "a003e46c6e4a97d13460c5defa8863a37157e4b1"
+      ],
+      "pre_fix_proof_commits": [
+        "64f648c494fd48e33163744a31a15806e5f771ef~1",
+        "a003e46c6e4a97d13460c5defa8863a37157e4b1~1"
+      ],
+      "rule": "Every release-goal heading in docs/roadmap/active-work.md must use [ ] or [x] and every Owning queue item anchor in docs/roadmap/*.md must resolve to an active-work.md heading or explicit anchor"
+    },
+    {
+      "class_id": "runtime-source-test-import-leak",
+      "enforcer_level": "types_lint_ci",
+      "enforcer_rank": 2,
+      "enforcer_symbol": "literate_ai.recurring_mistake_correction:check_runtime_source_test_imports",
+      "higher_level_infeasible_reason": null,
+      "historical_fix_commits": [
+        "9f2d948e93e95fc34dbdf77e64a0037d4f139432"
+      ],
+      "pre_fix_proof_commits": [
+        "9f2d948e93e95fc34dbdf77e64a0037d4f139432~1"
+      ],
+      "rule": "Runtime modules under src/literate_ai/ must never import pytest, _pytest, or tests.*"
+    }
+  ],
+  "schema": "literate-ai/recurring-mistake-historical-proof@1"
+}

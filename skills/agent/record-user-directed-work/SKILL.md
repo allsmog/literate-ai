@@ -71,13 +71,10 @@ after its title, give it this visible lifecycle header:
 - **Completion / archival evidence:** pending while AREA-NNN remains open
 ```
 
-Use only `active`, `partial`, `deferred`, `completed`, or `historical`. The owner must
-link to an existing checkbox or named program heading in `active-work.md`; do not invent
-a detached plan. `partial` means landed evidence and unfinished acceptance, while
-`deferred` must name the prerequisite that makes it ineligible. A `completed` plan must
-link its terminal evidence. Move substantial closed programs to
-`docs/history/roadmap/`, retain their original owner link, mark them `historical`, and
-link archival evidence. Do not use the roadmap directory as an undifferentiated archive.
+`litai project validate` and `litai skills check-enforcers` enforce allowed status
+values, owning-queue heading anchors, and archival evidence links structurally. Move
+closed programs to `docs/history/roadmap/` marked `historical` with their original
+owner link.
 
 Diagnostic inspection may precede recording when it is necessary to understand the
 request. Do not edit source, specifications, Flavors, skills, or project configuration
@@ -156,5 +153,7 @@ item in the same turn and label why ordering was exceptional.
 
 When execution reveals a reusable lesson, update the narrowest owning specification,
 Flavor, or skill and add that authority change to the same work item. One-off candidate
-mistakes belong in run evidence. A repeated framework-process defect belongs in this
-skill or the framework workflow, with its own evidence gate.
+mistakes belong in run evidence. For repeated framework-process defects (`>= 2`
+occurrences), follow `skills/agent/correct-recurring-mistakes/SKILL.md` to encode an
+executable structural check (`architecture -> types_lint_ci -> behavior_test -> prose_last`)
+rather than adding prose reminders.

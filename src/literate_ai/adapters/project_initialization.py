@@ -1617,6 +1617,9 @@ _TEMPLATE_FILES = {
     "skills/agent/record-user-directed-work/SKILL.md": (
         "skills/agent/record-user-directed-work/SKILL.md"
     ),
+    "skills/agent/correct-recurring-mistakes/SKILL.md": (
+        "skills/agent/correct-recurring-mistakes/SKILL.md"
+    ),
     "skills/agent/configure-test-workers/SKILL.md": (
         "skills/agent/configure-test-workers/SKILL.md"
     ),

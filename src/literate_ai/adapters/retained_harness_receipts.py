@@ -748,46 +748,33 @@ def _stage_plan(inventory: dict[str, object]) -> list[dict[str, str]]:
 
 
 def retained_wrapper_path(project: LoadedProject) -> Path:
-    """Select the placed wrapper when the root copy has been retired.
+    """Resolve the provenance-checked retained harness wrapper coordinate.
 
-    A root wrapper remains the legacy and mixed-unmigrated coordinate. Identical
-    copies are not ambiguous. Differing root and contained copies refuse.
+    Mixed-root projects keep the root wrapper unless paired initialization
+    records authorize the placed ``litai/`` wrapper without an old-root shadow.
     """
 
-    root_wrapper = project.root / _WRAPPER_PATH
-    framework_wrapper = project.context.framework_path(_WRAPPER_PATH)
-    if root_wrapper.is_symlink() or (
-        framework_wrapper != root_wrapper and framework_wrapper.is_symlink()
-    ):
+    from .retained_scaffold_coordinates import retained_scaffold_path
+
+    try:
+        wrapper = retained_scaffold_path(project.root, _WRAPPER_PATH)
+    except (ProjectError, ValueError) as exc:
+        message = str(exc)
+        if "shadows" in message or "partial or conflicting" in message:
+            raise RetainedHarnessReceiptError(
+                "retained_receipt.wrapper_ambiguous",
+                message,
+            ) from exc
+        raise RetainedHarnessReceiptError(
+            "retained_receipt.wrapper_invalid",
+            message,
+        ) from exc
+    if wrapper.is_symlink() or not wrapper.is_file():
         _error(
             "retained_receipt.wrapper_invalid",
-            "retained harness wrapper must be a regular file",
+            "retained harness wrapper is unavailable",
         )
-    root_present = root_wrapper.is_file()
-    framework_present = (
-        framework_wrapper != root_wrapper and framework_wrapper.is_file()
-    )
-    if root_present and framework_present:
-        try:
-            if root_wrapper.read_bytes() != framework_wrapper.read_bytes():
-                _error(
-                    "retained_receipt.wrapper_ambiguous",
-                    "root and contained retained wrappers disagree",
-                )
-        except OSError:
-            _error(
-                "retained_receipt.wrapper_invalid",
-                "retained harness wrapper is unavailable",
-            )
-        return root_wrapper
-    if root_present:
-        return root_wrapper
-    if framework_present:
-        return framework_wrapper
-    _error(
-        "retained_receipt.wrapper_invalid",
-        "retained harness wrapper is unavailable",
-    )
+    return wrapper
 
 
 def _load_retained_documents(
@@ -1012,7 +999,7 @@ def _current_wrapper_lock_identity(
     assert isinstance(lift_shift, dict)
     try:
         component = resolve_legacy_layout(project.root, lift_shift).wrapper_root
-    except RetainedLayoutError:
+    except (RetainedLayoutError, ProjectError, ValueError):
         _error(
             "retained_receipt.wrapper_component_missing",
             "retained execution requires its recorded direct wrapper Component",

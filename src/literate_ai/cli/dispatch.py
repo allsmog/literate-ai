@@ -308,6 +308,18 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             from .skills import skills_evaluate_from_args
 
             return skills_evaluate_from_args(args), 0
+        if args.skills_command == "ablate":
+            from .skills import skills_ablate_from_args
+
+            return skills_ablate_from_args(args), 0
+        if args.skills_command == "mine-mistakes":
+            from .skills import skills_mine_mistakes_from_args
+
+            return skills_mine_mistakes_from_args(args), 0
+        if args.skills_command == "check-enforcers":
+            from .skills import skills_check_enforcers_from_args
+
+            return skills_check_enforcers_from_args(args)
     if args.command == "prompt":
         if args.prompt_command == "translate":
             from .prompt import prompt_translate_from_args
@@ -1443,6 +1455,71 @@ def _parser() -> JsonArgumentParser:
         default=None,
         help="minimum overlap score for a correct pick to count as confidently, not "
         "fragilely, grounded",
+    )
+    skills_ablate = skills_commands.add_parser(
+        "ablate",
+        help=(
+            "run the blinded 3-arm skill prose ablation evaluation harness and emit "
+            "a reproducible scorecard"
+        ),
+    )
+    skills_ablate.add_argument("--project", default=".")
+    skills_ablate.add_argument(
+        "--replicates",
+        type=int,
+        default=3,
+        help="number of blinded replicates per (task, arm) pair",
+    )
+    skills_ablate.add_argument(
+        "--seed",
+        default="self-eval-001",
+        help="deterministic blinding seed for anonymized workspace identities",
+    )
+    skills_ablate.add_argument(
+        "--output",
+        default=None,
+        help="optional path to write the JSON scorecard artifact",
+    )
+    skills_ablate.add_argument(
+        "--baseline-ref",
+        default=None,
+        help="optional Git revision used to compute before/after skill byte deltas",
+    )
+    skills_mine = skills_commands.add_parser(
+        "mine-mistakes",
+        help=(
+            "cluster recurring git-history fix/revert/review mistake classes "
+            "(>=2 occurrences) and suggest highest-level structural enforcers"
+        ),
+    )
+    skills_mine.add_argument("--project", default=".")
+    skills_mine.add_argument("--revision", default="HEAD")
+    skills_mine.add_argument("--max-commits", type=int, default=1200)
+    skills_mine.add_argument("--min-occurrences", type=int, default=2)
+    skills_enforcers = skills_commands.add_parser(
+        "check-enforcers",
+        help=(
+            "run recurring-mistake structural checks on the current tree or prove "
+            "each enforcer fails on its historical pre-fix commits"
+        ),
+    )
+    skills_enforcers.add_argument("--project", default=".")
+    skills_enforcers.add_argument(
+        "--prove-history",
+        action="store_true",
+        help="verify every registered enforcer fails on its pre-fix commit(s) and "
+        "passes on HEAD",
+    )
+    skills_enforcers.add_argument(
+        "--enforcer",
+        action="append",
+        default=None,
+        help="restrict execution to one or more named enforcer IDs",
+    )
+    skills_enforcers.add_argument(
+        "--output",
+        default=None,
+        help="optional path to write the JSON enforcer or proof report",
     )
 
     prompt = commands.add_parser(

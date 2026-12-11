@@ -49,12 +49,26 @@
       "tests/conformance/support/durable_split_service.py",
       "tests/conformance/support/runtime_oracles.py",
       "tests/conformance/support/sample_runner.py",
+      "tests/conformance/support/sample_runner_cli.py",
+      "tests/conformance/support/sample_runner_compiler.py",
+      "tests/conformance/support/sample_runner_contracts.py",
+      "tests/conformance/support/sample_runner_diagnostics.py",
+      "tests/conformance/support/sample_runner_execution.py",
+      "tests/conformance/support/sample_runner_flavors.py",
+      "tests/conformance/support/sample_runner_host_e2e.py",
+      "tests/conformance/support/sample_runner_orchestration.py",
+      "tests/conformance/support/sample_runner_planning.py",
+      "tests/conformance/support/sample_runner_receipts.py",
+      "tests/conformance/support/sample_runner_scenarios_core.py",
+      "tests/conformance/support/sample_runner_scenarios_matrix.py",
+      "tests/conformance/support/sample_runner_standard.py",
+      "tests/conformance/support/sample_runner_variants.py",
       "tests/conformance/support/standard_service_stack.py"
     ],
     "implementation_identity": {
       "schema": "urn:literate-ai:schema:v1:content-identity",
       "algorithm": "sha256",
-      "digest": "a9348fde1da9bf2ef704fc54c60ee6a5c2d74a73f3a7906979e366284dd99d1c"
+      "digest": "5d2089e7dd42ea7a6f7d322148645953a3b09e4e33710ad47c6935a805a5dc80"
     },
     "argv": [
       "{python}",
@@ -134,7 +148,7 @@
     "runner_identity": {
       "schema": "urn:literate-ai:schema:v1:content-identity",
       "algorithm": "sha256",
-      "digest": "92101e6790dd79cf686937a8e79d15696090eb5d6d489d312ada462e0976be18"
+      "digest": "d7066a31637857dcf1b8c234b42bc34bcf877b2984a0b2d25234d9eb980c7c54"
     },
     "required_evidence_kinds": [
       "acceptance-result",

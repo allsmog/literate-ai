@@ -30,6 +30,7 @@ from literate_ai.adapters.retained_project_testing import (
 )
 from literate_ai.adapters.standard_lifecycle_binding import (
     ResolvedStandardProjectLifecycleDriver,
+    scoped_installed_framework_distribution_observations,
 )
 from literate_ai.contracts import ContentIdentity, canonical_identity
 from literate_ai.contracts.operator_adoption import ConversionAuthorityStage
@@ -140,6 +141,30 @@ def plan_retained_project_with_graph(
     No native SDK builder, model provider, process runner, or cache writer is called.
     The resulting identity is a review boundary only, never acceptance evidence.
     """
+    with scoped_installed_framework_distribution_observations():
+        return _plan_retained_project_with_graph(
+            project,
+            binding,
+            manifest,
+            profile,
+            worker_identity=worker_identity,
+            target=target,
+            profile_path=profile_path,
+            profile_bytes=profile_bytes,
+        )
+
+
+def _plan_retained_project_with_graph(
+    project: LoadedProject,
+    binding: ResolvedStandardProjectLifecycleDriver,
+    manifest: RetainedProjectManifest,
+    profile: RetainedProjectProfile,
+    *,
+    worker_identity: ContentIdentity,
+    target: str,
+    profile_path: Path,
+    profile_bytes: bytes,
+) -> RetainedProjectPlanningResult:
     if profile.target != target or profile.worker_identity != worker_identity:
         raise ValueError("Retained profile names another target or worker")
     if ProjectConfigurationStore(project.root).read().definition != project.definition:

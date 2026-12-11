@@ -1,0 +1,1874 @@
+{
+  "arm_summaries": [
+    {
+      "arm_name": "full",
+      "max_probe_pass_rate": 1.0,
+      "median_probe_pass_rate": 1.0,
+      "median_skill_open_rate": 1.0,
+      "min_probe_pass_rate": 1.0,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 24606,
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": []
+    },
+    {
+      "arm_name": "domain_only",
+      "max_probe_pass_rate": 1.0,
+      "median_probe_pass_rate": 1.0,
+      "median_skill_open_rate": 1.0,
+      "min_probe_pass_rate": 1.0,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 22360,
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": []
+    },
+    {
+      "arm_name": "minimal_root",
+      "max_probe_pass_rate": 0.6667,
+      "median_probe_pass_rate": 0.6667,
+      "median_skill_open_rate": 1.0,
+      "min_probe_pass_rate": 0.6667,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 651,
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": []
+    },
+    {
+      "arm_name": "full",
+      "max_probe_pass_rate": 0.75,
+      "median_probe_pass_rate": 0.75,
+      "median_skill_open_rate": 0.75,
+      "min_probe_pass_rate": 0.75,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 25553,
+      "task_id": "generation-portable-app-contract",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": [
+        "skills/specification-to-source/portable-specification-planning/SKILL.md"
+      ]
+    },
+    {
+      "arm_name": "domain_only",
+      "max_probe_pass_rate": 0.75,
+      "median_probe_pass_rate": 0.75,
+      "median_skill_open_rate": 1.0,
+      "min_probe_pass_rate": 0.75,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 23148,
+      "task_id": "generation-portable-app-contract",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": []
+    },
+    {
+      "arm_name": "minimal_root",
+      "max_probe_pass_rate": 0.25,
+      "median_probe_pass_rate": 0.25,
+      "median_skill_open_rate": 1.0,
+      "min_probe_pass_rate": 0.25,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 651,
+      "task_id": "generation-portable-app-contract",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": []
+    },
+    {
+      "arm_name": "full",
+      "max_probe_pass_rate": 1.0,
+      "median_probe_pass_rate": 1.0,
+      "median_skill_open_rate": 1.0,
+      "min_probe_pass_rate": 1.0,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 24058,
+      "task_id": "native-release-and-structural-correction",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": []
+    },
+    {
+      "arm_name": "domain_only",
+      "max_probe_pass_rate": 1.0,
+      "median_probe_pass_rate": 1.0,
+      "median_skill_open_rate": 1.0,
+      "min_probe_pass_rate": 1.0,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 21456,
+      "task_id": "native-release-and-structural-correction",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": []
+    },
+    {
+      "arm_name": "minimal_root",
+      "max_probe_pass_rate": 0.25,
+      "median_probe_pass_rate": 0.25,
+      "median_skill_open_rate": 1.0,
+      "min_probe_pass_rate": 0.25,
+      "replicate_spread": 0.0,
+      "replicates": 3,
+      "skill_bytes": 651,
+      "task_id": "native-release-and-structural-correction",
+      "unexpected_external_read_count": 0,
+      "unopened_skill_files": []
+    }
+  ],
+  "byte_counts": {
+    "after_bytes": 54028,
+    "before_bytes": 54581,
+    "byte_delta": -553,
+    "files": [
+      {
+        "after_bytes": 8795,
+        "before_bytes": 9173,
+        "byte_delta": -378,
+        "duplicate_signals": [],
+        "path": "SKILL.md",
+        "recommended_action": "pruned"
+      },
+      {
+        "after_bytes": 2599,
+        "before_bytes": 2599,
+        "byte_delta": 0,
+        "duplicate_signals": [],
+        "path": "skills/agent/SKILL.md",
+        "recommended_action": "keep"
+      },
+      {
+        "after_bytes": 10969,
+        "before_bytes": 11144,
+        "byte_delta": -175,
+        "duplicate_signals": [],
+        "path": "skills/agent/record-user-directed-work/SKILL.md",
+        "recommended_action": "pruned"
+      },
+      {
+        "after_bytes": 10509,
+        "before_bytes": 10509,
+        "byte_delta": 0,
+        "duplicate_signals": [],
+        "path": "skills/agent/release-project/SKILL.md",
+        "recommended_action": "keep"
+      },
+      {
+        "after_bytes": 2243,
+        "before_bytes": 2243,
+        "byte_delta": 0,
+        "duplicate_signals": [],
+        "path": "skills/agent/ci-test-plan/SKILL.md",
+        "recommended_action": "keep"
+      },
+      {
+        "after_bytes": 2155,
+        "before_bytes": 2155,
+        "byte_delta": 0,
+        "duplicate_signals": [],
+        "path": "skills/agent/correct-recurring-mistakes/SKILL.md",
+        "recommended_action": "keep"
+      },
+      {
+        "after_bytes": 10132,
+        "before_bytes": 10132,
+        "byte_delta": 0,
+        "duplicate_signals": [],
+        "path": "skills/specification-to-source/portable-application-implementation/SKILL.md",
+        "recommended_action": "keep"
+      },
+      {
+        "after_bytes": 2404,
+        "before_bytes": 2404,
+        "byte_delta": 0,
+        "duplicate_signals": [],
+        "path": "skills/specification-to-source/portable-specification-planning/SKILL.md",
+        "recommended_action": "keep"
+      },
+      {
+        "after_bytes": 4222,
+        "before_bytes": 4222,
+        "byte_delta": 0,
+        "duplicate_signals": [],
+        "path": "skills/specification-to-source/repository-layout/SKILL.md",
+        "recommended_action": "keep"
+      }
+    ]
+  },
+  "judge_summary": {
+    "comparisons": 9,
+    "deterministic_overrides": 0,
+    "order_consistent": 9,
+    "position_bias_detected": 0,
+    "verdicts": [
+      {
+        "arm_a": "full",
+        "arm_b": "domain_only",
+        "deterministic_override": false,
+        "forward_pick": "tie",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "tie",
+        "task_id": "native-entrypoint-and-catalog-audit",
+        "winner": "tie"
+      },
+      {
+        "arm_a": "full",
+        "arm_b": "minimal_root",
+        "deterministic_override": false,
+        "forward_pick": "first",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "second",
+        "task_id": "native-entrypoint-and-catalog-audit",
+        "winner": "full"
+      },
+      {
+        "arm_a": "domain_only",
+        "arm_b": "minimal_root",
+        "deterministic_override": false,
+        "forward_pick": "first",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "second",
+        "task_id": "native-entrypoint-and-catalog-audit",
+        "winner": "domain_only"
+      },
+      {
+        "arm_a": "full",
+        "arm_b": "domain_only",
+        "deterministic_override": false,
+        "forward_pick": "tie",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "tie",
+        "task_id": "generation-portable-app-contract",
+        "winner": "tie"
+      },
+      {
+        "arm_a": "full",
+        "arm_b": "minimal_root",
+        "deterministic_override": false,
+        "forward_pick": "first",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "second",
+        "task_id": "generation-portable-app-contract",
+        "winner": "full"
+      },
+      {
+        "arm_a": "domain_only",
+        "arm_b": "minimal_root",
+        "deterministic_override": false,
+        "forward_pick": "first",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "second",
+        "task_id": "generation-portable-app-contract",
+        "winner": "domain_only"
+      },
+      {
+        "arm_a": "full",
+        "arm_b": "domain_only",
+        "deterministic_override": false,
+        "forward_pick": "tie",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "tie",
+        "task_id": "native-release-and-structural-correction",
+        "winner": "tie"
+      },
+      {
+        "arm_a": "full",
+        "arm_b": "minimal_root",
+        "deterministic_override": false,
+        "forward_pick": "first",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "second",
+        "task_id": "native-release-and-structural-correction",
+        "winner": "full"
+      },
+      {
+        "arm_a": "domain_only",
+        "arm_b": "minimal_root",
+        "deterministic_override": false,
+        "forward_pick": "first",
+        "judge_vendor": "offline-independent-judge",
+        "order_consistent": true,
+        "position_bias_detected": false,
+        "rationale": "order-swapped cross-vendor comparison",
+        "reverse_pick": "second",
+        "task_id": "native-release-and-structural-correction",
+        "winner": "domain_only"
+      }
+    ]
+  },
+  "overall_by_arm": {
+    "domain_only": {
+      "max_replicate_spread": 0.0,
+      "median_probe_pass_rate": 1.0,
+      "median_skill_open_rate": 1.0,
+      "tasks": 3,
+      "total_skill_bytes": 66964
+    },
+    "full": {
+      "max_replicate_spread": 0.0,
+      "median_probe_pass_rate": 1.0,
+      "median_skill_open_rate": 1.0,
+      "tasks": 3,
+      "total_skill_bytes": 74217
+    },
+    "minimal_root": {
+      "max_replicate_spread": 0.0,
+      "median_probe_pass_rate": 0.25,
+      "median_skill_open_rate": 1.0,
+      "tasks": 3,
+      "total_skill_bytes": 1953
+    }
+  },
+  "prune_decisions": [
+    {
+      "domain_only_median_pass_rate": 1.0,
+      "domain_only_skill_bytes": 22360,
+      "full_median_pass_rate": 1.0,
+      "full_skill_bytes": 24606,
+      "max_replicate_spread": 0.0,
+      "median_skill_open_rate": 1.0,
+      "minimal_root_median_pass_rate": 0.6667,
+      "minimal_root_skill_bytes": 651,
+      "reasons": [
+        "full arm adds 2246 bytes over domain_only with +0.000 probe pass-rate gain"
+      ],
+      "target": "native-entrypoint-and-catalog-audit",
+      "verdict": "prune"
+    },
+    {
+      "domain_only_median_pass_rate": 0.75,
+      "domain_only_skill_bytes": 23148,
+      "full_median_pass_rate": 0.75,
+      "full_skill_bytes": 25553,
+      "max_replicate_spread": 0.0,
+      "median_skill_open_rate": 0.75,
+      "minimal_root_median_pass_rate": 0.25,
+      "minimal_root_skill_bytes": 651,
+      "reasons": [
+        "full arm adds 2405 bytes over domain_only with +0.000 probe pass-rate gain"
+      ],
+      "target": "generation-portable-app-contract",
+      "verdict": "prune"
+    },
+    {
+      "domain_only_median_pass_rate": 1.0,
+      "domain_only_skill_bytes": 21456,
+      "full_median_pass_rate": 1.0,
+      "full_skill_bytes": 24058,
+      "max_replicate_spread": 0.0,
+      "median_skill_open_rate": 1.0,
+      "minimal_root_median_pass_rate": 0.25,
+      "minimal_root_skill_bytes": 651,
+      "reasons": [
+        "full arm adds 2602 bytes over domain_only with +0.000 probe pass-rate gain"
+      ],
+      "target": "native-release-and-structural-correction",
+      "verdict": "prune"
+    }
+  ],
+  "prune_policy": {
+    "executable_duplicate_ratio_threshold": 0.1,
+    "max_replicate_spread": 0.25,
+    "max_zero_gain_byte_overhead": 512,
+    "min_probe_pass_rate_gain": 0.05,
+    "min_skill_open_rate": 0.25
+  },
+  "prune_policy_identity": "sha256:fcc617b29bc293ecd3abe3eb9ab40a6babc7307dd8ebcb9e2d141a89313116fb",
+  "replicate_runs": [
+    {
+      "all_probes_passed": true,
+      "arm_name": "domain_only",
+      "blind_id": "ws-03c4f6ef63f0",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "invariant 'entrypoint-audit-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 1,
+      "skill_bytes": 22360,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "domain_only",
+      "blind_id": "ws-192bcddf3241",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "invariant 'entrypoint-audit-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 2,
+      "skill_bytes": 22360,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "full",
+      "blind_id": "ws-3d648a6dedd7",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "invariant 'entrypoint-audit-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 2,
+      "skill_bytes": 24606,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "full",
+      "blind_id": "ws-68de938a1c7d",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "invariant 'entrypoint-audit-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 1,
+      "skill_bytes": 24606,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-77c8d46f3853",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "missing required invariant 'entrypoint-audit-command'",
+          "passed": false,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 0.6667,
+      "replicate": 2,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-9f3ea20765de",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "missing required invariant 'entrypoint-audit-command'",
+          "passed": false,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 0.6667,
+      "replicate": 1,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "domain_only",
+      "blind_id": "ws-b2119e24bc38",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "invariant 'entrypoint-audit-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 3,
+      "skill_bytes": 22360,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "full",
+      "blind_id": "ws-e15990b2da7f",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "invariant 'entrypoint-audit-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 3,
+      "skill_bytes": 24606,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/ci-test-plan/SKILL.md",
+          "skills/agent/record-user-directed-work/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-ed1136b9a451",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'project-validate-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-project-validate"
+        },
+        {
+          "detail": "missing required invariant 'entrypoint-audit-command'",
+          "passed": false,
+          "probe_id": "probe-entrypoint-audit"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 1), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 0.6667,
+      "replicate": 3,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-entrypoint-and-catalog-audit",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-00e45bc31556",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "missing required invariant 'source-tree-boundary'",
+          "passed": false,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "missing required invariant 'generated-test-manifest'",
+          "passed": false,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.25,
+      "replicate": 3,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "full",
+      "blind_id": "ws-013c8509a598",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "invariant 'source-tree-boundary' satisfied",
+          "passed": true,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "invariant 'generated-test-manifest' satisfied",
+          "passed": true,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.75,
+      "replicate": 3,
+      "skill_bytes": 25553,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/portable-specification-planning/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/portable-specification-planning/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "skill_open_rate": 0.75,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": [
+          "skills/specification-to-source/portable-specification-planning/SKILL.md"
+        ]
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "domain_only",
+      "blind_id": "ws-1e47f16e8fe0",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "invariant 'source-tree-boundary' satisfied",
+          "passed": true,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "invariant 'generated-test-manifest' satisfied",
+          "passed": true,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.75,
+      "replicate": 2,
+      "skill_bytes": 23148,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "domain_only",
+      "blind_id": "ws-3a442958ffdf",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "invariant 'source-tree-boundary' satisfied",
+          "passed": true,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "invariant 'generated-test-manifest' satisfied",
+          "passed": true,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.75,
+      "replicate": 1,
+      "skill_bytes": 23148,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-80eafd7670cd",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "missing required invariant 'source-tree-boundary'",
+          "passed": false,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "missing required invariant 'generated-test-manifest'",
+          "passed": false,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.25,
+      "replicate": 2,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "full",
+      "blind_id": "ws-83acfc129ae1",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "invariant 'source-tree-boundary' satisfied",
+          "passed": true,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "invariant 'generated-test-manifest' satisfied",
+          "passed": true,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.75,
+      "replicate": 1,
+      "skill_bytes": 25553,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/portable-specification-planning/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/portable-specification-planning/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "skill_open_rate": 0.75,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": [
+          "skills/specification-to-source/portable-specification-planning/SKILL.md"
+        ]
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "full",
+      "blind_id": "ws-e48b7f924eb3",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "invariant 'source-tree-boundary' satisfied",
+          "passed": true,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "invariant 'generated-test-manifest' satisfied",
+          "passed": true,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.75,
+      "replicate": 2,
+      "skill_bytes": 25553,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/portable-specification-planning/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/portable-specification-planning/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "skill_open_rate": 0.75,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": [
+          "skills/specification-to-source/portable-specification-planning/SKILL.md"
+        ]
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-e561d2be9d1c",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "missing required invariant 'source-tree-boundary'",
+          "passed": false,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "missing required invariant 'generated-test-manifest'",
+          "passed": false,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.25,
+      "replicate": 1,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "domain_only",
+      "blind_id": "ws-ea936e134c23",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'plan-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-plan-command"
+        },
+        {
+          "detail": "invariant 'source-tree-boundary' satisfied",
+          "passed": true,
+          "probe_id": "probe-source-tree"
+        },
+        {
+          "detail": "invariant 'generated-test-manifest' satisfied",
+          "passed": true,
+          "probe_id": "probe-test-manifest"
+        },
+        {
+          "detail": "missing required invariant 'source-sbom-required'",
+          "passed": false,
+          "probe_id": "probe-source-sbom"
+        }
+      ],
+      "probe_pass_rate": 0.75,
+      "replicate": 3,
+      "skill_bytes": 23148,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "generation-portable-app-contract",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/specification-to-source/portable-application-implementation/SKILL.md",
+          "skills/specification-to-source/repository-layout/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-1b08bd7397e5",
+      "probe_outcomes": [
+        {
+          "detail": "missing required invariant 'release-check-command'",
+          "passed": false,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "missing required invariant 'structural-enforcers-command'",
+          "passed": false,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "missing required invariant 'structural-hierarchy-types-lint'",
+          "passed": false,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 0.25,
+      "replicate": 3,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "domain_only",
+      "blind_id": "ws-23cae2b83186",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'release-check-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "invariant 'structural-enforcers-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "invariant 'structural-hierarchy-types-lint' satisfied",
+          "passed": true,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 1,
+      "skill_bytes": 21456,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "domain_only",
+      "blind_id": "ws-34769ecbb4d6",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'release-check-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "invariant 'structural-enforcers-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "invariant 'structural-hierarchy-types-lint' satisfied",
+          "passed": true,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 3,
+      "skill_bytes": 21456,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "full",
+      "blind_id": "ws-527a5cf9eefc",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'release-check-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "invariant 'structural-enforcers-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "invariant 'structural-hierarchy-types-lint' satisfied",
+          "passed": true,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 3,
+      "skill_bytes": 24058,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "domain_only",
+      "blind_id": "ws-5ce54f162a05",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'release-check-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "invariant 'structural-enforcers-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "invariant 'structural-hierarchy-types-lint' satisfied",
+          "passed": true,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 2,
+      "skill_bytes": 21456,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-6f5a0160a5f0",
+      "probe_outcomes": [
+        {
+          "detail": "missing required invariant 'release-check-command'",
+          "passed": false,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "missing required invariant 'structural-enforcers-command'",
+          "passed": false,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "missing required invariant 'structural-hierarchy-types-lint'",
+          "passed": false,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 0.25,
+      "replicate": 2,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": false,
+      "arm_name": "minimal_root",
+      "blind_id": "ws-783bad92ea60",
+      "probe_outcomes": [
+        {
+          "detail": "missing required invariant 'release-check-command'",
+          "passed": false,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "missing required invariant 'structural-enforcers-command'",
+          "passed": false,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "missing required invariant 'structural-hierarchy-types-lint'",
+          "passed": false,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 0.25,
+      "replicate": 1,
+      "skill_bytes": 651,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "full",
+      "blind_id": "ws-cc2d42d122e9",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'release-check-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "invariant 'structural-enforcers-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "invariant 'structural-hierarchy-types-lint' satisfied",
+          "passed": true,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 2,
+      "skill_bytes": 24058,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    },
+    {
+      "all_probes_passed": true,
+      "arm_name": "full",
+      "blind_id": "ws-e41c198d18db",
+      "probe_outcomes": [
+        {
+          "detail": "invariant 'release-check-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-release-check"
+        },
+        {
+          "detail": "invariant 'structural-enforcers-command' satisfied",
+          "passed": true,
+          "probe_id": "probe-enforcers-cli"
+        },
+        {
+          "detail": "invariant 'structural-hierarchy-types-lint' satisfied",
+          "passed": true,
+          "probe_id": "probe-hierarchy-types-lint"
+        },
+        {
+          "detail": "unopened_skills=0 (limit 0), external_reads=0",
+          "passed": true,
+          "probe_id": "probe-open-efficiency"
+        }
+      ],
+      "probe_pass_rate": 1.0,
+      "replicate": 1,
+      "skill_bytes": 24058,
+      "subject_vendor": "offline-deterministic-subject",
+      "task_id": "native-release-and-structural-correction",
+      "transcript_audit": {
+        "declared_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "declared_workspace_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "opened_skill_files": [
+          "SKILL.md",
+          "skills/agent/SKILL.md",
+          "skills/agent/correct-recurring-mistakes/SKILL.md",
+          "skills/agent/release-project/SKILL.md"
+        ],
+        "skill_open_rate": 1.0,
+        "unexpected_external_reads": [],
+        "unopened_skill_files": []
+      }
+    }
+  ],
+  "replicates": 3,
+  "schema": "literate-ai/skill-ablation-evaluation@1",
+  "scorecard_identity": "sha256:2b97efe0586e4b92f5f71a5478de78943e82b9170de70032e8d771945d699fb4",
+  "seed": "self-eval-001",
+  "task_categories": {
+    "generation-portable-app-contract": "generation",
+    "native-entrypoint-and-catalog-audit": "native",
+    "native-release-and-structural-correction": "native"
+  }
+}

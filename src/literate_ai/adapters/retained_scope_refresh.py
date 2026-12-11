@@ -97,6 +97,10 @@ def _safe_path(root: Path, relative: str) -> Path:
 
 
 def _metadata_coordinate(root: Path, relative: str) -> str:
+    if relative == "litai.harness.mk":
+        from .retained_scaffold_coordinates import retained_scaffold_coordinate
+
+        return retained_scaffold_coordinate(root, relative)
     if not relative.startswith(".literate/"):
         return relative
     return (

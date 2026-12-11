@@ -42,6 +42,7 @@ class AgentSkillCatalogTemplateParityTests(unittest.TestCase):
             Path("ci-test-plan") / "shard" / "SKILL.md",
             Path("ci-test-plan") / "impact" / "SKILL.md",
             Path("render-html-observability") / "SKILL.md",
+            Path("correct-recurring-mistakes") / "SKILL.md",
         )
         for relative in relatives:
             with self.subTest(relative=relative.as_posix()):

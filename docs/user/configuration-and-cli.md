@@ -204,6 +204,9 @@ litai perf chart
 litai profile
 litai cache publish
 litai skills evaluate
+litai skills ablate
+litai skills mine-mistakes
+litai skills check-enforcers
 litai prompt translate
 litai version check
 litai help

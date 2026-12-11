@@ -368,21 +368,28 @@ class NativeSdkConsumerInputs:
         ]
         if not services:
             raise ValueError("SDK execution requires selected consumer inputs")
+        from literate_ai.adapters.retained_project_sdk_runtime import (
+            scoped_retained_sdk_observations,
+        )
+
         evidence = []
-        for service, binding in services:
-            # Source-build verification also guards temporary captured-source files.
-            # Those are gone after completion. Consumer custody was rechecked above;
-            # read the same live host revocations without reviving source workspaces.
-            current = service.revocations()
-            if not isinstance(current, AuthorizationRevocationSet):
-                raise AuthorizationError("security.live_revocation_verifier_invalid")
-            current.require_build_valid(authorization, request, now=now)
-            evidence.append(
-                {
-                    "input_identity": binding.identity.to_dict(),
-                    "state": current.to_dict(),
-                }
-            )
+        with scoped_retained_sdk_observations():
+            for service, binding in services:
+                # Source-build verification also guards temporary captured-source
+                # files. Those are gone after completion; consumer custody was
+                # rechecked above, so read live revocations without reviving them.
+                current = service.revocations()
+                if not isinstance(current, AuthorizationRevocationSet):
+                    raise AuthorizationError(
+                        "security.live_revocation_verifier_invalid"
+                    )
+                current.require_build_valid(authorization, request, now=now)
+                evidence.append(
+                    {
+                        "input_identity": binding.identity.to_dict(),
+                        "state": current.to_dict(),
+                    }
+                )
         return tuple(evidence)
 
     def execution_revocation_sources(self, revision: ContentIdentity):
