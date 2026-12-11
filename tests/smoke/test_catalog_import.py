@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -10,14 +11,17 @@ from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 from unittest.mock import Mock, patch
 
+import literate_ai.adapters.catalog_import as catalog_import
 from literate_ai.adapters.catalog_import import (
     CatalogImportError,
     _catalog_item_files,
     _open_source,
+    _provenance_bytes,
     catalog_copy,
 )
 from literate_ai.cli import main
 from literate_ai.contracts.catalog_imports import CatalogImportsFile, TransitiveAncestor
+from literate_ai.projects import ProjectConfigurationStore
 
 
 def make_project(directory: Path, project_id: str, *, with_origin: bool = True) -> Path:
@@ -407,6 +411,109 @@ class ContainedCatalogProvenanceTests(unittest.TestCase):
         )
         self.assertTrue(placed.source.ref.endswith("@" + commit))
         self.assertEqual(result["copied"][0]["name"], "app-relative")
+
+    def test_contained_provenance_read_uses_windows_handle_identity(self) -> None:
+        selected_dir = self._place()
+        origin = selected_dir / "initialization-origin.json"
+        expected = origin.read_bytes()
+        snapshot = ProjectConfigurationStore(self.source).read()
+
+        raw_stat = origin.lstat()
+        windows_fstat_fields = list(raw_stat)
+        windows_fstat_fields[stat.ST_DEV] = raw_stat.st_dev + 1
+        windows_fstat_fields[stat.ST_INO] = 0
+        windows_fstat_fields[stat.ST_MODE] = stat.S_IFREG | 0o666
+        windows_opened = os.stat_result(
+            windows_fstat_fields,
+            {
+                "st_mtime_ns": raw_stat.st_mtime_ns,
+                "st_ctime_ns": raw_stat.st_ctime_ns + 1_000_000_000,
+            },
+        )
+        windows_modified = os.stat_result(
+            windows_fstat_fields,
+            {
+                "st_mtime_ns": raw_stat.st_mtime_ns + 1_000_000_000,
+                "st_ctime_ns": raw_stat.st_ctime_ns + 1_000_000_000,
+            },
+        )
+
+        real_fstat = os.fstat
+
+        def _window_fstat(responses: list[os.stat_result]):
+            pending = iter(responses)
+
+            def _wrapped(descriptor: int) -> os.stat_result:
+                actual = real_fstat(descriptor)
+                if not stat.S_ISREG(actual.st_mode):
+                    return actual
+                return next(pending)
+
+            return _wrapped
+
+        with (
+            patch.object(catalog_import, "_is_windows", return_value=True),
+            patch.object(
+                catalog_import, "_windows_identity_matches", return_value=True
+            ) as identity_matches,
+            patch.object(
+                catalog_import.os,
+                "fstat",
+                side_effect=_window_fstat([windows_opened, windows_opened]),
+            ),
+        ):
+            self.assertEqual(
+                _provenance_bytes(snapshot, ".literate/initialization-origin.json"),
+                expected,
+            )
+        self.assertEqual(identity_matches.call_count, 2)
+
+        with (
+            patch.object(catalog_import, "_is_windows", return_value=True),
+            patch.object(
+                catalog_import, "_windows_identity_matches", return_value=False
+            ),
+            patch.object(
+                catalog_import.os,
+                "fstat",
+                side_effect=_window_fstat([windows_opened]),
+            ),
+            self.assertRaises(CatalogImportError) as raised,
+        ):
+            _provenance_bytes(snapshot, ".literate/initialization-origin.json")
+        self.assertEqual(raised.exception.code, "catalog.provenance_invalid")
+
+        with (
+            patch.object(catalog_import, "_is_windows", return_value=True),
+            patch.object(
+                catalog_import,
+                "_windows_identity_matches",
+                side_effect=[True, False],
+            ),
+            patch.object(
+                catalog_import.os,
+                "fstat",
+                side_effect=_window_fstat([windows_opened, windows_opened]),
+            ),
+            self.assertRaises(CatalogImportError) as raised,
+        ):
+            _provenance_bytes(snapshot, ".literate/initialization-origin.json")
+        self.assertEqual(raised.exception.code, "catalog.provenance_invalid")
+
+        with (
+            patch.object(catalog_import, "_is_windows", return_value=True),
+            patch.object(
+                catalog_import, "_windows_identity_matches", return_value=True
+            ),
+            patch.object(
+                catalog_import.os,
+                "fstat",
+                side_effect=_window_fstat([windows_opened, windows_modified]),
+            ),
+            self.assertRaises(CatalogImportError) as raised,
+        ):
+            _provenance_bytes(snapshot, ".literate/initialization-origin.json")
+        self.assertEqual(raised.exception.code, "catalog.provenance_invalid")
 
 
 class GitCatalogSourceTests(unittest.TestCase):

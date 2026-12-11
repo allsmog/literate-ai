@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from literate_ai._cache_lock import _is_windows, _windows_identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
     path_is_link_or_reparse,
@@ -395,6 +396,24 @@ def _file_stamp(metadata: os.stat_result) -> tuple[int, ...]:
     )
 
 
+def _provenance_file_matches(
+    selected: Path,
+    path_metadata: os.stat_result,
+    descriptor: int,
+    descriptor_metadata: os.stat_result,
+) -> bool:
+    if (
+        stat_is_link_or_reparse(path_metadata)
+        or not stat.S_ISREG(path_metadata.st_mode)
+        or not stat.S_ISREG(descriptor_metadata.st_mode)
+        or descriptor_metadata.st_size != path_metadata.st_size
+    ):
+        return False
+    if _is_windows():
+        return _windows_identity_matches(selected, descriptor)
+    return _file_stamp(descriptor_metadata) == _file_stamp(path_metadata)
+
+
 def _provenance_bytes(
     project: ProjectConfigurationSnapshot, relative: str
 ) -> bytes | None:
@@ -422,14 +441,21 @@ def _provenance_bytes(
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         with os.fdopen(os.open(selected, flags), "rb") as stream:
-            if _file_stamp(os.fstat(stream.fileno())) != _file_stamp(before):
+            descriptor = stream.fileno()
+            opened = os.fstat(descriptor)
+            if not _provenance_file_matches(selected, before, descriptor, opened):
                 raise ValueError("catalog metadata changed before reading")
             content = stream.read(_MAX_PROVENANCE_BYTES + 1)
-        require_safe_directory(selected.parent)
-        if len(content) != before.st_size or _file_stamp(
-            selected.lstat()
-        ) != _file_stamp(before):
-            raise ValueError("catalog metadata changed during reading")
+            require_safe_directory(selected.parent)
+            after = selected.lstat()
+            final = os.fstat(descriptor)
+            if (
+                len(content) != before.st_size
+                or _file_stamp(after) != _file_stamp(before)
+                or _file_stamp(final) != _file_stamp(opened)
+                or not _provenance_file_matches(selected, after, descriptor, final)
+            ):
+                raise ValueError("catalog metadata changed during reading")
         return content
     except CatalogImportError:
         raise
