@@ -533,6 +533,24 @@
       },
       {
         "id": "CARGO-LEXICAL-PERF-001"
+      },
+      {
+        "id": "VELOCITY-001"
+      },
+      {
+        "id": "TIER-QUAL-001"
+      },
+      {
+        "id": "RELEASE-SCOPE-001"
+      },
+      {
+        "id": "EARLY-PRUNE-001"
+      },
+      {
+        "id": "SELF-EVAL-001"
+      },
+      {
+        "id": "SUBTRACT-HYGIENE-001"
       }
     ]
   }

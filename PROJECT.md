@@ -137,6 +137,18 @@ project pins, custom instructions and local-tooling exclusions. Forty-one
 focused bootstrap, agent-entrypoint, inventory and update controls pass locally;
 complete installed and integrated acceptance remain open in the active queue.
 
+VELOCITY-001 ([1.5.0 execution plan](docs/roadmap/1.5-velocity-and-pruning.md) and
+[pstack comparison assessment](docs/architecture/pstack-comparison-assessment.md))
+records the next-release (**1.5.0**) improvement program under Goals 1–5 without
+blocking 1.4.0 convergence. It targets the four empirically proven drivers of
+lengthening release cycles: tiered on-demand language/OS qualification
+(`TIER-QUAL-001`), release-train scope bounds and patch-id evidence reuse
+(`RELEASE-SCOPE-001`), upstream pruning, executable-repro adversarial review and
+2-strike premise checks (`EARLY-PRUNE-001`), blinded skill ablation and structural
+mistake correction (`SELF-EVAL-001`), and roadmap/monolith/custody subtraction
+(`SUBTRACT-HYGIENE-001`). Work may begin in parallel on a dedicated 1.5 branch while
+1.4.0 converges to publication.
+
 RELEASE-GATE-VALUE-001 ([#538](https://github.com/jordanhubbard/literate-ai/issues/538))
 audits framework-owned release gates under Goals 1, 4 and 6. The
 [complete inventory](docs/development/release-gates.md) removes redundant and
