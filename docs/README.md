@@ -186,6 +186,7 @@ lists the per-project fields and their defaults.
 - [Qualified native child revision](decisions/0066-qualified-native-child-revision.md)
 - [Proposed tiered on-demand language and OS qualification](decisions/0084-tiered-on-demand-qualification.md)
 - [Proposed bounded release trains and patch-id reuse](decisions/0085-bounded-release-trains-and-patch-id-reuse.md)
+- [Accepted reviewed immutable source assets through promotion](decisions/0086-reviewed-source-assets.md)
 - [Source trust and build-security plan](security/source-trust-and-build-policy.md)
 
 ## Migration and roadmap
