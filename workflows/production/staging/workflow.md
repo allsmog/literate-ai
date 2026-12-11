@@ -35,8 +35,13 @@ Pair it with `routing/production/staging/routing.json`.
 ## Stage: review
 
 Review the exact implementation plan for completeness against the specification and
-selected Flavor recipe before source generation.
+selected Flavor recipe before source generation. Verify syntax, dependency/SBOM
+closure, and entrypoint ABI contracts up front; if two candidate rejections share one
+observable root-cause class, halt blind retries and surface the structured
+premise-challenge diagnostic before regenerating.
 
 ## Stage: generate
 
-Generate the complete source tree for the exact approved plan and recipe.
+Generate the complete source tree for the exact approved plan and recipe, ensuring
+every file passes pre-build static/contract pruning (syntax, import/SBOM closure, and
+entrypoint signatures) before native build execution.
