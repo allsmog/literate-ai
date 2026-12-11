@@ -1147,6 +1147,131 @@ def project_layout_from_args(args) -> dict[str, Any]:
 
     try:
         project = Path(args.project)
+        if args.layout_command in {"renew", "finalize"}:
+            framework_scope = bool(getattr(args, "place_framework_authority", False))
+            catalog_scope = bool(getattr(args, "place_imported_catalogs", False))
+            if framework_scope == catalog_scope or any(
+                getattr(args, name, False)
+                for name in (
+                    "rewrite_reference",
+                    "place_forward_skills",
+                    "place_release_policy",
+                )
+            ):
+                raise ProjectLayoutPlanError(
+                    "framework_scope_conflict",
+                    "select exactly one original Component placement scope",
+                )
+            if (
+                framework_scope
+                and getattr(args, "successor_plan_identity", None) is not None
+            ):
+                raise ProjectLayoutPlanError(
+                    "framework_scope_conflict",
+                    "successor identity belongs to the catalog Component scope",
+                )
+            if args.layout_command == "finalize":
+                from .layout_component_commands import finalize_layout_from_args
+
+                return finalize_layout_from_args(args)
+            if catalog_scope:
+                from .layout_component_commands import renew_catalog_from_args
+
+                return renew_catalog_from_args(args)
+        if getattr(args, "place_framework_authority", False):
+            if getattr(args, "successor_plan_identity", None) is not None:
+                raise ProjectLayoutPlanError(
+                    "framework_scope_conflict",
+                    "successor identity belongs to catalog recovery",
+                )
+            approved_references = tuple(getattr(args, "rewrite_reference", ()))
+            if (
+                approved_references
+                and (
+                    approved_references != ("litai/literate.release.json",)
+                    or args.layout_command not in {"plan", "apply"}
+                )
+            ) or any(
+                getattr(args, field, False)
+                for field in (
+                    "place_forward_skills",
+                    "place_imported_catalogs",
+                    "place_release_policy",
+                )
+            ):
+                raise ProjectLayoutPlanError(
+                    "framework_scope_conflict",
+                    "framework authority scope cannot mix other placements",
+                )
+            from literate_ai._filesystem import require_safe_directory
+            from literate_ai.adapters.project_layout_framework_ingress import (
+                close_observed_framework_selection,
+                read_existing_framework_authority,
+            )
+            from literate_ai.adapters.project_layout_framework_transaction import (
+                apply_framework_authority,
+                journal_path,
+                recover_framework_authority,
+            )
+            from literate_ai.projects import ProjectConfigurationStore
+
+            if args.layout_command == "plan":
+                if not args.migration:
+                    raise ProjectLayoutPlanError(
+                        "framework_scope_conflict",
+                        "framework authority placement requires --migration",
+                    )
+                plan, selected = read_existing_framework_authority(
+                    project,
+                    **(
+                        {"approved_references": approved_references}
+                        if approved_references
+                        else {}
+                    ),
+                )
+                try:
+                    return plan
+                finally:
+                    close_observed_framework_selection(selected)
+            if not args.acknowledge:
+                raise ProjectLayoutPlanError(
+                    "acknowledgement_required",
+                    "acknowledge the exact framework authority migration plan",
+                )
+            if args.layout_command == "renew":
+                from .layout_framework_renewal import renew_framework_from_args
+
+                return renew_framework_from_args(args)
+            if args.layout_command == "recover":
+                # Recovery owns exact original native facts, even while the
+                # manifest is backed up. Do not reconstruct a live source owner.
+                root = project.absolute()
+                require_safe_directory(journal_path(root, args.plan_identity))
+                with ProjectConfigurationStore.layout_lock(root):
+                    return recover_framework_authority(root, args.plan_identity)
+            snapshot = ProjectConfigurationStore.discover(project)
+            if (
+                snapshot is None
+                or ProjectConfigurationStore.context(snapshot.root).framework_root
+                != snapshot.root / "litai"
+            ):
+                raise ProjectLayoutPlanError(
+                    "framework_migration_profile",
+                    "framework authority requires existing contained project metadata",
+                )
+            with ProjectConfigurationStore.layout_lock(snapshot.root):
+                plan, selected = read_existing_framework_authority(
+                    snapshot.root,
+                    **(
+                        {"approved_references": approved_references}
+                        if approved_references
+                        else {}
+                    ),
+                )
+                try:
+                    return apply_framework_authority(selected, args.plan_identity)
+                finally:
+                    close_observed_framework_selection(selected)
         if args.layout_command == "apply":
             return apply_legacy_layout_migration(
                 project,
@@ -1159,7 +1284,14 @@ def project_layout_from_args(args) -> dict[str, Any]:
             )
         if args.layout_command == "recover":
             return recover_legacy_layout_migration(
-                project, args.plan_identity, acknowledge=args.acknowledge
+                project,
+                args.plan_identity,
+                acknowledge=args.acknowledge,
+                **(
+                    {"successor_plan_identity": args.successor_plan_identity}
+                    if getattr(args, "successor_plan_identity", None) is not None
+                    else {}
+                ),
             )
         if args.migration:
             return plan_legacy_layout_migration(

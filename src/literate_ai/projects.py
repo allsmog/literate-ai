@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 from pathlib import Path
 
+from literate_ai._atomic_publication import publish_atomic_file_if_scoped
 from literate_ai._cache_lock import (
     _is_windows,
     _lock_cleanup_allowed,
@@ -57,6 +58,7 @@ from literate_ai.documentation import is_python_bytecode_cache_path
 # genuine failure still raises promptly. POSIX keeps its blocking ``flock`` path.
 _LOCK_TIMEOUT_SECONDS = 30.0
 _LOCK_RETRY_SECONDS = 0.01
+_LAYOUT_ACQUIRED_LEASE_KEY = object()
 
 PROJECT_FILENAME = "literate.project.json"
 DEFAULT_MAXIMUM_PROJECT_CONFIGURATION_BYTES = 1024 * 1024
@@ -437,10 +439,27 @@ class ProjectConfigurationStore:
         transient root reservation. Both reuse the manifest lock's bounded
         identity-checked protocol and idle-file cleanup.
         """
+        try:
+            require_safe_directory(Path(root).absolute())
+        except (UnsafeFilesystemPathError, OSError) as error:
+            raise ProjectError(
+                "project.layout_lock_unsafe", "original layout root is unsafe"
+            ) from error
         root = Path(root).resolve(strict=True)
+        from literate_ai.adapters.project_layout_lease import (
+            current_layout_lease,
+            require_layout_lease,
+        )
+
+        existing = current_layout_lease(root)
+        if existing is not None:
+            require_layout_lease(existing, root)
+            yield
+            require_layout_lease(existing, root)
+            return
         directory = cls.layout_metadata_directory(root)
         coordinate = (directory or root) / "literate-layout"
-        with cls(root)._lock(root, manifest_path=coordinate):
+        with cls(root)._lock(root, manifest_path=coordinate, _layout_lease_root=root):
             yield
 
     def create(self, definition: ProjectDefinition) -> ProjectConfigurationSnapshot:
@@ -498,6 +517,8 @@ class ProjectConfigurationStore:
         self,
         expected: ProjectConfigurationSnapshot,
         definition: ProjectDefinition,
+        *,
+        require_current: Callable[[], None] | None = None,
     ) -> ProjectConfigurationSnapshot:
         if not isinstance(expected, ProjectConfigurationSnapshot):
             raise TypeError("expected must be a ProjectConfigurationSnapshot")
@@ -522,6 +543,7 @@ class ProjectConfigurationStore:
                     "project.manifest_stale",
                     "project manifest location changed since it was read",
                 )
+            before = path.lstat() if require_current is not None else None
             current = self._read_manifest(path)
             if current != expected.content:
                 raise ProjectError(
@@ -533,8 +555,40 @@ class ProjectConfigurationStore:
                     "project.manifest_stale",
                     "project manifest location changed while it was read",
                 )
+
+            def close_publication_inputs():
+                require_current()
+                if self.context(root) != selected:
+                    raise ProjectError(
+                        "project.manifest_stale",
+                        "project manifest location changed during publication checks",
+                    )
+                after = path.lstat()
+                if any(
+                    getattr(before, name) != getattr(after, name)
+                    for name in (
+                        "st_dev",
+                        "st_ino",
+                        "st_mode",
+                        "st_size",
+                        "st_mtime_ns",
+                        "st_ctime_ns",
+                    )
+                ):
+                    raise ProjectError(
+                        "project.manifest_stale",
+                        "project manifest changed during publication checks",
+                    )
+
             if content != current:
-                self._replace(path, content)
+                if require_current is None:
+                    self._replace(path, content)
+                else:
+                    self._replace(
+                        path, content, require_current=close_publication_inputs
+                    )
+            elif require_current is not None:
+                close_publication_inputs()
         return ProjectConfigurationSnapshot(
             root, definition, content, path, selected.directory_binding
         )
@@ -700,6 +754,7 @@ class ProjectConfigurationStore:
         *,
         manifest_path: Path | None = None,
         require_path: Callable[[Path], None] | None = None,
+        _layout_lease_root: Path | None = None,
     ) -> Iterator[None]:
         path = (
             self.lock_path(root)
@@ -713,7 +768,26 @@ class ProjectConfigurationStore:
             if require_path is not None:
                 require_path(path)
             descriptor, locked, opened = self._open_and_acquire(path)
-            yield
+            if _layout_lease_root is None:
+                yield
+            else:
+                from literate_ai.adapters.project_layout_lease import (
+                    ProjectLayoutLeaseError,
+                    acquired_layout_lease,
+                )
+
+                try:
+                    with acquired_layout_lease(
+                        _layout_lease_root,
+                        path,
+                        descriptor,
+                        _origin=_LAYOUT_ACQUIRED_LEASE_KEY,
+                    ):
+                        yield
+                except ProjectLayoutLeaseError as error:
+                    raise ProjectError(
+                        "project.layout_lock_unsafe", str(error)
+                    ) from error
         except ProjectError:
             raise
         except OSError as exc:
@@ -981,7 +1055,16 @@ class ProjectConfigurationStore:
                 pass
 
     @staticmethod
-    def _replace(path: Path, content: bytes) -> None:
+    def _replace(
+        path: Path,
+        content: bytes,
+        *,
+        require_current: Callable[[], None] | None = None,
+    ) -> None:
+        if publish_atomic_file_if_scoped(
+            path, content, require_current=require_current
+        ):
+            return
         descriptor, name = tempfile.mkstemp(
             prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
         )
@@ -991,6 +1074,8 @@ class ProjectConfigurationStore:
                 handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
+            if require_current is not None:
+                require_current()
             temporary.replace(path)
             # Fsync the parent directory so the rename is durable. Windows does
             # not permit FlushFileBuffers on a directory handle (it raises
@@ -1871,6 +1956,22 @@ def project_skill_catalog(project: LoadedProject) -> AgentSkillCatalog:
     from literate_ai.adapters.retained_catalog import selected_catalog_namespace
 
     namespace = selected_catalog_namespace(project.root)
+    coordinates = {
+        old: new
+        for old, new in contained_catalog_coordinates(project.root).items()
+        if old.startswith("skills/")
+    }
+    contained_only = (
+        project.definition.framework_directory == "litai"
+        and "litai/skills" in project.definition.skill_roots
+        and "skills" not in project.definition.skill_roots
+    )
+    contained_agent = (
+        project.definition.framework_directory == "litai"
+        and project.definition.agent_skill == "litai/SKILL.md"
+    )
+    if contained_agent:
+        coordinates["SKILL.md"] = "litai/SKILL.md"
     try:
         result = AgentSkillCatalog.discover(
             project.root,
@@ -1878,11 +1979,12 @@ def project_skill_catalog(project: LoadedProject) -> AgentSkillCatalog:
             root_manifests=(project.agent_skill,),
             validate_dependencies=True,
             validate_references=True,
-            reference_coordinates={
-                old: new
-                for old, new in contained_catalog_coordinates(project.root).items()
-                if old.startswith("skills/")
-            },
+            reference_coordinates=coordinates,
+            **(
+                {"reference_root_coordinates": {"skills": "litai/skills"}}
+                if contained_only
+                else {}
+            ),
             admit_path=namespace.admits if namespace is not None else None,
         )
         if namespace is not None:
