@@ -346,6 +346,13 @@ def _retained_from_args(args: Any) -> dict[str, Any]:
     return rebuild_from_args(request)
 
 
+def _oracle_component_name(root: Path, component: str) -> str:
+    candidate = Path(component.rstrip("/"))
+    if candidate.name == "component.md":
+        candidate = candidate.parent
+    return candidate.name or root.resolve().name
+
+
 def _demonstration_arguments(
     root: Path, component: str, entrypoint: str | None = None
 ) -> tuple[list[str], str]:
@@ -359,7 +366,7 @@ def _demonstration_arguments(
 
     try:
         _bound, cases = load_declared_cases(
-            oracle_path(root, Path(component).name, entrypoint)
+            oracle_path(root, _oracle_component_name(root, component), entrypoint)
         )
     except ComponentAcceptanceError:
         return [], "none"

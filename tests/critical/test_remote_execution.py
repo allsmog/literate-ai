@@ -946,6 +946,174 @@ class RemoteExecutionTests(unittest.TestCase):
             self.assertNotIn("supersecret99", raised.exception.message)
             self.assertNotIn("/Users/worker", raised.exception.message)
 
+    def test_nonzero_worker_process_bounds_oversized_and_control_char_output(
+        self,
+    ) -> None:
+        """Oversized or ANSI/control-char output on nonzero RUN must keep real exit."""
+        from literate_ai.contracts import RemoteExecutionControlResult
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "project"
+            project.mkdir()
+            (project / "component.md").write_text("# app\n", encoding="utf-8")
+            staging = root / "staging"
+            staging.mkdir()
+            program = root / "noisy.py"
+            program.write_text(
+                "import sys\n"
+                "sys.stdout.write('\\x1b[33mtoken=topsecret42 ' + 'O' * 70000)\n"
+                "sys.stderr.write(\n"
+                "    '\\x1b[31m\\x07failed at /Users/worker/secret.py ' + 'E' * 70000\n"
+                ")\n"
+                "raise SystemExit(9)\n",
+                encoding="utf-8",
+            )
+            cas = root / "worker-cas"
+            reference = _persist_artifact(
+                program,
+                {"argv": [sys.executable, str(program)], "environment": {}},
+                cas,
+                (identity("5"),),
+            )
+            run_request = request(
+                LifecycleDispatchAction.RUN, artifact_reference=reference
+            )
+            captured = capture_source_archive(project, run_request, directory=staging)
+            bundle = staging / "remote-evidence.tar.gz"
+
+            with patch(
+                "literate_ai.adapters.remote_execution.probe_worker_capabilities",
+                return_value=observation(),
+            ):
+                result = materialize_and_execute(
+                    worker(),
+                    run_request,
+                    captured.materialization,
+                    archive=captured.path,
+                    workspace=root / "workspace",
+                    cas_root=cas,
+                    rebuild=lambda **_values: (_ for _ in ()).throw(
+                        AssertionError("RUN must not rebuild")
+                    ),
+                    evidence_output=bundle,
+                    cleanup_ticket=staging / "cleanup-ticket.json",
+                )
+            self.assertEqual(result.status, DispatchResultStatus.FAILED)
+            self.assertEqual(result.exit_status, 9)
+            manifest = result.evidence_manifest
+            self.assertIsNotNone(manifest)
+            self.assertIsNotNone(manifest.failure)
+            self.assertEqual(manifest.failure.code, "execution.remote_process_failed")
+            self.assertIn("status 9", manifest.failure.message)
+            self.assertLessEqual(len(manifest.failure.stdout), 65536)
+            self.assertLessEqual(len(manifest.failure.stderr), 65536)
+            self.assertNotIn("topsecret42", manifest.failure.stdout)
+            self.assertNotIn("/Users/worker", manifest.failure.stderr)
+            self.assertNotIn("\x1b", manifest.failure.stdout)
+            self.assertNotIn("\x1b", manifest.failure.stderr)
+            self.assertNotIn("\x07", manifest.failure.stderr)
+
+            control = RemoteExecutionControlResult.from_dispatch_result(
+                result,
+                manifest_size=len(canonical_json_bytes(manifest.to_dict())),
+                bundle_size=bundle.stat().st_size,
+                redacted_summary=remote_control_summary(result),
+            )
+            loaded_manifest, store_id, imported = (
+                load_and_import_remote_evidence_bundle(
+                    bundle,
+                    expected_manifest_identity=control.manifest_identity,
+                    expected_manifest_size=control.manifest_size,
+                    expected_bundle_identity=control.evidence_reference.identity,
+                    expected_bundle_size=control.bundle_size,
+                    store_root=root / "coordinator-cas",
+                )
+            )
+            self.assertTrue(imported)
+            self.assertTrue(store_id.uri.startswith("sha256:"))
+            rebound = control.bind_imported_manifest(loaded_manifest)
+            self.assertEqual(rebound.status, DispatchResultStatus.FAILED)
+            self.assertEqual(rebound.exit_status, 9)
+            self.assertNotIn("\x1b", rebound.stderr)
+            self.assertNotIn("/Users/worker", rebound.stderr)
+
+    def test_failed_control_summary_falls_back_to_redacted_stdout_when_stderr_empty(
+        self,
+    ) -> None:
+        failure = RemoteFailureDiagnostic(
+            "execution.remote_process_failed",
+            "worker run exited with status 3",
+            stdout="token=secret99 at /Users/worker/private/out.log",
+            stderr="",
+        )
+        failed = ExecutionDispatchResult(
+            identity("1"),
+            identity("2"),
+            "task",
+            DispatchResultStatus.FAILED,
+            ObservedExecutionEnvironment(
+                "linux",
+                "24.04",
+                "x86_64",
+                8,
+                16384,
+                toolchain_identities=(identity("5"),),
+            ),
+            3,
+            None,
+            identity("3"),
+            "token=secret99 at /Users/worker/private/out.log",
+            "",
+            failure.identity.uri,
+        )
+        summary = remote_control_summary(failed)
+        self.assertIn("<redacted>", summary)
+        self.assertIn("<private-path>", summary)
+        self.assertNotIn("secret99", summary)
+        self.assertNotIn("/Users/worker", summary)
+
+    def test_demonstration_arguments_resolve_nested_and_component_file_paths(
+        self,
+    ) -> None:
+        from literate_ai.cli.build_run import _demonstration_arguments
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "greeting-root"
+            acceptance = root / "verification" / "acceptance"
+            acceptance.mkdir(parents=True)
+            oracle = {
+                "schema": "literate-ai/component-acceptance-oracle@1",
+                "component": "hello-component",
+                "specification_set_identity": "sha256:" + "a" * 64,
+                "cases": [
+                    {
+                        "case_id": "primary",
+                        "arguments": ["World"],
+                        "expected_result": "Hello, World!",
+                    }
+                ],
+            }
+            (acceptance / "hello-component.json").write_text(
+                json.dumps(oracle), encoding="utf-8"
+            )
+            root_oracle = {**oracle, "component": "greeting-root"}
+            (acceptance / "greeting-root.json").write_text(
+                json.dumps(root_oracle), encoding="utf-8"
+            )
+            for coordinate in (
+                "hello-component",
+                "samples/hello-component",
+                "samples/hello-component/",
+                "samples/hello-component/component.md",
+                "components/nested/hello-component/component.md",
+                ".",
+                "component.md",
+            ):
+                args, source = _demonstration_arguments(root, coordinate)
+                self.assertEqual(args, ['["World"]'], coordinate)
+                self.assertEqual(source, "acceptance case 'primary'", coordinate)
+
 
 if __name__ == "__main__":
     unittest.main()
