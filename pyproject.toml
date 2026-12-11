@@ -85,6 +85,7 @@ literate_ai = ["py.typed", "_distribution_origin.json"]
   "literate.release.json",
   "literate.workers.example.json",
   "SKILL.md",
+  "AGENT.md",
   "AGENTS.md",
   "CLAUDE.md",
   "agents/*.yaml",
