@@ -765,7 +765,7 @@ class RebuildCliTests(unittest.TestCase):
             .replace("__PLANNING_BEHAVIOR__", repr(planning_behavior)),
             encoding="utf-8",
         )
-        manifest_path = project / "literate.project.json"
+        manifest_path = project / "litai" / "literate.project.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         runner_identity = {
             "schema": "urn:literate-ai:schema:v1:content-identity",
@@ -860,7 +860,7 @@ class RebuildCliTests(unittest.TestCase):
         return project
 
     def _configure_read_only_cache(self, project: Path) -> None:
-        manifest_path = project / "literate.project.json"
+        manifest_path = project / "litai" / "literate.project.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["source_cache"] = {
             "schema": "urn:literate-ai:schema:v2:source-cache-configuration",
@@ -880,7 +880,7 @@ class RebuildCliTests(unittest.TestCase):
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     def _configure_standard_driver(self, project: Path) -> None:
-        manifest_path = project / "literate.project.json"
+        manifest_path = project / "litai" / "literate.project.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["lifecycle_driver"] = {
             "schema": "urn:literate-ai:schema:v2:project-lifecycle-driver",
@@ -1039,8 +1039,8 @@ class RebuildCliTests(unittest.TestCase):
             project = self._project(Path(directory))
             self._configure_standard_driver(project)
             self._clear_component_locks(project)
-            self._add_locked_component(project, "components/alpha")
-            self._add_locked_component(project, "components/beta")
+            self._add_locked_component(project, "litai/components/alpha")
+            self._add_locked_component(project, "litai/components/beta")
             resolved = Mock()
             seen: list[str] = []
 
@@ -1087,7 +1087,7 @@ class RebuildCliTests(unittest.TestCase):
 
             self.assertEqual(status, 2, envelope)
             self.assertEqual(envelope["error"]["code"], "rebuild.fixture_failed")
-            self.assertEqual(seen, ["components/alpha"])
+            self.assertEqual(seen, ["litai/components/alpha"])
 
     def test_public_standard_product_results_agree_with_committed_receipts(self):
         """Accepted-lifecycle fixture; CLI, adapter finalization and commit are real.
@@ -1125,12 +1125,12 @@ class RebuildCliTests(unittest.TestCase):
                     lambda distribution=distribution: distribution,
                     lambda policy=policy: policy,
                 )
-                manifest_path = project_root / "literate.project.json"
+                manifest_path = project_root / "litai" / "literate.project.json"
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
                 manifest["lifecycle_driver"] = driver.to_dict()
                 manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
                 project = load_project(project_root)
-                component = project_root / "samples" / "hello-component"
+                component = project_root / "litai" / "samples" / "hello-component"
                 # Result projection consumes a completed, already accepted graph.
                 revision = canonical_identity({"product": product})
                 entrypoints = tuple(
@@ -1901,7 +1901,7 @@ class RebuildCliTests(unittest.TestCase):
             decoy = project / "decoy.py"
             decoy.write_text("# unrelated pinned file\n", encoding="utf-8")
             raw = decoy.read_bytes()
-            manifest_path = project / "literate.project.json"
+            manifest_path = project / "litai" / "literate.project.json"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             manifest["lifecycle_driver"]["implementation_paths"] = ["decoy.py"]
             manifest["lifecycle_driver"]["implementation_identity"] = (

@@ -640,7 +640,7 @@ def _validate_sample_taxonomy(manifest: Path, authoring: Any, project: Any) -> N
     """Keep demos distinct from reusable Component authority."""
 
     try:
-        relative = manifest.relative_to(project.root)
+        relative = manifest.relative_to(project.framework_root)
     except ValueError:
         return
     if not relative.parts or relative.parts[0] != "samples":

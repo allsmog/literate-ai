@@ -60,7 +60,11 @@ def fixture_policy(version: str = "1.0.0") -> ProjectTestReceiptPolicy:
 
 
 def configure_receipt_policy(project_root: Path) -> ProjectTestReceiptPolicy:
-    manifest_path = project_root / "literate.project.json"
+    manifest_path = (
+        project_root / "litai" / "literate.project.json"
+        if (project_root / "litai" / "literate.project.json").is_file()
+        else project_root / "literate.project.json"
+    )
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     policy = fixture_policy(str(manifest["version"]))
     manifest["test_receipt_policy"] = policy.to_dict()

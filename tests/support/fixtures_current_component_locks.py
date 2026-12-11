@@ -42,10 +42,19 @@ def initialize_current_component_lock_fixture(case, *, canonical_project=False):
     if canonical_project:
         catalog = Path(temporary.name).resolve() / "catalog"
         _fixture(catalog)
-        onboarding = (case.root / "SKILL.md").read_bytes()
-        shutil.copytree(catalog, case.root, dirs_exist_ok=True)
-        (case.root / "SKILL.md").write_bytes(onboarding)
-        case.component, flavors = case.root / "greeting", case.root / "flavors"
+        framework_root = (
+            case.root / "litai"
+            if (case.root / "litai" / "literate.project.json").is_file()
+            else case.root
+        )
+        fw_prefix = "" if framework_root == case.root else "litai/"
+        onboarding = (framework_root / "SKILL.md").read_bytes()
+        shutil.copytree(catalog, framework_root, dirs_exist_ok=True)
+        (framework_root / "SKILL.md").write_bytes(onboarding)
+        case.component, flavors = (
+            framework_root / "greeting",
+            framework_root / "flavors",
+        )
         from literate_ai.contracts.authoring_markdown import (
             parse_authoring_markdown,
             render_authoring_markdown,
@@ -55,13 +64,13 @@ def initialize_current_component_lock_fixture(case, *, canonical_project=False):
             (case.component / "component.md").read_bytes(),
             source=(case.component / "component.md").as_posix(),
         )
-        document["workflow_definition"] = "workflows/sample-host.md"
-        document["routing_policy"] = "routing/sample-host.json"
+        document["workflow_definition"] = f"{fw_prefix}workflows/sample-host.md"
+        document["routing_policy"] = f"{fw_prefix}routing/sample-host.json"
         document["authoring_inputs"] = [
             {
                 "kind": "specification-to-source-skill",
                 "uri": (
-                    "skills/specification-to-source/"
+                    f"{fw_prefix}skills/specification-to-source/"
                     "python-portable-application/SKILL.md"
                 ),
             }
@@ -70,7 +79,7 @@ def initialize_current_component_lock_fixture(case, *, canonical_project=False):
             render_authoring_markdown(document, body)
         )
         for name in ("workflows/sample-host.md", "routing/sample-host.json"):
-            (case.root / name).write_bytes(
+            (framework_root / name).write_bytes(
                 (Path(__file__).resolve().parents[2] / name).read_bytes()
             )
         for name in (
@@ -78,12 +87,15 @@ def initialize_current_component_lock_fixture(case, *, canonical_project=False):
             "workflows/host.json",
             "routing/default.json",
         ):
-            (case.root / name).unlink()
+            (framework_root / name).unlink()
     else:
+        framework_root = case.root
+        fw_prefix = ""
         case.component, flavors = _fixture(case.root)
+    manifest_path = framework_root / "literate.project.json"
     definition = json.loads(
         (
-            case.root / "literate.project.json"
+            manifest_path
             if canonical_project
             else Path(__file__).resolve().parents[2] / "literate.project.json"
         ).read_bytes()
@@ -93,11 +105,11 @@ def initialize_current_component_lock_fixture(case, *, canonical_project=False):
             (Path(__file__).resolve().parents[2] / "literate.project.json").read_bytes()
         )["test_receipt_policy"]
     definition["project_id"] = "typed-lock-fixture"
-    definition["component_roots"] = ["greeting"]
+    definition["component_roots"] = [f"{fw_prefix}greeting"]
     definition["default_flavor_selectors"] = []
     definition["test_receipt_policy"]["suite_id"] = "typed-lock-fixture"
     definition["test_receipt_policy"]["minimum_test_count"] = 1
-    (case.root / "literate.project.json").write_text(json.dumps(definition))
+    manifest_path.write_text(json.dumps(definition))
     case.project = LoadedProject(case.root, ProjectDefinition.from_dict(definition))
     selection = RepositoryParentSelection.root()
     if not canonical_project:

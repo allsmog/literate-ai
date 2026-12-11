@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-import html
+import inspect
 import json
-import posixpath
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 from literate_ai.adapters.component_markdown import (
     ComponentMarkdownError,
@@ -61,7 +59,6 @@ from literate_ai.documentation import (
     _roadmap_area,
     _roadmap_header_fields,
     _roadmap_owner_fragment,
-    extract_markdown_links,
     markdown_anchors,
 )
 from literate_ai.projects import (
@@ -311,18 +308,40 @@ def _retained_legacy_shim_authority_paths(
 
 
 def _upstream_template(
-    baseline_paths: set[str], *, profile: str = "generated"
+    baseline_paths: set[str],
+    *,
+    profile: str = "generated",
+    contained: bool = False,
+    root: Path | None = None,
 ) -> dict[str, bytes]:
     if profile == "native":
         from .native_project_bootstrap import native_template_files
 
         return native_template_files()
-    converted = LEGACY_LIFT_SHIFT_ADR in baseline_paths
+    logical_baseline = {
+        path.removeprefix("litai/") if path.startswith("litai/") else path
+        for path in baseline_paths
+    }
+    converted = LEGACY_LIFT_SHIFT_ADR in logical_baseline
+    include_document_pair = any(
+        path.startswith("components/document-pair/") for path in logical_baseline
+    ) or (
+        root is not None
+        and any(
+            (root / base / "components" / "document-pair" / "component.md").is_file()
+            for base in (Path("litai"), Path("."))
+        )
+    )
     content = {
         destination: _template_text(resource).encode("utf-8")
         for destination, resource in _TEMPLATE_FILES.items()
+        if include_document_pair
+        or not (
+            destination.startswith("components/document-pair/")
+            or destination.startswith("skills/specification-to-source/document-pair/")
+        )
     }
-    if set(_STARTER_TEMPLATE_FILES) & baseline_paths:
+    if set(_STARTER_TEMPLATE_FILES) & logical_baseline:
         content.update(
             {
                 destination: _template_text(resource).encode("utf-8")
@@ -338,7 +357,33 @@ def _upstream_template(
             if destination != DEFAULT_AUTHORITY_REVIEW_DOCUMENT
         }
     )
-    return content
+    if not contained:
+        return content
+    from .project_scaffold_placement import ScaffoldLayout, project_scaffold_placement
+
+    placement_root = root if root is not None else Path(".")
+    placement = project_scaffold_placement(
+        placement_root,
+        (
+            *content,
+            *_STARTER_TEMPLATE_FILES,
+            PROJECT_FILENAME,
+            INITIALIZATION_ORIGIN_FILE,
+            INITIALIZATION_BASELINE_FILE,
+            ".literate/repository-parent.json",
+            ".literate/repository-lineage.json",
+            CatalogImportsFile.PATH,
+            ".literate/update-bases.json",
+            "verification/acceptance/hello-component.json",
+            DEFAULT_AUTHORITY_REVIEW_DOCUMENT,
+        ),
+        layout=ScaffoldLayout.DERIVED_CONTAINED,
+    )
+    projected: dict[str, bytes] = {}
+    for logical, raw in content.items():
+        row = placement.entry(logical)
+        projected[row.coordinate] = placement.template_content(logical, raw)
+    return projected
 
 
 def _classification(
@@ -389,7 +434,12 @@ def _framework_classification(
     in_catalog = any(
         path == root or path.startswith(f"{root}/") for root in catalog_roots
     )
-    if baseline is not None and upstream is None and in_catalog:
+    filename = Path(path).name
+    is_dynamic_lock = filename == "component.lock.json" or (
+        filename.startswith("component.resolution-audit.")
+        and filename.endswith(".json")
+    )
+    if baseline is not None and upstream is None and in_catalog and not is_dynamic_lock:
         if local is None:
             return ProjectUpdateClassification.ALREADY_CURRENT
         if local == baseline:
@@ -402,19 +452,27 @@ def _protect_dangling_roadmap_queue_owners(
     root: Path,
     files: tuple[ProjectUpdateFile, ...],
     upstream_content: dict[str, bytes],
+    *,
+    framework_directory: str | None = None,
 ) -> tuple[ProjectUpdateFile, ...]:
     """Refuse a blind queue replacement that would strand a preserved roadmap owner.
 
-    ``docs/roadmap/active-work.md`` is the sole resumable queue; detailed roadmap
-    documents record an ``Owning queue item`` link into one of its headings. A
-    mechanical upstream-only replacement of the queue file is only safe when no
-    preserved dynamic roadmap document still depends on a heading the upstream
-    queue does not carry. When one does, classify the queue as a conflict instead
-    of applying it, so the operator resolves the collision explicitly.
+    ``docs/roadmap/active-work.md`` (or ``litai/docs/roadmap/active-work.md`` for
+    contained projects) is the sole resumable queue; detailed roadmap documents
+    record an ``Owning queue item`` link into one of its headings. A mechanical
+    upstream-only replacement of the queue file is only safe when no preserved
+    dynamic roadmap document still depends on a heading the upstream queue does
+    not carry. When one does, classify the queue as a conflict instead of
+    applying it, so the operator resolves the collision explicitly.
     """
 
+    active_work_path = (
+        f"{framework_directory}/{_ACTIVE_WORK_PATH}"
+        if framework_directory
+        else _ACTIVE_WORK_PATH
+    )
     active_work_index = next(
-        (index for index, item in enumerate(files) if item.path == _ACTIVE_WORK_PATH),
+        (index for index, item in enumerate(files) if item.path == active_work_path),
         None,
     )
     if active_work_index is None:
@@ -428,7 +486,7 @@ def _protect_dangling_roadmap_queue_owners(
     upstream_active_work = (
         active_work_item.merged_text.encode("utf-8")
         if active_work_item.merged_text is not None
-        else upstream_content.get(_ACTIVE_WORK_PATH)
+        else upstream_content.get(active_work_path)
     )
     if upstream_active_work is None:
         return files
@@ -438,20 +496,25 @@ def _protect_dangling_roadmap_queue_owners(
         return files
 
     for item in files:
-        if item.path == _ACTIVE_WORK_PATH:
+        if item.path == active_work_path:
             continue
         if item.classification is not ProjectUpdateClassification.PRESERVED_DYNAMIC:
             continue
-        if _roadmap_area(item.path) is None:
+        logical_item = (
+            item.path.removeprefix(f"{framework_directory}/")
+            if framework_directory and item.path.startswith(f"{framework_directory}/")
+            else item.path
+        )
+        if _roadmap_area(logical_item) is None:
             continue
         content = _local_bytes(root, item.path)
         if content is None:
             continue
         try:
             text = content.decode("utf-8")
-            fields = _roadmap_header_fields(item.path, text)
+            fields = _roadmap_header_fields(logical_item, text)
             _roadmap_owner_fragment(
-                path=item.path,
+                path=logical_item,
                 value=fields["Owning queue item"],
                 active_work_anchors=upstream_anchors,
             )
@@ -469,53 +532,6 @@ def _protect_dangling_roadmap_queue_owners(
                 files[:active_work_index] + (replaced,) + files[active_work_index + 1 :]
             )
     return files
-
-
-def _hold_unplaced_template_additions(project, files, upstream):
-    """Existing root authority cannot introduce a new uncontained dependency."""
-    pending = {
-        item.path
-        for item in files
-        if item.classification is ProjectUpdateClassification.UPSTREAM_ADDED
-        and not item.path.startswith(project.definition.framework_directory + "/")
-    }
-    result = []
-    for item in files:
-        reason = None
-        if item.path in pending:
-            reason = "new framework template needs an owned contained destination"
-        elif (
-            item.classification
-            in {
-                ProjectUpdateClassification.UPSTREAM_ONLY,
-                ProjectUpdateClassification.MERGEABLE,
-            }
-            and item.path.casefold().endswith(".md")
-            and (content := upstream.get(item.path)) is not None
-        ):
-            text = (
-                item.merged_text
-                if item.merged_text is not None
-                else content.decode("utf-8")
-            )
-            for link in extract_markdown_links(text):
-                split = urlsplit(html.unescape(link.destination.strip()))
-                if split.scheme or split.netloc or not split.path:
-                    continue
-                target = posixpath.normpath(
-                    posixpath.join(posixpath.dirname(item.path), unquote(split.path))
-                )
-                if target in pending:
-                    reason = (
-                        f"template references a pending contained destination: {target}"
-                    )
-                    break
-        if reason is not None:
-            item = replace(
-                item, compatibility=("project.update_layout_pending", reason)
-            )
-        result.append(item)
-    return tuple(result)
 
 
 class FilesystemProjectUpdateAdapter:
@@ -583,10 +599,24 @@ class FilesystemProjectUpdateAdapter:
         bases = UpdateBases(root)
         baseline_by_path = {item.path: item.identity for item in baseline.files}
         baseline_by_path.update(bases.identities("framework"))
+        contained_generated = (
+            baseline.profile != "native"
+            and project.definition.framework_directory == "litai"
+            and project.agent_skill.parent != root
+        )
         upstream_content = (
             _upstream_template(set(baseline_by_path), profile="native")
             if baseline.profile == "native"
-            else _upstream_template(set(baseline_by_path))
+            else (
+                _upstream_template(
+                    set(baseline_by_path),
+                    contained=True,
+                    root=root,
+                )
+                if contained_generated
+                and "contained" in inspect.signature(_upstream_template).parameters
+                else _upstream_template(set(baseline_by_path))
+            )
         )
         if baseline.profile == "native":
             imports_path = project.framework_root / CatalogImportsFile.PATH
@@ -680,7 +710,12 @@ class FilesystemProjectUpdateAdapter:
             )
             for item in files
         )
-        files = _protect_dangling_roadmap_queue_owners(root, files, upstream_content)
+        files = _protect_dangling_roadmap_queue_owners(
+            root,
+            files,
+            upstream_content,
+            framework_directory=project.definition.framework_directory,
+        )
         from .project_update_compatibility import classify_skill_compatibility
 
         if check_compatibility:
@@ -692,8 +727,6 @@ class FilesystemProjectUpdateAdapter:
                 adopt_added=self._adopt_added,
                 resolutions=self._resolutions,
             )
-        if baseline.profile != "native" and project.framework_root != root:
-            files = _hold_unplaced_template_additions(project, files, upstream_content)
         return ProjectUpdatePlan(
             project.definition.identity,
             baseline.identity,

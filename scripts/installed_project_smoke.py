@@ -165,7 +165,7 @@ def _assert_installed_release_protocol(
         cwd=root,
         environment=environment,
     )
-    policy_path = project / "literate.release.json"
+    policy_path = project / "litai" / "literate.release.json"
     policy = json.loads(policy_path.read_text(encoding="utf-8"))
     policy["gate"] = {
         "argv": ["git", "diff", "--check", "HEAD^", "HEAD"],
@@ -205,7 +205,7 @@ def _assert_installed_release_protocol(
     _git(project, "remote", "add", "origin", str(remote))
     _git(project, "push", "-u", "origin", "main")
 
-    release_root = project / "_build" / "release"
+    release_root = project / "litai" / "_build" / "release"
     release_root.mkdir(parents=True, exist_ok=True)
     # The release-state machine (RELEASE-012) gates planning behind an explicit
     # pre-release declaration: main_state must be pre-release targeting the exact
@@ -238,7 +238,7 @@ def _assert_installed_release_protocol(
         cwd=project,
         environment=environment,
     )
-    _git(project, "add", "literate.project.json")
+    _git(project, "add", "litai/literate.project.json")
     _git(project, "commit", "-m", f"Declare pre-release state for {major_minor}")
     _git(project, "push", "origin", "main")
     plan = _run(
@@ -270,14 +270,17 @@ def _assert_installed_release_protocol(
         cwd=project,
         environment=environment,
     )
-    _git(project, "add", "literate.project.json", "CHANGELOG.md")
+    _git(project, "add", "litai/literate.project.json", "CHANGELOG.md")
     _git(project, "commit", "-m", f"Prepare {plan_result['next_version']}")
+    prepared_path = release_root / "prepared.json"
     checked = _run(
         str(launcher),
         "--json",
         "release",
         "check",
         str(plan_path),
+        "--output",
+        str(prepared_path),
         "--actor",
         actor,
         cwd=project,
@@ -289,7 +292,6 @@ def _assert_installed_release_protocol(
         or checked_result.get("version") != plan_result["next_version"]
     ):
         raise RuntimeError("installed release check omitted exact prepared evidence")
-    prepared_path = release_root / "prepared.json"
     published = _run(
         str(launcher),
         "--json",
@@ -449,12 +451,12 @@ def _prove_repository_dag(
             "installed repository-DAG init did not preserve its complete lineage"
         )
     required = (
-        "samples/hello-component/component.md",
-        "flavors/lang-python/flavor.md",
-        "skills/specification-to-source/python-portable-application/SKILL.md",
-        ".literate/repository-parent.json",
-        ".literate/repository-lineage.json",
-        ".literate/imports.json",
+        "litai/samples/hello-component/component.md",
+        "litai/flavors/lang-python/flavor.md",
+        "litai/skills/specification-to-source/python-portable-application/SKILL.md",
+        "litai/.literate/repository-parent.json",
+        "litai/.literate/repository-lineage.json",
+        "litai/.literate/imports.json",
     )
     missing = [relative for relative in required if not (derived / relative).is_file()]
     if missing:
@@ -753,26 +755,26 @@ def _main() -> int:
                 + ", ".join(missing_selected_flavors)
             )
         required_scaffold = (
-            "literate.project.json",
-            "literate.release.json",
-            "SKILL.md",
+            "litai/literate.project.json",
+            "litai/literate.release.json",
+            "litai/SKILL.md",
             "AGENTS.md",
             "CHANGELOG.md",
-            "docs/roadmap/active-work.md",
-            "docs/user/test-matrix.md",
-            "literate.test.example.json",
-            "literate.workers.example.json",
-            "samples/hello-component/component.md",
-            "samples/hello-component/component.lock.json",
-            "skills/specification-to-source/portable-application/SKILL.md",
-            "skills/agent/SKILL.md",
-            "skills/agent/record-user-directed-work/SKILL.md",
-            "skills/agent/release-project/SKILL.md",
-            "skills/agent/develop-in-production-workflow/SKILL.md",
-            "workflows/production/staging/dev/workflow.md",
-            "routing/production/staging/dev/routing.json",
-            ".literate/initialization-origin.json",
-            ".literate/initialization-baseline.json",
+            "litai/docs/roadmap/active-work.md",
+            "litai/docs/user/test-matrix.md",
+            "litai/literate.test.example.json",
+            "litai/literate.workers.example.json",
+            "litai/samples/hello-component/component.md",
+            "litai/samples/hello-component/component.lock.json",
+            "litai/skills/specification-to-source/portable-application/SKILL.md",
+            "litai/skills/agent/SKILL.md",
+            "litai/skills/agent/record-user-directed-work/SKILL.md",
+            "litai/skills/agent/release-project/SKILL.md",
+            "litai/skills/agent/develop-in-production-workflow/SKILL.md",
+            "litai/workflows/production/staging/dev/workflow.md",
+            "litai/routing/production/staging/dev/routing.json",
+            "litai/.literate/initialization-origin.json",
+            "litai/.literate/initialization-baseline.json",
         )
         missing_scaffold = [
             relative
@@ -806,7 +808,9 @@ def _main() -> int:
                     f"isolated init reported tool_bootstrap={tool_bootstrap!r}; "
                     "expected a mapping with state='disabled'"
                 )
-            if (project / ".codegraph" / "codegraph.db").is_file():
+            if (project / ".codegraph" / "codegraph.db").is_file() or (
+                project / "litai" / "codegraph.db"
+            ).is_file():
                 raise RuntimeError(
                     "isolated init created a source-graph database without opting in"
                 )

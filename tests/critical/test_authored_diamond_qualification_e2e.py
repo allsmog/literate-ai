@@ -369,8 +369,15 @@ def _author_diamond_provider_project(
         flavor_selectors=tuple(init_flavors),
         parent_selection=RepositoryParentSelection.root(),
     )
-    components = root / "components"
-    components.mkdir(exist_ok=True)
+    project = discover_project(root)
+    assert project is not None
+    components = project.roots("component")[0]
+    components.mkdir(parents=True, exist_ok=True)
+    fw_prefix = (
+        f"{project.definition.framework_directory}/"
+        if project.definition.framework_directory
+        else ""
+    )
 
     definitions = {
         "beta": {
@@ -530,10 +537,11 @@ def _author_diamond_provider_project(
             "  - specs/spec.md\n"
             "authoring_inputs:\n"
             "  - kind: specification-to-source-skill\n"
-            "    uri: skills/specification-to-source/"
+            f"    uri: {fw_prefix}skills/specification-to-source/"
             "portable-application-implementation/SKILL.md\n"
-            "workflow_definition: workflows/production/staging/dev/workflow.md\n"
-            "routing_policy: routing/production/staging/dev/routing.json\n"
+            f"workflow_definition: {fw_prefix}"
+            "workflows/production/staging/dev/workflow.md\n"
+            f"routing_policy: {fw_prefix}routing/production/staging/dev/routing.json\n"
             "flavor_slots:\n"
             "  - slot_id: build-system\n"
             "    axis: build.system\n"
@@ -1236,7 +1244,7 @@ class AuthoredDiamondQualificationE2ETests(unittest.TestCase):
             "project",
             "qualify",
             "plan",
-            "components/gamma",
+            "litai/components/gamma",
             "--project",
             str(self.provider_root),
             "--target",
@@ -1256,7 +1264,7 @@ class AuthoredDiamondQualificationE2ETests(unittest.TestCase):
                 "project",
                 "qualify",
                 "apply",
-                "components/gamma",
+                "litai/components/gamma",
                 "--project",
                 str(self.provider_root),
                 "--target",
@@ -1276,7 +1284,7 @@ class AuthoredDiamondQualificationE2ETests(unittest.TestCase):
                 "project",
                 "qualify",
                 "apply",
-                "components/gamma",
+                "litai/components/gamma",
                 "--project",
                 str(self.provider_root),
                 "--target",
@@ -1298,7 +1306,7 @@ class AuthoredDiamondQualificationE2ETests(unittest.TestCase):
                 "project",
                 "qualify",
                 "apply",
-                "components/gamma",
+                "litai/components/gamma",
                 "--project",
                 str(self.provider_root),
                 "--target",
@@ -1411,7 +1419,7 @@ class AuthoredDiamondQualificationE2ETests(unittest.TestCase):
                 "--provider-project",
                 str(self.provider_root),
                 "--provider-component",
-                "components/gamma",
+                "litai/components/gamma",
                 "--provider-profile",
                 "litai/qualification.json",
                 "--provider-id",
@@ -1569,7 +1577,7 @@ class AuthoredDiamondQualificationE2ETests(unittest.TestCase):
             alpha_oracle.write_bytes(original_oracle)
 
         # 6d. Stale provider authority (spec drift on beta) refused.
-        beta_spec = self.provider_root / "components/beta/specs/spec.md"
+        beta_spec = self.provider_root / "litai/components/beta/specs/spec.md"
         original_spec = beta_spec.read_bytes()
         try:
             beta_spec.write_bytes(original_spec + b"\nDrift after qualification.\n")
@@ -1608,7 +1616,7 @@ class AuthoredDiamondQualificationE2ETests(unittest.TestCase):
             "project",
             "qualify",
             "plan",
-            "components/gamma",
+            "litai/components/gamma",
             "--project",
             str(self.provider_root),
             "--target",
@@ -1622,7 +1630,7 @@ class AuthoredDiamondQualificationE2ETests(unittest.TestCase):
                 "project",
                 "qualify",
                 "apply",
-                "components/gamma",
+                "litai/components/gamma",
                 "--project",
                 str(self.provider_root),
                 "--target",

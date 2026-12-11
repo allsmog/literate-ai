@@ -30,7 +30,7 @@ class GeneratedBootstrapFixture(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name) / "project"
         initialize_root(self.root)
-        manifest = self.root / "literate.project.json"
+        manifest = self.root / "litai" / "literate.project.json"
         definition = json.loads(manifest.read_text())
         definition["lifecycle_driver"] = {
             "binding": "standard",
@@ -40,7 +40,7 @@ class GeneratedBootstrapFixture(unittest.TestCase):
             },
         }
         manifest.write_text(json.dumps(definition))
-        self.script = self.root / "scripts/bootstrap_litai.py"
+        self.script = self.root / "litai" / "scripts/bootstrap_litai.py"
 
     def module(self):
         spec = importlib.util.spec_from_file_location(
@@ -76,22 +76,21 @@ class GeneratedBootstrapFixture(unittest.TestCase):
 class GeneratedBootstrapTests(GeneratedBootstrapFixture):
     def test_generated_route_and_missing_cli_are_read_only(self) -> None:
         self.assertTrue(self.script.is_file())
-        self.assertTrue((self.root / "docs/user/bootstrap.md").is_file())
+        self.assertTrue((self.root / "litai/docs/user/bootstrap.md").is_file())
         self.assertIn(
-            ".litai-venv/", (self.root / ".gitignore").read_text(encoding="utf-8")
+            ".litai-venv/", (self.root / "litai/.gitignore").read_text(encoding="utf-8")
         )
-        self.assertIn("user/bootstrap.md", (self.root / "docs/README.md").read_text())
-        skill = (self.root / "SKILL.md").read_text()
+        self.assertIn(
+            "user/bootstrap.md", (self.root / "litai/docs/README.md").read_text()
+        )
+        skill = (self.root / "litai/SKILL.md").read_text()
         self.assertLess(
             skill.index("docs/user/bootstrap.md"), skill.index("`litai doctor`")
         )
         for name in ("AGENTS.md", "CLAUDE.md"):
             entrypoint = (self.root / name).read_text()
-            self.assertLess(
-                entrypoint.index("docs/user/bootstrap.md"),
-                entrypoint.index("SKILL.md"),
-            )
-        before = (self.root / "literate.project.json").read_bytes()
+            self.assertIn("litai/SKILL.md", entrypoint)
+        before = (self.root / "litai/literate.project.json").read_bytes()
         process = subprocess.run(
             [sys.executable, "-I", str(self.script), "--json"],
             cwd=self.root,
@@ -104,7 +103,9 @@ class GeneratedBootstrapTests(GeneratedBootstrapFixture):
         report = json.loads(process.stdout)
         self.assertEqual(report["state"], "missing")
         self.assertEqual(report["required_distribution"], "sha256:" + "a" * 64)
-        self.assertEqual((self.root / "literate.project.json").read_bytes(), before)
+        self.assertEqual(
+            (self.root / "litai/literate.project.json").read_bytes(), before
+        )
 
     def test_bootstrap_environment_is_not_source_without_git(self) -> None:
         from literate_ai.adapters.harness_tree import capture_retained_source_scope
@@ -129,7 +130,7 @@ class GeneratedBootstrapTests(GeneratedBootstrapFixture):
         module = self.module()
         custom = b"# Custom rules\r\n\r\nKeep our workflow. Read SKILL.md.\r\n"
         (self.root / "AGENTS.md").write_bytes(custom)
-        before = (self.root / "literate.project.json").read_bytes()
+        before = (self.root / "litai" / "literate.project.json").read_bytes()
 
         def completed(matches: bool) -> subprocess.CompletedProcess[str]:
             error = (
@@ -164,7 +165,9 @@ class GeneratedBootstrapTests(GeneratedBootstrapFixture):
         ):
             ready = module.check(self.root, "litai")
         self.assertEqual(ready["state"], "ready")
-        self.assertEqual((self.root / "literate.project.json").read_bytes(), before)
+        self.assertEqual(
+            (self.root / "litai" / "literate.project.json").read_bytes(), before
+        )
         self.assertEqual((self.root / "AGENTS.md").read_bytes(), custom)
 
     def test_process_helper_is_exact_reviewed_core_and_tampering_refuses_launch(
@@ -173,7 +176,7 @@ class GeneratedBootstrapTests(GeneratedBootstrapFixture):
         from literate_ai.adapters import _processes
 
         module = self.module()
-        helper = self.root / "scripts/_bootstrap_processes.py"
+        helper = self.root / "litai" / "scripts/_bootstrap_processes.py"
         reviewed = Path(_processes.__file__).read_bytes()
         self.assertEqual(helper.read_bytes(), reviewed)
         self.assertEqual(hashlib.sha256(reviewed).hexdigest(), module._OWNER_DIGEST)
@@ -318,9 +321,12 @@ class GeneratedBootstrapTests(GeneratedBootstrapFixture):
                 ),
             ):
                 initialize_root(target)
-            custom = b"# Project agent rules\n\nPreserve our workflow. Read SKILL.md.\n"
+            custom = (
+                b"# Project agent rules\n\n"
+                b"Preserve our workflow. Read litai/SKILL.md.\n"
+            )
             (target / "AGENTS.md").write_bytes(custom)
-            before = (target / "literate.project.json").read_bytes()
+            before = (target / "litai/literate.project.json").read_bytes()
             successor = ProjectInitializationOrigin(
                 "https://example.test/literate-ai.git",
                 "b" * 40,
@@ -332,31 +338,32 @@ class GeneratedBootstrapTests(GeneratedBootstrapFixture):
             ).plan(target)
             by_path = {item.path: item.classification for item in plan.files}
             for path in (
-                "scripts/bootstrap_litai.py",
-                "scripts/_bootstrap_processes.py",
-                "docs/user/bootstrap.md",
+                "litai/scripts/bootstrap_litai.py",
+                "litai/scripts/_bootstrap_processes.py",
+                "litai/docs/user/bootstrap.md",
             ):
                 self.assertEqual(
                     by_path[path], ProjectUpdateClassification.UPSTREAM_ADDED
                 )
             self.assertEqual(
-                by_path["SKILL.md"], ProjectUpdateClassification.UPSTREAM_ONLY
+                by_path["litai/SKILL.md"], ProjectUpdateClassification.UPSTREAM_ONLY
             )
             apply_project_update(plan, target, adopt_added=True)
-            self.assertTrue((target / "scripts/bootstrap_litai.py").is_file())
-            self.assertTrue((target / "docs/user/bootstrap.md").is_file())
-            self.assertIn("user/bootstrap.md", (target / "docs/README.md").read_text())
-            updated_skill = (target / "SKILL.md").read_text()
+            self.assertTrue((target / "litai/scripts/bootstrap_litai.py").is_file())
+            self.assertTrue((target / "litai/docs/user/bootstrap.md").is_file())
+            self.assertIn(
+                "user/bootstrap.md", (target / "litai/docs/README.md").read_text()
+            )
+            updated_skill = (target / "litai/SKILL.md").read_text()
             self.assertLess(
                 updated_skill.index("docs/user/bootstrap.md"),
                 updated_skill.index("`litai doctor`"),
             )
             self.assertEqual((target / "AGENTS.md").read_bytes(), custom)
-            self.assertLess(
-                (target / "CLAUDE.md").read_text().index("docs/user/bootstrap.md"),
-                (target / "CLAUDE.md").read_text().index("SKILL.md"),
+            self.assertIn("litai/SKILL.md", (target / "CLAUDE.md").read_text())
+            self.assertEqual(
+                (target / "litai/literate.project.json").read_bytes(), before
             )
-            self.assertEqual((target / "literate.project.json").read_bytes(), before)
 
 
 class GeneratedBootstrapPosixTests(GeneratedBootstrapFixture):
@@ -380,12 +387,12 @@ class GeneratedBootstrapPosixTests(GeneratedBootstrapFixture):
                     + repr(str(marker))
                     + ").write_text('survived')\n"
                 )
-                before = (self.root / "literate.project.json").read_bytes()
+                before = (self.root / "litai" / "literate.project.json").read_bytes()
                 result = module.check(self.root, str(executable))
                 self.assertEqual(result["state"], "check-unavailable")
                 self.assertFalse(marker.exists())
                 self.assertEqual(
-                    (self.root / "literate.project.json").read_bytes(), before
+                    (self.root / "litai" / "literate.project.json").read_bytes(), before
                 )
 
     @unittest.skipUnless(os.name == "posix", "actual POSIX process group fixture")

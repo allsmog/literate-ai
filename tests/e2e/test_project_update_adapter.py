@@ -40,16 +40,20 @@ class FilesystemProjectUpdateAdapterTests(unittest.TestCase):
         previous = _origin("a", "0.2.0")
         upstream = _origin("b", "0.3.0")
         original_template_text = project_updates._template_text
+        upstream_only_path = "skills/agent/SKILL.md"
+        conflict_path = "skills/agent/align-workers/SKILL.md"
+        upstream_only_resource = project_updates._TEMPLATE_FILES[upstream_only_path]
+        conflict_resource = project_updates._TEMPLATE_FILES[conflict_path]
 
         def changed_template(resource: str) -> str:
             content = original_template_text(resource)
-            if resource in {"AGENTS.md", "CLAUDE.md"}:
+            if resource in {upstream_only_resource, conflict_resource}:
                 return content + f"\nupstream-{resource}\n"
             return content
 
         template_files = {
             **project_updates._TEMPLATE_FILES,
-            "UPSTREAM.md": "AGENTS.md",
+            "docs/UPSTREAM.md": "AGENTS.md",
         }
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "project"
@@ -62,10 +66,12 @@ class FilesystemProjectUpdateAdapterTests(unittest.TestCase):
                 source_intelligence_provider="none",
                 empty=True,
             )
-            skill = target / "SKILL.md"
+            skill = target / "litai" / "SKILL.md"
             skill.write_text(skill.read_text(encoding="utf-8") + "\nlocal\n")
-            claude = target / "CLAUDE.md"
-            claude.write_text(claude.read_text(encoding="utf-8") + "\nlocal\n")
+            conflict_target = target / "litai" / conflict_path
+            conflict_target.write_text(
+                conflict_target.read_text(encoding="utf-8") + "\nlocal\n"
+            )
             before = {
                 path.relative_to(target).as_posix(): path.read_bytes()
                 for path in target.rglob("*")
@@ -102,15 +108,23 @@ class FilesystemProjectUpdateAdapterTests(unittest.TestCase):
 
         by_path = {item.path: item.classification for item in plan.files}
         self.assertEqual(
-            by_path["AGENTS.md"], ProjectUpdateClassification.UPSTREAM_ONLY
-        )
-        self.assertEqual(by_path["SKILL.md"], ProjectUpdateClassification.LOCAL_ONLY)
-        self.assertEqual(by_path["CLAUDE.md"], ProjectUpdateClassification.CONFLICT)
-        self.assertEqual(
-            by_path["UPSTREAM.md"], ProjectUpdateClassification.UPSTREAM_ADDED
+            by_path[f"litai/{upstream_only_path}"],
+            ProjectUpdateClassification.UPSTREAM_ONLY,
         )
         self.assertEqual(
-            by_path["literate.project.json"],
+            by_path["litai/SKILL.md"], ProjectUpdateClassification.LOCAL_ONLY
+        )
+        self.assertEqual(
+            by_path[f"litai/{conflict_path}"], ProjectUpdateClassification.CONFLICT
+        )
+        self.assertNotIn("AGENTS.md", by_path)
+        self.assertNotIn("CLAUDE.md", by_path)
+        self.assertEqual(
+            by_path["litai/docs/UPSTREAM.md"],
+            ProjectUpdateClassification.UPSTREAM_ADDED,
+        )
+        self.assertEqual(
+            by_path["litai/literate.project.json"],
             ProjectUpdateClassification.PRESERVED_DYNAMIC,
         )
         self.assertEqual(before, after)

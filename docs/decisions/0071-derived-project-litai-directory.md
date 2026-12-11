@@ -119,3 +119,30 @@ records the subsequent explicit delegation to implement the review recommendatio
 in this release, including containment through this shared context. This records
 delegated implementation authority, not a claim of a separate user review of this
 text. No existing release goal is deferred.
+
+## Directing-user amendment (2026-12-10)
+
+On 2026-12-10, the directing user explicitly confirmed and amended this ADR:
+
+1. **Derived-project `litai/` containment:** All Literate AI framework-owned files in
+   every derived project (created or managed via `litai init`, `litai update`, or
+   `litai adopt`) live under `<project>/litai/` rather than directly in the project's
+   top-level directory. Native application source, assets, and product documentation
+   remain in their native top-level layout, with thin root coding-agent entrypoints
+   delegating to `litai/SKILL.md`.
+2. **Automatic migration on `litai update`:** `litai update` now executes the
+   transactional journaled migration into `<project>/litai/` automatically when
+   updating an existing legacy root-layout derived project, rather than refusing with
+   `project.update_layout_pending`. The migration moves all framework-owned files one
+   directory down under `litai/` — preserving the exact existing internal relative
+   structure with no other renames — and adjusts all Literate AI path references to
+   remain valid relative to `litai/`.
+3. **Standalone preview, apply, and crash recovery retained:** `litai project layout
+   plan`, `litai project layout apply`, and `litai project layout recover` remain
+   available for read-only preview, standalone migration, and crash recovery.
+4. **Fail-closed safety invariants preserved:** Automatic migration enforces every
+   safety check before and during mutation, refusing destination collisions with
+   application or user files, symlink escapes, stale plans, and dirty partial states
+   without losing application bytes or custom root instructions, and preserving the
+   recovery journal for `litai project layout recover` on any interrupted move.
+

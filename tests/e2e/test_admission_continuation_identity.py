@@ -78,7 +78,7 @@ from literate_ai.contracts import (
 )
 from tests.e2e import test_cli_model_free_rebuild as fixture
 
-SAMPLE = "samples/hello-component"
+SAMPLE = "litai/samples/hello-component"
 ORCHESTRATION_KEYWORD = "expected_admission_orchestration_request_identity"
 
 

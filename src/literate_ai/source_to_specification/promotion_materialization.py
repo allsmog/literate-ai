@@ -285,7 +285,8 @@ class GenerationInputAudit:
         root = _require_direct_directory(Path(project_root), label="promoted project")
         for entry in self.entries:
             migration_target = (
-                entry.target_path == "literate.project.json"
+                entry.target_path
+                in {"literate.project.json", "litai/literate.project.json"}
                 and standard_rebind_migration is not None
             )
             content = _read_regular_file(
@@ -1946,6 +1947,16 @@ def verify_source_promotion_evidence(
                 "promotion.authoring_intent_mismatch",
                 "authoring provenance accepted intent differs from promotion record",
             )
+    from literate_ai.projects import ProjectConfigurationStore
+
+    project_context = ProjectConfigurationStore.context(Path(project_root))
+    framework_root = project_context.framework_root
+    fw_prefix = (
+        ""
+        if framework_root == project_context.root
+        else f"{framework_root.relative_to(project_context.root).as_posix()}/"
+    )
+    if authoring_provenance is not None:
         from literate_ai.adapters.repository_lineage import (
             FilesystemRepositoryLineageStore,
             RepositoryLineageStoreError,
@@ -1970,7 +1981,7 @@ def verify_source_promotion_evidence(
             )
         try:
             project_authoring = load_optional_project_promotion_authoring(
-                Path(project_root)
+                framework_root
             )
         except PromotionAuthoringError as exc:
             raise SourcePromotionError(exc.code, exc.message) from exc
@@ -1982,8 +1993,10 @@ def verify_source_promotion_evidence(
             )
         from literate_ai.contracts import CatalogImportsFile
 
-        imports_file = CatalogImportsFile.load(Path(project_root))
-        overridden_paths = {role.path for role in authoring_provenance.roles}
+        imports_file = CatalogImportsFile.load(framework_root)
+        overridden_paths = {role.path for role in authoring_provenance.roles} | {
+            f"{fw_prefix}{role.path}" for role in authoring_provenance.roles
+        }
         for imported in imports_file.imports:
             for imported_file in imported.files:
                 if imported_file.path in overridden_paths:
@@ -1993,14 +2006,14 @@ def verify_source_promotion_evidence(
                         f"authoring path {imported_file.path!r} to an inherited parent",
                     )
     else:
-        spurious = Path(project_root).joinpath(
-            *PurePosixPath(PROMOTION_AUTHORING_FILE).parts
-        )
-        if spurious.exists() or spurious.is_symlink():
-            raise SourcePromotionError(
-                "promotion.authoring_provenance_unexpected",
-                f"inherited promotion record must not carry {PROMOTION_AUTHORING_FILE}",
-            )
+        for base in dict.fromkeys((framework_root, Path(project_root))):
+            spurious = base.joinpath(*PurePosixPath(PROMOTION_AUTHORING_FILE).parts)
+            if spurious.exists() or spurious.is_symlink():
+                raise SourcePromotionError(
+                    "promotion.authoring_provenance_unexpected",
+                    f"inherited promotion record must not carry "
+                    f"{PROMOTION_AUTHORING_FILE}",
+                )
     if record["source_snapshot_identity"] != projection.source_snapshot_identity.uri:
         raise SourcePromotionError(
             "promotion.evidence_mismatch", "promotion source snapshot does not match"
@@ -2110,9 +2123,16 @@ def verify_source_promotion_evidence(
                 "generation input audit does not match its content identity",
             )
         audit_migration = standard_rebind_migration
-        if prior_project_configuration is not None and any(
-            entry.target_path == "literate.project.json" for entry in audit.entries
-        ):
+        manifest_target = next(
+            (
+                entry.target_path
+                for entry in audit.entries
+                if entry.target_path
+                in {"literate.project.json", "litai/literate.project.json"}
+            ),
+            None,
+        )
+        if prior_project_configuration is not None and manifest_target is not None:
             if audit_migration is not None:
                 raise SourcePromotionError(
                     "promotion.rebind_migration_ambiguous",
@@ -2120,7 +2140,7 @@ def verify_source_promotion_evidence(
                 )
             current_configuration = _read_regular_file(
                 Path(project_root),
-                PurePosixPath("literate.project.json"),
+                PurePosixPath(manifest_target),
                 max_bytes=1024 * 1024,
             )
             audit_migration = QualificationStandardRebindMigration(
@@ -2160,7 +2180,7 @@ def verify_source_promotion_evidence(
             "forward-skill": PromotionInputKind.FORWARD_SKILL,
         }
         for role in authoring_provenance.roles:
-            entry = audit_entries.get(role.path)
+            entry = audit_entries.get(f"{fw_prefix}{role.path}")
             if (
                 entry is None
                 or entry.kind is not role_kind_map[role.role]
@@ -2268,10 +2288,15 @@ def verify_source_promotion_evidence(
             prior_manifest = json.loads(
                 standard_rebind_migration.prior_project_configuration_bytes()
             )
+            manifest_rel = (
+                PurePosixPath("litai/literate.project.json")
+                if (Path(project_root) / "litai" / "literate.project.json").is_file()
+                else PurePosixPath("literate.project.json")
+            )
             current_manifest = json.loads(
                 _read_regular_file(
                     Path(project_root),
-                    PurePosixPath("literate.project.json"),
+                    manifest_rel,
                     max_bytes=1024 * 1024,
                 )
             )

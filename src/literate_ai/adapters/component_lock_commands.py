@@ -87,8 +87,23 @@ def component_lock_from_args(args) -> tuple[dict[str, object], int]:
 def _component_locks_from_args(args, *, allow_empty: bool = False):
     """Resolve Components; allow_empty selects declared repository catalogs only."""
 
+    from literate_ai.projects import configured_component_coordinate
+
     selected = Path(args.component)
+    if not selected.exists() and not selected.is_absolute():
+        discovered = discover_project(Path.cwd())
+        if discovered is not None:
+            candidate = discovered.root / configured_component_coordinate(
+                discovered, str(args.component)
+            )
+            if candidate.exists():
+                selected = candidate
     selected_root = selected.resolve(strict=True)
+    if str(args.component) == "." and not (selected_root / "component.md").is_file():
+        discovered = discover_project(selected_root)
+        if discovered is not None:
+            selected = discovered.root
+            selected_root = discovered.root
     large_review = getattr(args, "large_review", None)
     if large_review is not None:
         return _component_lock_review_from_args(args, selected_root, large_review)
@@ -474,8 +489,8 @@ def _component_roots(selected: Path, *, allow_empty: bool = False) -> tuple[Path
     project = discover_project(resolved)
     if (
         project is None
-        or resolved != project.root
-        or not (ProjectConfigurationStore.manifest_path(resolved)).is_file()
+        or resolved not in {project.root, project.framework_root}
+        or not (ProjectConfigurationStore.manifest_path(project.root)).is_file()
     ):
         raise LockCommandError(
             "component_lock.component_missing",

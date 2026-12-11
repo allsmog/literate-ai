@@ -6,6 +6,7 @@ three blobs. This module never writes markers into the project tree.
 
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 from typing import Any
 
@@ -106,7 +107,25 @@ def framework_conflict_diffs(
     baseline_paths = {
         item.path for item in plan.files if item.baseline_identity is not None
     }
-    upstream = _upstream_template(baseline_paths)
+    contained_generated = False
+    try:
+        from literate_ai.projects import ProjectConfigurationStore
+
+        context = ProjectConfigurationStore.context(root)
+        if context.framework_root != root:
+            snapshot = ProjectConfigurationStore(root).read()
+            contained_generated = (
+                snapshot.definition.framework_directory == "litai"
+                and snapshot.definition.agent_skill.startswith("litai/")
+            )
+    except Exception:
+        contained_generated = False
+    upstream = (
+        _upstream_template(baseline_paths, contained=True, root=root)
+        if contained_generated
+        and "contained" in inspect.signature(_upstream_template).parameters
+        else _upstream_template(baseline_paths)
+    )
     diffs: list[dict[str, Any]] = []
     for item in plan.files:
         if item.classification is not ProjectUpdateClassification.CONFLICT:

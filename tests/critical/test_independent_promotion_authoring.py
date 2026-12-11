@@ -154,13 +154,14 @@ def _create_parent_git_repo(root: Path) -> tuple[Path, str]:
     )
     # Customize workflow, routing (permissive fallback_allowed: true), and skills to be
     # unmistakably distinct from the installed framework template.
-    parent_workflow = (repo / "workflows/production/staging/dev/workflow.md").read_text(
+    fw = repo / "litai"
+    parent_workflow = (fw / "workflows/production/staging/dev/workflow.md").read_text(
         encoding="utf-8"
     ) + "\n<!-- OLDER-PARENT-WORKFLOW-MARKER -->\n"
-    (repo / "workflows/production/staging/dev/workflow.md").write_text(
+    (fw / "workflows/production/staging/dev/workflow.md").write_text(
         parent_workflow, encoding="utf-8", newline="\n"
     )
-    routing_path = repo / "routing/production/staging/dev/routing.json"
+    routing_path = fw / "routing/production/staging/dev/routing.json"
     routing_doc = json.loads(routing_path.read_text(encoding="utf-8"))
     routing_doc["fallback_allowed"] = True
     routing_path.write_text(
@@ -168,23 +169,21 @@ def _create_parent_git_repo(root: Path) -> tuple[Path, str]:
         encoding="utf-8",
         newline="\n",
     )
-    portable_skill = (
-        repo / "skills/specification-to-source/portable-application/SKILL.md"
-    )
+    portable_skill = fw / "skills/specification-to-source/portable-application/SKILL.md"
     portable_skill.write_text(
         portable_skill.read_text(encoding="utf-8")
         + "\n<!-- OLDER-PARENT-PORTABLE-SKILL -->\n",
         encoding="utf-8",
         newline="\n",
     )
-    bazel_skill = repo / "skills/specification-to-source/bazel-build-system/SKILL.md"
+    bazel_skill = fw / "skills/specification-to-source/bazel-build-system/SKILL.md"
     bazel_skill.write_text(
         bazel_skill.read_text(encoding="utf-8")
         + "\n<!-- OLDER-PARENT-BAZEL-SKILL -->\n",
         encoding="utf-8",
         newline="\n",
     )
-    extra_skill = repo / "skills/specification-to-source/legacy-parent-helper/SKILL.md"
+    extra_skill = fw / "skills/specification-to-source/legacy-parent-helper/SKILL.md"
     extra_skill.parent.mkdir(parents=True, exist_ok=True)
     extra_skill.write_text(
         portable_skill.read_text(encoding="utf-8")
@@ -441,26 +440,28 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
     def test_default_inherited_mode_unchanged_and_uses_parent_authoring(self) -> None:
         result = self.success(*self._accept_args("inherited-default"))
         child = Path(str(result["promoted_project"]["project_target"]))
+        child_fw = child / "litai"
         self.assertNotIn("authoring_provenance", result["promoted_project"])
         # Default promotion preserves older parent's workflow, routing, and skills.
         self.assertIn(
             "OLDER-PARENT-WORKFLOW-MARKER",
-            (child / "workflows/production/staging/dev/workflow.md").read_text(
+            (child_fw / "workflows/production/staging/dev/workflow.md").read_text(
                 encoding="utf-8"
             ),
         )
         routing = json.loads(
-            (child / "routing/production/staging/dev/routing.json").read_text(
+            (child_fw / "routing/production/staging/dev/routing.json").read_text(
                 encoding="utf-8"
             )
         )
         self.assertTrue(routing["fallback_allowed"])
         self.assertTrue(
             (
-                child / "skills/specification-to-source/legacy-parent-helper/SKILL.md"
+                child_fw
+                / "skills/specification-to-source/legacy-parent-helper/SKILL.md"
             ).is_file()
         )
-        self.assertFalse((child / PROMOTION_AUTHORING_FILE).exists())
+        self.assertFalse((child_fw / PROMOTION_AUTHORING_FILE).exists())
         # Emits v3 provenance unchanged.
         provenance_files = list(
             (child / "provenance/source-promotion").glob("*/reference.json")
@@ -569,12 +570,13 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
 
         # 2. Shipped workflow, routing, and skills come from the framework template,
         # NOT from the older permissive parent repository.
+        child_fw = child / "litai"
         workflow_text = (
-            child / "workflows/production/staging/dev/workflow.md"
+            child_fw / "workflows/production/staging/dev/workflow.md"
         ).read_text(encoding="utf-8")
         self.assertNotIn("OLDER-PARENT-WORKFLOW-MARKER", workflow_text)
         routing = json.loads(
-            (child / "routing/production/staging/dev/routing.json").read_text(
+            (child_fw / "routing/production/staging/dev/routing.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -582,45 +584,56 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
         self.assertNotIn(
             "OLDER-PARENT-PORTABLE-SKILL",
             (
-                child / "skills/specification-to-source/portable-application/SKILL.md"
+                child_fw
+                / "skills/specification-to-source/portable-application/SKILL.md"
             ).read_text(encoding="utf-8"),
         )
         self.assertNotIn(
             "OLDER-PARENT-BAZEL-SKILL",
             (
-                child / "skills/specification-to-source/bazel-build-system/SKILL.md"
+                child_fw / "skills/specification-to-source/bazel-build-system/SKILL.md"
             ).read_text(encoding="utf-8"),
         )
         # Parent-only skill was withheld completely (no mixing!).
         self.assertFalse(
             (
-                child / "skills/specification-to-source/legacy-parent-helper/SKILL.md"
+                child_fw
+                / "skills/specification-to-source/legacy-parent-helper/SKILL.md"
             ).exists()
         )
 
         # 3. .literate/imports.json never attributes overridden roles to parent.
         from literate_ai.contracts import CatalogImportsFile
 
-        imports = CatalogImportsFile.load(child)
+        imports = CatalogImportsFile.load(child_fw)
         imported_paths = {item.path for imp in imports.imports for item in imp.files}
         for role in plan["roles"]:
             self.assertNotIn(role["path"], imported_paths)
+            self.assertNotIn(f"litai/{role['path']}", imported_paths)
         withheld_paths = {
             item.path
             for dec in imports.decisions
             if dec.disposition == "withheld"
             for item in dec.files
         }
-        self.assertIn("workflows/production/staging/dev/workflow.md", withheld_paths)
-        self.assertIn("routing/production/staging/dev/routing.json", withheld_paths)
-        self.assertIn(
-            "skills/specification-to-source/legacy-parent-helper/SKILL.md",
-            withheld_paths,
+        self.assertTrue(
+            "workflows/production/staging/dev/workflow.md" in withheld_paths
+            or "litai/workflows/production/staging/dev/workflow.md" in withheld_paths
+        )
+        self.assertTrue(
+            "routing/production/staging/dev/routing.json" in withheld_paths
+            or "litai/routing/production/staging/dev/routing.json" in withheld_paths
+        )
+        self.assertTrue(
+            "skills/specification-to-source/legacy-parent-helper/SKILL.md"
+            in withheld_paths
+            or "litai/skills/specification-to-source/legacy-parent-helper/SKILL.md"
+            in withheld_paths
         )
 
         # 4. Schema-valid .literate/promotion-authoring.json & promotion provenance.
         authoring_doc = json.loads(
-            (child / PROMOTION_AUTHORING_FILE).read_text(encoding="utf-8")
+            (child_fw / PROMOTION_AUTHORING_FILE).read_text(encoding="utf-8")
         )
         self._validate_schema(PROMOTION_AUTHORING_PROVENANCE_SCHEMA, authoring_doc)
 
@@ -654,7 +667,7 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
         }
         for role in evidence.authoring_provenance.roles:
             self.assertEqual(
-                by_target[role.path].source_root_label,
+                by_target[f"litai/{role.path}"].source_root_label,
                 FRAMEWORK_DISTRIBUTION_ROOT_LABEL,
             )
 
@@ -672,7 +685,7 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
             if "path" in dict(node.properties)
         }
         for role in plan["roles"]:
-            role_node = nodes_by_path[role["path"]]
+            role_node = nodes_by_path[f"litai/{role['path']}"]
             self.assertFalse(role_node.inherited, role["path"])
             defining_edges = [
                 edge
@@ -740,7 +753,7 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
         child = Path(str(first["promoted_project"]["project_target"]))
         self.assertIn(
             "OLDER-PARENT-WORKFLOW-MARKER",
-            (child / "workflows/production/staging/dev/workflow.md").read_text(
+            (child / "litai/workflows/production/staging/dev/workflow.md").read_text(
                 encoding="utf-8"
             ),
         )
@@ -805,7 +818,7 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
         )
         self.assertNotIn(
             "OLDER-PARENT-WORKFLOW-MARKER",
-            (child / "workflows/production/staging/dev/workflow.md").read_text(
+            (child / "litai/workflows/production/staging/dev/workflow.md").read_text(
                 encoding="utf-8"
             ),
         )
@@ -1107,9 +1120,10 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
             )
         )
         child = Path(str(result["promoted_project"]["project_target"]))
+        child_fw = child / "litai"
 
         # 1. Editing workflow.md breaks provenance verification and lock --check.
-        wf = child / "workflows/production/staging/dev/workflow.md"
+        wf = child_fw / "workflows/production/staging/dev/workflow.md"
         original_wf = wf.read_bytes()
         wf.write_bytes(original_wf + b"\n<!-- TAMPERED -->\n")
         with self.assertRaises(SourcePromotionError):
@@ -1120,7 +1134,7 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
         self._verify_evidence(child)
 
         # 2. Tampering .literate/promotion-authoring.json fails verification.
-        auth_file = child / PROMOTION_AUTHORING_FILE
+        auth_file = child_fw / PROMOTION_AUTHORING_FILE
         original_auth = auth_file.read_bytes()
         auth_doc = json.loads(original_auth.decode("utf-8"))
         auth_doc["plan_identity"] = "sha256:" + "9" * 64
@@ -1132,7 +1146,7 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
 
         # 3. Adding an overridden role path into .literate/imports.json fails both
         # verify_source_promotion_evidence and project_authority_graph.
-        imports_file = child / ".literate/imports.json"
+        imports_file = child_fw / ".literate/imports.json"
         original_imports = imports_file.read_bytes()
         imports_doc = json.loads(original_imports.decode("utf-8"))
         _, child_lineage = FilesystemRepositoryLineageStore(child).load()
@@ -1154,7 +1168,7 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
                 },
                 "files": [
                     {
-                        "path": "workflows/production/staging/dev/workflow.md",
+                        "path": "litai/workflows/production/staging/dev/workflow.md",
                         "identity": _sha256_uri(original_wf),
                     }
                 ],
@@ -1171,8 +1185,8 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
 
         # 4. Tampering .literate/repository-parent.json (alone or together with
         # .literate/repository-lineage.json) breaks both provenance & authority graph.
-        parent_file = child / REPOSITORY_PARENT_FILE
-        lineage_file = child / REPOSITORY_LINEAGE_FILE
+        parent_file = child_fw / REPOSITORY_PARENT_FILE
+        lineage_file = child_fw / REPOSITORY_LINEAGE_FILE
         original_parent = parent_file.read_bytes()
         original_lineage = lineage_file.read_bytes()
         parent_file.write_text(
@@ -1211,7 +1225,7 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
         child = Path(str(result["promoted_project"]["project_target"]))
         self._verify_evidence(child)
         # Drop an unreviewed promotion-authoring.json into an inherited v3 project.
-        (child / PROMOTION_AUTHORING_FILE).write_text("{}", encoding="utf-8")
+        (child / "litai" / PROMOTION_AUTHORING_FILE).write_text("{}", encoding="utf-8")
         with self.assertRaises(SourcePromotionError) as ctx:
             self._verify_evidence(child)
         self.assertEqual(

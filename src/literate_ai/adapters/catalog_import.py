@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from literate_ai._cache_lock import _is_windows, _windows_identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
     path_is_link_or_reparse,
@@ -395,6 +396,24 @@ def _file_stamp(metadata: os.stat_result) -> tuple[int, ...]:
     )
 
 
+def _provenance_file_matches(
+    selected: Path,
+    path_metadata: os.stat_result,
+    descriptor: int,
+    descriptor_metadata: os.stat_result,
+) -> bool:
+    if (
+        stat_is_link_or_reparse(path_metadata)
+        or not stat.S_ISREG(path_metadata.st_mode)
+        or not stat.S_ISREG(descriptor_metadata.st_mode)
+        or descriptor_metadata.st_size != path_metadata.st_size
+    ):
+        return False
+    if _is_windows():
+        return _windows_identity_matches(selected, descriptor)
+    return _file_stamp(descriptor_metadata) == _file_stamp(path_metadata)
+
+
 def _provenance_bytes(
     project: ProjectConfigurationSnapshot, relative: str
 ) -> bytes | None:
@@ -422,14 +441,21 @@ def _provenance_bytes(
         flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         with os.fdopen(os.open(selected, flags), "rb") as stream:
-            if _file_stamp(os.fstat(stream.fileno())) != _file_stamp(before):
+            descriptor = stream.fileno()
+            opened = os.fstat(descriptor)
+            if not _provenance_file_matches(selected, before, descriptor, opened):
                 raise ValueError("catalog metadata changed before reading")
             content = stream.read(_MAX_PROVENANCE_BYTES + 1)
-        require_safe_directory(selected.parent)
-        if len(content) != before.st_size or _file_stamp(
-            selected.lstat()
-        ) != _file_stamp(before):
-            raise ValueError("catalog metadata changed during reading")
+            require_safe_directory(selected.parent)
+            after = selected.lstat()
+            final = os.fstat(descriptor)
+            if (
+                len(content) != before.st_size
+                or _file_stamp(after) != _file_stamp(before)
+                or _file_stamp(final) != _file_stamp(opened)
+                or not _provenance_file_matches(selected, after, descriptor, final)
+            ):
+                raise ValueError("catalog metadata changed during reading")
         return content
     except CatalogImportError:
         raise
@@ -741,13 +767,15 @@ def _copy_item(
     overwrite: bool,
     *,
     portable: bool,
+    framework_root: Path | None = None,
 ) -> list[CatalogImportFile]:
     """Copy item directory tree. Returns list of copied CatalogImportFile records."""
     source_root = src_dir.parents[len(Path(name).parts) - 1]
+    base_dir = framework_root if framework_root is not None else dest_root
     dst_dir = (
-        dest_root / "samples" / name
+        base_dir / "samples" / name
         if portable and kind == "component" and source_root.name == "samples"
-        else _dest_item_dir(dest_root, kind, name)
+        else _dest_item_dir(base_dir, kind, name)
     )
 
     if dst_dir.exists() and not overwrite:
@@ -915,10 +943,31 @@ def catalog_copy(
             "catalog.import_destination_invalid", "destination project is invalid"
         ) from exc
     if destination.definition.framework_directory is not None:
-        raise CatalogImportError(
-            "catalog.native_profile_unsupported",
-            "The contained native profile does not admit catalog imports",
+        from literate_ai.adapters.project_initialization import (
+            INITIALIZATION_BASELINE_FILE,
         )
+        from literate_ai.adapters.project_updates import (
+            ProjectUpdateError,
+            _read_contract,
+        )
+        from literate_ai.contracts import ProjectInitializationBaseline
+
+        try:
+            baseline = _read_contract(
+                destination.root,
+                INITIALIZATION_BASELINE_FILE,
+                ProjectInitializationBaseline,
+            )
+        except (ProjectError, ProjectUpdateError) as exc:
+            raise CatalogImportError(
+                "catalog.native_profile_unsupported",
+                "The contained native profile does not admit catalog imports",
+            ) from exc
+        if baseline.profile == "native":
+            raise CatalogImportError(
+                "catalog.native_profile_unsupported",
+                "The contained native profile does not admit catalog imports",
+            )
     items = [_parse_item_spec(s) for s in item_specs]
     paths = tuple(
         sorted(
@@ -956,7 +1005,11 @@ def catalog_copy(
 
         # Perform copies
         now = datetime.now(tz=UTC).isoformat()
-        imports_file = CatalogImportsFile.load(dest_root)
+        dest_framework_root = ProjectConfigurationStore.context(
+            dest_root
+        ).framework_root
+        dest_contained = destination.definition.framework_directory is not None
+        imports_file = CatalogImportsFile.load(dest_framework_root)
         copied: list[dict[str, Any]] = []
 
         incoming = (
@@ -977,7 +1030,8 @@ def catalog_copy(
                     kind,
                     name,
                     overwrite,
-                    portable=contained,
+                    portable=contained or dest_contained,
+                    framework_root=dest_framework_root,
                 )
                 new_import = CatalogImport(
                     kind=kind,
@@ -994,12 +1048,17 @@ def catalog_copy(
                 imports_file = imports_file.with_import(new_import)
                 copied.append({"kind": kind, "name": name, "files": len(files)})
 
-        imports_file.save(dest_root)
+        imports_file.save(dest_framework_root)
+        imports_rel = (
+            (dest_framework_root / CatalogImportsFile.PATH)
+            .relative_to(destination.root)
+            .as_posix()
+        )
         return {
             "source": source_project_id,
             "source_ref": ref,
             "copied": copied,
-            "imports_path": CatalogImportsFile.PATH,
+            "imports_path": imports_rel,
         }
 
 

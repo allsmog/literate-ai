@@ -37,6 +37,7 @@ class UpdateFollowPlanTests(unittest.TestCase):
         )
 
         go_skill = "skills/specification-to-source/go-portable-application/SKILL.md"
+        go_skill_placed = f"litai/{go_skill}"
         legacy_templates = {
             k: v for k, v in init_module._TEMPLATE_FILES.items() if k != go_skill
         }
@@ -63,7 +64,7 @@ class UpdateFollowPlanTests(unittest.TestCase):
                 initialize(parent, RepositoryParentSelection.root())
 
                 def write_skill(name, text):
-                    p = parent / "skills" / name / "SKILL.md"
+                    p = parent / "litai" / "skills" / name / "SKILL.md"
                     p.parent.mkdir(parents=True, exist_ok=True)
                     p.write_text(
                         f"---\nname: {name}\n"
@@ -93,7 +94,7 @@ class UpdateFollowPlanTests(unittest.TestCase):
                 write_skill("git-follow-change", "Revision B.")
                 write_skill("git-follow-conflict", "Upstream revision B.")
                 added = write_skill("git-follow-added", "Added by B.")
-                git(parent, "add", "skills")
+                git(parent, "add", "litai/skills")
                 git(parent, "commit", "-m", "Advance parent skills to B")
                 revision_b = git(parent, "rev-parse", "HEAD")
                 before = {
@@ -132,7 +133,8 @@ class UpdateFollowPlanTests(unittest.TestCase):
                     self.assertEqual(files[added]["classification"], "upstream-added")
                     framework_files = {f["path"]: f for f in plan["framework"]["files"]}
                     self.assertEqual(
-                        framework_files[go_skill]["classification"], "upstream-added"
+                        framework_files[go_skill_placed]["classification"],
+                        "upstream-added",
                     )
                     args.apply = True
                     if empty:
@@ -164,7 +166,7 @@ class UpdateFollowPlanTests(unittest.TestCase):
                             },
                         )
                     applied = update_project_from_args(args)
-                self.assertTrue((child / go_skill).is_file())
+                self.assertTrue((child / go_skill_placed).is_file())
                 self.assertEqual(
                     plan["repository_lineage"]["files"],
                     applied["repository_lineage"]["files"],

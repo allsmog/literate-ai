@@ -408,15 +408,37 @@ def render_inherited_catalogs(
     plan: InheritedCatalogPlan,
     *,
     materialized_at: str | None = None,
+    destination_prefix: str = "",
 ) -> tuple[InheritedCatalogFile, ...]:
     """Prepare exact payload/provenance bytes without changing a project tree."""
 
     if not isinstance(plan, InheritedCatalogPlan):
         raise TypeError("inherited catalog rendering requires a typed plan")
-    return tuple(inherited for item in plan.items for inherited in item.files) + (
+    prefix = (
+        f"{destination_prefix.rstrip('/')}/" if destination_prefix.strip("/") else ""
+    )
+
+    def _placed(rel: str) -> str:
+        if prefix and not rel.startswith(prefix):
+            return f"{prefix}{rel}"
+        return rel
+
+    return tuple(
         InheritedCatalogFile(
-            CatalogImportsFile.PATH,
-            catalog_imports_for_plan(plan, materialized_at=materialized_at).to_bytes(),
+            _placed(inherited.destination),
+            inherited.content,
+            inherited.executable,
+        )
+        for item in plan.items
+        for inherited in item.files
+    ) + (
+        InheritedCatalogFile(
+            _placed(CatalogImportsFile.PATH),
+            catalog_imports_for_plan(
+                plan,
+                materialized_at=materialized_at,
+                destination_prefix=prefix,
+            ).to_bytes(),
             False,
         ),
     )
@@ -434,7 +456,16 @@ def materialize_inherited_catalogs(
             "repository_catalog.target_invalid",
             "inherited catalog target must be an initialized directory",
         )
-    rendered = render_inherited_catalogs(plan)
+    from literate_ai.projects import ProjectConfigurationStore
+
+    context = ProjectConfigurationStore.context(root)
+    framework_root = context.framework_root
+    prefix = (
+        ""
+        if framework_root == root
+        else f"{framework_root.relative_to(root).as_posix()}/"
+    )
+    rendered = render_inherited_catalogs(plan, destination_prefix=prefix)
     for inherited in rendered:
         destination = _safe_destination(root, inherited.destination)
         if destination.exists() and (
@@ -461,6 +492,7 @@ def catalog_imports_for_plan(
     plan: InheritedCatalogPlan,
     *,
     materialized_at: str | None = None,
+    destination_prefix: str = "",
 ) -> CatalogImportsFile:
     """Project exact inherited files into the existing catalog provenance model."""
 
@@ -469,6 +501,11 @@ def catalog_imports_for_plan(
     graph = plan.authority_graph
     assert graph is not None
     by_project = {item.project_id: item for item in plan.lineage.nodes}
+
+    def _placed(rel: str) -> str:
+        if destination_prefix and not rel.startswith(destination_prefix):
+            return f"{destination_prefix}{rel}"
+        return rel
 
     def source(item: InheritedCatalogItem) -> CatalogImportSource:
         ancestor_projects = {
@@ -500,7 +537,7 @@ def catalog_imports_for_plan(
                 source=source(item),
                 files=tuple(
                     CatalogImportFile(
-                        path=inherited.destination,
+                        path=_placed(inherited.destination),
                         identity=inherited.identity.uri,
                     )
                     for inherited in item.files
@@ -514,7 +551,9 @@ def catalog_imports_for_plan(
             name=decision.item.name,
             source=source(decision.item),
             files=tuple(
-                CatalogImportFile(path=item.destination, identity=item.identity.uri)
+                CatalogImportFile(
+                    path=_placed(item.destination), identity=item.identity.uri
+                )
                 for item in decision.item.files
             ),
             disposition=decision.disposition,

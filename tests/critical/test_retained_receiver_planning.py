@@ -115,7 +115,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                 ),
             ),
         )
-        (self.root / "literate.project.json").write_bytes(
+        (self.root / "litai" / "literate.project.json").write_bytes(
             canonical_json_bytes(self.project.definition.to_dict())
         )
         component = self.component
@@ -177,9 +177,17 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
         (self.root / "manual/manual.txt").write_text("original documentation")
         self.profile_path = self.root / "build/profile.json"
         self.profile_path.write_text("{}")
-        (self.root / "literate.release.json").write_bytes(
-            (Path(__file__).resolve().parents[2] / "literate.release.json").read_bytes()
-        )
+        release_policy_path = self.root / "litai" / "literate.release.json"
+        if not release_policy_path.is_file():
+            release_policy = json.loads(
+                (
+                    Path(__file__).resolve().parents[2] / "literate.release.json"
+                ).read_bytes()
+            )
+            release_policy.pop("contributions", None)
+            release_policy_path.write_bytes(
+                canonical_json_bytes(release_policy) + b"\n"
+            )
         tests = RetainedProjectTestPolicy(
             self.project.definition.test_receipt_policy.identity,
             (RetainedProjectExpectedCase("case", "test"),),
@@ -196,10 +204,10 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
             "build": "build-definition",
             "tests": "test-definition",
             "manual": "docs-definition",
-            "greeting/specs": "specification",
+            "litai/greeting/specs": "specification",
             "test-policy.json": "test-policy",
             "sdk-policy.json": "sdk-policy",
-            "literate.release.json": "release-policy",
+            "litai/literate.release.json": "release-policy",
         }
         limits = RetainedProjectLimits(100, 65536, 1024**2)
         initial = discover_retained_project_inputs(
@@ -215,7 +223,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
             release_policy_identity=ContentIdentity.parse_uri(
                 "sha256:"
                 + hashlib.sha256(
-                    (self.root / "literate.release.json").read_bytes()
+                    (self.root / "litai" / "literate.release.json").read_bytes()
                 ).hexdigest()
             ),
             tools=(

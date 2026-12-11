@@ -998,10 +998,9 @@ def _project_root(selected: Path) -> Path:
                 "release.contained_profile_unavailable",
                 "contained release requires initialization and conversion authority",
             ) from exc
-        if (
-            baseline.profile != "generated"
-            or conversion is None
-            or conversion.project_id != project.definition.project_id
+        if baseline.profile != "generated" or (
+            conversion is not None
+            and conversion.project_id != project.definition.project_id
         ):
             raise ProjectReleaseError(
                 "release.native_profile_unsupported",
@@ -4520,7 +4519,9 @@ def _release_record_destination(root: Path, output: Path) -> Path:
     )
     if inside:
         relative = destination.relative_to(root)
-        if not relative.parts or relative.parts[0] != "_build":
+        if not relative.parts or (
+            relative.parts[0] != "_build" and relative.parts[:2] != ("litai", "_build")
+        ):
             raise ProjectReleaseError(
                 "release.record_overlaps_authority",
                 "a project-local prepared record must be written beneath _build",

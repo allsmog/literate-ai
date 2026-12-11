@@ -109,7 +109,7 @@ class RepositoryLineageUpdateTests(unittest.TestCase):
                 lineage_resolver=lambda _selection: lineage,
                 catalog_planner=lambda _lineage: catalogs,
             )
-            imports_path = target / CatalogImportsFile.PATH
+            imports_path = target / "litai" / CatalogImportsFile.PATH
             before = imports_path.read_bytes(), imports_path.stat().st_mtime_ns
             finalized = []
             with patch(
@@ -175,12 +175,14 @@ class RepositoryLineageUpdateTests(unittest.TestCase):
                 empty=True,
                 parent_selection=selection,
             )
-            mcp_path = target / mcp.files[0].destination
-            rust_path = target / rust.files[0].destination
+            mcp_dest = f"litai/{mcp.files[0].destination}"
+            rust_dest = f"litai/{rust.files[0].destination}"
+            mcp_path = target / mcp_dest
+            rust_path = target / rust_dest
             mcp_path.write_bytes(mcp_path.read_bytes() + b"\nlocal staged parent\n")
             local_mcp = mcp_path.read_bytes()
             rust_path.unlink()
-            imports_before = (target / CatalogImportsFile.PATH).read_bytes()
+            imports_before = (target / "litai" / CatalogImportsFile.PATH).read_bytes()
 
             real_framework_adapter = FilesystemProjectUpdateAdapter
 
@@ -189,8 +191,8 @@ class RepositoryLineageUpdateTests(unittest.TestCase):
 
             def dependency_validation(root: Path, **_kwargs):
                 documents = {
-                    item.files[0].destination: (
-                        root / item.files[0].destination
+                    f"litai/{item.files[0].destination}": (
+                        root / "litai" / item.files[0].destination
                     ).read_bytes()
                     for item in (backend, mcp, rust)
                 }
@@ -262,7 +264,8 @@ class RepositoryLineageUpdateTests(unittest.TestCase):
             self.assertEqual(mcp_path.read_bytes(), local_mcp)
             self.assertFalse(rust_path.exists())
             self.assertEqual(
-                (target / CatalogImportsFile.PATH).read_bytes(), imports_before
+                (target / "litai" / CatalogImportsFile.PATH).read_bytes(),
+                imports_before,
             )
             self.assertEqual(
                 FilesystemRepositoryLineageStore(target).load(),
@@ -270,7 +273,7 @@ class RepositoryLineageUpdateTests(unittest.TestCase):
             )
 
             with self.assertRaises(CliFailure) as invalid:
-                invoke([rust.files[0].destination])
+                invoke([rust_dest])
             self.assertEqual(
                 invalid.exception.code,
                 "repository_update.take_upstream_not_conflict",
@@ -278,14 +281,14 @@ class RepositoryLineageUpdateTests(unittest.TestCase):
             self.assertEqual(mcp_path.read_bytes(), local_mcp)
             self.assertFalse(rust_path.exists())
 
-            result = invoke([mcp.files[0].destination])
+            result = invoke([mcp_dest])
 
             self.assertEqual(result["mode"], "applied")
             self.assertEqual(mcp_path.read_bytes(), mcp.files[0].content)
             self.assertEqual(rust_path.read_bytes(), rust.files[0].content)
             self.assertEqual(
                 result["repository_lineage"]["applied"]["taken_upstream"],
-                [mcp.files[0].destination],
+                [mcp_dest],
             )
             self.assertEqual(
                 FilesystemRepositoryLineageStore(target).load()[1], prospective
@@ -324,10 +327,12 @@ class RepositoryLineageUpdateTests(unittest.TestCase):
                 parent_selection=selection,
             )
             retired_content = {
-                file.destination: (target / file.destination).read_bytes()
+                f"litai/{file.destination}": (
+                    target / "litai" / file.destination
+                ).read_bytes()
                 for file in retired.files
             }
-            imports_path = target / CatalogImportsFile.PATH
+            imports_path = target / "litai" / CatalogImportsFile.PATH
             imports_content = imports_path.read_bytes()
             adapter = FilesystemRepositoryUpdateAdapter(
                 lineage_resolver=lambda _selection: prospective,

@@ -343,7 +343,7 @@ class NativeChildReplacementJourneyTests(unittest.TestCase):
 
     def test_changed_child_content_is_never_silently_replaced(self):
         args, path, _plan = self.planned()
-        manifest = next(self.child.glob("components/*/component.md"))
+        manifest = next(self.child.glob("litai/components/*/component.md"))
         manifest.write_bytes(manifest.read_bytes() + b"\nConcurrent authored change.\n")
         before = self.registry.read_bytes(), replacement._tree(self.child)
         status, _output, _errors = invoke(*args, "--replace-native-child", str(path))

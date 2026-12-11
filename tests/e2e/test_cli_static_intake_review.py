@@ -485,7 +485,9 @@ class StaticIntakeCliTests(unittest.TestCase):
         self.assertFalse(project.exists())
         code, payload = self.invoke(*arguments, "--allow-authorized-policy-intake")
         self.assertEqual(code, 0, payload)
-        component = next((project / "components").glob("*/component.md")).parent
+        component = next(
+            (project / "litai" / "components").glob("*/component.md")
+        ).parent
         projection = FileAuthorityProjectionStore(project).current(
             "component://" + coordinate
         )

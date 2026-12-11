@@ -106,7 +106,7 @@ class PublicPromotionReadonlyTests(unittest.TestCase):
         )
         import json
 
-        manifest = cls.template / "literate.project.json"
+        manifest = cls.template / "litai" / "literate.project.json"
         body = json.loads(manifest.read_bytes())
         body["project_id"] = "fixture"
         body["test_receipt_policy"] = cls.original.policy.to_dict()
@@ -124,7 +124,7 @@ class PublicPromotionReadonlyTests(unittest.TestCase):
     def configure_provider(self, mode):
         import json
 
-        path = self.root / "literate.project.json"
+        path = self.root / "litai" / "literate.project.json"
         body = json.loads(path.read_bytes())
         body["source_intelligence"] = ProjectSourceIntelligencePolicy(
             provider_id="codegraph-cli",

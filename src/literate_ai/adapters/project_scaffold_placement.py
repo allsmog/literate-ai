@@ -105,7 +105,7 @@ _YAML_END = "# literate-ai:project-entrypoint end"
 _FRAMEWORK_IGNORE = (
     b"# Framework-owned state below this directory only.\n"
     b"generated/*\n!generated/committed-source-cache/\n_build/\nlogs/\n"
-    b".litai-locks/\n.litai-cache-locks/\n.component*.write.lock\n"
+    b".litai-venv/\n.litai-locks/\n.litai-cache-locks/\n.component*.write.lock\n"
     b"/literate.test.json\n/literate.workers.json\n/literate.worker-observations.json\n"
     b"/codegraph.db\n/codegraph.db-wal\n/codegraph.db-shm\n/codegraph.lock\n/errors.log\n"
 )
@@ -606,6 +606,13 @@ class ProjectScaffoldPlacement:
                 '  short_description: "Project onboarding"\n'
                 f'  default_prompt: "Read {skill} and use '
                 '$literate-ai for this project."\n'
+            )
+        elif relative == "AGENTS.md":
+            target = posixpath.relpath(skill, posixpath.dirname(relative) or ".")
+            body = (
+                f"Read and follow [project authority]({target}).\n"
+                "Before picking new work, inspect the project task queue via "
+                "`litai task queue`.\n"
             )
         else:
             target = posixpath.relpath(skill, posixpath.dirname(relative) or ".")

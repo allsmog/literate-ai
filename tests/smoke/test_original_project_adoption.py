@@ -76,9 +76,9 @@ class OriginalProjectAdoptionTests(unittest.TestCase):
         self.assertLessEqual(
             set(after) - set(before),
             {
-                ".literate/original-adoption.json",
-                ".literate/conversion-authority.json",
-                ".literate/conversion-authority.lock",
+                "litai/.literate/original-adoption.json",
+                "litai/.literate/conversion-authority.json",
+                "litai/.literate/conversion-authority.lock",
             },
         )
 
@@ -182,13 +182,13 @@ class OriginalProjectAdoptionTests(unittest.TestCase):
         self.assertLessEqual(
             set(after) - set(before),
             {
-                ".literate/original-adoption.json",
-                ".literate/conversion-authority.json",
-                ".literate/conversion-authority.lock",
+                "litai/.literate/original-adoption.json",
+                "litai/.literate/conversion-authority.json",
+                "litai/.literate/conversion-authority.lock",
             },
         )
         self.assertEqual(
-            (self.root / ".literate/original-adoption.json").read_bytes(),
+            (self.root / "litai/.literate/original-adoption.json").read_bytes(),
             canonical_json_bytes(plan.to_dict()),
         )
         self.assertFalse(result["admitted"])
@@ -228,7 +228,7 @@ class OriginalProjectAdoptionTests(unittest.TestCase):
                     path.write_bytes(old)
 
     def test_existing_evidence_is_preserved(self):
-        evidence = self.root / ".literate/original-adoption.json"
+        evidence = self.root / "litai/.literate/original-adoption.json"
         evidence.parent.mkdir(exist_ok=True)
         evidence.write_bytes(b"existing evidence\n")
         self.git("add", ".")
@@ -304,7 +304,7 @@ class OriginalProjectAdoptionTests(unittest.TestCase):
             with self.assertRaises(OriginalProjectAdoptionError):
                 self.apply(plan)
         self.assertIsNone(FilesystemConversionAuthorityStore(self.root).load_optional())
-        self.assertTrue((self.root / ".literate/original-adoption.json").exists())
+        self.assertTrue((self.root / "litai/.literate/original-adoption.json").exists())
         self.assertEqual(self.source.read_text(), "concurrent edit\n")
 
     def test_ordinary_rebuild_cannot_regenerate_original_source(self):

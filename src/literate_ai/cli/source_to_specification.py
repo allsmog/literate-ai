@@ -1453,9 +1453,15 @@ def _create_promoted_project(
                 authoring_override=authoring_override,
             )
         )
+        framework_root = ProjectConfigurationStore.context(staging).framework_root
+        fw_prefix = (
+            ""
+            if framework_root == staging
+            else f"{framework_root.relative_to(staging).as_posix()}/"
+        )
         if authoring_override is not None:
             for role in authoring_override.provenance.roles:
-                role_path = staging.joinpath(*Path(role.path).parts)
+                role_path = framework_root.joinpath(*Path(role.path).parts)
                 if not role_path.is_file() or role_path.is_symlink():
                     raise CliFailure(
                         "promotion.authoring_role_missing",
@@ -1477,31 +1483,41 @@ def _create_promoted_project(
         # itself the complete application graph, so retaining that unrelated lock
         # would both pollute the graph and become stale when reviewed Flavors replace
         # template Flavors at the same paths.
-        starter_component = staging / "samples" / "hello-component"
+        starter_component = framework_root / "samples" / "hello-component"
         if starter_component.is_dir() and not starter_component.is_symlink():
             shutil.rmtree(starter_component)
         workflow_path = (
-            staging / "workflows" / "production" / "staging" / "dev" / "workflow.md"
+            framework_root
+            / "workflows"
+            / "production"
+            / "staging"
+            / "dev"
+            / "workflow.md"
         )
         routing_path = (
-            staging / "routing" / "production" / "staging" / "dev" / "routing.json"
+            framework_root
+            / "routing"
+            / "production"
+            / "staging"
+            / "dev"
+            / "routing.json"
         )
         skill_path = (
-            staging
+            framework_root
             / "skills"
             / "specification-to-source"
             / "portable-application"
             / "SKILL.md"
         )
         implementation_skill_path = (
-            staging
+            framework_root
             / "skills"
             / "specification-to-source"
             / "portable-application-implementation"
             / "SKILL.md"
         )
         planning_skill_path = (
-            staging
+            framework_root
             / "skills"
             / "specification-to-source"
             / "portable-specification-planning"
@@ -1509,17 +1525,17 @@ def _create_promoted_project(
         )
         workflow_ref = _raw_reference(
             "workflow",
-            "workflows/production/staging/dev/workflow.md",
+            f"{fw_prefix}workflows/production/staging/dev/workflow.md",
             workflow_path.read_bytes(),
         )
         routing_ref = _raw_reference(
             "routing-policy",
-            "routing/production/staging/dev/routing.json",
+            f"{fw_prefix}routing/production/staging/dev/routing.json",
             routing_path.read_bytes(),
         )
         skill_ref = _raw_reference(
             "specification-to-source-skill",
-            "skills/specification-to-source/portable-application/SKILL.md",
+            f"{fw_prefix}skills/specification-to-source/portable-application/SKILL.md",
             skill_path.read_bytes(),
         )
         # A selected language Flavor contributes its own portable-application
@@ -1530,13 +1546,13 @@ def _create_promoted_project(
         # _resolved_recipe_skills to admit the flavor's skill.
         implementation_skill_ref = _raw_reference(
             "specification-to-source-skill",
-            "skills/specification-to-source/portable-application-implementation/"
+            f"{fw_prefix}skills/specification-to-source/portable-application-implementation/"
             "SKILL.md",
             implementation_skill_path.read_bytes(),
         )
         planning_skill_ref = _raw_reference(
             "specification-to-source-skill",
-            "skills/specification-to-source/portable-specification-planning/SKILL.md",
+            f"{fw_prefix}skills/specification-to-source/portable-specification-planning/SKILL.md",
             planning_skill_path.read_bytes(),
         )
         root_acceptance_contracts: list[dict[str, object]] = []
@@ -1606,7 +1622,7 @@ def _create_promoted_project(
 
         for node in graph.nodes:
             node_namespace, node_name = node_coordinates[node.coordinate]
-            component_root = staging / "components" / node_name
+            component_root = framework_root / "components" / node_name
             try:
                 specification_projection = promoted_component_specification_projection(
                     provider=result.draft.output_provider,
@@ -1840,7 +1856,7 @@ def _create_promoted_project(
             created_flavors.append(flavor)
             axis = str(proposal.get("axis", "implementation.language-ecosystem"))
             created_flavor_axes[directory] = axis
-            flavor_root = staging / "flavors" / directory
+            flavor_root = framework_root / "flavors" / directory
             flavor_path = flavor_root / "flavor.md"
             spec_path = flavor_root / "openspec" / "spec.md"
             spec_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1958,7 +1974,7 @@ def _create_promoted_project(
                 continue
             selected_name = flavor_selector_directory(selector)
             selected_aliases.add(canonical_flavor_selector(selector)[1:])
-            selected_path = staging / "flavors" / selected_name / "flavor.md"
+            selected_path = framework_root / "flavors" / selected_name / "flavor.md"
             if not selected_path.is_file():
                 continue
             selected_authoring, _description = parse_authoring_markdown(
@@ -2010,7 +2026,7 @@ def _create_promoted_project(
             else:
                 inherited_selector = "+" + inherited.selection.coordinate_uri
                 inherited_path = (
-                    staging
+                    framework_root
                     / "flavors"
                     / flavor_selector_directory(inherited_selector)
                     / "flavor.md"
@@ -2059,7 +2075,7 @@ def _create_promoted_project(
             if not selector.startswith("+"):
                 continue
             flavor = flavor_selector_directory(selector)
-            flavor_path = staging / "flavors" / flavor / "flavor.md"
+            flavor_path = framework_root / "flavors" / flavor / "flavor.md"
             if not flavor_path.is_file():
                 continue
             selected_authoring, selected_description = parse_authoring_markdown(
@@ -2085,7 +2101,7 @@ def _create_promoted_project(
 
         from .component_locks import component_lock_from_args
 
-        component_root = staging / "components" / name
+        component_root = framework_root / "components" / name
         lock_report, lock_status = component_lock_from_args(
             Namespace(
                 component=str(component_root),
@@ -2117,7 +2133,7 @@ def _create_promoted_project(
         ):
             if other_coordinate == graph.root_coordinate:
                 continue
-            other_component_root = staging / "components" / other_name
+            other_component_root = framework_root / "components" / other_name
             _other_report, other_status = component_lock_from_args(
                 Namespace(
                     component=str(other_component_root),
@@ -2172,7 +2188,10 @@ def _create_promoted_project(
         )
 
         authoring_role_map = (
-            authoring_override.provenance.role_by_path()
+            {
+                f"{fw_prefix}{path}": role
+                for path, role in authoring_override.provenance.role_by_path().items()
+            }
             if authoring_override is not None
             else {}
         )
@@ -2183,50 +2202,56 @@ def _create_promoted_project(
                 "forward-skill": PromotionInputKind.FORWARD_SKILL,
             }
             forward_paths: dict[str, PromotionInputKind] = {
-                "literate.project.json": PromotionInputKind.PROJECT_CONFIGURATION,
+                f"{fw_prefix}literate.project.json": (
+                    PromotionInputKind.PROJECT_CONFIGURATION
+                ),
             }
             for role in authoring_override.provenance.roles:
-                forward_paths[role.path] = role_kind_map[role.role]
+                forward_paths[f"{fw_prefix}{role.path}"] = role_kind_map[role.role]
         else:
             forward_paths = {
-                "literate.project.json": PromotionInputKind.PROJECT_CONFIGURATION,
-                "workflows/production/staging/dev/workflow.md": (
+                f"{fw_prefix}literate.project.json": (
+                    PromotionInputKind.PROJECT_CONFIGURATION
+                ),
+                f"{fw_prefix}workflows/production/staging/dev/workflow.md": (
                     PromotionInputKind.WORKFLOW
                 ),
-                "routing/production/staging/dev/routing.json": (
+                f"{fw_prefix}routing/production/staging/dev/routing.json": (
                     PromotionInputKind.ROUTING_POLICY
                 ),
                 (
-                    "skills/specification-to-source/portable-application/SKILL.md"
+                    f"{fw_prefix}skills/specification-to-source/portable-application/"
+                    "SKILL.md"
                 ): PromotionInputKind.FORWARD_SKILL,
                 (
-                    "skills/specification-to-source/bazel-build-system/SKILL.md"
+                    f"{fw_prefix}skills/specification-to-source/bazel-build-system/"
+                    "SKILL.md"
                 ): PromotionInputKind.FORWARD_SKILL,
             }
         for coordinate, (_node_namespace, node_name) in node_coordinates.items():
-            forward_paths[f"components/{node_name}/component.md"] = (
+            forward_paths[f"{fw_prefix}components/{node_name}/component.md"] = (
                 PromotionInputKind.COMPONENT_INTENT
             )
             for artifact in component_specifications[coordinate]:
-                forward_paths[f"components/{node_name}/{artifact.path}"] = (
+                forward_paths[f"{fw_prefix}components/{node_name}/{artifact.path}"] = (
                     PromotionInputKind.SPECIFICATION
                 )
             graph_node = next(
                 node for node in graph.nodes if node.coordinate == coordinate
             )
             for asset in graph_node.assets:
-                forward_paths[f"components/{node_name}/assets/{asset.asset_id}"] = (
-                    PromotionInputKind.AUTHORED_ASSET
-                )
+                forward_paths[
+                    f"{fw_prefix}components/{node_name}/assets/{asset.asset_id}"
+                ] = PromotionInputKind.AUTHORED_ASSET
         if profile_content is not None:
-            forward_paths[f"components/{name}/qualification/profile.json"] = (
-                PromotionInputKind.PROJECT_CONFIGURATION
-            )
+            forward_paths[
+                f"{fw_prefix}components/{name}/qualification/profile.json"
+            ] = PromotionInputKind.PROJECT_CONFIGURATION
         for selector in promoted_defaults:
             if not selector.startswith("+"):
                 continue
             flavor = flavor_selector_directory(selector)
-            flavor_root = staging / "flavors" / flavor
+            flavor_root = framework_root / "flavors" / flavor
             if not flavor_root.is_dir() or flavor_root.is_symlink():
                 raise CliFailure(
                     "promotion.flavor_missing",
@@ -2271,7 +2296,8 @@ def _create_promoted_project(
                         asset_id=asset.asset_id,
                         source_path=asset.source,
                         project_path=(
-                            f"components/{node_coordinates[node.coordinate][1]}/"
+                            f"{fw_prefix}components/"
+                            f"{node_coordinates[node.coordinate][1]}/"
                             f"assets/{asset.asset_id}"
                         ),
                         runtime_path=asset.path,
@@ -2279,7 +2305,7 @@ def _create_promoted_project(
                         media_type=asset.media_type,
                         content_identity=asset.pin.uri,
                         byte_count=(
-                            staging
+                            framework_root
                             / "components"
                             / node_coordinates[node.coordinate][1]
                             / "assets"
@@ -2489,9 +2515,9 @@ def _create_promoted_project(
         raise
     promoted_summary: dict[str, object] = {
         "project_target": str(project_target),
-        "component": f"components/{name}/component.md",
+        "component": f"{fw_prefix}components/{name}/component.md",
         "components": sorted(
-            f"components/{node_name}/component.md"
+            f"{fw_prefix}components/{node_name}/component.md"
             for _node_namespace, node_name in node_coordinates.values()
         ),
         "component_authoring_count": len(authored_components),
@@ -2557,7 +2583,7 @@ def _authority_status_from_args(args: Namespace) -> dict[str, object]:
     revisions: dict[str, ContentIdentity] = {}
     authoring_identities: dict[str, ContentIdentity] = {}
     locked_snapshots = []
-    components_root = project.root / "components"
+    components_root = project.context.framework_path("components")
     for lock_path in sorted(components_root.rglob("component.lock.json")):
         if lock_path.is_symlink() or not lock_path.is_file():
             raise CliFailure(
@@ -3893,9 +3919,7 @@ def _spec_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             )
             namespace, name = _coordinate_parts(coordinate, "component")
             project_target = (
-                integration_project.root
-                / ".literate"
-                / "native-projects"
+                integration_project.context.framework_path(".literate/native-projects")
                 / f"{namespace}-{name}"
             )
             try:
@@ -4865,11 +4889,19 @@ def _spec_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             selected_flavor_ids = tuple(
                 str(_object(item, "selected Flavor")["id"]) for item in selected_flavors
             )
+            flavor_prefix = (
+                ""
+                if project.context.framework_root == project.root
+                else (
+                    f"{project.context.framework_root.relative_to(project.root).as_posix()}/"
+                )
+            )
             flavor_set_identity = generation_input_subset_identity(
                 component_audit,
                 kinds=frozenset({PromotionInputKind.REVIEWED_FLAVOR}),
                 target_prefixes=tuple(
-                    f"flavors/{flavor_selector_directory(f'+{flavor_id}')}"
+                    f"{flavor_prefix}flavors/"
+                    f"{flavor_selector_directory(f'+{flavor_id}')}"
                     for flavor_id in selected_flavor_ids
                 ),
             )

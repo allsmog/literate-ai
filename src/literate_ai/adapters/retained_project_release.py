@@ -22,9 +22,14 @@ def read_retained_project_release_policy(
     root: Path, manifest: RetainedProjectManifest, expected_identity: ContentIdentity
 ) -> ReleasePolicy:
     members = [member for member in manifest.members if member.role == "release-policy"]
+    expected_path = (
+        f"litai/{RELEASE_POLICY_FILE}"
+        if (root / "litai" / "literate.project.json").is_file()
+        else RELEASE_POLICY_FILE
+    )
     if (
         len(members) != 1
-        or members[0].path != RELEASE_POLICY_FILE
+        or members[0].path != expected_path
         or ContentIdentity.parse_uri("sha256:" + members[0].sha256) != expected_identity
     ):
         raise ValueError("retained.release.configured-policy-input-required")

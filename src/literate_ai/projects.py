@@ -392,8 +392,19 @@ class ProjectConfigurationStore:
             return parse_project_configuration(content).framework_directory == "litai"
 
         def require_direct(directory: Path) -> None:
+            candidate = directory.absolute()
+            if (
+                candidate.is_symlink()
+                or candidate.parent.is_symlink()
+                or not candidate.is_dir()
+            ):
+                raise ProjectError(
+                    "project.framework_directory_unsafe",
+                    "framework directory must be direct and unredirected",
+                )
             try:
-                require_safe_directory(directory.absolute())
+                resolved_parent = candidate.parent.resolve(strict=True)
+                require_safe_directory(resolved_parent / candidate.name)
             except (UnsafeFilesystemPathError, OSError) as exc:
                 raise ProjectError(
                     "project.framework_directory_unsafe",
@@ -506,8 +517,20 @@ class ProjectConfigurationStore:
             if path.exists() or path.is_symlink():
                 if context.framework_root != context.root:
                     try:
-                        require_safe_directory(candidate, allow_missing=True)
-                    except (UnsafeFilesystemPathError, OSError) as exc:
+                        resolved_root = root.resolve(strict=True)
+                        relative = candidate.relative_to(root)
+                        current = root
+                        for part in relative.parts:
+                            current = current / part
+                            if path_is_link_or_reparse(current):
+                                raise UnsafeFilesystemPathError(
+                                    f"directory component is unsafe: {part}"
+                                )
+                        require_safe_directory(
+                            resolved_root.joinpath(*relative.parts),
+                            allow_missing=True,
+                        )
+                    except (UnsafeFilesystemPathError, OSError, ValueError) as exc:
                         raise ProjectError(
                             "project.framework_directory_unsafe",
                             "contained discovery must not cross redirected paths",
@@ -1562,9 +1585,10 @@ class LoadedProject:
 
     @property
     def context(self) -> ProjectContext:
+        framework_directory = getattr(self.definition, "framework_directory", None)
         framework = (
-            self.root / self.definition.framework_directory
-            if self.definition.framework_directory is not None
+            self.root / framework_directory
+            if framework_directory is not None
             else self.root
         )
         return ProjectContext(self.root, framework)
@@ -2023,7 +2047,11 @@ def configured_catalog_path(boundary: Path, base: Path, uri: str, *, kind: str) 
         and f"{relative_base}/flavor.md" in coordinates.values()
     ):
         relative = relative.removeprefix("litai/")
-        destination = coordinates.get(relative, relative)
+        destination = coordinates.get(relative)
+        if destination is None and not (boundary / relative).is_file():
+            destination = None
+        elif destination is None:
+            destination = relative
     else:
         destination = coordinates.get(relative)
     if destination is None:
@@ -2040,7 +2068,7 @@ def configured_catalog_path(boundary: Path, base: Path, uri: str, *, kind: str) 
             snapshot = store.read()
             declared = getattr(snapshot.definition, field_name)
             if (
-                snapshot.definition.framework_directory == "litai"
+                getattr(snapshot.definition, "framework_directory", None) == "litai"
                 and f"litai/{root_name}" in declared
                 and root_name not in declared
             ):
@@ -2081,7 +2109,17 @@ def configured_component_coordinate(project: LoadedProject, coordinate: str) -> 
     relative = path if path.name == "component.md" else path / "component.md"
     placement = contained_catalog_coordinates(project.root).get(relative.as_posix())
     if placement is None:
-        return coordinate
+        if (
+            getattr(project.definition, "framework_directory", None) == "litai"
+            and f"litai/{path.parts[0]}"
+            in getattr(project.definition, "component_roots", ())
+            and path.parts[0] not in getattr(project.definition, "component_roots", ())
+            and not (project.root / relative).exists()
+            and (project.root / "litai" / relative).is_file()
+        ):
+            placement = f"litai/{relative.as_posix()}"
+        else:
+            return coordinate
     return (
         placement if path.name == "component.md" else Path(placement).parent.as_posix()
     )
@@ -2101,14 +2139,15 @@ def project_skill_catalog(project: LoadedProject) -> AgentSkillCatalog:
         for old, new in contained_catalog_coordinates(project.root).items()
         if old.startswith("skills/")
     }
+    framework_directory = getattr(project.definition, "framework_directory", None)
     contained_only = (
-        project.definition.framework_directory == "litai"
-        and "litai/skills" in project.definition.skill_roots
-        and "skills" not in project.definition.skill_roots
+        framework_directory == "litai"
+        and "litai/skills" in getattr(project.definition, "skill_roots", ())
+        and "skills" not in getattr(project.definition, "skill_roots", ())
     )
     contained_agent = (
-        project.definition.framework_directory == "litai"
-        and project.definition.agent_skill == "litai/SKILL.md"
+        framework_directory == "litai"
+        and getattr(project.definition, "agent_skill", None) == "litai/SKILL.md"
     )
     if contained_agent:
         coordinates["SKILL.md"] = "litai/SKILL.md"

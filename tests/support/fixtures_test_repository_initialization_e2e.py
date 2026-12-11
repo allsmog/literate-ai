@@ -46,7 +46,7 @@ def origin() -> ProjectInitializationOrigin:
     )
 
 
-def initialize_root(target: Path) -> None:
+def initialize_root(target: Path, *, layout=None) -> None:
     root = RepositoryParentSelection.root()
     FilesystemProjectInitializationAdapter(
         standard_binding_provider=lambda: None,
@@ -60,4 +60,5 @@ def initialize_root(target: Path) -> None:
         source_intelligence_provider="none",
         empty=True,
         parent_selection=root,
+        layout=layout,
     )

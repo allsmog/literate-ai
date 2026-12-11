@@ -158,7 +158,19 @@ def _run_version_probe(command: list[str], *, cwd: Path, timeout: float = 30):
 
 
 def check(project: Path, executable: str | None) -> dict[str, object]:
-    manifest = project / "literate.project.json"
+    contained_manifest = project / "litai" / "literate.project.json"
+    manifest = (
+        contained_manifest
+        if contained_manifest.is_file()
+        else project / "literate.project.json"
+    )
+    project_root = (
+        project.parent
+        if manifest == project / "literate.project.json"
+        and project.name == "litai"
+        and (project / "literate.project.json").is_file()
+        else project
+    )
     try:
         definition = json.loads(manifest.read_text(encoding="utf-8"))
         driver = definition["lifecycle_driver"]
@@ -200,10 +212,10 @@ def check(project: Path, executable: str | None) -> dict[str, object]:
                 "version",
                 "check",
                 "--project",
-                str(project),
+                str(project_root),
                 "--require-project",
             ],
-            cwd=project,
+            cwd=project_root,
             timeout=30,
         )
         output = completed.stdout if completed.stdout.strip() else completed.stderr
@@ -290,11 +302,16 @@ def verify_wheel(path: Path, expected: str) -> dict[str, object]:
     }
 
 
+def _default_project_root() -> Path:
+    parent = Path(__file__).resolve().parents[1]
+    if parent.name == "litai" and (parent / "literate.project.json").is_file():
+        return parent.parent
+    return parent
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--project", type=Path, default=Path(__file__).resolve().parents[1]
-    )
+    parser.add_argument("--project", type=Path, default=_default_project_root())
     parser.add_argument(
         "--litai", help="explicit LitAI executable from an isolated environment"
     )

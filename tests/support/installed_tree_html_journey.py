@@ -529,7 +529,11 @@ def main():
         ),
     )
     require(
-        created["applied"] is True and (project / "literate.project.json").is_file(),
+        created["applied"] is True
+        and (
+            (project / "litai" / "literate.project.json").is_file()
+            or (project / "literate.project.json").is_file()
+        ),
         "real installed onboard did not initialize project",
     )
     source, output = project / "source", project / "view"

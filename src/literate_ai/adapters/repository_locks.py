@@ -64,11 +64,20 @@ class RepositoryLockStore:
     """Read/check without writes; replace only an unchanged, valid prior lock."""
 
     def __init__(self, root: Path) -> None:
+        from literate_ai.projects import ProjectConfigurationStore, ProjectError
+
         self.root = Path(root).absolute()
-        self.directory = self.root / ".literate"
-        self.path = self.root / REPOSITORY_LOCK_PATH
+        try:
+            framework_root = ProjectConfigurationStore.context(self.root).framework_root
+        except ProjectError:
+            framework_root = self.root
+        self.framework_root = framework_root
+        self.directory = framework_root / ".literate"
+        self.path = framework_root / REPOSITORY_LOCK_PATH
         self.writer_path = self.directory / _WRITER_NAME
         try:
+            if framework_root != self.root:
+                require_safe_directory(framework_root)
             require_safe_directory(self.directory)
             self.root_key = _key(self.root.lstat())
             self.directory_key = _key(self.directory.lstat())

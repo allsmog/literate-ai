@@ -37,10 +37,12 @@ def snapshot(root: Path):
 class ProjectLayoutPlanningTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from literate_ai.adapters.project_scaffold_placement import ScaffoldLayout
+
         temporary = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temporary.cleanup)
         cls.template = Path(temporary.name).resolve() / "template"
-        initialize_root(cls.template)
+        initialize_root(cls.template, layout=ScaffoldLayout.LEGACY_ROOT_FIXTURE)
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

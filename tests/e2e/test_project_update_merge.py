@@ -128,12 +128,13 @@ class FrameworkMergeTests(unittest.TestCase):
             standard_binding_provider=lambda: None,
             initialization_origin_provider=lambda: self.origin,
         ).initialize(self.root, empty=True, source_intelligence_provider="none")
-        self.target = self.root / ".gitignore"
+        self.target = self.root / "litai" / ".gitignore"
+        self.checkpoint = self.root / "litai" / CHECKPOINT
         self.target.write_bytes(OURS)
         bases = UpdateBases(self.root)
-        bases.advance("framework", ".gitignore", BASE)
+        bases.advance("framework", "litai/.gitignore", BASE)
         bases.write()
-        self.upstream = {".gitignore": THEIRS}
+        self.upstream = {"litai/.gitignore": THEIRS}
         self.addCleanup(patch.stopall)
         patch(
             "literate_ai.adapters.project_updates._upstream_template",
@@ -148,20 +149,20 @@ class FrameworkMergeTests(unittest.TestCase):
         )
 
     def item(self, plan):
-        return next(item for item in plan.files if item.path == ".gitignore")
+        return next(item for item in plan.files if item.path == "litai/.gitignore")
 
     def test_two_consecutive_updates_preserve_overlay_and_advance_base(self):
-        before = (self.root / CHECKPOINT).read_bytes()
+        before = self.checkpoint.read_bytes()
         plan = self.adapter.plan(self.root)
         self.assertEqual(
             self.item(plan).classification, ProjectUpdateClassification.MERGEABLE
         )
-        self.assertEqual((self.root / CHECKPOINT).read_bytes(), before)
+        self.assertEqual(self.checkpoint.read_bytes(), before)
         self.assertEqual(self.target.read_bytes(), OURS)
         if os.name != "nt":
             self.target.chmod(0o755)
         applied = apply_project_update(plan, self.root)
-        self.assertEqual(applied.merged, (".gitignore",))
+        self.assertEqual(applied.merged, ("litai/.gitignore",))
         self.assertEqual(self.target.read_bytes(), MERGED)
         if os.name != "nt":
             self.assertEqual(self.target.stat().st_mode & 0o777, 0o755)
@@ -169,19 +170,21 @@ class FrameworkMergeTests(unittest.TestCase):
             self.item(self.adapter.plan(self.root)).classification,
             ProjectUpdateClassification.LOCAL_ONLY,
         )
-        self.upstream[".gitignore"] = THEIRS.replace(b"upstream last", b"new last")
+        self.upstream["litai/.gitignore"] = THEIRS.replace(
+            b"upstream last", b"new last"
+        )
         apply_project_update(self.adapter.plan(self.root), self.root)
         self.assertEqual(
             self.target.read_bytes(), MERGED.replace(b"upstream last", b"new last")
         )
         bases = UpdateBases(self.root)
         self.assertEqual(
-            bases.get(bases.identities("framework")[".gitignore"]),
-            self.upstream[".gitignore"],
+            bases.get(bases.identities("framework")["litai/.gitignore"]),
+            self.upstream["litai/.gitignore"],
         )
 
     def test_failed_validation_restores_files_and_checkpoint_exactly(self):
-        before = (self.root / CHECKPOINT).read_bytes()
+        before = self.checkpoint.read_bytes()
 
         def reject(_root):
             self.assertEqual(self.target.read_bytes(), MERGED)
@@ -192,7 +195,7 @@ class FrameworkMergeTests(unittest.TestCase):
                 self.adapter.plan(self.root), self.root, validator=reject
             )
         self.assertEqual(self.target.read_bytes(), OURS)
-        self.assertEqual((self.root / CHECKPOINT).read_bytes(), before)
+        self.assertEqual(self.checkpoint.read_bytes(), before)
 
     def test_stale_input_refuses_before_writes(self):
         plan = self.adapter.plan(self.root)
@@ -203,23 +206,23 @@ class FrameworkMergeTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), b"concurrent edit\n")
 
     def test_cyclic_upstream_roadmap_is_rejected_before_files_or_baseline_change(self):
-        queue = "docs/roadmap/active-work.md"
+        queue = "litai/docs/roadmap/active-work.md"
         before_queue = (self.root / queue).read_bytes()
         self.upstream[queue] = (
             b"# Work\n\n### [ ] AAA-001 -- Cyclic\n"
             b"- **Completion prerequisites:** AAA-001\n"
         )
-        before_checkpoint = (self.root / CHECKPOINT).read_bytes()
+        before_checkpoint = self.checkpoint.read_bytes()
         plan = self.adapter.plan(self.root)
         with self.assertRaises(ProjectUpdateError) as caught:
             apply_project_update(plan, self.root)
         self.assertEqual(caught.exception.code, "roadmap.dependency_cycle")
         self.assertEqual((self.root / queue).read_bytes(), before_queue)
         self.assertEqual(self.target.read_bytes(), OURS)
-        self.assertEqual((self.root / CHECKPOINT).read_bytes(), before_checkpoint)
+        self.assertEqual(self.checkpoint.read_bytes(), before_checkpoint)
 
     def test_tampered_base_fails_closed(self):
-        path = self.root / CHECKPOINT
+        path = self.checkpoint
         document = json.loads(path.read_bytes())
         document["blobs"][digest(BASE)] = "d3Jvbmc="
         path.write_text(json.dumps(document))
@@ -265,7 +268,8 @@ class CatalogMergeTests(unittest.TestCase):
             lineage_resolver=lambda _: self.catalogs.lineage,
             catalog_planner=lambda _: self.catalogs,
         )
-        self.path = "flavors/lang-python/flavor.md"
+        self.source_path = "flavors/lang-python/flavor.md"
+        self.path = "litai/flavors/lang-python/flavor.md"
         self.target = self.root / self.path
         self.base = self.target.read_bytes()
         # Separate edits by the entire original document. Both remain valid Markdown.
@@ -282,7 +286,7 @@ class CatalogMergeTests(unittest.TestCase):
                         replace(
                             file, content=file.content.replace(b"\n", b"\n" + prefix, 1)
                         )
-                        if file.destination == self.path
+                        if file.destination == self.source_path
                         else file
                         for file in self.item.files
                     ),
@@ -298,10 +302,10 @@ class CatalogMergeTests(unittest.TestCase):
         from tests.support.fixtures_test_repository_updates import origin
 
         self.upstream(b"# Parent\n")
-        framework_target = self.root / ".gitignore"
+        framework_target = self.root / "litai" / ".gitignore"
         framework_target.write_bytes(OURS)
         bases = UpdateBases(self.root)
-        bases.advance("framework", ".gitignore", BASE)
+        bases.advance("framework", "litai/.gitignore", BASE)
         bases.write()
         before = {
             path.relative_to(self.root): path.read_bytes()
@@ -348,15 +352,15 @@ class CatalogMergeTests(unittest.TestCase):
             ),
             patch(
                 "literate_ai.adapters.project_updates._upstream_template",
-                return_value={".gitignore": THEIRS},
+                return_value={"litai/.gitignore": THEIRS},
             ),
             patch(
                 "literate_ai.adapters.project_update_apply._upstream_template",
-                return_value={".gitignore": THEIRS},
+                return_value={"litai/.gitignore": THEIRS},
             ),
             patch(
                 "literate_ai.adapters.project_update_conflicts._upstream_template",
-                return_value={".gitignore": THEIRS},
+                return_value={"litai/.gitignore": THEIRS},
             ),
             patch("literate_ai.cli.project.validate_project", side_effect=validate),
         ):
@@ -372,7 +376,7 @@ class CatalogMergeTests(unittest.TestCase):
             self.assertEqual(after, before)
             should_fail = False
             result = update_project_from_args(args)
-        self.assertEqual(result["framework"]["applied"]["merged"], [".gitignore"])
+        self.assertEqual(result["framework"]["applied"]["merged"], ["litai/.gitignore"])
         self.assertEqual(result["repository_lineage"]["applied"]["merged"], [self.path])
         self.assertTrue(self.target.read_bytes().endswith(b"Local policy\n"))
 

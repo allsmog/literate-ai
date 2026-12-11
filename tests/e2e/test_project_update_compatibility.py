@@ -56,7 +56,8 @@ class ProjectUpdateCompatibilityTests(unittest.TestCase):
         self.root = Path(temporary.name).resolve() / "project"
         self.origin = _origin("a", "1.0.0")
         self.installed_origin = _origin("b", "2.0.0")
-        self.prefix = "skills/specification-to-source/"
+        self.prefix = "litai/skills/specification-to-source/"
+        self.a_source = "skills/specification-to-source/fixture-a/SKILL.md"
         self.a = self.prefix + "fixture-a/SKILL.md"
         self.b = self.prefix + "fixture-b/SKILL.md"
         self.c = self.prefix + "fixture-c/SKILL.md"
@@ -70,7 +71,7 @@ class ProjectUpdateCompatibilityTests(unittest.TestCase):
                     "skill",
                     "specification-to-source/fixture-a",
                     parent,
-                    (InheritedCatalogFile(self.a, self.old, False),),
+                    (InheritedCatalogFile(self.a_source, self.old, False),),
                 ),
             ),
         )
@@ -121,7 +122,7 @@ class ProjectUpdateCompatibilityTests(unittest.TestCase):
         original = project_updates._upstream_template
 
         def upstream(paths):
-            return original(paths) | additions
+            return original(paths, contained=True, root=self.root) | additions
 
         with mock.patch.object(
             project_updates, "_upstream_template", side_effect=upstream
@@ -188,7 +189,7 @@ class ProjectUpdateCompatibilityTests(unittest.TestCase):
         original_template = project_updates._upstream_template
 
         def upstream(paths):
-            return original_template(paths) | additions
+            return original_template(paths, contained=True, root=self.root) | additions
 
         def adapter(**options):
             return FilesystemProjectUpdateAdapter(
@@ -248,7 +249,10 @@ class ProjectUpdateCompatibilityTests(unittest.TestCase):
         self.parent_catalog = replace(
             self.parent_catalog,
             items=(
-                replace(item, files=(InheritedCatalogFile(self.a, self.new, False),)),
+                replace(
+                    item,
+                    files=(InheritedCatalogFile(self.a_source, self.new, False),),
+                ),
             ),
         )
         good = self.skill("fixture-c")

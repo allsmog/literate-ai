@@ -65,7 +65,9 @@ def fixture_policy(version: str = "1.0.0") -> ProjectTestReceiptPolicy:
 
 
 def configure_receipt_policy(project_root: Path) -> ProjectTestReceiptPolicy:
-    manifest_path = project_root / "literate.project.json"
+    from literate_ai.projects import ProjectConfigurationStore
+
+    manifest_path = ProjectConfigurationStore.context(project_root).manifest_path
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     policy = fixture_policy(str(manifest["version"]))
     manifest["test_receipt_policy"] = policy.to_dict()
@@ -197,7 +199,7 @@ class ProjectTestReceiptCliTests(unittest.TestCase):
 
             self.assertEqual(status, 0)
             self.assertTrue(envelope["result"]["updated"])
-            committed = target / "verification" / "current.json"
+            committed = target / "litai" / "verification" / "current.json"
             self.assertTrue(committed.is_file())
             self.assertNotIn("\n  ", committed.read_text(encoding="utf-8"))
 
@@ -266,7 +268,9 @@ class ProjectTestReceiptCliTests(unittest.TestCase):
             self.assertEqual(
                 envelope["error"]["code"], "project.test_receipt_candidate_invalid"
             )
-            self.assertFalse((target / "verification" / "current.json").exists())
+            self.assertFalse(
+                (target / "litai" / "verification" / "current.json").exists()
+            )
 
             candidate.write_text(
                 json.dumps(

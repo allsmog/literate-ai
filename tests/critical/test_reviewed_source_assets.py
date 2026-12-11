@@ -511,7 +511,7 @@ class ReviewedSourceAssetTests(unittest.TestCase):
             # 6) Ordinary spec accept succeeds and binds custody, lock, and plan.
             status, _, errors = invoke(*accept_args)
             self.assertEqual((status, errors), (0, ""))
-            component = next((project / "components").glob("*/component.md"))
+            component = next((project / "litai" / "components").glob("*/component.md"))
             self.assertEqual((component.parent / "assets/words").read_bytes(), data)
             self.assertIn("source/word_fixture/words.json", component.read_text())
 

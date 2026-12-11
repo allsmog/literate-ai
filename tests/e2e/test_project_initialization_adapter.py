@@ -70,12 +70,14 @@ class FilesystemProjectInitializationAdapterTests(unittest.TestCase):
             )
             profile = json.loads(
                 (
-                    target / "flavors/os-freebsd/standard-command-profile.json"
+                    target / "litai/flavors/os-freebsd/standard-command-profile.json"
                 ).read_text()
             )
             self.assertEqual(profile["target"], "freebsd")
             self.assertEqual(profile["executable_suffix"], "")
-            self.assertTrue((target / "flavors/os-freebsd/openspec/spec.md").is_file())
+            self.assertTrue(
+                (target / "litai/flavors/os-freebsd/openspec/spec.md").is_file()
+            )
 
     @staticmethod
     def _origin() -> ProjectInitializationOrigin:
@@ -111,7 +113,7 @@ class FilesystemProjectInitializationAdapterTests(unittest.TestCase):
             )
             baseline = ProjectInitializationBaseline.from_dict(
                 json.loads(
-                    (target / ".literate/initialization-baseline.json").read_text(
+                    (target / "litai/.literate/initialization-baseline.json").read_text(
                         encoding="utf-8"
                     )
                 )
@@ -119,7 +121,8 @@ class FilesystemProjectInitializationAdapterTests(unittest.TestCase):
 
             self.assertEqual((target / "README.md").read_bytes(), readme)
             self.assertEqual(git_sentinel.read_bytes(), b"repository metadata\n")
-            self.assertTrue((target / "literate.project.json").is_file())
+            self.assertTrue((target / "litai/literate.project.json").is_file())
+            self.assertFalse((target / "literate.project.json").exists())
             self.assertNotIn("README.md", result["created"])
             self.assertNotIn("README.md", {item.path for item in baseline.files})
 
@@ -238,7 +241,9 @@ class FilesystemProjectInitializationAdapterTests(unittest.TestCase):
                 _flavor_dir,
             ) in expected.items():
                 with self.subTest(language=language):
-                    flavor_path = target / "flavors" / f"lang-{language}" / "flavor.md"
+                    flavor_path = (
+                        target / "litai" / "flavors" / f"lang-{language}" / "flavor.md"
+                    )
                     flavor = parse_flavor_markdown(
                         flavor_path.read_bytes(), source=flavor_path.as_posix()
                     )
@@ -280,6 +285,7 @@ class FilesystemProjectInitializationAdapterTests(unittest.TestCase):
                     self.assertTrue(
                         (
                             target
+                            / "litai"
                             / "skills"
                             / "specification-to-source"
                             / skill_id

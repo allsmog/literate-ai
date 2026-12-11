@@ -1612,7 +1612,9 @@ def assert_installed_operator_golden_paths(
         create_apply.get("applied") is not True
         or create_status.get("project", {}).get("kind") != "created"
         or create_validation.get("profile") != "canonical"
-        or not (created_project / "samples/hello-component/component.md").is_file()
+        or not (
+            created_project / "litai/samples/hello-component/component.md"
+        ).is_file()
     ):
         raise RuntimeError("installed onboard create did not reach a validated hello")
 
@@ -2029,9 +2031,9 @@ def assert_installed_agent_bootstrap(
 ) -> dict[str, bool]:
     """Exercise the generated bootstrap with the noneditable wheel on this host."""
 
-    script = project / "scripts/bootstrap_litai.py"
-    guide = project / "docs/user/bootstrap.md"
-    skill = (project / "SKILL.md").read_text(encoding="utf-8")
+    script = project / "litai/scripts/bootstrap_litai.py"
+    guide = project / "litai/docs/user/bootstrap.md"
+    skill = (project / "litai/SKILL.md").read_text(encoding="utf-8")
     entrypoints = [
         (project / name).read_text(encoding="utf-8")
         for name in ("AGENTS.md", "CLAUDE.md")
@@ -2041,16 +2043,11 @@ def assert_installed_agent_bootstrap(
         or not guide.is_file()
         or "docs/user/bootstrap.md" not in skill
         or skill.index("docs/user/bootstrap.md") > skill.index("`litai doctor`")
-        or any(
-            "docs/user/bootstrap.md" not in entrypoint
-            or "SKILL.md" not in entrypoint
-            or entrypoint.index("docs/user/bootstrap.md") > entrypoint.index("SKILL.md")
-            for entrypoint in entrypoints
-        )
+        or any("litai/SKILL.md" not in entrypoint for entrypoint in entrypoints)
     ):
         raise RuntimeError("installed project omitted its pre-CLI bootstrap route")
 
-    manifest_path = project / "literate.project.json"
+    manifest_path = project / "litai/literate.project.json"
     original_manifest = manifest_path.read_bytes()
     original_agents = (project / "AGENTS.md").read_bytes()
 
@@ -2140,7 +2137,7 @@ def assert_standard_project_version_check(
             "installed version check cannot resolve its initialized Standard project"
         )
 
-    manifest_path = project / "literate.project.json"
+    manifest_path = project / "litai/literate.project.json"
     original = manifest_path.read_bytes()
     manifest = json.loads(original)
     lifecycle_driver = manifest.get("lifecycle_driver", {})
@@ -2287,10 +2284,13 @@ def project_clean_source(repository: Path, destination: Path) -> None:
 def add_selected_flavor_packaging_provider(project: Path) -> None:
     """Add a portable Component reached only through the selected Python Flavor."""
 
-    provider = project / "components" / "wheel-package-publisher"
-    provider.mkdir()
+    contained = (project / "litai" / "literate.project.json").is_file()
+    framework_root = project / "litai" if contained else project
+    prefix = "litai/" if contained else ""
+    provider = framework_root / "components" / "wheel-package-publisher"
+    provider.mkdir(parents=True, exist_ok=True)
     (provider / "component.md").write_text(
-        """---
+        f"""---
 namespace: example
 version: 1.0.0
 display_name: Wheel smoke package publisher
@@ -2302,9 +2302,9 @@ provides:
 requires: []
 authoring_inputs:
   - kind: specification-to-source-skill
-    uri: skills/specification-to-source/portable-application/SKILL.md
-workflow_definition: workflows/production/staging/dev/workflow.md
-routing_policy: routing/production/staging/dev/routing.json
+    uri: {prefix}skills/specification-to-source/portable-application/SKILL.md
+workflow_definition: {prefix}workflows/production/staging/dev/workflow.md
+routing_policy: {prefix}routing/production/staging/dev/routing.json
 flavor_slots: []
 entrypoints:
   - name: publish
@@ -2321,7 +2321,7 @@ Provide a deterministic packaging-phase publisher for installed-wheel qualificat
         newline="\n",
     )
 
-    flavor = project / "flavors" / "lang-python" / "flavor.md"
+    flavor = framework_root / "flavors" / "lang-python" / "flavor.md"
     current = flavor.read_text(encoding="utf-8")
     required = "requires: []"
     if current.count(required) != 1:
@@ -3024,11 +3024,11 @@ def _main() -> int:
             or initialization.get("schema") != "literate-ai/project-initialization@6"
             or initialization.get("standard_binding") != "configured"
             or not isinstance(initialization.get("initial_lock"), dict)
-            or not (project / "SKILL.md").is_file()
+            or not (project / "litai/SKILL.md").is_file()
         ):
             raise RuntimeError("installed wheel cannot initialize agent onboarding")
         initialization_origin = json.loads(
-            (project / ".literate/initialization-origin.json").read_text(
+            (project / "litai/.literate/initialization-origin.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -3038,7 +3038,7 @@ def _main() -> int:
         ):
             raise RuntimeError("installed wheel lost its exact Git build origin")
         manifest = json.loads(
-            (project / "literate.project.json").read_text(encoding="utf-8")
+            (project / "litai/literate.project.json").read_text(encoding="utf-8")
         )
         host_flavor = _host_flavor(sys.platform)
         host_selector = f"+flavor://literate-ai/os-{host_flavor}"
@@ -3056,23 +3056,26 @@ def _main() -> int:
         )
         starter_assets = (
             "CHANGELOG.md",
-            "literate.release.json",
-            "docs/roadmap/active-work.md",
-            "docs/user/test-matrix.md",
-            "literate.test.example.json",
-            "literate.workers.example.json",
-            "samples/hello-component/component.md",
-            "samples/hello-component/component.lock.json",
-            "skills/specification-to-source/portable-application/SKILL.md",
-            "skills/specification-to-source/python-portable-application/SKILL.md",
-            "skills/specification-to-source/python-repository-layout/SKILL.md",
-            "skills/specification-to-source/repository-layout/SKILL.md",
-            "skills/specification-to-source/make-build-system/SKILL.md",
-            "skills/agent/record-user-directed-work/SKILL.md",
-            "skills/agent/release-project/SKILL.md",
-            "flavors/build-make/standard-command-profile.json",
-            *(f"flavors/{item}/flavor.md" for item in selected_directories),
-            *(f"flavors/{item}/openspec/spec.md" for item in selected_directories),
+            "litai/literate.release.json",
+            "litai/docs/roadmap/active-work.md",
+            "litai/docs/user/test-matrix.md",
+            "litai/literate.test.example.json",
+            "litai/literate.workers.example.json",
+            "litai/samples/hello-component/component.md",
+            "litai/samples/hello-component/component.lock.json",
+            "litai/skills/specification-to-source/portable-application/SKILL.md",
+            "litai/skills/specification-to-source/python-portable-application/SKILL.md",
+            "litai/skills/specification-to-source/python-repository-layout/SKILL.md",
+            "litai/skills/specification-to-source/repository-layout/SKILL.md",
+            "litai/skills/specification-to-source/make-build-system/SKILL.md",
+            "litai/skills/agent/record-user-directed-work/SKILL.md",
+            "litai/skills/agent/release-project/SKILL.md",
+            "litai/flavors/build-make/standard-command-profile.json",
+            *(f"litai/flavors/{item}/flavor.md" for item in selected_directories),
+            *(
+                f"litai/flavors/{item}/openspec/spec.md"
+                for item in selected_directories
+            ),
         )
         if manifest.get(
             "default_flavor_selectors"
@@ -3103,14 +3106,14 @@ def _main() -> int:
                 "installed wheel cannot initialize an explicit Flavor shape"
             )
         if (
-            not (scoped / "flavors" / "lang-python" / "flavor.md").is_file()
-            or not (scoped / "flavors" / "os-macos" / "flavor.md").is_file()
+            not (scoped / "litai" / "flavors" / "lang-python" / "flavor.md").is_file()
+            or not (scoped / "litai" / "flavors" / "os-macos" / "flavor.md").is_file()
         ):
             raise RuntimeError(
                 "explicit python+macos init omitted a declared Flavor directory"
             )
         scoped_manifest = json.loads(
-            (scoped / "literate.project.json").read_text(encoding="utf-8")
+            (scoped / "litai/literate.project.json").read_text(encoding="utf-8")
         )
         if scoped_manifest.get("default_flavor_selectors") != [
             "+flavor://literate-ai/lang-python",
@@ -3296,9 +3299,13 @@ def _main() -> int:
                 "installed wheel cannot validate the selected-Flavor provider project"
             )
         starter_lock = json.loads(
-            (project / "samples" / "hello-component" / "component.lock.json").read_text(
-                encoding="utf-8"
-            )
+            (
+                project
+                / "litai"
+                / "samples"
+                / "hello-component"
+                / "component.lock.json"
+            ).read_text(encoding="utf-8")
         )
         root_node = next(
             (

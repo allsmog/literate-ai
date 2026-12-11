@@ -36,7 +36,7 @@ RECEIPT_POLICY = ProjectTestReceiptPolicy(
     tuple(sorted(POLICY.required_evidence_kinds)),
     1,
 )
-LABELS = ("components/alpha", "components/beta")
+LABELS = ("litai/components/alpha", "litai/components/beta")
 LOCKS = tuple(
     sorted((canonical_identity(label) for label in LABELS), key=lambda i: i.uri)
 )
@@ -98,7 +98,7 @@ class StandardRootReceiptTests(unittest.TestCase):
             fixture._clear_component_locks(project)
             for label in reversed(LABELS):
                 fixture._add_locked_component(project, label)
-            manifest_path = project / "literate.project.json"
+            manifest_path = project / "litai" / "literate.project.json"
             manifest = json.loads(manifest_path.read_text())
             manifest["test_receipt_policy"] = RECEIPT_POLICY.to_dict()
             manifest_path.write_text(json.dumps(manifest))

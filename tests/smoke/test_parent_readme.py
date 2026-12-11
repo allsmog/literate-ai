@@ -65,10 +65,13 @@ class ParentReadmeTests(unittest.TestCase):
             root = Path(directory) / "project"
             initialize_root(root)
             self.assertIn(
-                "maintain-parent-readme/SKILL.md", (root / "SKILL.md").read_text()
+                "maintain-parent-readme/SKILL.md",
+                (root / "litai" / "SKILL.md").read_text(),
             )
             self.assertTrue(
-                (root / "skills/agent/maintain-parent-readme/SKILL.md").is_file()
+                (
+                    root / "litai" / "skills/agent/maintain-parent-readme/SKILL.md"
+                ).is_file()
             )
             self.assertFalse(reconcile_parent_readme(root)["changed"])
             selection, _, _, lineage = fixture()

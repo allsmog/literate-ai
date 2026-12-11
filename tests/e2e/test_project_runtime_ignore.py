@@ -72,23 +72,23 @@ class ProjectRuntimeIgnoreTests(unittest.TestCase):
         self.assert_runtime_files_ignored()
 
     def test_legacy_update_adds_rule_and_preserves_local_ignore_overlay(self):
-        target = self.root / ".gitignore"
+        target = self.root / "litai" / ".gitignore"
         upstream = target.read_bytes()
-        legacy = upstream.replace(b"/.litai-locks/\n", b"")
+        legacy = upstream.replace(b".litai-locks/\n", b"")
         self.assertNotEqual(legacy, upstream)
         overlay = b"\n# Local policy\nprivate-local-output/\n"
         target.write_bytes(legacy + overlay)
         bases = UpdateBases(self.root)
-        bases.advance("framework", ".gitignore", legacy)
+        bases.advance("framework", "litai/.gitignore", legacy)
         bases.write()
         with (
             patch(
                 "literate_ai.adapters.project_updates._upstream_template",
-                return_value={".gitignore": upstream},
+                return_value={"litai/.gitignore": upstream},
             ),
             patch(
                 "literate_ai.adapters.project_update_apply._upstream_template",
-                return_value={".gitignore": upstream},
+                return_value={"litai/.gitignore": upstream},
             ),
         ):
             adapter = FilesystemProjectUpdateAdapter(
@@ -96,6 +96,6 @@ class ProjectRuntimeIgnoreTests(unittest.TestCase):
             )
             plan = adapter.plan(self.root)
             applied = apply_project_update(plan, self.root)
-        self.assertIn(".gitignore", applied.merged)
+        self.assertIn("litai/.gitignore", applied.merged)
         self.assertEqual(target.read_bytes(), upstream + overlay)
         self.assert_runtime_files_ignored()

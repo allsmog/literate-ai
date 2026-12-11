@@ -1925,7 +1925,9 @@ def _starter_acceptance_cases(specification: str) -> list[dict[str, object]]:
     ]
 
 
-def _write_starter_acceptance_oracle(target: Path) -> str:
+def _write_starter_acceptance_oracle(
+    target: Path, *, framework_root: Path | None = None
+) -> str:
     """Scaffold the starter Component's verifier-owned acceptance oracle.
 
     Generated source must be independently accepted, so a Component with no oracle
@@ -1937,8 +1939,9 @@ def _write_starter_acceptance_oracle(target: Path) -> str:
     reads would tell the model exactly where to look.
     """
 
+    base = framework_root if framework_root is not None else target
     lock = json.loads(
-        (target / "samples" / "hello-component" / "component.lock.json").read_text(
+        (base / "samples" / "hello-component" / "component.lock.json").read_text(
             encoding="utf-8"
         )
     )
@@ -1955,16 +1958,16 @@ def _write_starter_acceptance_oracle(target: Path) -> str:
             f"{specification['algorithm']}:{specification['digest']}"
         ),
         "cases": _starter_acceptance_cases(
-            (target / "samples" / "hello-component" / "component.md").read_text(
+            (base / "samples" / "hello-component" / "component.md").read_text(
                 encoding="utf-8"
             )
         ),
     }
     relative = "verification/acceptance/hello-component.json"
-    path = target.joinpath(*Path(relative).parts)
+    path = base.joinpath(*Path(relative).parts)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
-    return relative
+    return path.relative_to(target).as_posix()
 
 
 def _require_initializable_target(target: Path) -> None:
@@ -3095,6 +3098,7 @@ class FilesystemProjectInitializationAdapter:
         explicit_build_command: str | None = None,
         implementation_directory: str | None = None,
         wrapper_component: str | None = None,
+        layout: Any = None,
     ) -> dict[str, Any]:
         try:
             baseline_timeout_seconds = validate_harness_command_timeout(
@@ -3436,6 +3440,69 @@ class FilesystemProjectInitializationAdapter:
             # byte-for-byte untouched. Resume an interrupted scaffold without
             # quarantining its partial literate-ai evidence a second time (INIT-003).
             quarantine = _quarantine_existing_tree(resolved_target)
+        from literate_ai.adapters.project_scaffold_placement import (
+            ScaffoldLayout,
+            ScaffoldPlacementError,
+            project_scaffold_placement,
+        )
+        from literate_ai.contracts import CatalogImportsFile as _InitCatalogImportsFile
+
+        effective_layout = (
+            layout
+            if isinstance(layout, ScaffoldLayout)
+            else (
+                ScaffoldLayout.LEGACY_ROOT_FIXTURE
+                if convert
+                else ScaffoldLayout.DERIVED_CONTAINED
+            )
+        )
+        effective_empty = empty or convert
+        inherited_starter = any(
+            item.kind == "component" and item.name == "hello-component"
+            for item in inherited_catalogs.items
+        )
+        include_starter = (
+            not effective_empty and resolved_project_type in PROJECT_TYPES_WITH_STARTER
+        )
+        planned_logical_files: set[str] = {
+            PROJECT_FILENAME,
+            INITIALIZATION_ORIGIN_FILE,
+            INITIALIZATION_BASELINE_FILE,
+            REPOSITORY_PARENT_FILE,
+            REPOSITORY_LINEAGE_FILE,
+            _InitCatalogImportsFile.PATH,
+            ".literate/update-bases.json",
+            "verification/acceptance/hello-component.json",
+            *(
+                destination
+                for destination in _TEMPLATE_FILES
+                if _include_template_file(destination, active_flavors)
+            ),
+            *(_STARTER_DOCS),
+        }
+        if include_starter and not inherited_starter:
+            planned_logical_files.update(_STARTER_TEMPLATE_FILES)
+        try:
+            placement = project_scaffold_placement(
+                resolved_target,
+                planned_logical_files,
+                layout=effective_layout,
+            )
+            if not convert:
+                placement.preflight_new_destination()
+            if effective_layout is ScaffoldLayout.DERIVED_CONTAINED:
+                definition = placement.project_definition(definition)
+                inherited_catalogs = placement.inherited_catalog_plan(
+                    inherited_catalogs
+                )
+        except ScaffoldPlacementError as exc:
+            raise ProjectInitializationError(exc.code, exc.message) from exc
+        contained = effective_layout is ScaffoldLayout.DERIVED_CONTAINED
+        framework_root = resolved_target / "litai" if contained else resolved_target
+
+        def _coord(logical: str) -> str:
+            return placement.produced_coordinate(logical)
+
         directories = (
             "components",
             "samples",
@@ -3507,7 +3574,7 @@ class FilesystemProjectInitializationAdapter:
         resolved_target.mkdir(parents=True, exist_ok=True)
         _mkdir_exist_ok = convert
         for relative in (*directories, "verification"):
-            dir_path = resolved_target.joinpath(*Path(relative).parts)
+            dir_path = framework_root.joinpath(*Path(relative).parts)
             if root_placement:
                 missing_ancestors: list[Path] = []
                 probe = dir_path
@@ -3524,7 +3591,7 @@ class FilesystemProjectInitializationAdapter:
         # See #207 and SUBMODULE-ORCH-001's clean-clone acceptance.
         root_gitkeeps: list[str] = []
         for relative in INITIALIZATION_EMPTY_ROOTS:
-            path = resolved_target.joinpath(*Path(relative).parts)
+            path = framework_root.joinpath(*Path(relative).parts)
             if path.is_dir() and not any(path.iterdir()):
                 (path / ".gitkeep").write_text("", encoding="utf-8")
                 if root_placement:
@@ -3811,7 +3878,7 @@ class FilesystemProjectInitializationAdapter:
                     ),
                 ) from exc
         ProjectConfigurationStore(resolved_target).create(definition)
-        created: list[str] = [PROJECT_FILENAME, *root_gitkeeps]
+        created: list[str] = [_coord(PROJECT_FILENAME), *root_gitkeeps]
         if harness_wrapper_path is not None:
             created.extend(
                 (
@@ -3823,10 +3890,12 @@ class FilesystemProjectInitializationAdapter:
             )
             created.extend(shim_authority_paths)
         for item in template_files:
-            path = resolved_target.joinpath(*Path(item.path).parts)
+            row = placement.entry(item.path)
+            rendered = placement.template_content(item.path, item.content)
+            path = resolved_target.joinpath(*Path(row.coordinate).parts)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(item.content)
-            created.append(item.path)
+            path.write_bytes(rendered)
+            created.append(row.coordinate)
         if (
             root_placement
             and harness_inventory_document is not None
@@ -4077,22 +4146,16 @@ class FilesystemProjectInitializationAdapter:
                     )
         # In convert mode the project already has its own structure; never add the
         # starter hello Component regardless of the caller-supplied empty flag.
-        effective_empty = empty or convert
-        inherited_starter = any(
-            item.kind == "component" and item.name == "hello-component"
-            for item in inherited_catalogs.items
-        )
-        include_starter = (
-            not effective_empty and resolved_project_type in PROJECT_TYPES_WITH_STARTER
-        )
         if include_starter and not inherited_starter:
             for item in render_initialization_template_files(
                 active_flavors, starter=True
             ):
-                path = resolved_target.joinpath(*Path(item.path).parts)
+                row = placement.entry(item.path)
+                rendered = placement.template_content(item.path, item.content)
+                path = resolved_target.joinpath(*Path(row.coordinate).parts)
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(item.content)
-                created.append(item.path)
+                path.write_bytes(rendered)
+                created.append(row.coordinate)
         if repository_lineage.nodes:
             try:
                 created.extend(
@@ -4106,7 +4169,7 @@ class FilesystemProjectInitializationAdapter:
             )
 
             for role in authoring_override.provenance.roles:
-                role_target = resolved_target.joinpath(*Path(role.path).parts)
+                role_target = framework_root.joinpath(*Path(role.path).parts)
                 if role_target.is_symlink() or (
                     role_target.exists() and not role_target.is_file()
                 ):
@@ -4117,15 +4180,15 @@ class FilesystemProjectInitializationAdapter:
                     )
                 role_target.parent.mkdir(parents=True, exist_ok=True)
                 role_target.write_bytes(authoring_override.role_bytes[role.path])
-                created.append(role.path)
-            authoring_path = resolved_target.joinpath(
+                created.append(_coord(role.path))
+            authoring_path = framework_root.joinpath(
                 *Path(PROMOTION_AUTHORING_FILE).parts
             )
             authoring_path.parent.mkdir(parents=True, exist_ok=True)
             authoring_path.write_bytes(
                 canonical_json_bytes(authoring_override.provenance.to_dict()) + b"\n"
             )
-            created.append(PROMOTION_AUTHORING_FILE)
+            created.append(_coord(PROMOTION_AUTHORING_FILE))
         # Component-lock identities bind the effective pre-lock project authority
         # graph.  Persist the already-resolved lineage before creating any initial
         # locks so graph projection observes the same authority that initialization
@@ -4137,22 +4200,24 @@ class FilesystemProjectInitializationAdapter:
             )
         except RepositoryLineageStoreError as exc:
             raise ProjectInitializationError(exc.code, exc.message) from exc
-        created.extend((REPOSITORY_PARENT_FILE, REPOSITORY_LINEAGE_FILE))
+        created.extend(
+            (_coord(REPOSITORY_PARENT_FILE), _coord(REPOSITORY_LINEAGE_FILE))
+        )
         # The pre-lock authority graph classifies packaged scaffold/catalog files from
         # their initialization baseline.  Record the origin and provisional baseline
         # before lock planning so initial locks bind the same ownership graph that a
         # fresh project's later `lock --check` observes.  Derived lock/audit/oracle
         # evidence is intentionally added after this point and remains dynamic rather
         # than framework-template update authority.
-        evidence_root = resolved_target / ".literate"
-        evidence_root.mkdir(exist_ok=True)
-        origin_path = resolved_target.joinpath(*Path(INITIALIZATION_ORIGIN_FILE).parts)
+        evidence_root = framework_root / ".literate"
+        evidence_root.mkdir(parents=True, exist_ok=True)
+        origin_coord = _coord(INITIALIZATION_ORIGIN_FILE)
+        baseline_coord = _coord(INITIALIZATION_BASELINE_FILE)
+        origin_path = resolved_target.joinpath(*Path(origin_coord).parts)
         origin_path.write_bytes(canonical_json_bytes(origin.to_dict()) + b"\n")
-        created.append(INITIALIZATION_ORIGIN_FILE)
+        created.append(origin_coord)
         baseline = _initialization_baseline(resolved_target, origin, created)
-        baseline_path = resolved_target.joinpath(
-            *Path(INITIALIZATION_BASELINE_FILE).parts
-        )
+        baseline_path = resolved_target.joinpath(*Path(baseline_coord).parts)
         baseline_path.write_bytes(canonical_json_bytes(baseline.to_dict()) + b"\n")
         if root_placement:
             pre_lock_owned = sorted(
@@ -4238,14 +4303,14 @@ class FilesystemProjectInitializationAdapter:
             _include_template_file(
                 "components/document-pair/component.md", active_flavors
             )
-            and "components/document-pair/component.md" in created
+            and _coord("components/document-pair/component.md") in created
         ):
             try:
                 update_component_lock(
-                    resolved_target / "components" / "document-pair",
+                    framework_root / "components" / "document-pair",
                     target_name="host",
                     flavor_selectors=(),
-                    flavor_roots=(resolved_target / "flavors",),
+                    flavor_roots=(framework_root / "flavors",),
                 )
             except (
                 ComponentLockPlanningError,
@@ -4259,17 +4324,19 @@ class FilesystemProjectInitializationAdapter:
                 ) from exc
             created.extend(
                 (
-                    "components/document-pair/component.lock.json",
-                    "components/document-pair/component.resolution-audit.host.json",
+                    _coord("components/document-pair/component.lock.json"),
+                    _coord(
+                        "components/document-pair/component.resolution-audit.host.json"
+                    ),
                 )
             )
         if include_starter or (not effective_empty and inherited_starter):
             try:
                 initial_lock = update_component_lock(
-                    resolved_target / "samples" / "hello-component",
+                    framework_root / "samples" / "hello-component",
                     target_name="host",
                     flavor_selectors=(),
-                    flavor_roots=(resolved_target / "flavors",),
+                    flavor_roots=(framework_root / "flavors",),
                 )
             except (
                 ComponentLockPlanningError,
@@ -4283,20 +4350,28 @@ class FilesystemProjectInitializationAdapter:
                 ) from exc
             created.extend(
                 (
-                    "samples/hello-component/component.lock.json",
-                    "samples/hello-component/component.resolution-audit.host.json",
+                    _coord("samples/hello-component/component.lock.json"),
+                    _coord(
+                        "samples/hello-component/component.resolution-audit.host.json"
+                    ),
                 )
             )
-            created.append(_write_starter_acceptance_oracle(resolved_target))
+            created.append(
+                _write_starter_acceptance_oracle(
+                    resolved_target, framework_root=framework_root
+                )
+            )
         else:
             initial_lock = None
         for item in render_initialization_document_files(
             converted=harness_lift_shift_document is not None
         ):
-            path = resolved_target.joinpath(*Path(item.path).parts)
+            row = placement.entry(item.path)
+            rendered = placement.template_content(item.path, item.content)
+            path = resolved_target.joinpath(*Path(row.coordinate).parts)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(item.content)
-            created.append(item.path)
+            path.write_bytes(rendered)
+            created.append(row.coordinate)
         if root_placement:
             pre_validate_owned = sorted(
                 {
@@ -4340,7 +4415,7 @@ class FilesystemProjectInitializationAdapter:
         current_review = self._record_authority_review(
             resolved_target,
             review,
-            document=DEFAULT_AUTHORITY_REVIEW_DOCUMENT,
+            document=_coord(DEFAULT_AUTHORITY_REVIEW_DOCUMENT),
         )
         authority_identity = current_review.get("authority_identity")
         if not isinstance(authority_identity, str):
@@ -4354,21 +4429,21 @@ class FilesystemProjectInitializationAdapter:
         # authority graph to which those locks were bound.
         baseline = _initialization_baseline(resolved_target, origin, created)
         baseline_path.write_bytes(canonical_json_bytes(baseline.to_dict()) + b"\n")
-        created.append(INITIALIZATION_BASELINE_FILE)
+        created.append(baseline_coord)
         from literate_ai.contracts import CatalogImportsFile
 
         from .update_merge import CHECKPOINT, UpdateBases
 
         bases = UpdateBases(resolved_target)
         for relative in created:
-            if not relative.startswith(".literate/"):
+            if not relative.startswith(bases.metadata_prefix):
                 path = resolved_target / relative
                 if path.is_file():
                     bases.retain(path.read_bytes())
-        if (resolved_target / CatalogImportsFile.PATH).is_file():
-            bases.remember_catalog(CatalogImportsFile.load(resolved_target).imports)
+        if (framework_root / CatalogImportsFile.PATH).is_file():
+            bases.remember_catalog(CatalogImportsFile.load(framework_root).imports)
         bases.write()
-        created.append(CHECKPOINT)
+        created.append(_coord(CHECKPOINT))
         try:
             finalized_project = self._validation.validate(
                 resolved_target,
@@ -4458,21 +4533,21 @@ class FilesystemProjectInitializationAdapter:
             "prerequisites": prerequisites,
             "created": sorted(set(created)),
             "initialization_origin": {
-                "path": INITIALIZATION_ORIGIN_FILE,
+                "path": origin_coord,
                 "identity": origin.identity.uri,
             },
             "initialization_baseline": {
-                "path": INITIALIZATION_BASELINE_FILE,
+                "path": baseline_coord,
                 "identity": baseline.identity.uri,
                 "template_protocol": baseline.template_protocol,
                 "file_count": len(baseline.files),
             },
             "repository_parent": {
-                "path": REPOSITORY_PARENT_FILE,
+                "path": _coord(REPOSITORY_PARENT_FILE),
                 "identity": selection.identity.uri,
             },
             "repository_lineage": {
-                "path": REPOSITORY_LINEAGE_FILE,
+                "path": _coord(REPOSITORY_LINEAGE_FILE),
                 "identity": repository_lineage.identity.uri,
                 "node_count": len(repository_lineage.nodes),
             },
@@ -4482,10 +4557,12 @@ class FilesystemProjectInitializationAdapter:
                     {item.source.identity for item in inherited_catalogs.items}
                 ),
                 "provenance": (
-                    ".literate/imports.json" if repository_lineage.nodes else None
+                    _coord(CatalogImportsFile.PATH)
+                    if repository_lineage.nodes
+                    else None
                 ),
             },
-            "catalogs": list(directories),
+            "catalogs": [_coord(item) for item in directories],
             "initial_lock": initial_lock,
             "standard_binding": (
                 "retained-harness"
@@ -4497,10 +4574,10 @@ class FilesystemProjectInitializationAdapter:
             "test_matrix": {
                 "state": "optional-user-configured",
                 "configuration": str(test_configuration),
-                "example": "literate.test.example.json",
+                "example": _coord("literate.test.example.json"),
                 "worker_configuration": str(private_paths.worker_config),
-                "worker_example": "literate.workers.example.json",
-                "documentation": "docs/user/test-matrix.md",
+                "worker_example": _coord("literate.workers.example.json"),
+                "documentation": _coord("docs/user/test-matrix.md"),
                 "version_control": "outside-project",
             },
             "preserved": [],

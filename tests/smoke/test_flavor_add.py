@@ -23,26 +23,34 @@ class FlavorAddTests(unittest.TestCase):
                 empty=True,
                 flavor_selectors=("+javascript", "+macos"),
             )
-            (target / "samples" / "hello" / "component.md").parent.mkdir(parents=True)
-            (target / "samples" / "hello" / "component.md").write_text(
+            (target / "litai" / "samples" / "hello" / "component.md").parent.mkdir(
+                parents=True
+            )
+            (target / "litai" / "samples" / "hello" / "component.md").write_text(
                 "# hello\n", encoding="utf-8"
             )
-            (target / "samples" / "hello" / "component.lock.json").write_text(
+            (target / "litai" / "samples" / "hello" / "component.lock.json").write_text(
                 "{}\n", encoding="utf-8"
             )
             result = add_flavor_to_project(target, "linux")
             self.assertEqual(result["state"], "completed")
-            self.assertTrue((target / "flavors" / "os-linux" / "flavor.md").is_file())
+            self.assertTrue(
+                (target / "litai" / "flavors" / "os-linux" / "flavor.md").is_file()
+            )
             manifest = json.loads(
-                (target / "literate.project.json").read_text(encoding="utf-8")
+                (target / "litai" / "literate.project.json").read_text(encoding="utf-8")
             )
             self.assertIn(
                 "+flavor://literate-ai/os-linux", manifest["default_flavor_selectors"]
             )
             self.assertFalse(
-                (target / "samples" / "hello" / "component.lock.json").exists()
+                (
+                    target / "litai" / "samples" / "hello" / "component.lock.json"
+                ).exists()
             )
-            self.assertTrue((target / "samples" / "hello" / "component.md").is_file())
+            self.assertTrue(
+                (target / "litai" / "samples" / "hello" / "component.md").is_file()
+            )
 
     def test_python_and_go_fail_closed_without_mutation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -54,12 +62,14 @@ class FlavorAddTests(unittest.TestCase):
                 empty=True,
                 flavor_selectors=("+python", "+macos"),
             )
-            before = (target / "literate.project.json").read_bytes()
+            before = (target / "litai" / "literate.project.json").read_bytes()
             with self.assertRaises(FlavorAddError) as raised:
                 add_flavor_to_project(target, "go")
             self.assertEqual(raised.exception.code, "flavor.add_conflict")
-            self.assertEqual(before, (target / "literate.project.json").read_bytes())
-            self.assertFalse((target / "flavors" / "go").exists())
+            self.assertEqual(
+                before, (target / "litai" / "literate.project.json").read_bytes()
+            )
+            self.assertFalse((target / "litai" / "flavors" / "go").exists())
 
 
 if __name__ == "__main__":
