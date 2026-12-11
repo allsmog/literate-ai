@@ -433,6 +433,8 @@ class TreeHtmlUnitJoinE2ETests(unittest.TestCase):
             state_root = workspace / "state"
             env = {
                 **os.environ,
+                "LITAI_STATE_DIR": str(state_root),
+                "LITAI_CONFIG_DIR": str(workspace / "config"),
                 "XDG_STATE_HOME": str(state_root),
                 "HOME": str(workspace),
             }
