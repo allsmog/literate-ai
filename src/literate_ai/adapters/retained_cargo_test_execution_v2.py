@@ -3,6 +3,9 @@
 import tomllib
 from dataclasses import replace
 
+from literate_ai.adapters.locked_generation_authority import (
+    read_only_component_catalog_observations,
+)
 from literate_ai.adapters.retained_cargo_test_execution import (
     _prepare_retained_native_tests,
 )
@@ -23,7 +26,10 @@ from literate_ai.contracts.retained_cargo_test_protocol import (
     RetainedCargoExcludedProtocol,
     RetainedCargoLibtestProtocol,
 )
-from literate_ai.projects import PinnedInputClosure
+from literate_ai.projects import (
+    PinnedInputClosure,
+    read_only_project_configuration_parses,
+)
 
 
 def _require_harnesses(materialized):
@@ -134,7 +140,6 @@ def observe_retained_cargo_tests_v2(
         )
 
     def select(result, fresh):
-        source_guard()
         value = select_cargo_test_executables_v2(
             result,
             metadata,
@@ -148,6 +153,13 @@ def observe_retained_cargo_tests_v2(
         source_guard()
         return value
 
+    def scoped_materialized_guard():
+        with (
+            read_only_project_configuration_parses(isolated=True),
+            read_only_component_catalog_observations(isolated=True),
+        ):
+            materialized.require_unchanged()
+
     sessions, binaries_guard = _prepare_retained_native_tests(
         project_root=root,
         workspace=workspace,
@@ -157,7 +169,7 @@ def observe_retained_cargo_tests_v2(
         # subprocess. Nested binary/runtime checks still require the live
         # original source, package and scratch owner, without recursively
         # rescanning all external consumer roots at that same boundary.
-        source_guard=materialized.require_unchanged,
+        source_guard=scoped_materialized_guard,
         inventory_identity=inventory.identity,
         compile_command=compile_command,
         select=select,
@@ -176,12 +188,12 @@ def observe_retained_cargo_tests_v2(
         raise ValueError("retained.tests.v2-target-set-drift")
     outcomes = []
     for index, target in enumerate(inventory.targets):
-        source_guard()
-        permissions()
         binary, tool, target_guard, digest = selected[target.key]
         protocol = target.protocol
         common_values = (target.package_root, target.target_name, target.target_kinds)
         if isinstance(protocol, RetainedCargoExcludedProtocol):
+            source_guard()
+            permissions()
             outcomes.append(
                 RetainedCargoTargetEvidenceV2(
                     *common_values, "excluded", (), (), (), protocol.permission_identity
@@ -240,11 +252,6 @@ def observe_retained_cargo_tests_v2(
                     expected_identity=item.identity,
                 )
 
-            def custom_guard(target_guard=target_guard, inputs=inputs):
-                target_guard()
-                inputs.require_unchanged()
-                permissions()
-
             argv = tuple(
                 str(binary.executable) if x == "{target_executable}" else x
                 for x in protocol.command.argv
@@ -257,6 +264,17 @@ def observe_retained_cargo_tests_v2(
                 if protocol.command.argv[0] == "{target_executable}"
                 else gate_tools[protocol.command.argv[0]]
             )
+
+            def custom_guard(
+                target_guard=target_guard,
+                inputs=inputs,
+                tool_owns_target_guard=(selected_tool is tool),
+            ):
+                if not tool_owns_target_guard:
+                    target_guard()
+                inputs.require_unchanged()
+                permissions()
+
             run(
                 command,
                 selected_tool,
@@ -276,8 +294,6 @@ def observe_retained_cargo_tests_v2(
             )
         else:
             raise ValueError("retained.tests.v2-protocol-required")
-        source_guard()
-        permissions()
     binaries_guard()
     permissions()
     outcomes = tuple(outcomes)

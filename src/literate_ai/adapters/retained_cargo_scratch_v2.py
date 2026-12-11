@@ -26,8 +26,12 @@ from literate_ai.adapters.exclusive_directory import (
     directory_node,
     publish_directory_between_owned_parents_exclusive,
 )
+from literate_ai.adapters.locked_generation_authority import (
+    read_only_component_catalog_observations,
+)
 from literate_ai.adapters.retained_cargo_tree_v2 import capture_retained_cargo_tree_v2
 from literate_ai.adapters.retained_cargo_wrapper_v2 import RetainedCargoWrapperContextV2
+from literate_ai.projects import read_only_project_configuration_parses
 
 _CREATION_KEY = object()
 
@@ -155,26 +159,30 @@ def reserve_retained_cargo_scratch_v2(
     """
     if type(context) is not RetainedCargoWrapperContextV2:
         raise TypeError("retained.cargo.v2-live-wrapper-required")
-    context.require_unchanged()
-    reviewed = context.reviewed
-    declarations = reviewed.plan.scratch_roots
-    if not declarations:
-        raise ValueError("retained.cargo.v2-scratch-declaration-required")
-    roots = tuple(context.workspace / item.path for item in declarations)
-    budget = next(
-        item.budget
-        for item in reviewed.plan.input_custody.owners
-        if item.scope == "workspace"
-    )
-    for path in roots:
-        _require_absent(path, maximum_entries=budget.maximum_entries + len(roots))
-    _ignored(context, roots)
-    before = capture_retained_cargo_tree_v2(
-        context.workspace,
-        budget=budget,
-        maximum_metadata_bytes=maximum_metadata_bytes,
-    )
-    context.require_unchanged()
+    with (
+        read_only_project_configuration_parses(isolated=True),
+        read_only_component_catalog_observations(isolated=True),
+    ):
+        context.require_unchanged()
+        reviewed = context.reviewed
+        declarations = reviewed.plan.scratch_roots
+        if not declarations:
+            raise ValueError("retained.cargo.v2-scratch-declaration-required")
+        roots = tuple(context.workspace / item.path for item in declarations)
+        budget = next(
+            item.budget
+            for item in reviewed.plan.input_custody.owners
+            if item.scope == "workspace"
+        )
+        for path in roots:
+            _require_absent(path, maximum_entries=budget.maximum_entries + len(roots))
+        _ignored(context, roots)
+        before = capture_retained_cargo_tree_v2(
+            context.workspace,
+            budget=budget,
+            maximum_metadata_bytes=maximum_metadata_bytes,
+        )
+        context.require_unchanged()
     root = reviewed.project.root
     anchor = directory_node(root)
     targets = tuple(
@@ -201,53 +209,65 @@ def reserve_retained_cargo_scratch_v2(
     lifetime = _ScratchLifetime()
     with acquire_write_reservations(targets) as reservations:
         try:
-            before.require_unchanged()
-            context.require_unchanged()
-            if not reservations.owns_directory(stage_parent):
-                raise ValueError("retained.cargo.v2-scratch-private-parent-required")
-            private_parent_node = directory_node(stage_parent)
-            for index, path in enumerate(roots):
-                reservations.verify_all()
-                _require_absent(
-                    path, maximum_entries=budget.maximum_entries + len(roots)
-                )
-                stage = stage_parent / ("s" + str(index))
-                stage.mkdir(mode=0o700)
-                stage_node = directory_node(stage)
-                if any(stage.iterdir()):
-                    raise ValueError("retained.cargo.v2-scratch-stage-not-empty")
-                publish_directory_between_owned_parents_exclusive(
-                    stage,
-                    path,
-                    expected_source=stage_node,
-                    expected_source_parent=private_parent_node,
-                    expected_destination_parent=directory_node(path.parent),
-                )
-                if directory_node(path) != stage_node or any(path.iterdir()):
-                    raise ValueError("retained.cargo.v2-scratch-publication-changed")
-                nodes.append((path, stage_node))
-            source = capture_retained_cargo_tree_v2(
-                context.workspace,
-                budget=budget,
-                exclusions=tuple(item.path for item in declarations),
-                maximum_metadata_bytes=maximum_metadata_bytes,
-            )
-            if any(
-                getattr(before, name) != getattr(source, name)
-                for name in ("directories", "files", "aliases", "_physical")
+            with (
+                read_only_project_configuration_parses(isolated=True),
+                read_only_component_catalog_observations(isolated=True),
             ):
-                raise ValueError("retained.cargo.v2-scratch-source-changed")
-            scope = RetainedCargoScratchScopeV2(
-                key=_CREATION_KEY,
-                context=context,
-                reservations=reservations,
-                nodes=tuple(nodes),
-                source=source,
-                lifetime=lifetime,
-            )
-            scope.require_unchanged()
+                before.require_unchanged()
+                context.require_unchanged()
+                if not reservations.owns_directory(stage_parent):
+                    raise ValueError(
+                        "retained.cargo.v2-scratch-private-parent-required"
+                    )
+                private_parent_node = directory_node(stage_parent)
+                for index, path in enumerate(roots):
+                    reservations.verify_all()
+                    _require_absent(
+                        path, maximum_entries=budget.maximum_entries + len(roots)
+                    )
+                    stage = stage_parent / ("s" + str(index))
+                    stage.mkdir(mode=0o700)
+                    stage_node = directory_node(stage)
+                    if any(stage.iterdir()):
+                        raise ValueError("retained.cargo.v2-scratch-stage-not-empty")
+                    publish_directory_between_owned_parents_exclusive(
+                        stage,
+                        path,
+                        expected_source=stage_node,
+                        expected_source_parent=private_parent_node,
+                        expected_destination_parent=directory_node(path.parent),
+                    )
+                    if directory_node(path) != stage_node or any(path.iterdir()):
+                        raise ValueError(
+                            "retained.cargo.v2-scratch-publication-changed"
+                        )
+                    nodes.append((path, stage_node))
+                source = capture_retained_cargo_tree_v2(
+                    context.workspace,
+                    budget=budget,
+                    exclusions=tuple(item.path for item in declarations),
+                    maximum_metadata_bytes=maximum_metadata_bytes,
+                )
+                if any(
+                    getattr(before, name) != getattr(source, name)
+                    for name in ("directories", "files", "aliases", "_physical")
+                ):
+                    raise ValueError("retained.cargo.v2-scratch-source-changed")
+                scope = RetainedCargoScratchScopeV2(
+                    key=_CREATION_KEY,
+                    context=context,
+                    reservations=reservations,
+                    nodes=tuple(nodes),
+                    source=source,
+                    lifetime=lifetime,
+                )
+                scope.require_unchanged()
             yield scope
-            scope.require_unchanged()
+            with (
+                read_only_project_configuration_parses(isolated=True),
+                read_only_component_catalog_observations(isolated=True),
+            ):
+                scope.require_unchanged()
         finally:
             lifetime.active = False
             # Preserve stages, public roots and replacements. The reservation

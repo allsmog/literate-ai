@@ -108,15 +108,23 @@ class RetainedCargoRuntimeFiles:
         )
 
     def require_unchanged(self):
+        def verify_directories_and_aliases():
+            if tuple(
+                _directory_state(root, root in self.file_alias_roots)
+                for root in self.roots
+            ) != self.states or any(
+                _file_alias(path) != (resolved, links, target_state)
+                for path, resolved, links, target_state in self.aliases
+            ):
+                raise ValueError("retained.runtime.files-changed")
+
+        try:
+            verify_directories_and_aliases()
+        except ValueError:
+            self.closure.require_unchanged()
+            raise
         self.closure.require_unchanged()
-        if tuple(
-            _directory_state(root, root in self.file_alias_roots) for root in self.roots
-        ) != self.states or any(
-            _file_alias(path) != (resolved, links, target_state)
-            for path, resolved, links, target_state in self.aliases
-        ):
-            raise ValueError("retained.runtime.files-changed")
-        self.closure.require_unchanged()
+        verify_directories_and_aliases()
 
     def environment(self, inherited):
         key = (
@@ -190,11 +198,12 @@ def capture_retained_cargo_runtime_files(
     )
     aliases = []
     for index, (root, state) in enumerate(zip(roots, states, strict=True)):
-        for name, _node in state[1]:
+        for name, node in state[1]:
             path = root / name
-            if stat.S_ISREG(path.lstat().st_mode):
+            mode = node[2]
+            if stat.S_ISREG(mode):
                 closure.pin(path, boundary=root, label=f"runtime-{index}/{name}")
-            elif path.is_symlink():
+            elif stat.S_ISLNK(mode):
                 resolved, links, target_state = _file_alias(path)
                 entries += (
                     1
@@ -212,5 +221,11 @@ def capture_retained_cargo_runtime_files(
     result = RetainedCargoRuntimeFiles(
         roots, states, closure, tuple(aliases), file_alias_roots
     )
-    result.require_unchanged()
+    if tuple(
+        _directory_state(root, root in file_alias_roots) for root in roots
+    ) != states or any(
+        _file_alias(path) != (resolved, links, target_state)
+        for path, resolved, links, target_state in result.aliases
+    ):
+        raise ValueError("retained.runtime.files-changed")
     return result

@@ -59,13 +59,17 @@ class StreamedFileCustody:
         self._labels = {}
         self._total_bytes = 0
 
-    def _observe(self, path, boundary, *, maximum_bytes):
+    def _observe(self, path, boundary, *, maximum_bytes, verify_lineage=True):
         path = Path(os.path.abspath(path))
         boundary = _root(Path(boundary))
         if not path.is_relative_to(boundary) or path == boundary:
             raise ValueError("retained.native-custody.path-escape")
         try:
-            lineage = tuple((p, directory_node(p)) for p in path.parents)
+            lineage = (
+                tuple((p, directory_node(p)) for p in path.parents)
+                if verify_lineage
+                else ()
+            )
             before = path.lstat()
             if not stat.S_ISREG(before.st_mode):
                 raise ValueError("retained.native-custody.file-unsafe")
@@ -73,11 +77,14 @@ class StreamedFileCustody:
                 raise ValueError("retained.native-custody.byte-limit")
             # Reuse the measured native descriptor/hash boundary, including its
             # Linux/Windows second content read for coarse/deferred timestamps.
-            digest, count = native_file_digest(path, maximum_bytes)
+            digest, count = native_file_digest(path, maximum_bytes, verify_parent=False)
             after = path.lstat()
             if _physical(before) != _physical(after):
                 raise ValueError("retained.native-custody.file-changed")
-            if tuple((p, directory_node(p)) for p in path.parents) != lineage:
+            if (
+                verify_lineage
+                and tuple((p, directory_node(p)) for p in path.parents) != lineage
+            ):
                 raise ValueError("retained.native-custody.ancestor-changed")
         except (OSError, ValueError) as error:
             if str(error).startswith("retained.native-custody."):
@@ -153,13 +160,31 @@ class StreamedFileCustody:
         return self._total_bytes
 
     def require_unchanged(self):
+        ancestors = {}
+        for item in self._entries.values():
+            for parent, expected_node in item.lineage:
+                if parent in ancestors and ancestors[parent] != expected_node:
+                    raise ValueError("retained.native-custody.file-changed")
+                ancestors[parent] = expected_node
+
+        def verify_ancestors():
+            try:
+                for parent, expected_node in ancestors.items():
+                    if directory_node(parent) != expected_node:
+                        raise ValueError("retained.native-custody.file-changed")
+            except (OSError, ValueError) as error:
+                if str(error).startswith("retained.native-custody."):
+                    raise
+                raise ValueError("retained.native-custody.file-unavailable") from error
+
+        verify_ancestors()
         for item in self._entries.values():
             current = self._observe(
-                item.path, item.boundary, maximum_bytes=self.maximum_file_bytes
+                item.path,
+                item.boundary,
+                maximum_bytes=self.maximum_file_bytes,
+                verify_lineage=False,
             )
-            if (
-                current.blob != item.blob
-                or current.physical != item.physical
-                or current.lineage != item.lineage
-            ):
+            if current.blob != item.blob or current.physical != item.physical:
                 raise ValueError("retained.native-custody.file-changed")
+        verify_ancestors()

@@ -1,0 +1,236 @@
+{
+  "baseline_ref": "origin/main",
+  "baseline_sha": "0d0b028320e876320201dbaa7780d11a16eb8f9d",
+  "candidate_sha": "0d0b028320e876320201dbaa7780d11a16eb8f9d",
+  "end_to_end_v2_cargo": {
+    "admission_timing": {
+      "baseline_max": 393.6361,
+      "baseline_median": 393.6361,
+      "baseline_min": 393.6361,
+      "candidate_max": 259.8551,
+      "candidate_median": 259.8551,
+      "candidate_min": 259.8551,
+      "reduction_pct": 33.99,
+      "speedup_ratio": 1.515
+    },
+    "baseline_counts": {
+      "current_identity": 60,
+      "materialized_require_unchanged": 189,
+      "wrapper_require_unchanged": 1338
+    },
+    "baseline_receipt_count": 1,
+    "candidate_counts": {
+      "current_identity": 41,
+      "materialized_require_unchanged": 118,
+      "wrapper_require_unchanged": 873
+    },
+    "candidate_receipt_count": 1,
+    "prep_and_materialize_timing": {
+      "baseline_max": 27.5848,
+      "baseline_median": 27.5848,
+      "baseline_min": 27.5848,
+      "candidate_max": 24.4997,
+      "candidate_median": 24.4997,
+      "candidate_min": 24.4997,
+      "reduction_pct": 11.18,
+      "speedup_ratio": 1.126
+    },
+    "total_timing": {
+      "baseline_max": 421.2209,
+      "baseline_median": 421.2209,
+      "baseline_min": 421.2209,
+      "candidate_max": 284.3548,
+      "candidate_median": 284.3548,
+      "candidate_min": 284.3548,
+      "reduction_pct": 32.49,
+      "speedup_ratio": 1.481
+    },
+    "unit": "seconds"
+  },
+  "environment": {
+    "cpu_count": 8,
+    "platform": "Linux-6.18.67+-x86_64-with-glibc2.39",
+    "python": "3.12.3"
+  },
+  "micro_custody": {
+    "retained_cargo_runtime_files_capture_40_streamed": {
+      "baseline_counts": {
+        "directory_node": 964,
+        "lstat": 1684,
+        "os_open": 4272,
+        "require_safe_directory": 244,
+        "sha256": 240
+      },
+      "candidate_counts": {
+        "directory_node": 324,
+        "lstat": 604,
+        "os_open": 1232,
+        "require_safe_directory": 4,
+        "sha256": 80
+      },
+      "timing": {
+        "baseline_max": 25.4559,
+        "baseline_median": 24.7569,
+        "baseline_min": 24.6161,
+        "candidate_max": 8.8818,
+        "candidate_median": 8.7881,
+        "candidate_min": 8.6854,
+        "reduction_pct": 64.5,
+        "speedup_ratio": 2.817
+      },
+      "unit": "ms"
+    },
+    "retained_cargo_runtime_files_require_unchanged_40_streamed": {
+      "baseline_counts": {
+        "directory_node": 642,
+        "lstat": 1082,
+        "os_open": 2736,
+        "require_safe_directory": 162,
+        "sha256": 160
+      },
+      "candidate_counts": {
+        "directory_node": 14,
+        "lstat": 294,
+        "os_open": 300,
+        "require_safe_directory": 4,
+        "sha256": 80
+      },
+      "timing": {
+        "baseline_max": 15.7362,
+        "baseline_median": 15.256,
+        "baseline_min": 15.1991,
+        "candidate_max": 3.5271,
+        "candidate_median": 3.4703,
+        "candidate_min": 3.4459,
+        "reduction_pct": 77.25,
+        "speedup_ratio": 4.396
+      },
+      "unit": "ms"
+    },
+    "retained_native_files_require_unchanged_40": {
+      "baseline_counts": {
+        "directory_node": 0,
+        "lstat": 285,
+        "os_open": 800,
+        "require_safe_directory": 160,
+        "sha256": 160
+      },
+      "candidate_counts": {
+        "directory_node": 0,
+        "lstat": 210,
+        "os_open": 96,
+        "require_safe_directory": 4,
+        "sha256": 80
+      },
+      "timing": {
+        "baseline_max": 3.4621,
+        "baseline_median": 3.2297,
+        "baseline_min": 3.1889,
+        "candidate_max": 0.9795,
+        "candidate_median": 0.9726,
+        "candidate_min": 0.9657,
+        "reduction_pct": 69.89,
+        "speedup_ratio": 3.321
+      },
+      "unit": "ms"
+    },
+    "retained_package_tree_require_unchanged_100": {
+      "baseline_counts": {
+        "directory_node": 22,
+        "lstat": 443,
+        "os_open": 2343,
+        "require_safe_directory": 1,
+        "sha256": 100
+      },
+      "candidate_counts": {
+        "directory_node": 46,
+        "lstat": 267,
+        "os_open": 419,
+        "require_safe_directory": 2,
+        "sha256": 0
+      },
+      "timing": {
+        "baseline_max": 18.387,
+        "baseline_median": 13.4779,
+        "baseline_min": 13.3629,
+        "candidate_max": 3.3876,
+        "candidate_median": 3.3046,
+        "candidate_min": 3.2025,
+        "reduction_pct": 75.48,
+        "speedup_ratio": 4.079
+      },
+      "unit": "ms"
+    },
+    "retained_source_input_capture_100": {
+      "baseline_counts": {
+        "directory_node": 0,
+        "lstat": 682,
+        "os_open": 436,
+        "require_safe_directory": 44,
+        "sha256": 0
+      },
+      "candidate_counts": {
+        "directory_node": 2,
+        "lstat": 265,
+        "os_open": 137,
+        "require_safe_directory": 2,
+        "sha256": 0
+      },
+      "timing": {
+        "baseline_max": 28.8024,
+        "baseline_median": 28.5469,
+        "baseline_min": 28.0253,
+        "candidate_max": 9.8459,
+        "candidate_median": 8.108,
+        "candidate_min": 7.7963,
+        "reduction_pct": 71.6,
+        "speedup_ratio": 3.521
+      },
+      "unit": "ms"
+    },
+    "write_staged_package_100": {
+      "baseline_counts": {
+        "directory_node": 124,
+        "lstat": 545,
+        "os_open": 3551,
+        "require_safe_directory": 101,
+        "sha256": 100
+      },
+      "candidate_counts": {
+        "directory_node": 68,
+        "lstat": 289,
+        "os_open": 737,
+        "require_safe_directory": 12,
+        "sha256": 0
+      },
+      "timing": {
+        "baseline_max": 53.3992,
+        "baseline_median": 50.2708,
+        "baseline_min": 36.6617,
+        "candidate_max": 26.7313,
+        "candidate_median": 20.5811,
+        "candidate_min": 20.1064,
+        "reduction_pct": 59.06,
+        "speedup_ratio": 2.443
+      },
+      "unit": "ms"
+    }
+  },
+  "protocol": {
+    "alternating_order": "AB/BA isolated subprocesses",
+    "e2e_ab_pairs": 1,
+    "errors": 0,
+    "micro_ab_pairs": 5,
+    "micro_iterations_per_run": 7
+  },
+  "schema": "literate-ai/subtract-hygiene-custody-benchmark@1",
+  "seven_point_analysis": {
+    "1_limiter_identification": "Kernel syscall overhead (repeated ancestor directory walks via require_safe_directory/directory_node and per-file open/lstat) plus redundant Python/YAML/JSON parsing and duplicate SHA-256 streaming passes across single-operation lifecycles.",
+    "2_production_tuning": "100-file nested package and retained-source trees, 40-file streamed native/runtime binary closures, and real Cargo/rustc V2 receiving and admission lifecycle under default custody budgets.",
+    "3_physical_bounds": "Preserves exact kernel floors: entry+exit root/unique-parent safety checks, O_NOFOLLOW/dir_fd file opens, Linux/Windows double-stream content recheck in native_file_digest, and all 17 real wrapper fences in RetainedCargoExecutionInputsV2.current_identity().",
+    "4_zero_errors": true,
+    "5_alternating_ab": true,
+    "6_end_to_end_impact": true,
+    "7_timed_region_accuracy": "Fixture creation and warmup run outside time.perf_counter(); uninstrumented timing runs are separated from syscall/call counting."
+  }
+}

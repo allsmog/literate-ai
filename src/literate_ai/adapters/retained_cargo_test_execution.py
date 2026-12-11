@@ -354,16 +354,26 @@ def _prepare_retained_native_tests(
             }
         )
 
-    def binary_guard():
-        output_guard()
-        build_outputs.require_unchanged()
-        runtime.require_unchanged()
-        closure.require_unchanged()
+    def _verify_binary_nodes():
         if any(_signature(p.lstat()) != node for p, node in nodes.items()) or any(
             directory_node(p) != node for p, node in parents.items()
         ):
             raise ValueError("retained.tests.binary-changed")
+
+    def _verify_output_nodes():
+        require_safe_directory(output)
+        require_safe_directory(fresh)
+        if directory_node(output) != parent_node or directory_node(fresh) != fresh_node:
+            raise ValueError("retained.tests.output-replaced")
+
+    def binary_guard():
+        output_guard()
+        _verify_binary_nodes()
+        build_outputs.require_unchanged()
+        runtime.require_unchanged()
         closure.require_unchanged()
+        _verify_binary_nodes()
+        _verify_output_nodes()
 
     binary_guard()
     sessions = []
@@ -403,9 +413,14 @@ def _prepare_retained_native_tests(
         )
 
         def target_guard(native=native):
-            binary_guard()
+            output_guard()
+            _verify_binary_nodes()
+            build_outputs.require_unchanged()
+            runtime.require_unchanged()
+            closure.require_unchanged()
             native.require_unchanged()
-            binary_guard()
+            _verify_binary_nodes()
+            _verify_output_nodes()
 
         tool = LocalComponentToolBinding(
             str(binary.executable),

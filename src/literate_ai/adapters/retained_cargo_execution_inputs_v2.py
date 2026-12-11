@@ -72,9 +72,7 @@ class RetainedCargoExecutionInputsV2:
                 }
             )
 
-    def require_metadata_paths(self, metadata, *, environment):
-        """Require every source/manifest to resolve within captured input owners."""
-        self.current_identity(environment=environment)
+    def _verify_metadata_paths(self, metadata):
         files = {
             (tree.root / relative).resolve(strict=True)
             for _, tree in self.scope.owners.trees
@@ -106,6 +104,11 @@ class RetainedCargoExecutionInputsV2:
                     or path.resolve(strict=True) not in files
                 ):
                     raise ValueError("retained.inputs.v2-uncaptured-package-path")
+
+    def require_metadata_paths(self, metadata, *, environment):
+        """Require every source/manifest to resolve within captured input owners."""
+        self.current_identity(environment=environment)
+        self._verify_metadata_paths(metadata)
         self.current_identity(environment=environment)
 
 
@@ -123,46 +126,52 @@ def read_retained_cargo_execution_inputs_v2(
     """
     if type(materialized) is not RetainedCargoMaterializationV2:
         raise TypeError("retained.inputs.v2-live-materialization-required")
-    materialized.require_unchanged()
-    reviewed = materialized.files.reviewed
-    workspace = materialized.scratch.context.workspace
-    scope = capture_retained_cargo_input_scope_v2(
-        workspace,
-        policy=reviewed.policy,
-        environment=environment,
-        maximum_metadata_bytes=maximum_metadata_bytes,
-        scratch=materialized.scratch,
-    )
-    budget = reviewed.policy.input_custody.aggregate
-    counts = scope.owners.counts
-    remaining = budget.maximum_total_bytes - counts["bytes"]
-    entries = budget.maximum_entries - counts["entries"]
-    files = budget.maximum_files - counts["files"]
-    if min(remaining, entries, files) < 1:
-        raise ValueError("retained.inputs.v2-configuration-budget-exhausted")
-    closure = PinnedInputClosure(
-        maximum_files=min(files, entries),
-        maximum_file_bytes=min(budget.maximum_file_bytes, remaining),
-        maximum_total_bytes=remaining,
-    )
-    states = []
-    for index, parent in enumerate(workspace.parents):
-        directory = parent / ".cargo"
-        states.append((directory, _state(directory)))
-        for name in ("config", "config.toml"):
-            path = directory / name
-            before = _state(path)
-            states.append((path, before))
-            if before[2] is not None:
-                closure.pin(path, boundary=directory, label=f"ancestor-{index}/{name}")
-        if len(states) > entries:
-            raise ValueError("retained.inputs.v2-configuration-entry-limit")
-    result = RetainedCargoExecutionInputsV2(
-        key=_CREATION_KEY,
-        materialized=materialized,
-        scope=scope,
-        states=tuple(states),
-        configuration=closure,
-    )
-    result.current_identity(environment=environment)
-    return result
+    with (
+        read_only_project_configuration_parses(isolated=True),
+        read_only_component_catalog_observations(isolated=True),
+    ):
+        materialized.require_unchanged()
+        reviewed = materialized.files.reviewed
+        workspace = materialized.scratch.context.workspace
+        scope = capture_retained_cargo_input_scope_v2(
+            workspace,
+            policy=reviewed.policy,
+            environment=environment,
+            maximum_metadata_bytes=maximum_metadata_bytes,
+            scratch=materialized.scratch,
+        )
+        budget = reviewed.policy.input_custody.aggregate
+        counts = scope.owners.counts
+        remaining = budget.maximum_total_bytes - counts["bytes"]
+        entries = budget.maximum_entries - counts["entries"]
+        files = budget.maximum_files - counts["files"]
+        if min(remaining, entries, files) < 1:
+            raise ValueError("retained.inputs.v2-configuration-budget-exhausted")
+        closure = PinnedInputClosure(
+            maximum_files=min(files, entries),
+            maximum_file_bytes=min(budget.maximum_file_bytes, remaining),
+            maximum_total_bytes=remaining,
+        )
+        states = []
+        for index, parent in enumerate(workspace.parents):
+            directory = parent / ".cargo"
+            states.append((directory, _state(directory)))
+            for name in ("config", "config.toml"):
+                path = directory / name
+                before = _state(path)
+                states.append((path, before))
+                if before[2] is not None:
+                    closure.pin(
+                        path, boundary=directory, label=f"ancestor-{index}/{name}"
+                    )
+            if len(states) > entries:
+                raise ValueError("retained.inputs.v2-configuration-entry-limit")
+        result = RetainedCargoExecutionInputsV2(
+            key=_CREATION_KEY,
+            materialized=materialized,
+            scope=scope,
+            states=tuple(states),
+            configuration=closure,
+        )
+        result.current_identity(environment=environment)
+        return result

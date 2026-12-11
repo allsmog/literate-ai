@@ -21,7 +21,13 @@ from literate_ai.adapters.conversion_authority import (
     FilesystemConversionAuthorityStore,
 )
 from literate_ai.adapters.exclusive_directory import directory_node
+from literate_ai.adapters.legacy_generation_catalog import (
+    read_only_flavor_graph_observations,
+)
 from literate_ai.adapters.lifecycle_lock import project_lifecycle_lock
+from literate_ai.adapters.locked_generation_authority import (
+    read_only_component_catalog_observations,
+)
 from literate_ai.adapters.project_validation import validated_project_authority_identity
 from literate_ai.adapters.retained_cargo_review_v2 import RetainedCargoReviewedFilesV2
 from literate_ai.adapters.retained_harness_receipts import (
@@ -35,6 +41,7 @@ from literate_ai.projects import (
     PROJECT_FILENAME,
     PinnedInputClosure,
     ProjectConfigurationStore,
+    read_only_project_configuration_parses,
 )
 
 _CREATION_KEY = object()
@@ -171,44 +178,51 @@ class RetainedCargoWrapperContextV2:
         if not self._lifetime.active:
             raise ValueError("retained.cargo.v2-wrapper-operation-ended")
         reviewed = self.reviewed
-        reviewed.require_unchanged()
-        self._inputs.require_unchanged()
-        if (
-            directory_node(self.implementation) != self._implementation_node
-            or directory_node(self.workspace) != self._workspace_node
-            or ProjectConfigurationStore(reviewed.project.root).read().definition
-            != reviewed.project.definition
-            or FilesystemConversionAuthorityStore(reviewed.project.root).load_optional()
-            != self.conversion
-            or validated_project_authority_identity(
-                reviewed.project.root, synchronize_source_intelligence=False
+        with read_only_flavor_graph_observations():
+            reviewed.require_unchanged()
+            self._inputs.require_unchanged()
+            if (
+                directory_node(self.implementation) != self._implementation_node
+                or directory_node(self.workspace) != self._workspace_node
+                or ProjectConfigurationStore(reviewed.project.root).read().definition
+                != reviewed.project.definition
+                or FilesystemConversionAuthorityStore(
+                    reviewed.project.root
+                ).load_optional()
+                != self.conversion
+                or validated_project_authority_identity(
+                    reviewed.project.root, synchronize_source_intelligence=False
+                )
+                != self.revision
+            ):
+                raise ValueError("retained.cargo.v2-wrapper-authority-changed")
+            for (lock, catalog), closure in zip(
+                self.bindings, self._closures, strict=True
+            ):
+                catalog.require_unchanged()
+                ComponentLockStore(catalog.root).require_current(lock)
+                closure.require_unchanged()
+            documents = _load_retained_documents(reviewed.project)
+            _require_qualified_parity(documents)
+            current, _ = _retained_project_authority_observation(
+                reviewed.project,
+                self.revision,
+                documents=documents,
+                implementation=self.implementation,
             )
-            != self.revision
-        ):
-            raise ValueError("retained.cargo.v2-wrapper-authority-changed")
-        for (lock, catalog), closure in zip(self.bindings, self._closures, strict=True):
-            catalog.require_unchanged()
-            ComponentLockStore(catalog.root).require_current(lock)
-            closure.require_unchanged()
-        documents = _load_retained_documents(reviewed.project)
-        _require_qualified_parity(documents)
-        current, _ = _retained_project_authority_observation(
-            reviewed.project,
-            self.revision,
-            documents=documents,
-            implementation=self.implementation,
-        )
-        if current != self.source_authority:
-            raise ValueError("retained.cargo.v2-wrapper-source-changed")
-        self._inputs.require_unchanged()
-        reviewed.require_unchanged()
-        if (
-            directory_node(self.implementation) != self._implementation_node
-            or directory_node(self.workspace) != self._workspace_node
-            or current_project_component_lock_identities(reviewed.project)
-            != tuple(lock.identity for lock, _ in self.bindings)
-        ):
-            raise ValueError("retained.cargo.v2-wrapper-ancestry-or-lock-set-changed")
+            if current != self.source_authority:
+                raise ValueError("retained.cargo.v2-wrapper-source-changed")
+            self._inputs.require_unchanged()
+            reviewed.require_unchanged()
+            if (
+                directory_node(self.implementation) != self._implementation_node
+                or directory_node(self.workspace) != self._workspace_node
+                or current_project_component_lock_identities(reviewed.project)
+                != tuple(lock.identity for lock, _ in self.bindings)
+            ):
+                raise ValueError(
+                    "retained.cargo.v2-wrapper-ancestry-or-lock-set-changed"
+                )
 
 
 @contextmanager
@@ -222,54 +236,65 @@ def retained_cargo_wrapper_context_v2(reviewed: RetainedCargoReviewedFilesV2):
         raise TypeError("retained.cargo.v2-reviewed-files-required")
     project = reviewed.project
     with project_lifecycle_lock(project.root, operation="retained-cargo.v2"):
-        reviewed.require_unchanged()
-        if (
-            ProjectConfigurationStore(project.root).read().definition
-            != project.definition
+        with (
+            read_only_project_configuration_parses(isolated=True),
+            read_only_component_catalog_observations(isolated=True),
+            read_only_flavor_graph_observations(),
         ):
-            raise ValueError("retained.cargo.v2-wrapper-project-changed")
-        revision = validated_project_authority_identity(
-            project.root, synchronize_source_intelligence=False
-        )
-        conversion = FilesystemConversionAuthorityStore(project.root).load_optional()
-        if (
-            conversion is None
-            or conversion.project_id != project.definition.project_id
-            or conversion.release_authority != "original-source"
-        ):
-            raise ValueError("retained.cargo.v2-original-authority-required")
-        documents = _load_retained_documents(project)
-        _require_qualified_parity(documents)
-        bindings = current_project_component_lock_bindings(project)
-        wrapper = project.root / "components/legacy-project-wrapper"
-        selected = tuple((lock, c) for lock, c in bindings if c.root == wrapper)
-        if len(selected) != 1:
-            raise ValueError("retained.cargo.v2-current-wrapper-lock-required")
-        lock, catalog = selected[0]
-        root_revision = next(
-            node.revision
-            for node in lock.nodes
-            if node.revision.identity == lock.root_revision
-        )
-        if (
-            catalog.project is None
-            or catalog.project.root != project.root
-            or catalog.root_authoring != root_revision.definition
-        ):
-            raise ValueError("retained.cargo.v2-wrapper-owner-mismatch")
-        lifetime = _WrapperLifetime()
-        context = RetainedCargoWrapperContextV2(
-            _key=_CREATION_KEY,
-            reviewed=reviewed,
-            revision=revision,
-            conversion=conversion,
-            documents=documents,
-            bindings=bindings,
-            lifetime=lifetime,
-        )
+            reviewed.require_unchanged()
+            if (
+                ProjectConfigurationStore(project.root).read().definition
+                != project.definition
+            ):
+                raise ValueError("retained.cargo.v2-wrapper-project-changed")
+            revision = validated_project_authority_identity(
+                project.root, synchronize_source_intelligence=False
+            )
+            conversion = FilesystemConversionAuthorityStore(
+                project.root
+            ).load_optional()
+            if (
+                conversion is None
+                or conversion.project_id != project.definition.project_id
+                or conversion.release_authority != "original-source"
+            ):
+                raise ValueError("retained.cargo.v2-original-authority-required")
+            documents = _load_retained_documents(project)
+            _require_qualified_parity(documents)
+            bindings = current_project_component_lock_bindings(project)
+            wrapper = project.root / "components/legacy-project-wrapper"
+            selected = tuple((lock, c) for lock, c in bindings if c.root == wrapper)
+            if len(selected) != 1:
+                raise ValueError("retained.cargo.v2-current-wrapper-lock-required")
+            lock, catalog = selected[0]
+            root_revision = next(
+                node.revision
+                for node in lock.nodes
+                if node.revision.identity == lock.root_revision
+            )
+            if (
+                catalog.project is None
+                or catalog.project.root != project.root
+                or catalog.root_authoring != root_revision.definition
+            ):
+                raise ValueError("retained.cargo.v2-wrapper-owner-mismatch")
+            lifetime = _WrapperLifetime()
+            context = RetainedCargoWrapperContextV2(
+                _key=_CREATION_KEY,
+                reviewed=reviewed,
+                revision=revision,
+                conversion=conversion,
+                documents=documents,
+                bindings=bindings,
+                lifetime=lifetime,
+            )
+            context.require_unchanged()
         try:
-            context.require_unchanged()
             yield context
-            context.require_unchanged()
+            with (
+                read_only_project_configuration_parses(isolated=True),
+                read_only_component_catalog_observations(isolated=True),
+            ):
+                context.require_unchanged()
         finally:
             lifetime.active = False

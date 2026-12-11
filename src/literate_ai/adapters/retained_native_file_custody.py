@@ -43,9 +43,10 @@ def _requires_content_recheck():
     return os.name == "nt" or sys.platform == "linux"
 
 
-def native_file_digest(path, maximum_bytes):
+def native_file_digest(path, maximum_bytes, *, verify_parent=True):
     """Hash the same regular descriptor and path under a finite read budget."""
-    _safe_parent(path)
+    if verify_parent:
+        _safe_parent(path)
     before = path.lstat()
     if stat_is_link_or_reparse(before) or not stat.S_ISREG(before.st_mode):
         raise ValueError("retained.native.file-unsafe")
@@ -108,7 +109,8 @@ def native_file_digest(path, maximum_bytes):
             != _stat_binding_identity(verification_opened)
         ):
             raise ValueError("retained.native.custody-changed")
-    _safe_parent(path)
+    if verify_parent:
+        _safe_parent(path)
     return digest, size
 
 
@@ -145,6 +147,20 @@ class NativeFileClosure:
         ).uri
 
     def require_unchanged(self):
+        parents = tuple(dict.fromkeys(entry.path.parent for entry in self.entries))
+        for parent in parents:
+            try:
+                require_safe_directory(parent)
+            except UnsafeFilesystemPathError as exc:
+                raise ValueError("retained.native.file-parent-unsafe") from exc
         for entry in self.entries:
-            if native_file_digest(entry.path, entry.size) != (entry.digest, entry.size):
+            if native_file_digest(entry.path, entry.size, verify_parent=False) != (
+                entry.digest,
+                entry.size,
+            ):
                 raise ValueError("retained.native.custody-changed")
+        for parent in parents:
+            try:
+                require_safe_directory(parent)
+            except UnsafeFilesystemPathError as exc:
+                raise ValueError("retained.native.file-parent-unsafe") from exc

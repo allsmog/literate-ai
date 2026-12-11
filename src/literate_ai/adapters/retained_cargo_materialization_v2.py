@@ -18,6 +18,9 @@ from literate_ai.adapters.exclusive_directory import (
     directory_node,
     publish_directory_exclusive,
 )
+from literate_ai.adapters.locked_generation_authority import (
+    read_only_component_catalog_observations,
+)
 from literate_ai.adapters.qualification_capture import QualificationRunCapture
 from literate_ai.adapters.retained_cargo_files_v2 import RetainedCargoFileSnapshotV2
 from literate_ai.adapters.retained_cargo_import_v2 import (
@@ -33,6 +36,7 @@ from literate_ai.contracts.blobs import BlobRef
 from literate_ai.contracts.retained_cargo_workspace_v2 import (
     RetainedCargoWorkspacePlanV2,
 )
+from literate_ai.projects import read_only_project_configuration_parses
 
 _CREATION_KEY = object()
 
@@ -120,115 +124,120 @@ def materialize_retained_cargo_archive_v2(
         raise ValueError("retained.materialize.v2-current-scratch-files-required")
     if not callable(read_current) or not callable(read_archive):
         raise TypeError("retained.materialize.v2-readers-required")
-    files.require_unchanged()
-    scratch.require_unchanged()
-    observed = []
-
-    def current():
-        value = read_current()
-        if type(value) is not RetainedCargoCurrentInputsV2:
-            raise TypeError("retained.materialize.v2-current-inputs-required")
-        if value.reviewed.identity != files.reviewed.identity:
-            raise ValueError("retained.materialize.v2-review-mismatch")
-        observed[:] = [value]
-        return value
-
-    plan, capture = verify_retained_cargo_archive_v2(
-        read_current=current,
-        read_archive=read_archive,
-        max_plan_bytes=max_plan_bytes,
-        max_archive_bytes=max_archive_bytes,
-        max_records=max_records,
-        max_package_bytes=max_package_bytes,
-    )
-    if plan != files.reviewed.plan:
-        raise ValueError("retained.materialize.v2-plan-changed")
-    baseline = observed[-1]
-    root = files.reviewed.project.root
-    parents = {
-        scratch.context.workspace / declaration.path
-        for declaration in plan.scratch_roots
-        if declaration.kind == "member-packages"
-    }
-    destinations = dict(files.reviewed.binding.common.destinations)
-    blobs = dict(capture.blobs)
-    packages = []
-    remaining_bytes, remaining_entries = max_package_bytes, max_records
-    for manifest in files.reviewed.binding.common.exports.graph.manifests:
-        for export in manifest.exports:
-            destination = root / destinations[export.identity]
-            if destination.parent not in parents:
-                raise ValueError("retained.materialize.v2-owned-parent-required")
-            content = read_directory_export(
-                blobs[export.blob],
-                export.blob,
-                max_bytes=remaining_bytes,
-                max_entries=remaining_entries,
-            )
-            remaining_bytes -= sum(len(item.content) for item in content)
-            remaining_entries -= len(content)
-            packages.append((destination, content))
-    packages.sort(key=lambda item: str(item[0]))
-    staged, published = [], []
-
-    def guard():
-        scratch.require_unchanged()
-        files.require_authored_unchanged()
-        baseline.require_unchanged()
-        latest = current()
-        if latest != baseline:
-            raise ValueError("retained.materialize.v2-current-inputs-changed")
-        latest.require_unchanged()
-
-    try:
-        for destination, content in packages:
-            guard()
-            # Exact case/Unicode collisions are also checked by the exclusive
-            # publication primitive; never reopen a foreign existing package.
-            if destination.exists() or destination.is_symlink():
-                raise ValueError("retained.materialize.v2-destination-present")
-            require_safe_directory(destination.parent)
-            stage = Path(tempfile.mkdtemp(prefix=".rp-", dir=destination.parent))
-            staged.append((destination, write_staged_package(stage, content)))
+    with (
+        read_only_project_configuration_parses(isolated=True),
+        read_only_component_catalog_observations(isolated=True),
+    ):
         files.require_unchanged()
-        guard()
-        for destination, tree in staged:
-            guard()
-            tree.require_unchanged()
-            publish_directory_exclusive(
-                tree.root,
-                destination,
-                expected_source=directory_node(tree.root),
-                expected_parent=directory_node(destination.parent),
-            )
-            # Remember the move before checking; rollback may move only this
-            # exact still-owned tree back, never delete a changed public name.
-            published.append((destination, tree))
-            tree.relocated(destination).require_unchanged()
-            guard()
-        result = RetainedCargoMaterializationV2(
-            key=_CREATION_KEY,
-            files=files,
-            scratch=scratch,
-            current=baseline,
-            read_current=read_current,
-            capture=capture,
-            packages=tuple(tree.relocated(path) for path, tree in published),
+        scratch.require_unchanged()
+        observed = []
+
+        def current():
+            value = read_current()
+            if type(value) is not RetainedCargoCurrentInputsV2:
+                raise TypeError("retained.materialize.v2-current-inputs-required")
+            if value.reviewed.identity != files.reviewed.identity:
+                raise ValueError("retained.materialize.v2-review-mismatch")
+            observed[:] = [value]
+            return value
+
+        plan, capture = verify_retained_cargo_archive_v2(
+            read_current=current,
+            read_archive=read_archive,
+            max_plan_bytes=max_plan_bytes,
+            max_archive_bytes=max_archive_bytes,
+            max_records=max_records,
+            max_package_bytes=max_package_bytes,
         )
-        result.require_unchanged()
-        return result
-    except BaseException:
-        for destination, tree in reversed(published):
-            try:
-                scratch.require_unchanged()
-                tree.relocated(destination).require_unchanged()
+        if plan != files.reviewed.plan:
+            raise ValueError("retained.materialize.v2-plan-changed")
+        baseline = observed[-1]
+        root = files.reviewed.project.root
+        parents = {
+            scratch.context.workspace / declaration.path
+            for declaration in plan.scratch_roots
+            if declaration.kind == "member-packages"
+        }
+        destinations = dict(files.reviewed.binding.common.destinations)
+        blobs = dict(capture.blobs)
+        packages = []
+        remaining_bytes, remaining_entries = max_package_bytes, max_records
+        for manifest in files.reviewed.binding.common.exports.graph.manifests:
+            for export in manifest.exports:
+                destination = root / destinations[export.identity]
+                if destination.parent not in parents:
+                    raise ValueError("retained.materialize.v2-owned-parent-required")
+                content = read_directory_export(
+                    blobs[export.blob],
+                    export.blob,
+                    max_bytes=remaining_bytes,
+                    max_entries=remaining_entries,
+                )
+                remaining_bytes -= sum(len(item.content) for item in content)
+                remaining_entries -= len(content)
+                packages.append((destination, content))
+        packages.sort(key=lambda item: str(item[0]))
+        staged, published, relocated_packages = [], [], []
+
+        def guard():
+            scratch.require_unchanged()
+            files.require_authored_unchanged()
+            baseline.require_unchanged()
+            latest = current()
+            if latest != baseline:
+                raise ValueError("retained.materialize.v2-current-inputs-changed")
+            latest.require_unchanged()
+
+        try:
+            for destination, content in packages:
+                guard()
+                # Exact case/Unicode collisions are also checked by the exclusive
+                # publication primitive; never reopen a foreign existing package.
+                if destination.exists() or destination.is_symlink():
+                    raise ValueError("retained.materialize.v2-destination-present")
+                require_safe_directory(destination.parent)
+                stage = Path(tempfile.mkdtemp(prefix=".rp-", dir=destination.parent))
+                staged.append((destination, write_staged_package(stage, content)))
+            files.require_unchanged()
+            guard()
+            last_index = len(staged) - 1
+            for index, (destination, tree) in enumerate(staged):
+                tree.require_unchanged()
                 publish_directory_exclusive(
-                    destination,
                     tree.root,
-                    expected_source=directory_node(destination),
+                    destination,
+                    expected_source=directory_node(tree.root),
                     expected_parent=directory_node(destination.parent),
                 )
-            except (OSError, ValueError, RuntimeError):
-                # Foreign replacement and uncertain custody remain preserved.
-                pass
-        raise
+                # Remember the move before checking; rollback may move only this
+                # exact still-owned tree back, never delete a changed public name.
+                published.append((destination, tree))
+                relocated_packages.append(tree.relocated(destination))
+                if index < last_index:
+                    guard()
+            result = RetainedCargoMaterializationV2(
+                key=_CREATION_KEY,
+                files=files,
+                scratch=scratch,
+                current=baseline,
+                read_current=read_current,
+                capture=capture,
+                packages=tuple(relocated_packages),
+            )
+            result.require_unchanged()
+            return result
+        except BaseException:
+            for destination, tree in reversed(published):
+                try:
+                    scratch.require_unchanged()
+                    tree.relocated(destination).require_unchanged()
+                    publish_directory_exclusive(
+                        destination,
+                        tree.root,
+                        expected_source=directory_node(destination),
+                        expected_parent=directory_node(destination.parent),
+                    )
+                except (OSError, ValueError, RuntimeError):
+                    # Foreign replacement and uncertain custody remain preserved.
+                    pass
+            raise
