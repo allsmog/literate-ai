@@ -17,7 +17,10 @@ import json
 import os
 import re
 import stat
-from collections.abc import Callable, Iterable
+import time
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
@@ -44,6 +47,9 @@ _FRAMEWORK_DISTRIBUTION_NAME = "literate-ai"
 _MAXIMUM_PAYLOAD_FILES = 100_000
 _MAXIMUM_PAYLOAD_BYTES = 256 * 1024 * 1024
 _MAXIMUM_RECORD_BYTES = 16 * 1024 * 1024
+_RACY_STAT_WINDOW_NS = 2_000_000_000
+_MAX_SCOPED_DISTRIBUTION_OBSERVATIONS = 8
+_current_time_ns: Callable[[], int] = time.time_ns
 # Keep aligned with the stdlib-only, independently staged worker bootstrap. Importing
 # policy from that file would make the trusted in-process observer depend on a
 # transport program, while the bootstrap cannot import this package before trust is
@@ -285,7 +291,85 @@ def _logical_payload_path(entry: PurePosixPath) -> str | None:
     )
 
 
-def _read_stable_member(path: Path) -> tuple[int, str]:
+_MemberStatStamp = tuple[int, int, int, int, int, int, int, int, int]
+_ParentStatStamp = tuple[int, int, int]
+
+
+def _member_stat_stamp(value: os.stat_result) -> _MemberStatStamp:
+    return (
+        value.st_mode,
+        value.st_dev,
+        value.st_ino,
+        value.st_nlink,
+        value.st_uid,
+        value.st_gid,
+        value.st_size,
+        value.st_mtime_ns,
+        value.st_ctime_ns,
+    )
+
+
+def _parent_stat_stamp(value: os.stat_result) -> _ParentStatStamp:
+    return (value.st_mode, value.st_dev, value.st_ino)
+
+
+def _is_racy_stat(value: os.stat_result, observed_wall_ns: int) -> bool:
+    """Force byte re-hashing when a member's timestamps could collide on a write."""
+
+    if value.st_ino == 0:
+        return True
+    latest = max(value.st_mtime_ns, value.st_ctime_ns)
+    return (
+        latest > observed_wall_ns or (observed_wall_ns - latest) < _RACY_STAT_WINDOW_NS
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _ScopedMemberObservation:
+    raw_entry: Any
+    located: Path
+    stamp: _MemberStatStamp
+    racy: bool
+    member: InstalledFrameworkDistributionMember
+
+
+@dataclass(frozen=True, slots=True)
+class _ScopedDistributionObservation:
+    parent_stamps: tuple[tuple[Path, _ParentStatStamp], ...]
+    members: tuple[_ScopedMemberObservation, ...]
+    distribution: InstalledFrameworkDistribution
+
+
+_SCOPED_DISTRIBUTION_OBSERVATIONS: ContextVar[
+    dict[Any, _ScopedDistributionObservation] | None
+] = ContextVar("scoped_installed_framework_distribution_observations", default=None)
+
+
+@contextmanager
+def scoped_installed_framework_distribution_observations(
+    *, isolated: bool = False
+) -> Iterator[None]:
+    """Share verified wheel-member digests within one bounded operation.
+
+    Every re-observation still discovers the distribution, checks non-editable
+    metadata and RECORD inventory, and re-verifies live parent-directory and
+    member lstat stamps (re-hashing any racy or changed member). State is
+    always cleared on scope exit and never retained process-globally.
+    """
+
+    if not isolated and _SCOPED_DISTRIBUTION_OBSERVATIONS.get() is not None:
+        yield
+        return
+    observations: dict[Any, _ScopedDistributionObservation] = {}
+    token = _SCOPED_DISTRIBUTION_OBSERVATIONS.set(observations)
+    try:
+        yield
+    finally:
+        observations.clear()
+        _SCOPED_DISTRIBUTION_OBSERVATIONS.reset(token)
+
+
+def _read_stable_member_observed(path: Path) -> tuple[int, str, os.stat_result]:
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     nonblock = getattr(os, "O_NONBLOCK", 0)
     flags = os.O_RDONLY | nofollow | nonblock | getattr(os, "O_BINARY", 0)
@@ -369,7 +453,60 @@ def _read_stable_member(path: Path) -> tuple[int, str]:
             "standard_binding.distribution_changed",
             "installed framework payload changed while it was being observed",
         )
-    return observed_size, "sha256:" + digest.hexdigest()
+    return observed_size, "sha256:" + digest.hexdigest(), named_after
+
+
+def _read_stable_member(path: Path) -> tuple[int, str]:
+    size, digest, _named_after = _read_stable_member_observed(path)
+    return size, digest
+
+
+def _revalidate_scoped_distribution(
+    cached: _ScopedDistributionObservation,
+    distribution: _DistributionLike,
+) -> InstalledFrameworkDistribution | None:
+    """Confirm cached wheel members match live filesystem state without rehashing."""
+
+    for parent, expected_parent in cached.parent_stamps:
+        try:
+            parent_stat = os.lstat(parent)
+        except OSError:
+            return None
+        if (
+            not stat.S_ISDIR(parent_stat.st_mode)
+            or _parent_stat_stamp(parent_stat) != expected_parent
+        ):
+            return None
+    for item in cached.members:
+        try:
+            located = Path(distribution.locate_file(item.raw_entry))
+        except (AttributeError, OSError, TypeError) as exc:
+            raise StandardLifecycleBindingError(
+                "standard_binding.distribution_payload_unavailable",
+                "installed framework payload member cannot be located",
+            ) from exc
+        if located != item.located:
+            return None
+        if item.racy:
+            size, digest, _named_after = _read_stable_member_observed(located)
+            if (size, digest) != (item.member.size, item.member.digest):
+                return None
+            continue
+        try:
+            current_stat = os.lstat(located)
+        except OSError:
+            return None
+        if stat.S_ISLNK(current_stat.st_mode):
+            raise StandardLifecycleBindingError(
+                "standard_binding.distribution_payload_unsafe",
+                "installed framework payload contains a symbolic link",
+            )
+        if (
+            not stat.S_ISREG(current_stat.st_mode)
+            or _member_stat_stamp(current_stat) != item.stamp
+        ):
+            return None
+    return cached.distribution
 
 
 def _recorded_distribution_paths(distribution: _DistributionLike) -> tuple[Any, ...]:
@@ -457,7 +594,30 @@ def observe_installed_framework_distribution(
             "standard_binding.distribution_payload_invalid",
             "installed framework distribution lacks a bounded file inventory",
         )
+    scoped = _SCOPED_DISTRIBUTION_OBSERVATIONS.get()
+    scope_key: Any = None
+    if scoped is not None:
+        recorded_key = tuple(str(entry) for entry in recorded)
+        try:
+            anchor = str(distribution.locate_file(recorded[0]))
+        except (AttributeError, OSError, TypeError):
+            anchor = ""
+        scope_key = (name, version, recorded_key, anchor)
+        cached = scoped.get(scope_key)
+        if cached is not None:
+            try:
+                revalidated = _revalidate_scoped_distribution(cached, distribution)
+            except StandardLifecycleBindingError:
+                scoped.pop(scope_key, None)
+                raise
+            if revalidated is not None:
+                return revalidated
+            scoped.pop(scope_key, None)
+    observed_wall_ns = _current_time_ns()
     members: list[InstalledFrameworkDistributionMember] = []
+    scoped_members: list[_ScopedMemberObservation] = []
+    parent_stamps: dict[Path, _ParentStatStamp] = {}
+    parents_valid = scoped is not None
     total_size = 0
     for raw_entry in recorded:
         entry = PurePosixPath(str(raw_entry))
@@ -471,14 +631,48 @@ def observe_installed_framework_distribution(
                 "standard_binding.distribution_payload_unavailable",
                 "installed framework payload member cannot be located",
             ) from exc
-        size, digest = _read_stable_member(located)
+        size, digest, named_after = _read_stable_member_observed(located)
         total_size += size
         if total_size > _MAXIMUM_PAYLOAD_BYTES:
             raise StandardLifecycleBindingError(
                 "standard_binding.distribution_payload_invalid",
                 "installed framework payload exceeds the byte limit",
             )
-        members.append(InstalledFrameworkDistributionMember(logical, size, digest))
+        member = InstalledFrameworkDistributionMember(logical, size, digest)
+        members.append(member)
+        if scoped is not None:
+            scoped_members.append(
+                _ScopedMemberObservation(
+                    raw_entry=raw_entry,
+                    located=located,
+                    stamp=_member_stat_stamp(named_after),
+                    racy=_is_racy_stat(named_after, observed_wall_ns),
+                    member=member,
+                )
+            )
+            parent = located.parent
+            logical_parents = PurePosixPath(logical).parts[:-1]
+            ancestors = [parent]
+            cursor = parent
+            for expected_name in reversed(logical_parents):
+                if cursor.name != expected_name:
+                    break
+                cursor = cursor.parent
+                ancestors.append(cursor)
+            for directory in ancestors:
+                if not parents_valid:
+                    break
+                if directory not in parent_stamps:
+                    try:
+                        parent_stat = os.lstat(directory)
+                    except OSError:
+                        parents_valid = False
+                        break
+                    if stat.S_ISDIR(parent_stat.st_mode):
+                        parent_stamps[directory] = _parent_stat_stamp(parent_stat)
+                    else:
+                        parents_valid = False
+                        break
     logical_paths = {member.path for member in members}
     if (
         "literate_ai/__init__.py" not in logical_paths
@@ -494,9 +688,21 @@ def observe_installed_framework_distribution(
             "standard_binding.distribution_payload_incomplete",
             "installed framework payload omits package, policy, or schema authority",
         )
-    return InstalledFrameworkDistribution(
+    result = InstalledFrameworkDistribution(
         name, version, tuple(sorted(members, key=lambda item: item.path))
     )
+    if (
+        scoped is not None
+        and scope_key is not None
+        and parents_valid
+        and len(scoped) < _MAX_SCOPED_DISTRIBUTION_OBSERVATIONS
+    ):
+        scoped[scope_key] = _ScopedDistributionObservation(
+            parent_stamps=tuple(parent_stamps.items()),
+            members=tuple(scoped_members),
+            distribution=result,
+        )
+    return result
 
 
 def observe_installed_framework_origin(
@@ -657,4 +863,5 @@ __all__ = [
     "observe_installed_framework_distribution",
     "observe_installed_framework_origin",
     "resolve_standard_project_lifecycle_driver",
+    "scoped_installed_framework_distribution_observations",
 ]

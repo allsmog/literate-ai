@@ -198,6 +198,62 @@ class _LinuxProcessProbe:
             if self._closed:
                 self.close()
 
+    def direct_children(self, *, max_tasks=64, max_children=64):
+        """Return (root_pid, direct_child_pids) under this live proc dir_fd."""
+        if not self._lock.acquire(blocking=False):
+            _fail("busy")
+        try:
+            self._require_live()
+            stat = _stat_record(_read_record(self._directory, "stat"))
+            if self._start_ticks is not None and stat[3] != self._start_ticks:
+                _fail("start_changed")
+            task_fd = os.open(
+                "task",
+                os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW,
+                dir_fd=self._directory,
+            )
+            children = []
+            seen = set()
+            try:
+                tids = os.listdir(task_fd)
+                if len(tids) > max_tasks:
+                    _fail("task_limit")
+                for tid in tids:
+                    if not tid.isdigit():
+                        continue
+                    tid_fd = os.open(
+                        tid,
+                        os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW,
+                        dir_fd=task_fd,
+                    )
+                    try:
+                        raw = _read_record(tid_fd, "children")
+                    finally:
+                        os.close(tid_fd)
+                    for token in raw.split():
+                        child_pid = int(token)
+                        if child_pid <= 0 or child_pid == stat[0]:
+                            continue
+                        if child_pid not in seen:
+                            seen.add(child_pid)
+                            if len(children) >= max_children:
+                                _fail("child_limit")
+                            children.append(child_pid)
+            finally:
+                os.close(task_fd)
+            self._require_live()
+            return stat[0], tuple(children)
+        except Exception:
+            raise NativeProcessObservationError(
+                "worker.telemetry_process_unavailable"
+            ) from None
+        finally:
+            if self._closed:
+                self._release_descriptors()
+            self._lock.release()
+            if self._closed:
+                self.close()
+
 
 def _capture_original_launch(process, epoch):
     if type(process) is not subprocess.Popen:

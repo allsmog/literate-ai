@@ -22,6 +22,9 @@ from literate_ai.adapters.retained_project_platform import (
     _receiver_platform_current_plan,
 )
 from literate_ai.adapters.retained_project_receipt import admit_retained_project
+from literate_ai.adapters.standard_lifecycle_binding import (
+    scoped_installed_framework_distribution_observations,
+)
 from literate_ai.adapters.user_paths import resolve_user_paths
 from literate_ai.cache_directories import (
     bind_cache_directories,
@@ -139,6 +142,48 @@ def execute_receiver_retained_project(
 
 
 def _execute_retained_project(
+    source,
+    manifest,
+    planning,
+    *,
+    component_locks,
+    worker,
+    current_plan,
+    test_receipt_policy,
+    cache_directories,
+    authorization,
+    allow_host_execution,
+    operator_environment=None,
+    sdk_project=None,
+    sdk_binding=None,
+    consume_admission=None,
+    capture_promotion_evidence=False,
+    promotion_evidence_policy=None,
+    receiver_context=None,
+):
+    with scoped_installed_framework_distribution_observations():
+        return _execute_retained_project_in_scope(
+            source,
+            manifest,
+            planning,
+            component_locks=component_locks,
+            worker=worker,
+            current_plan=current_plan,
+            test_receipt_policy=test_receipt_policy,
+            cache_directories=cache_directories,
+            authorization=authorization,
+            allow_host_execution=allow_host_execution,
+            operator_environment=operator_environment,
+            sdk_project=sdk_project,
+            sdk_binding=sdk_binding,
+            consume_admission=consume_admission,
+            capture_promotion_evidence=capture_promotion_evidence,
+            promotion_evidence_policy=promotion_evidence_policy,
+            receiver_context=receiver_context,
+        )
+
+
+def _execute_retained_project_in_scope(
     source,
     manifest,
     planning,
@@ -276,6 +321,7 @@ def _execute_retained_project(
     ):
         from literate_ai.adapters.retained_project_sdk_runtime import (
             RetainedProjectSdkRuntime,
+            scoped_retained_sdk_observations,
         )
         from literate_ai.application.generation_preparation import (
             GenerationPreparationError,
@@ -295,24 +341,25 @@ def _execute_retained_project(
                 "retained.sdk.operator-environment-required"
             )
         try:
-            sdk_runtime = RetainedProjectSdkRuntime(
-                sdk_project,
-                sdk_binding,
-                manifest,
-                plan,
-                component_locks=component_locks,
-                current_plan=current_local_plan,
-                cache_root=directories.build_dir / "native-sdk-cache",
-                store=store,
-                environment=operator_environment,
-                receiver_context=receiver_context,
-            )
-            sdk_arguments = {
-                "native_sdk_owners": sdk_runtime.acquire(),
-                "native_sdk_authorize": sdk_runtime.authorize,
-                "native_sdk_record": sdk_runtime.record,
-                "native_sdk_record_many": sdk_runtime.record_many,
-            }
+            with scoped_retained_sdk_observations():
+                sdk_runtime = RetainedProjectSdkRuntime(
+                    sdk_project,
+                    sdk_binding,
+                    manifest,
+                    plan,
+                    component_locks=component_locks,
+                    current_plan=current_local_plan,
+                    cache_root=directories.build_dir / "native-sdk-cache",
+                    store=store,
+                    environment=operator_environment,
+                    receiver_context=receiver_context,
+                )
+                sdk_arguments = {
+                    "native_sdk_owners": sdk_runtime.acquire(),
+                    "native_sdk_authorize": sdk_runtime.authorize,
+                    "native_sdk_record": sdk_runtime.record,
+                    "native_sdk_record_many": sdk_runtime.record_many,
+                }
         except (
             AuthorizationError,
             GenerationPreparationError,

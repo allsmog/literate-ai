@@ -224,6 +224,74 @@ def _custody_failure_code(exc: BaseException) -> str:
     return f"action_capability.custody_unavailable.{kind}"
 
 
+def _observe_telemetry(args, telemetry_receiver) -> int:
+    """Strictly read-only telemetry handler; cannot dispatch or mutate jobs."""
+    from literate_ai.adapters.worker_telemetry_authentication import (
+        TelemetryAuthenticationError,
+        read_telemetry_envelope,
+    )
+    from literate_ai.adapters.worker_telemetry_receiver import (
+        TelemetryReceiverError,
+        WorkerTelemetryReceiver,
+    )
+    from literate_ai.adapters.worker_telemetry_wire import TelemetryWireError
+    from literate_ai.application.worker_telemetry_authorization import (
+        TelemetryAuthorizationError,
+    )
+    from literate_ai.application.worker_telemetry_polling import TelemetryPollingError
+    from literate_ai.contracts.worker_telemetry import MAX_TELEMETRY_SAMPLE_BYTES
+
+    try:
+        if telemetry_receiver is not None and not isinstance(
+            telemetry_receiver, WorkerTelemetryReceiver
+        ):
+            raise ValueError("invalid telemetry receiver")
+        expected_worker = ContentIdentity.parse_uri(
+            os.environ.get(args.worker_identity_env, "")
+        )
+        if telemetry_receiver is None:
+            sys.stdout.buffer.write(
+                encode_observation_failure("action_telemetry.unsupported")
+            )
+            return 2
+        if telemetry_receiver.worker_identity != expected_worker:
+            sys.stdout.buffer.write(
+                encode_observation_failure("action_telemetry.worker_mismatch")
+            )
+            return 2
+        raw = (
+            read_telemetry_envelope(sys.stdin.buffer, response=False)
+            if args.request_file is None
+            else _read_regular_file(
+                args.request_file,
+                maximum_bytes=MAX_TELEMETRY_SAMPLE_BYTES,
+                code="action_telemetry.request_invalid",
+            )
+        )
+        signed = telemetry_receiver.handle_request_bytes(raw)
+        sys.stdout.buffer.write(signed)
+        return 0
+    except TelemetryAuthenticationError:
+        code = "action_telemetry.auth_failed"
+    except TelemetryAuthorizationError:
+        code = "action_telemetry.authorization_denied"
+    except TelemetryPollingError as exc:
+        code = (
+            "action_telemetry.polling_rate_excess"
+            if "rate_excess" in str(exc)
+            else "action_telemetry.polling_refused"
+        )
+    except TelemetryWireError:
+        code = "action_telemetry.wire_invalid"
+    except TelemetryReceiverError:
+        code = "action_telemetry.unavailable"
+    except (ValueError, OSError, RuntimeError):
+        code = "action_telemetry.request_invalid"
+    sys.stdout.buffer.write(encode_observation_failure(code))
+    print("Worker telemetry observation refused", file=sys.stderr)
+    return 2
+
+
 def main(
     argv=None,
     *,
@@ -236,6 +304,7 @@ def main(
     | ConfiguredRetainedUnitPackageWorker
     | None = None,
     finalize_worker: ConfiguredFinalizeWorker | None = None,
+    telemetry_receiver=None,
 ) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worker-identity-env", default="LITAI_ACTION_WORKER_IDENTITY")
@@ -252,8 +321,12 @@ def main(
     observations.add_argument("--verify-tool-selectors", action="store_true")
     # Read-only: stage a FINALIZE request and report the grant it needs.
     observations.add_argument("--describe-finalize-grant", action="store_true")
+    # Read-only: bounded authenticated worker telemetry observation (ADR 0059).
+    observations.add_argument("--observe-telemetry", action="store_true")
     parser.add_argument("--request-file", type=Path)
     args = parser.parse_args(argv)
+    if args.observe_telemetry:
+        return _observe_telemetry(args, telemetry_receiver)
     capability = None
     measured = False
     describing = (
