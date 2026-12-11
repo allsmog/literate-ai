@@ -36,7 +36,12 @@ from literate_ai.contracts.component_locking import (
     ResolvedComponentAsset,
 )
 from literate_ai.contracts.identity import ContentIdentity, ContentReference
-from literate_ai.projects import PinnedInputClosure, PinnedInputClosureError
+from literate_ai.projects import (
+    PinnedInputClosure,
+    PinnedInputClosureError,
+    ProjectError,
+    project_observation_pass,
+)
 from literate_ai.storage import FileSystemCAS
 
 _catalog_observations: ContextVar[
@@ -63,6 +68,31 @@ def read_only_component_catalog_observations(
         yield
     finally:
         _catalog_observations.reset(token)
+
+
+@contextmanager
+def _locked_authority_observation_pass() -> Iterator[None]:
+    """Share pure project observations within one lock read or recheck.
+
+    Each Flavor reference otherwise re-reads and re-parses the project's
+    contained catalog coordinates, which dominates every repeated SDK
+    currentness check. The pass is scoped to this one call, every pinned byte is
+    still read afresh, and closing it re-observes each shared value with no pass
+    active, so a project change during the call still fails closed.
+    """
+
+    completed = False
+    try:
+        with project_observation_pass():
+            yield
+            completed = True
+    except ProjectError as exc:
+        if not completed:
+            raise
+        raise LockedGenerationAuthorityReaderError(
+            "component_lock.project_changed",
+            "project configuration changed during Component lock admission",
+        ) from exc
 
 
 class LockedGenerationAuthorityReaderError(RuntimeError):
@@ -159,6 +189,10 @@ class LockedGenerationAuthoritySnapshot:
     def require_unchanged(self) -> None:
         """Fail if any exact byte admitted by the reader has changed."""
 
+        with _locked_authority_observation_pass():
+            self._require_unchanged()
+
+    def _require_unchanged(self) -> None:
         try:
             if self._lock_store is not None and self._component_lock is not None:
                 self._lock_store.require_current(self._component_lock)
@@ -227,6 +261,18 @@ class FilesystemLockedGenerationAuthorityReader:
     ) -> ComponentCatalogSnapshot:
         """Capture one exact filesystem catalog without resolving policy."""
 
+        with _locked_authority_observation_pass():
+            return self._load_catalog(
+                component_root, flavor_roots=flavor_roots, prior_catalog=prior_catalog
+            )
+
+    def _load_catalog(
+        self,
+        component_root: Path,
+        *,
+        flavor_roots: tuple[Path, ...] = (),
+        prior_catalog: ComponentCatalogSnapshot | None = None,
+    ) -> ComponentCatalogSnapshot:
         try:
             observations = (
                 _catalog_observations.get()
@@ -266,6 +312,20 @@ class FilesystemLockedGenerationAuthorityReader:
     ) -> LockedGenerationAuthoritySnapshot:
         """Resolve one accepted lock solely against an exact captured catalog."""
 
+        with _locked_authority_observation_pass():
+            return self._resolve(
+                catalog,
+                target_name=target_name,
+                flavor_selectors=flavor_selectors,
+            )
+
+    def _resolve(
+        self,
+        catalog: ComponentCatalogSnapshot,
+        *,
+        target_name: str,
+        flavor_selectors: tuple[str, ...] = (),
+    ) -> LockedGenerationAuthoritySnapshot:
         try:
             lock_store = ComponentLockStore(catalog.root)
             lock = lock_store.read_from_catalog(authorings=catalog.authorings)

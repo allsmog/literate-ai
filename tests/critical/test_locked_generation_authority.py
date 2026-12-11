@@ -125,6 +125,57 @@ class LockedGenerationAuthorityTests(unittest.TestCase):
             self.assertEqual(stale.exception.code, "component_lock.stale")
             self.assertEqual(drift.exception.code, "component_lock.stale")
 
+    def test_reads_and_rechecks_share_one_closing_observation_pass(self) -> None:
+        import literate_ai.projects as projects
+
+        with tempfile.TemporaryDirectory() as temporary:
+            component, flavors = _fixture(Path(temporary))
+            graph = "sha256:" + "a" * 64
+            frames = []
+
+            def observed(*_args, **_kwargs):
+                frames.append(projects._project_observation_pass())
+                return graph
+
+            with mock.patch.object(
+                lock_planning, "_effective_authority_graph_identity", observed
+            ):
+                _write_lock(component, flavors)
+                frames.clear()
+                snapshot = FilesystemLockedGenerationAuthorityReader().read(
+                    component,
+                    target_name=_TARGET,
+                    flavor_selectors=_SELECTORS,
+                    flavor_roots=(flavors,),
+                )
+                read_frames, frames[:] = list(frames), []
+                snapshot.require_unchanged()
+                snapshot.require_unchanged()
+                # Each graph observation is shared only within its own call.
+                self.assertTrue(read_frames)
+                self.assertTrue(all(frame is not None for frame in read_frames))
+                self.assertEqual(len(frames), 2)
+                self.assertIsNotNone(frames[0])
+                self.assertIsNot(frames[0], frames[1])
+                self.assertIsNone(projects._project_observation_pass())
+
+                # A project change seen when the pass closes still fails closed.
+                with (
+                    mock.patch.object(
+                        projects,
+                        "_require_project_observation_pass_current",
+                        side_effect=projects.ProjectError(
+                            "project.manifest_stale", "changed"
+                        ),
+                    ),
+                    self.assertRaises(LockedGenerationAuthorityReaderError) as raised,
+                ):
+                    snapshot.require_unchanged()
+            self.assertIn(
+                raised.exception.code,
+                {"component_lock.stale", "component_lock.project_changed"},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

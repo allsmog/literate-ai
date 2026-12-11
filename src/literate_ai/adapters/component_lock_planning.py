@@ -94,6 +94,7 @@ from literate_ai.projects import (
     configured_catalog_path,
     discover_project,
     project_boundary,
+    project_observation_pass,
 )
 from literate_ai.storage import FileSystemCAS
 
@@ -332,17 +333,30 @@ class ComponentCatalogSnapshot:
     ) -> None:
         """Recheck exact catalog bytes, membership, and optional selected content."""
 
-        _require_inputs_unchanged(
-            root=self.root,
-            boundary=self.boundary,
-            project=self.project,
-            authoring_roots=self.authoring_roots,
-            authoring_paths=self.authoring_paths,
-            flavor_roots=self.flavor_roots,
-            authorings=self._authorings,
-            flavors=self._flavors,
-            nodes=nodes,
-        )
+        # This one check shares its pure project observations and re-observes all
+        # of them when the pass closes; every pinned byte is still read afresh.
+        completed = False
+        try:
+            with project_observation_pass():
+                _require_inputs_unchanged(
+                    root=self.root,
+                    boundary=self.boundary,
+                    project=self.project,
+                    authoring_roots=self.authoring_roots,
+                    authoring_paths=self.authoring_paths,
+                    flavor_roots=self.flavor_roots,
+                    authorings=self._authorings,
+                    flavors=self._flavors,
+                    nodes=nodes,
+                )
+                completed = True
+        except ProjectError as exc:
+            if not completed:
+                raise
+            raise ComponentLockPlanningError(
+                "component_lock.project_changed",
+                "project configuration changed during lock planning",
+            ) from exc
 
     def locked_input_closure(
         self,

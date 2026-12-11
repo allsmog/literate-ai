@@ -8,6 +8,7 @@ from pathlib import Path, PurePath
 
 from literate_ai.adapters.component_markdown import parse_component_markdown
 from literate_ai.adapters.legacy_generation_catalog import (
+    FlavorGraphMetadata,
     LegacyFlavorGraphObservation,
     flavor_graph_metadata,
     load_legacy_flavor_catalog_entries,
@@ -35,7 +36,7 @@ from literate_ai.projects import (
     ProjectConfigurationStore,
     ProjectError,
     discover_project,
-    project_skill_catalog,
+    project_skill_manifest_paths,
 )
 
 _BASELINE_PATH = ".literate/initialization-baseline.json"
@@ -241,8 +242,15 @@ def project_authority_graph(
     *,
     include_component_locks: bool = True,
     flavor_observation: LegacyFlavorGraphObservation | None = None,
+    _loaded_flavor_metadata: (
+        tuple[tuple[Path, ...], tuple[FlavorGraphMetadata, ...]] | None
+    ) = None,
 ) -> AuthorityGraph:
-    """Compose repository lineage and effective local/inherited catalog authority."""
+    """Compose repository lineage and effective local/inherited catalog authority.
+
+    ``_loaded_flavor_metadata`` is only the caller's same-pass projection of a
+    Flavor catalog it has just loaded from exactly these roots.
+    """
 
     if (
         flavor_observation is not None
@@ -314,12 +322,20 @@ def project_authority_graph(
     component_inputs: list[tuple[str, tuple[str, ...]]] = []
     flavor_roots = project.roots("flavor")
     if flavor_observation is None:
+        # An owning scoped observation keeps its final currentness close.
         flavor_observation = scoped_flavor_graph_observation(flavor_roots)
-    flavor_metadata = (
-        flavor_graph_metadata(load_legacy_flavor_catalog_entries(flavor_roots))
-        if flavor_observation is None
-        else flavor_observation.require_current(flavor_roots)
-    )
+    if flavor_observation is not None:
+        flavor_metadata = flavor_observation.require_current(flavor_roots)
+    elif (
+        _loaded_flavor_metadata is not None
+        and _loaded_flavor_metadata[0] == flavor_roots
+    ):
+        # The caller loaded this exact catalog earlier in the same pass.
+        flavor_metadata = _loaded_flavor_metadata[1]
+    else:
+        flavor_metadata = flavor_graph_metadata(
+            load_legacy_flavor_catalog_entries(flavor_roots)
+        )
     flavor_name_by_source_identity = {
         item.source_identity: item.flavor_id
         for item in flavor_metadata
@@ -328,11 +344,7 @@ def project_authority_graph(
     skill_manifests: tuple[Path, ...] = ()
     if project.roots("skill"):
         try:
-            skill_manifests = tuple(
-                item.manifest_path
-                for item in project_skill_catalog(project).skills
-                if item.manifest_path is not None
-            )
+            skill_manifests = project_skill_manifest_paths(project)
         except ProjectError as exc:
             raise AuthorityGraphError(exc.code, exc.message) from exc
 
