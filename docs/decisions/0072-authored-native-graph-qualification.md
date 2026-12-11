@@ -5,7 +5,7 @@
 - Date: 2026-11-10
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.4.0
-- Roadmap: [AUTHORED-GRAPH-QUALIFICATION-001](../roadmap/active-work.md#authored-graph-qualification-001-admit-genuinely-authored-native-graphs-to-public-qualification)
+- Roadmap: [AUTHORED-GRAPH-QUALIFICATION-001](../roadmap/active-work.md#x-authored-graph-qualification-001-admit-genuinely-authored-native-graphs-to-public-qualification)
 - Issue: [#393](https://github.com/jordanhubbard/literate-ai/issues/393)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 

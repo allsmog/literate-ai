@@ -4,7 +4,7 @@
 - Date: 2026-11-04
 - Decision owners: literate-ai maintainers
 - Release target: 1.5.0
-- Roadmap: [RETAINED-PYTHON-BRIDGE-001](../roadmap/active-work.md#retained-python-bridge-001-consume-qualified-native-library-children-from-retained-python-projects)
+- Roadmap: [RETAINED-PYTHON-BRIDGE-001](../roadmap/active-work.md#x-retained-python-bridge-001-consume-qualified-native-library-children-from-retained-python-projects)
 - GitHub issue: [#307](https://github.com/jordanhubbard/literate-ai/issues/307)
 - Approval: Explicitly accepted by directing user Jordan Hubbard on 2026-12-10 for 1.5.0.
 

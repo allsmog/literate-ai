@@ -4,7 +4,7 @@
 - Date: 2026-11-05
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.4.0
-- Roadmap: [QUALIFIED-CHILD-ADD-001](../roadmap/active-work.md#qualified-child-add-001-add-a-qualified-native-child-to-a-qualified-retained-parent-atomically)
+- Roadmap: [QUALIFIED-CHILD-ADD-001](../roadmap/active-work.md#x-qualified-child-add-001-add-a-qualified-native-child-to-a-qualified-retained-parent-atomically)
 - GitHub issue: [#315](https://github.com/jordanhubbard/literate-ai/issues/315)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 - Approval: directing user explicitly accepted this design on 2026-11-07 ("Accept both designs", ADRs 0062 and 0066)

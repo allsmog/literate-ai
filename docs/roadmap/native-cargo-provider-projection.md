@@ -2,7 +2,7 @@
 
 - **Status:** active
 - **Owning queue item:** [SDLC-001](active-work.md#sdlc-001-make-existing-repository-delivery-the-primary-14-adoption-path)
-- **Related qualification:** Provider-graph prerequisite for [AUTHORED-GRAPH-QUALIFICATION-001](active-work.md#authored-graph-qualification-001-admit-genuinely-authored-native-graphs-to-public-qualification)
+- **Related qualification:** Provider-graph prerequisite for [AUTHORED-GRAPH-QUALIFICATION-001](active-work.md#x-authored-graph-qualification-001-admit-genuinely-authored-native-graphs-to-public-qualification)
 - **Completion / archival evidence:** pending real Standard graph build, independent acceptance, sealing and relocated model-free consumption.
 
 ## Current integration boundary

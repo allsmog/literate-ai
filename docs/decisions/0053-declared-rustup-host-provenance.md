@@ -5,7 +5,7 @@
 - Date: 2026-11-01
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.5.0
-- Roadmap: [HOST-PROBE-ALIAS-001](../roadmap/active-work.md#host-probe-alias-001-preserve-multicall-executable-names-in-host-tool-probes) and [1.4 integration issue 214](../roadmap/1.4-integration.md)
+- Roadmap: [HOST-PROBE-ALIAS-001](../roadmap/active-work.md#x-host-probe-alias-001-preserve-multicall-executable-names-in-host-tool-probes) and [1.4 integration issue 214](../roadmap/1.4-integration.md)
 - Issue: [#214](https://github.com/jordanhubbard/literate-ai/issues/214)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 

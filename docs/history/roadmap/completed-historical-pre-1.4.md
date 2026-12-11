@@ -1,7 +1,7 @@
 # Completed historical roadmap items (pre-1.4)
 
 - **Status:** historical
-- **Owning queue item:** [SUBTRACT-HYGIENE-001](../../roadmap/active-work.md#subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals)
+- **Owning queue item:** [SUBTRACT-HYGIENE-001](../../roadmap/active-work.md#x-subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals)
 - **Completion / archival evidence:** [1.5.0 velocity and pruning plan](../../roadmap/1.5-velocity-and-pruning.md)
 
 Completed `[x]` roadmap items outside active `1.3.1`/`1.4.0`/`1.5.0` release manifests (and not already stored in `completed-before-sdlc-review.md`), archived verbatim under SUBTRACT-HYGIENE-001.
