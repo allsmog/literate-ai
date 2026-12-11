@@ -181,6 +181,10 @@ python-check: python-version $(DEV_PREREQUISITE) ## Validate the Python framewor
 	$(RUN_PYTHON_COMMAND) scripts/check_host_path_policy.py .
 	LITAI_REQUIRE_PINNED_PIP_WHEEL=1 PYTHONPATH=src $(STEP) python-check -- $(RUN_PYTHON_COMMAND) scripts/run_checkpointed_unittests.py --state "$(PYTHON_TEST_CHECKPOINT)" --start-directory "$(PYTHON_TEST_START_DIRECTORY)" --pattern "$(PYTHON_TEST_PATTERN)" --verbosity "$(PYTHON_TEST_VERBOSITY)" --workers "$(PYTHON_TEST_WORKERS)" --worker-timeout "$(PYTHON_TEST_WORKER_TIMEOUT)" --report "$(PYTHON_TEST_REPORT)"
 
+.PHONY: fast-check
+fast-check: python-version $(DEV_PREREQUISITE) ## Fast (<2m) local pre-push gate: ruff check, contract checks, and impact tests.
+	$(STEP) fast-check -- $(RUN_PYTHON_COMMAND) scripts/fast_check.py --repository "$(CURDIR)" --ruff $(RUFF)
+
 .PHONY: finite-acceptance-check
 finite-acceptance-check: python-version $(RUNTIME_PREREQUISITE) ## Verify fractional application/library acceptance and identity compatibility.
 	PYTHONPATH=src $(RUN_PYTHON_COMMAND) -m unittest \
@@ -326,10 +330,16 @@ runner-review: python-version $(RUNTIME_PREREQUISITE) ## Require a current sampl
 runner-review-record: python-version $(RUNTIME_PREREQUISITE) ## Re-pin the reviewed sample test-runner source closure.
 	$(RUN_PYTHON_COMMAND) scripts/review_test_runner.py --record
 
-# Complete authority preflight before scheduling any costly gates, even under -j.
-# A separate Make invocation retains the later driver/runner drift checks.
-validate: driver-review runner-review ## Preflight authority, then run every current repository gate.
-	+$(MAKE) LITAI_SESSION_KEY="$(LITAI_SESSION_KEY)" repository-layout-check python-check lint openspec-check documentation-check driver-review runner-review installed-e2e
+# A prerequisite barrier, rather than prerequisite order alone, also holds under
+# parallel Make and indirect callers such as bootstrap. Explicit sibling goals
+# remain independently requested work under normal Make semantics.
+.PHONY: validate-preflight
+validate-preflight: repository-layout-check lint openspec-check documentation-check driver-review runner-review ## Refuse cheap validation failures before the long workload.
+
+# Complete cheap validation and authority preflight before scheduling costly gates,
+# even under -j. A separate Make invocation retains the later driver/runner drift checks.
+validate: validate-preflight ## Preflight cheap checks and authority, then run every current repository gate.
+	+$(MAKE) LITAI_SESSION_KEY="$(LITAI_SESSION_KEY)" python-check installed-e2e driver-review runner-review
 
 release: python-version $(RUNTIME_PREREQUISITE) ## Check the exact plan in RELEASE_PLAN; publication remains an explicit litai release publish command.
 	PYTHONPATH=src $(RUN_PYTHON_COMMAND) -m literate_ai.cli release check "$(RELEASE_PLAN)" --project . --output "$(RELEASE_PREPARED)"
