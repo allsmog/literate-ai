@@ -217,6 +217,8 @@ litai spec validate
 litai spec explain
 litai spec scxml-review
 litai spec attest
+litai spec intake plan
+litai spec intake approve
 litai spec skills
 litai spec status
 litai spec merge
