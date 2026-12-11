@@ -470,7 +470,7 @@ class RetainedCargoContractsV2Tests(unittest.TestCase):
 
     def test_v2_documents_are_refused_by_v1_codecs_and_readers(self):
         with tempfile.TemporaryDirectory() as directory:
-            with scratch_review_fixture(Path(directory)) as reviewed:
+            with scratch_review_fixture(Path(directory).resolve()) as reviewed:
                 # V1 codecs refuse every v2 schema directly.
                 with self.assertRaises(ValueError):
                     RetainedLibraryBinding.from_dict(reviewed.binding.to_dict())
