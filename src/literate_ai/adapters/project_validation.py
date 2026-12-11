@@ -11,7 +11,10 @@ from literate_ai.adapters.component_markdown import (
     ComponentMarkdownError,
     parse_component_markdown,
 )
-from literate_ai.adapters.legacy_generation_catalog import load_flavor_catalog
+from literate_ai.adapters.legacy_generation_catalog import (
+    flavor_graph_metadata,
+    load_legacy_flavor_catalog_entries,
+)
 from literate_ai.adapters.project_mcp import (
     ProjectMcpError,
     assert_project_mcp_hygiene,
@@ -67,6 +70,8 @@ from literate_ai.projects import (
     configured_catalog_path,
     discover_project,
     documentation_files,
+    project_observation_pass,
+    read_only_project_configuration_parses,
     source_to_specification_skill_paths,
     specification_to_source_skill_paths,
     validate_project_structure,
@@ -796,8 +801,12 @@ def _read_project_authority_file_inputs(project, *, require_authority_review):
     inverse_skills = _inverse_skill_catalog(project)
     workflows = _catalog_file_identities(project, "workflow")
     routing = _catalog_file_identities(project, "routing")
+    flavor_roots = project.roots("flavor")
     try:
-        flavors = load_flavor_catalog(project.roots("flavor"))
+        # The graph below reuses this pass's one Flavor load for its metadata.
+        flavor_entries = load_legacy_flavor_catalog_entries(flavor_roots)
+        flavors = tuple(item.recipe for item in flavor_entries)
+        loaded_flavor_metadata = (flavor_roots, flavor_graph_metadata(flavor_entries))
     except Exception as exc:
         _error(exc, "generate.invalid_flavor", "Flavor catalog is invalid")
     components: list[dict[str, object]] = []
@@ -843,7 +852,9 @@ def _read_project_authority_file_inputs(project, *, require_authority_review):
                 legacy_component_migration_message(),
             )
     try:
-        authority_graph = project_authority_graph(project.root)
+        authority_graph = project_authority_graph(
+            project.root, _loaded_flavor_metadata=loaded_flavor_metadata
+        )
     except AuthorityGraphError as exc:
         raise ProjectValidationError(exc.code, exc.message) from exc
     authority_review = _authority_review(
@@ -884,16 +895,56 @@ def _project_authority_files_identity(selected: Path) -> ContentIdentity:
     finally check its original source/config/package/retirement observations.
     No baseline is renewed here; callers must compare to their original revision.
     """
-    project, _layout = _project_and_layout(selected)
-    return _read_project_authority_file_inputs(project, require_authority_review=True)[
-        -1
-    ].authority_identity
+    result: ContentIdentity | None = None
+    try:
+        with read_only_project_configuration_parses(), project_observation_pass():
+            project, _layout = _project_and_layout(selected)
+            result = _read_project_authority_file_inputs(
+                project, require_authority_review=True
+            )[-1].authority_identity
+    except ProjectError as exc:
+        if result is None:
+            raise
+        _error(exc, "project.invalid", "project authority changed")
+    return result
 
 
 class FilesystemProjectValidationAdapter:
     """Validate one project using only declared, content-pinned filesystem inputs."""
 
     def validate(
+        self,
+        selected: Path,
+        *,
+        require_authority_review: bool,
+        include_test_receipt: bool = True,
+        synchronize_source_intelligence: bool = True,
+        source_intelligence_stage: SourceIntelligenceStage = (
+            SourceIntelligenceStage.PROJECT_MAINTENANCE
+        ),
+        require_monorepo_current: bool = True,
+    ) -> dict[str, Any]:
+        # One pass reuses its own pure project observations and re-observes all
+        # of them when it closes; nothing is shared with any other validation.
+        # Parse scopes share syntax only; every input is still read afresh.
+        result: dict[str, Any] | None = None
+        try:
+            with read_only_project_configuration_parses(), project_observation_pass():
+                result = self._validate(
+                    selected,
+                    require_authority_review=require_authority_review,
+                    include_test_receipt=include_test_receipt,
+                    synchronize_source_intelligence=synchronize_source_intelligence,
+                    source_intelligence_stage=source_intelligence_stage,
+                    require_monorepo_current=require_monorepo_current,
+                )
+        except ProjectError as exc:
+            if result is None:
+                raise
+            _error(exc, "project.invalid", "project authority changed")
+        return result
+
+    def _validate(
         self,
         selected: Path,
         *,
