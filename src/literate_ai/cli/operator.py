@@ -160,6 +160,27 @@ def retained_harness_from_args(args: Namespace) -> dict[str, Any]:
         worker, catalog_identity = _select_retained_execution_worker(
             args, Path(args.project).resolve()
         )
+        raw_selection = getattr(args, "command_selection", None)
+        selection_path = (
+            Path(raw_selection).expanduser() if raw_selection is not None else None
+        )
+        renew_commands = tuple(getattr(args, "renew_command", ()) or ())
+        has_renewal = selection_path is not None or bool(renew_commands)
+        allow_host_execution = bool(getattr(args, "allow_host_execution", False))
+        if (
+            not args.apply
+            and has_renewal
+            and (
+                args.acknowledge
+                or args.expected_plan_identity is not None
+                or allow_host_execution
+            )
+        ):
+            raise CliFailure(
+                "retained_harness.apply_flag_required",
+                "--acknowledge, --expected-plan-identity, and --allow-host-execution "
+                "are valid only with --apply",
+            )
         if args.apply:
             if not args.expected_plan_identity:
                 raise CliFailure(
@@ -174,6 +195,9 @@ def retained_harness_from_args(args: Namespace) -> dict[str, Any]:
                 execution_worker=worker,
                 worker_catalog_identity=catalog_identity,
                 retained_stage_ids=tuple(args.retain_stage),
+                command_selection_path=selection_path,
+                renew_commands=renew_commands,
+                allow_host_execution=allow_host_execution,
             )
         return plan_retained_harness_readmission(
             Path(args.project),
@@ -181,6 +205,8 @@ def retained_harness_from_args(args: Namespace) -> dict[str, Any]:
             worker_catalog_identity=catalog_identity,
             timeout_seconds=args.timeout_seconds,
             retained_stage_ids=tuple(args.retain_stage),
+            command_selection_path=selection_path,
+            renew_commands=renew_commands,
         )
     except CliFailure:
         raise

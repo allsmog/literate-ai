@@ -2728,6 +2728,11 @@ def _parser() -> JsonArgumentParser:
     harness_readmit.add_argument("--project", default=".")
     harness_readmit.add_argument("--apply", action="store_true")
     harness_readmit.add_argument("--acknowledge", action="store_true")
+    harness_readmit.add_argument(
+        "--allow-host-execution",
+        action="store_true",
+        help="authorize host execution when applying reviewed command renewal",
+    )
     harness_readmit.add_argument("--expected-plan-identity")
     harness_readmit.add_argument("--worker-id", default="local")
     harness_readmit.add_argument("--worker-config")
@@ -2740,6 +2745,25 @@ def _parser() -> JsonArgumentParser:
         help=(
             "retain one exact stage from the current admitted inventory when fresh "
             "inspection does not rediscover it; repeat for multiple stages"
+        ),
+    )
+    harness_readmit.add_argument(
+        "--command-selection",
+        metavar="FILE",
+        help=(
+            "versioned JSON selection "
+            "(literate-ai/retained-command-renewal-selection@1) "
+            "renewing explicit retained commands after adoption (ADR 0070)"
+        ),
+    )
+    harness_readmit.add_argument(
+        "--renew-command",
+        action="append",
+        default=[],
+        metavar="PHASE=COMMAND",
+        help=(
+            "renew one explicit retained command (build, test, run, package, or ci) "
+            "through reviewed v2 readmission; repeat for multiple phases"
         ),
     )
     retained_cargo = project_commands.add_parser(

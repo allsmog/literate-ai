@@ -6,12 +6,15 @@ import json
 import os
 import re
 import shutil
+import stat
 import tempfile
 from argparse import Namespace
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from literate_ai._filesystem import stat_is_link_or_reparse
 from literate_ai.adapters.component_markdown import parse_component_markdown
 from literate_ai.adapters.conversion_authority import (
     CONVERSION_AUTHORITY_FILE,
@@ -41,7 +44,28 @@ from literate_ai.adapters.project_initialization import (
     KNOWN_FLAVOR_SELECTORS,
     record_project_authority_review,
 )
-from literate_ai.adapters.project_validation import FilesystemProjectValidationAdapter
+from literate_ai.adapters.project_validation import (
+    FilesystemProjectValidationAdapter,
+    ProjectValidationError,
+    validated_project_authority_identity,
+)
+from literate_ai.adapters.retained_command_renewal import (
+    COMMAND_SELECTION_SCHEMA,
+    EXECUTABLE_RENEWABLE_PHASES,
+    PLAN_SCHEMA_V2,
+    RetainedCommandRenewalError,
+    apply_command_renewal_to_inventory,
+    build_cli_command_renewal_selection,
+    capture_source_members,
+    capture_supporting_files,
+    describe_detected_commands,
+    describe_prior_test_receipt,
+    load_command_renewal_selection_file,
+    load_retained_harness_readmission_record,
+    validate_renewal_commands,
+    validate_renewal_owner,
+    validate_retained_harness_readmission_plan,
+)
 from literate_ai.adapters.retained_harness_receipts import (
     retained_harness_receipt_policy,
     retained_harness_runner_identity,
@@ -52,6 +76,7 @@ from literate_ai.adapters.retained_harness_remote import (
     retained_harness_runtime_requirements,
 )
 from literate_ai.adapters.retained_layout import (
+    RETAINED_LAYOUT_PATH,
     ResolvedRetainedLayout,
     RetainedLayoutError,
     resolve_legacy_layout,
@@ -217,7 +242,7 @@ def _preserved_authority_inputs(
     wrapper_component: str = "components/legacy-project-wrapper",
 ) -> PinnedInputClosure:
     """Fence referenced authored files while the generated summary is replaced."""
-    project = load_project(root)
+    project = _load_readmission_project(root)
     closure = PinnedInputClosure.for_project(project)
     component = _safe_path(root, f"{wrapper_component}/component.md")
     authored = parse_component_markdown(
@@ -281,6 +306,29 @@ def _load_json(path: Path) -> dict[str, Any]:
     if not isinstance(value, dict):
         _fail("metadata_invalid", f"{path.name} must contain one object")
     return value
+
+
+def _load_readmission_project(root: Path):
+    try:
+        return load_project(root)
+    except RetainedLayoutError:
+        _fail("lift_shift_invalid", "retained layout is invalid or unavailable")
+
+
+@contextmanager
+def _readmission_lifecycle_lock(root: Path):
+    try:
+        lock = project_lifecycle_lock(root, operation="retained-harness.readmit")
+        entered = lock.__enter__()
+    except RetainedLayoutError:
+        _fail("lift_shift_invalid", "retained layout is invalid or unavailable")
+    try:
+        yield entered
+    except BaseException as exc:
+        if not lock.__exit__(type(exc), exc, exc.__traceback__):
+            raise
+    else:
+        lock.__exit__(None, None, None)
 
 
 def _layout(root: Path) -> ResolvedRetainedLayout:
@@ -418,6 +466,13 @@ def _retain_admitted_stages(
     return result
 
 
+def _translate_renewal_error(exc: RetainedCommandRenewalError) -> None:
+    raise RetainedHarnessReadmissionError(
+        exc.code.removeprefix("retained_harness."),
+        exc.message,
+    ) from exc
+
+
 def plan_retained_harness_readmission(
     selected: Path,
     *,
@@ -425,6 +480,8 @@ def plan_retained_harness_readmission(
     worker_catalog_identity: ContentIdentity | None = None,
     timeout_seconds: int = 1800,
     retained_stage_ids: tuple[str, ...] = (),
+    command_selection_path: Path | None = None,
+    renew_commands: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Re-inspect one wrapped implementation without changing project bytes."""
 
@@ -434,7 +491,13 @@ def plan_retained_harness_readmission(
             "worker_binding_invalid",
             "remote worker and catalog identity must be selected together",
         )
-    project = load_project(selected)
+    if command_selection_path is not None and renew_commands:
+        _fail(
+            "selection_conflict",
+            "specify either --command-selection or --renew-command, not both",
+        )
+    has_renewal = command_selection_path is not None or bool(renew_commands)
+    project = _load_readmission_project(selected)
     root = project.root
     conversion = _conversion(root, project.definition.project_id)
     layout = _layout(root)
@@ -447,15 +510,74 @@ def plan_retained_harness_readmission(
     manifest_path = _safe_path(root, "literate.project.json")
     authority_path = _safe_path(root, CONVERSION_AUTHORITY_FILE)
     old_inventory = _load_json(inventory_path)
-    new_inventory = inspect_harness(implementation)
-    new_inventory = _retain_admitted_stages(
-        old_inventory,
-        new_inventory,
-        retained_stage_ids,
-        implementation=implementation,
-    )
-    if "workspace_links" in old_inventory:
-        new_inventory["workspace_links"] = old_inventory["workspace_links"]
+    detected_inventory = inspect_harness(implementation)
+
+    owner_binding: dict[str, Any] | None = None
+    command_renewal_section: dict[str, Any] | None = None
+    source_members: list[dict[str, Any]] | None = None
+
+    if has_renewal:
+        try:
+            if command_selection_path is not None:
+                selection, selection_file_identity = (
+                    load_command_renewal_selection_file(command_selection_path)
+                )
+                selection_source = "file"
+            else:
+                selection = build_cli_command_renewal_selection(
+                    renew_commands,
+                    owner=layout.wrapper_component,
+                    implementation=implementation,
+                    old_inventory=old_inventory,
+                )
+                selection_file_identity = None
+                selection_source = "cli"
+            owner_binding = validate_renewal_owner(root, layout, selection["owner"])
+            selection_identity = _identity(selection)
+            captured_paths = set(detected_inventory["source_scope"]["paths"])
+            _validated_cmds, make_supporting, working_directories = (
+                validate_renewal_commands(
+                    selection,
+                    implementation=implementation,
+                    captured_paths=captured_paths,
+                )
+            )
+            (
+                new_inventory,
+                old_commands_map,
+                proposed_commands_map,
+                replaced_phases,
+                retained_phases,
+                extra_supporting,
+            ) = apply_command_renewal_to_inventory(
+                old_inventory,
+                detected_inventory,
+                selection=selection,
+                selection_identity=selection_identity,
+                retained_stage_ids=retained_stage_ids,
+                implementation=implementation,
+            )
+            supporting_files = capture_supporting_files(
+                implementation, [*make_supporting, *extra_supporting]
+            )
+            source_members = capture_source_members(
+                implementation, new_inventory["source_scope"]["paths"]
+            )
+            detected_commands, detected_findings = describe_detected_commands(
+                detected_inventory
+            )
+        except RetainedCommandRenewalError as exc:
+            _translate_renewal_error(exc)
+    else:
+        new_inventory = _retain_admitted_stages(
+            old_inventory,
+            detected_inventory,
+            retained_stage_ids,
+            implementation=implementation,
+        )
+        if "workspace_links" in old_inventory:
+            new_inventory["workspace_links"] = old_inventory["workspace_links"]
+
     if execution_worker is not None and new_inventory.get("workspace_links"):
         _fail(
             "remote_workspace_links_unsupported",
@@ -493,16 +615,25 @@ def plan_retained_harness_readmission(
     if review.get("state") not in {"current", "stale"} or not isinstance(document, str):
         _fail("authority_review_invalid", "project documentation authority is invalid")
     review_path = _safe_path(root, document)
+    baseline_bytes = baseline_path.read_bytes()
+    parity_bytes = parity_path.read_bytes()
+    wrapper_bytes = wrapper_path.read_bytes()
     old_documents = {
         INVENTORY: _identity(inventory_path.read_bytes()),
-        BASELINE: _identity(baseline_path.read_bytes()),
-        PARITY: _identity(parity_path.read_bytes()),
-        HARNESS_WRAPPER_FILENAME: _identity(wrapper_path.read_bytes()),
+        BASELINE: _identity(baseline_bytes),
+        PARITY: _identity(parity_bytes),
+        HARNESS_WRAPPER_FILENAME: _identity(wrapper_bytes),
         "literate.project.json": _identity(manifest_path.read_bytes()),
         CONVERSION_AUTHORITY_FILE: _identity(authority_path.read_bytes()),
         LIFT_SHIFT: _identity(_safe_path(root, LIFT_SHIFT).read_bytes()),
         document: _identity(review_path.read_bytes()),
     }
+    if has_renewal:
+        layout_file = root / RETAINED_LAYOUT_PATH
+        if layout_file.exists() or layout_file.is_symlink():
+            old_documents[RETAINED_LAYOUT_PATH] = _identity(
+                _safe_path(root, RETAINED_LAYOUT_PATH).read_bytes()
+            )
     for change in shim_changes:
         old_documents[change["path"]] = change["before_identity"]
     component_root = layout.wrapper_root
@@ -512,8 +643,75 @@ def plan_retained_harness_readmission(
     ):
         relative = path.relative_to(root).as_posix()
         old_documents[relative] = _identity(_safe_path(root, relative).read_bytes())
+
+    commands_changed = old_inventory.get("stages") != new_inventory.get("stages")
+    changes_required = (
+        old_inventory != new_inventory
+        or wrapper_bytes != wrapper
+        or project.definition.test_receipt_policy != expected_policy
+        or project.definition.default_flavor_selectors != selectors
+        or any(
+            _safe_path(root, relative).read_bytes() != content.encode("utf-8")
+            for relative, content in shim.items()
+        )
+        or _load_json(baseline_path).get("state") != "passed"
+        or _load_json(parity_path).get("state") != "passed"
+    )
+
+    if has_renewal:
+        try:
+            try:
+                validated_rev = validated_project_authority_identity(
+                    root, synchronize_source_intelligence=False
+                )
+            except ProjectValidationError:
+                validated_rev = ContentIdentity.parse_uri(
+                    str(review["authority_identity"])
+                )
+            prior_receipt = describe_prior_test_receipt(
+                project, validated_authority_identity=validated_rev
+            )
+        except RetainedCommandRenewalError as exc:
+            _translate_renewal_error(exc)
+        old_policy = project.definition.test_receipt_policy
+        will_invalidate = bool(commands_changed or changes_required)
+        prior_receipt["will_become_stale"] = bool(
+            prior_receipt["present"] and will_invalidate
+        )
+        command_renewal_section = {
+            "selection_schema": COMMAND_SELECTION_SCHEMA,
+            "selection": selection,
+            "selection_identity": selection_identity,
+            "selection_source": selection_source,
+            "selection_file_identity": selection_file_identity,
+            "owner": selection["owner"],
+            "detected_commands": detected_commands,
+            "detected_findings": detected_findings,
+            "old_commands": old_commands_map,
+            "proposed_commands": proposed_commands_map,
+            "replaced_phases": replaced_phases,
+            "retained_phases": retained_phases,
+            "supporting_files": supporting_files,
+            "working_directories": working_directories,
+            "prior_evidence_invalidated": {
+                "will_cease_to_be_current": will_invalidate,
+                "old_inventory_identity": _identity(old_inventory),
+                "old_baseline_identity": _identity(baseline_bytes),
+                "old_parity_identity": _identity(parity_bytes),
+                "old_wrapper_identity": _identity(wrapper_bytes),
+                "old_policy_identity": (
+                    old_policy.identity.uri if old_policy is not None else None
+                ),
+                "new_policy_identity": expected_policy.identity.uri,
+                "prior_test_receipt": prior_receipt,
+                "historical_evidence_preserved": True,
+                "conversion_stage_advanced": False,
+                "semantic_acceptance_granted": False,
+            },
+        }
+
     plan: dict[str, Any] = {
-        "schema": PLAN_SCHEMA,
+        "schema": PLAN_SCHEMA_V2 if has_renewal else PLAN_SCHEMA,
         "project_id": project.definition.project_id,
         "wrapper_component": layout.wrapper_component,
         "implementation": implementation_relative,
@@ -554,22 +752,22 @@ def plan_retained_harness_readmission(
                 )
             ),
         },
-        "commands_changed": old_inventory.get("stages") != new_inventory.get("stages"),
-        "changes_required": (
-            old_inventory != new_inventory
-            or wrapper_path.read_bytes() != wrapper
-            or project.definition.test_receipt_policy != expected_policy
-            or project.definition.default_flavor_selectors != selectors
-            or any(
-                _safe_path(root, relative).read_bytes() != content.encode("utf-8")
-                for relative, content in shim.items()
-            )
-            or _load_json(baseline_path).get("state") != "passed"
-            or _load_json(parity_path).get("state") != "passed"
-        ),
+        "commands_changed": commands_changed,
+        "changes_required": changes_required,
         "authority_review": document,
     }
+    if has_renewal:
+        plan["layout"] = owner_binding
+        plan["source_members"] = source_members
+        plan["command_renewal"] = command_renewal_section
+        plan["writes"] = False
+        plan["execution_performed"] = False
     plan["plan_identity"] = _identity(plan)
+    if has_renewal:
+        try:
+            validate_retained_harness_readmission_plan(plan)
+        except RetainedCommandRenewalError as exc:
+            _translate_renewal_error(exc)
     return plan
 
 
@@ -827,6 +1025,186 @@ def _history_evidence(
     return history_root, True
 
 
+def _direct_file_matches(path: Path, expected: bytes) -> bool:
+    """True only if `path` is a direct regular file matching `expected`."""
+
+    try:
+        node = path.lstat()
+    except OSError:
+        return False
+    if stat_is_link_or_reparse(node) or not stat.S_ISREG(node.st_mode):
+        return False
+    try:
+        return path.read_bytes() == expected
+    except OSError:
+        return False
+
+
+def _rollback_publication(
+    *,
+    paths: dict[str, Path],
+    written: dict[str, bytes],
+    before: dict[str, bytes],
+    history: Path,
+    history_bytes: bytes,
+    created_history: bool,
+    evidence_history: Path,
+    created_evidence_history: bool,
+    original_exc: BaseException,
+) -> None:
+    """Restore only still-owned exact bytes/nodes; preserve concurrent/foreign edits."""
+
+    unresolved: list[str] = []
+    for name, content in reversed(tuple(written.items())):
+        target = paths[name]
+        if _direct_file_matches(target, content):
+            try:
+                FilesystemConversionAuthorityStore._atomic_write(target, before[name])
+            except OSError:
+                unresolved.append(name)
+        else:
+            unresolved.append(name)
+    if created_history:
+        if _direct_file_matches(history, history_bytes):
+            try:
+                history.unlink()
+            except OSError:
+                unresolved.append(history.name)
+        else:
+            unresolved.append(history.name)
+    if created_evidence_history and evidence_history.exists():
+        if evidence_history.is_symlink() or not evidence_history.is_dir():
+            unresolved.append(evidence_history.name)
+        else:
+            expected_files = {
+                PurePosixPath(relative): content for relative, content in before.items()
+            }
+            for relative_path, expected_bytes in expected_files.items():
+                destination = evidence_history.joinpath(*relative_path.parts)
+                if _direct_file_matches(destination, expected_bytes):
+                    try:
+                        destination.unlink()
+                    except OSError:
+                        unresolved.append(
+                            f"{evidence_history.name}/{relative_path.as_posix()}"
+                        )
+                elif destination.exists() or destination.is_symlink():
+                    unresolved.append(
+                        f"{evidence_history.name}/{relative_path.as_posix()}"
+                    )
+            for root_dir, dirs, files in os.walk(evidence_history, topdown=False):
+                current = Path(root_dir)
+                for filename in files:
+                    rel = (current / filename).relative_to(evidence_history).as_posix()
+                    unresolved.append(f"{evidence_history.name}/{rel}")
+                for dirname in dirs:
+                    sub = current / dirname
+                    if sub.is_symlink():
+                        rel = sub.relative_to(evidence_history).as_posix()
+                        unresolved.append(f"{evidence_history.name}/{rel}")
+                        continue
+                    try:
+                        sub.rmdir()
+                    except OSError:
+                        pass
+            try:
+                evidence_history.rmdir()
+            except OSError:
+                if not any(
+                    item.startswith(f"{evidence_history.name}/") for item in unresolved
+                ):
+                    unresolved.append(evidence_history.name)
+    if unresolved:
+        unique_unresolved = sorted(set(unresolved))
+        raise RetainedHarnessReadmissionError(
+            "recovery_incomplete",
+            "rollback preserved concurrent or foreign modifications and left "
+            f"unresolved paths ({', '.join(unique_unresolved)}) after failure: "
+            f"{original_exc}",
+        ) from original_exc
+
+
+def _verify_prior_test_receipt_unchanged(
+    root: Path,
+    prior_receipt: dict[str, Any],
+) -> None:
+    """Confirm the configured prior test receipt was never edited or replaced."""
+
+    relative = prior_receipt.get("path")
+    if not isinstance(relative, str) or not relative:
+        return
+    target = root.joinpath(*PurePosixPath(relative).parts)
+    if target.is_symlink():
+        _fail(
+            "prior_receipt_changed",
+            f"prior test receipt became a symbolic link: {relative}",
+        )
+    if prior_receipt.get("present"):
+        if not target.is_file():
+            _fail(
+                "prior_receipt_changed",
+                f"prior test receipt was removed during renewal: {relative}",
+            )
+        if _identity(target.read_bytes()) != prior_receipt.get("bytes_identity"):
+            _fail(
+                "prior_receipt_changed",
+                f"prior test receipt bytes changed during renewal: {relative}",
+            )
+    elif target.exists():
+        _fail(
+            "prior_receipt_changed",
+            f"prior test receipt appeared during renewal: {relative}",
+        )
+
+
+def _require_renewed_executable_phases_passed(
+    plan: dict[str, Any],
+    baseline: dict[str, Any],
+    parity: dict[str, Any],
+) -> None:
+    """Refuse skipped or omitted qualification for any renewed executable phase."""
+
+    if baseline.get("state") != "passed" or parity.get("state") != "passed":
+        _fail(
+            "baseline_unqualified",
+            "renewed retained harness must pass direct baseline and wrapper parity",
+        )
+    baseline_phases = {
+        str(item["phase"]): item
+        for item in baseline.get("phases", ())
+        if isinstance(item, dict) and isinstance(item.get("phase"), str)
+    }
+    parity_phases = {
+        str(item["phase"]): item
+        for item in parity.get("phases", ())
+        if isinstance(item, dict) and isinstance(item.get("phase"), str)
+    }
+    renewal = plan["command_renewal"]
+    for entry in renewal["selection"]["commands"]:
+        phase = entry["id"]
+        if phase not in EXECUTABLE_RENEWABLE_PHASES:
+            continue
+        direct = baseline_phases.get(phase)
+        wrapped = parity_phases.get(phase)
+        if direct is None or wrapped is None:
+            _fail(
+                "driver_unavailable",
+                f"renewed executable phase did not run during qualification: {phase}",
+            )
+        if (
+            direct.get("exit_code") != 0
+            or direct.get("timed_out")
+            or wrapped.get("exit_code") != 0
+            or wrapped.get("timed_out")
+            or not wrapped.get("parity")
+        ):
+            _fail(
+                "baseline_unqualified",
+                f"renewed executable phase did not pass direct and wrapper parity: "
+                f"{phase}",
+            )
+
+
 def apply_retained_harness_readmission(
     selected: Path,
     *,
@@ -837,26 +1215,40 @@ def apply_retained_harness_readmission(
     worker_catalog_identity: ContentIdentity | None,
     retained_stage_ids: tuple[str, ...] = (),
     remote_executor: RetainedHarnessSshExecutor | None = None,
+    command_selection_path: Path | None = None,
+    renew_commands: tuple[str, ...] = (),
+    allow_host_execution: bool = False,
 ) -> dict[str, Any]:
-    """Qualify and atomically publish one freshly re-inspected harness."""
+    """Qualify and atomically publish one freshly re-inspected or renewed harness."""
 
+    has_renewal = command_selection_path is not None or bool(renew_commands)
     if acknowledge is not True:
         _fail("acknowledgement_required", "readmission requires acknowledgement")
-    project = load_project(selected)
-    with project_lifecycle_lock(project.root, operation="retained-harness.readmit"):
+    if has_renewal and allow_host_execution is not True:
+        _fail(
+            "host_execution_required",
+            "command renewal apply requires --allow-host-execution",
+        )
+    project = _load_readmission_project(selected)
+    with _readmission_lifecycle_lock(project.root):
         plan = plan_retained_harness_readmission(
             project.root,
             execution_worker=execution_worker,
             worker_catalog_identity=worker_catalog_identity,
             timeout_seconds=timeout_seconds,
             retained_stage_ids=retained_stage_ids,
+            command_selection_path=command_selection_path,
+            renew_commands=renew_commands,
         )
         if plan["plan_identity"] != expected_plan_identity:
-            _fail("plan_stale", "source or metadata changed after review")
+            _fail(
+                "plan_stale",
+                "source, command selection, or metadata changed after review",
+            )
         if not plan["changes_required"]:
             return {**plan, "applied": False}
         root = project.root
-        implementation = root / plan["implementation"]
+        implementation = _layout(root).implementation_root
         inventory = plan["new_inventory"]
         wrapper = render_harness_wrapper(
             inventory, legacy_directory=plan["implementation"]
@@ -890,6 +1282,8 @@ def apply_retained_harness_readmission(
             project_id=project.definition.project_id,
             executor=executor,
         )
+        if has_renewal:
+            _require_renewed_executable_phases_passed(plan, baseline, parity)
         preserved_inputs.require_unchanged()
         review = FilesystemProjectValidationAdapter().documentation_review(root)
         if review["authority_identity"] != plan["old_authority_identity"]:
@@ -919,6 +1313,55 @@ def apply_retained_harness_readmission(
             for name, content in before.items()
         ):
             _fail("plan_stale", "project metadata changed before publication")
+        if has_renewal:
+            try:
+                if (
+                    capture_source_members(
+                        implementation, inventory["source_scope"]["paths"]
+                    )
+                    != plan["source_members"]
+                ):
+                    _fail("source_changed", "source changed during qualification")
+                if (
+                    capture_supporting_files(
+                        implementation,
+                        [
+                            item["path"]
+                            for item in plan["command_renewal"]["supporting_files"]
+                        ],
+                    )
+                    != plan["command_renewal"]["supporting_files"]
+                ):
+                    _fail(
+                        "supporting_file_changed",
+                        "supporting build file changed during qualification",
+                    )
+                if command_selection_path is not None:
+                    _sel, current_file_id = load_command_renewal_selection_file(
+                        command_selection_path
+                    )
+                    if (
+                        current_file_id
+                        != plan["command_renewal"]["selection_file_identity"]
+                    ):
+                        _fail(
+                            "plan_stale",
+                            "command selection file changed during qualification",
+                        )
+            except RetainedCommandRenewalError as exc:
+                _translate_renewal_error(exc)
+            _verify_prior_test_receipt_unchanged(
+                root,
+                plan["command_renewal"]["prior_evidence_invalidated"][
+                    "prior_test_receipt"
+                ],
+            )
+            if RETAINED_LAYOUT_PATH in plan["old_documents"]:
+                if (
+                    _identity(_safe_path(root, RETAINED_LAYOUT_PATH).read_bytes())
+                    != plan["old_documents"][RETAINED_LAYOUT_PATH]
+                ):
+                    _fail("plan_stale", "retained layout changed before publication")
         history = _safe_path(
             root,
             f"{HISTORY}/{plan_identity.digest}.json",
@@ -926,6 +1369,14 @@ def apply_retained_harness_readmission(
         )
         history.parent.mkdir(parents=True, exist_ok=True)
         history_bytes = canonical_json_bytes(plan) + b"\n"
+        try:
+            readback = validate_retained_harness_readmission_plan(
+                json.loads(history_bytes)
+            )
+            if readback != plan:
+                _fail("plan_invalid", "serialized readmission plan failed read-back")
+        except RetainedCommandRenewalError as exc:
+            _translate_renewal_error(exc)
         created_history = False
         if history.exists():
             if history.read_bytes() != history_bytes:
@@ -1009,15 +1460,60 @@ def apply_retained_harness_readmission(
             written[review_name] = review_content
             record_project_authority_review(root)
             preserved_inputs.require_unchanged()
-            current_inventory = inspect_harness(implementation)
-            current_source_tree = observe_retained_tree(
-                implementation, current_inventory["source_scope"]
-            )["source_tree"]
+            required_paths = tuple(
+                sorted(
+                    {
+                        stage["evidence"]
+                        for stage in inventory["stages"]
+                        if isinstance(stage.get("evidence"), str)
+                        and stage["evidence"]
+                        and stage["evidence"] != "."
+                    }
+                )
+            )
+            current_scope = capture_retained_source_scope(
+                implementation,
+                required_paths=required_paths,
+            )
+            current_source_tree = observe_retained_tree(implementation, current_scope)[
+                "source_tree"
+            ]
             if (
-                current_inventory["source_scope"] != inventory["source_scope"]
+                current_scope != inventory["source_scope"]
                 or current_source_tree != plan["source_tree"]
             ):
                 _fail("source_changed", "source changed during readmission")
+            if has_renewal:
+                try:
+                    if (
+                        capture_source_members(
+                            implementation, inventory["source_scope"]["paths"]
+                        )
+                        != plan["source_members"]
+                    ):
+                        _fail("source_changed", "source changed during publication")
+                    if (
+                        capture_supporting_files(
+                            implementation,
+                            [
+                                item["path"]
+                                for item in plan["command_renewal"]["supporting_files"]
+                            ],
+                        )
+                        != plan["command_renewal"]["supporting_files"]
+                    ):
+                        _fail(
+                            "supporting_file_changed",
+                            "supporting build file changed during publication",
+                        )
+                except RetainedCommandRenewalError as exc:
+                    _translate_renewal_error(exc)
+                _verify_prior_test_receipt_unchanged(
+                    root,
+                    plan["command_renewal"]["prior_evidence_invalidated"][
+                        "prior_test_receipt"
+                    ],
+                )
             for relative in (CONVERSION_AUTHORITY_FILE, LIFT_SHIFT):
                 if (
                     _identity(_safe_path(root, relative).read_bytes())
@@ -1027,16 +1523,27 @@ def apply_retained_harness_readmission(
                         "historical_evidence_changed",
                         "conversion authority or lift-and-shift evidence changed",
                     )
-        except BaseException:
-            for name, content in reversed(tuple(written.items())):
-                if paths[name].read_bytes() == content:
-                    FilesystemConversionAuthorityStore._atomic_write(
-                        paths[name], before[name]
+            if RETAINED_LAYOUT_PATH in plan["old_documents"]:
+                if (
+                    _identity(_safe_path(root, RETAINED_LAYOUT_PATH).read_bytes())
+                    != plan["old_documents"][RETAINED_LAYOUT_PATH]
+                ):
+                    _fail(
+                        "historical_evidence_changed",
+                        "retained layout evidence changed during publication",
                     )
-            if created_history and history.read_bytes() == history_bytes:
-                history.unlink()
-            if created_evidence_history:
-                shutil.rmtree(evidence_history)
+        except BaseException as exc:
+            _rollback_publication(
+                paths=paths,
+                written=written,
+                before=before,
+                history=history,
+                history_bytes=history_bytes,
+                created_history=created_history,
+                evidence_history=evidence_history,
+                created_evidence_history=created_evidence_history,
+                original_exc=exc,
+            )
             raise
         return {
             **plan,
@@ -1046,3 +1553,20 @@ def apply_retained_harness_readmission(
             "baseline_identity": _identity(baseline),
             "parity_identity": _identity(parity),
         }
+
+
+__all__ = [
+    "BASELINE",
+    "COMMAND_SELECTION_SCHEMA",
+    "HISTORY",
+    "INVENTORY",
+    "LIFT_SHIFT",
+    "PARITY",
+    "PLAN_SCHEMA",
+    "PLAN_SCHEMA_V2",
+    "RetainedHarnessReadmissionError",
+    "apply_retained_harness_readmission",
+    "load_retained_harness_readmission_record",
+    "plan_retained_harness_readmission",
+    "validate_retained_harness_readmission_plan",
+]
