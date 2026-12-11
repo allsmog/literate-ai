@@ -1193,7 +1193,7 @@ def assert_installed_repository_refresh(litai: Path, root: Path) -> dict[str, ob
 
     app = project / "app"
     initial_manifest = json.loads(
-        (project / "litai/literate.project.json").read_text(encoding="utf-8")
+        (project / "literate.project.json").read_text(encoding="utf-8")
     )
     initial_manifest_pin = next(
         (
@@ -1305,7 +1305,7 @@ def assert_installed_repository_refresh(litai: Path, root: Path) -> dict[str, ob
         1
     ]
     manifest = json.loads(
-        (project / "litai/literate.project.json").read_text(encoding="utf-8")
+        (project / "literate.project.json").read_text(encoding="utf-8")
     )
     repositories = manifest.get("repository_orchestration", {}).get("repositories", [])
     manifest_pin = next(
@@ -1361,7 +1361,7 @@ def assert_installed_repository_refresh(litai: Path, root: Path) -> dict[str, ob
         "ls-files", "--stage", "app", cwd=clean
     ).stdout.split()[1]
     clean_manifest = json.loads(
-        (clean / "litai/literate.project.json").read_text(encoding="utf-8")
+        (clean / "literate.project.json").read_text(encoding="utf-8")
     )
     clean_manifest_pin = next(
         (
@@ -2284,10 +2284,13 @@ def project_clean_source(repository: Path, destination: Path) -> None:
 def add_selected_flavor_packaging_provider(project: Path) -> None:
     """Add a portable Component reached only through the selected Python Flavor."""
 
-    provider = project / "components" / "wheel-package-publisher"
-    provider.mkdir()
+    contained = (project / "litai" / "literate.project.json").is_file()
+    framework_root = project / "litai" if contained else project
+    prefix = "litai/" if contained else ""
+    provider = framework_root / "components" / "wheel-package-publisher"
+    provider.mkdir(parents=True, exist_ok=True)
     (provider / "component.md").write_text(
-        """---
+        f"""---
 namespace: example
 version: 1.0.0
 display_name: Wheel smoke package publisher
@@ -2299,9 +2302,9 @@ provides:
 requires: []
 authoring_inputs:
   - kind: specification-to-source-skill
-    uri: skills/specification-to-source/portable-application/SKILL.md
-workflow_definition: workflows/production/staging/dev/workflow.md
-routing_policy: routing/production/staging/dev/routing.json
+    uri: {prefix}skills/specification-to-source/portable-application/SKILL.md
+workflow_definition: {prefix}workflows/production/staging/dev/workflow.md
+routing_policy: {prefix}routing/production/staging/dev/routing.json
 flavor_slots: []
 entrypoints:
   - name: publish
@@ -2318,7 +2321,7 @@ Provide a deterministic packaging-phase publisher for installed-wheel qualificat
         newline="\n",
     )
 
-    flavor = project / "flavors" / "lang-python" / "flavor.md"
+    flavor = framework_root / "flavors" / "lang-python" / "flavor.md"
     current = flavor.read_text(encoding="utf-8")
     required = "requires: []"
     if current.count(required) != 1:
@@ -3296,9 +3299,13 @@ def _main() -> int:
                 "installed wheel cannot validate the selected-Flavor provider project"
             )
         starter_lock = json.loads(
-            (project / "samples" / "hello-component" / "component.lock.json").read_text(
-                encoding="utf-8"
-            )
+            (
+                project
+                / "litai"
+                / "samples"
+                / "hello-component"
+                / "component.lock.json"
+            ).read_text(encoding="utf-8")
         )
         root_node = next(
             (

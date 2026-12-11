@@ -165,7 +165,7 @@ def _assert_installed_release_protocol(
         cwd=root,
         environment=environment,
     )
-    policy_path = project / "literate.release.json"
+    policy_path = project / "litai" / "literate.release.json"
     policy = json.loads(policy_path.read_text(encoding="utf-8"))
     policy["gate"] = {
         "argv": ["git", "diff", "--check", "HEAD^", "HEAD"],
@@ -205,7 +205,7 @@ def _assert_installed_release_protocol(
     _git(project, "remote", "add", "origin", str(remote))
     _git(project, "push", "-u", "origin", "main")
 
-    release_root = project / "_build" / "release"
+    release_root = project / "litai" / "_build" / "release"
     release_root.mkdir(parents=True, exist_ok=True)
     # The release-state machine (RELEASE-012) gates planning behind an explicit
     # pre-release declaration: main_state must be pre-release targeting the exact
@@ -272,12 +272,15 @@ def _assert_installed_release_protocol(
     )
     _git(project, "add", "litai/literate.project.json", "CHANGELOG.md")
     _git(project, "commit", "-m", f"Prepare {plan_result['next_version']}")
+    prepared_path = release_root / "prepared.json"
     checked = _run(
         str(launcher),
         "--json",
         "release",
         "check",
         str(plan_path),
+        "--output",
+        str(prepared_path),
         "--actor",
         actor,
         cwd=project,
@@ -289,7 +292,6 @@ def _assert_installed_release_protocol(
         or checked_result.get("version") != plan_result["next_version"]
     ):
         raise RuntimeError("installed release check omitted exact prepared evidence")
-    prepared_path = release_root / "prepared.json"
     published = _run(
         str(launcher),
         "--json",
@@ -806,7 +808,9 @@ def _main() -> int:
                     f"isolated init reported tool_bootstrap={tool_bootstrap!r}; "
                     "expected a mapping with state='disabled'"
                 )
-            if (project / ".codegraph" / "codegraph.db").is_file():
+            if (project / ".codegraph" / "codegraph.db").is_file() or (
+                project / "litai" / "codegraph.db"
+            ).is_file():
                 raise RuntimeError(
                     "isolated init created a source-graph database without opting in"
                 )
