@@ -39,6 +39,7 @@ _MAX_FILE_BYTES = 16 * 1024**2
 _MAX_TOTAL_BYTES = 64 * 1024**2
 _ROOT_DELEGATES = (
     ".cursor/rules/literate-ai.mdc",
+    "AGENT.md",
     "AGENTS.md",
     "CLAUDE.md",
     "agents/openai.yaml",

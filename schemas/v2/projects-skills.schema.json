@@ -88,7 +88,7 @@
         "framework_directory": {"const": "litai"},
         "agent_entrypoints": {
           "type": "array", "uniqueItems": true,
-          "items": {"enum": ["AGENTS.md", "CLAUDE.md", ".cursor/rules/literate-ai.mdc", "agents/openai.yaml"]}
+          "items": {"enum": ["AGENT.md", "AGENTS.md", "CLAUDE.md", ".cursor/rules/literate-ai.mdc", "agents/openai.yaml"]}
         },
         "scale_limits": {
           "type": "object", "additionalProperties": false,

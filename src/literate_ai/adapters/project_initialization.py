@@ -1308,6 +1308,7 @@ _TEMPLATE_FILES = {
     ".gitignore": "project.gitignore",
     "CHANGELOG.md": "CHANGELOG.md",
     "SKILL.md": "SKILL.md",
+    "AGENT.md": "AGENT.md",
     "AGENTS.md": "AGENTS.md",
     "CLAUDE.md": "CLAUDE.md",
     "scripts/bootstrap_litai.py": "scripts/bootstrap_litai.py",
@@ -1753,6 +1754,18 @@ _TEMPLATE_FILES = {
         "skills/agent/use-connected-a2a-peers/SKILL.md"
     ),
     "skills/agent/SKILL.md": "skills/agent/SKILL.md",
+    "skills/agent/manage-project-tasks/SKILL.md": (
+        "skills/agent/manage-project-tasks/SKILL.md"
+    ),
+    "skills/agent/manage-project-tasks/select/SKILL.md": (
+        "skills/agent/manage-project-tasks/select/SKILL.md"
+    ),
+    "skills/agent/manage-project-tasks/checkpoint/SKILL.md": (
+        "skills/agent/manage-project-tasks/checkpoint/SKILL.md"
+    ),
+    "skills/agent/manage-project-tasks/recovery/SKILL.md": (
+        "skills/agent/manage-project-tasks/recovery/SKILL.md"
+    ),
     "skills/agent/release-project/SKILL.md": ("skills/agent/release-project/SKILL.md"),
     "skills/agent/release-project/backport/SKILL.md": (
         "skills/agent/release-project/backport/SKILL.md"

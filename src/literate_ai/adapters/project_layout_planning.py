@@ -39,7 +39,13 @@ _MAX_ENTRIES = 8192
 _MAX_FILE_BYTES = 16 * 1024 * 1024
 _MAX_TOTAL_BYTES = 64 * 1024 * 1024
 _ROOT_ADAPTERS = frozenset(
-    {"AGENTS.md", "CLAUDE.md", ".cursor/rules/literate-ai.mdc", "agents/openai.yaml"}
+    {
+        "AGENT.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".cursor/rules/literate-ai.mdc",
+        "agents/openai.yaml",
+    }
 )
 _SHARED = _ROOT_ADAPTERS | {".gitignore", "CHANGELOG.md", "README.md", "Makefile"}
 _ROOT_FIELDS = (

@@ -1273,6 +1273,7 @@ class ProjectDefinition:
             )
         if self.agent_entrypoints is not None:
             allowed = {
+                "AGENT.md",
                 "AGENTS.md",
                 "CLAUDE.md",
                 ".cursor/rules/literate-ai.mdc",

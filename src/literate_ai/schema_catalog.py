@@ -370,6 +370,14 @@ _COMPATIBILITY_WRITE_CONTRACT_ALLOWLIST = frozenset(
         "urn:literate-ai:schema:v2:qualification-lifecycle-result",
         "literate-ai/evidence-ledger@1",
         "literate-ai/evidence-ledger-node@1",
+        "literate-ai/task-actor@1",
+        "literate-ai/task-source-reference@1",
+        "literate-ai/task-checkpoint@1",
+        "literate-ai/task-event@1",
+        "literate-ai/task-adapter-capabilities@1",
+        "literate-ai/task-record@1",
+        "literate-ai/task-ledger@1",
+        "literate-ai/task-queue-view@1",
     }
 )
 _COMPATIBILITY_READ_PATH_ALLOWLIST = frozenset(

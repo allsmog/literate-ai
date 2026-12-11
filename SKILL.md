@@ -42,7 +42,11 @@ The host owns connections and task operations; local work needs no A2A setup.
 
 ## Follow the project flow
 
-1. Follow `skills/agent/track-project-requirements/SKILL.md` then
+1. Start with task-first selection before general backlog scanning: follow
+   `skills/agent/manage-project-tasks/SKILL.md` (`litai task queue`, resuming your
+   own in-progress task first, then claiming a ready unclaimed task in the
+   configured current milestone with read-back verification and durable
+   checkpoints). Follow `skills/agent/track-project-requirements/SKILL.md` then
    `skills/agent/record-user-directed-work/SKILL.md`. Conversation history is not
    project authority. Run `litai project tracker inspect` before reconciling issues
    or review requests (`gh` on GitHub remotes, `glab` on GitLab). When a derived

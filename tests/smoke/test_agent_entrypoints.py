@@ -34,7 +34,7 @@ def configure_custom_skill(root, *, repair_delegates=True):
     store.update(snapshot, replace(snapshot.definition, agent_skill=declared))
     (root / "SKILL.md").unlink()
     if repair_delegates:
-        for name in ["AGENTS.md", "CLAUDE.md"]:
+        for name in ["AGENT.md", "AGENTS.md", "CLAUDE.md"]:
             (root / name).write_text(
                 "# Custom project rules\n\nRetain our workflow. "
                 f"Read and follow `{declared}`.\n"

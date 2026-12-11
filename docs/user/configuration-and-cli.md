@@ -167,6 +167,22 @@ litai config mcp write
 litai config channel-parse
 litai work record
 litai work close
+litai task queue
+litai task backlog
+litai task in-progress
+litai task stale
+litai task show
+litai task validate
+litai task milestone show
+litai task milestone set
+litai task intake
+litai task promote
+litai task claim
+litai task verify-claim
+litai task checkpoint
+litai task release
+litai task reclaim
+litai task complete
 litai document verify
 litai video init
 litai video plan
@@ -585,6 +601,9 @@ root-integration acceptance still remain.
 | `config channel-parse MESSAGE [--project PATH]` | Validate an inbound recipient trailer and project binding without executing it. |
 | `work record ID --title TEXT --priority P --owner TEXT --direction TEXT --conclusion TEXT --implementation TEXT --evidence TEXT [--project PATH]` | Append one validated, resumable work item to the active roadmap. Repeat checklist and dependency options as needed. |
 | `work close ID [--project PATH]` | Close one work item only after every implementation and evidence checkbox is complete. |
+| `task queue\|backlog\|in-progress\|stale\|show\|validate [--project PATH]` | Read-only roadmap-backed project task views and fail-closed roadmap anchor/acyclicity/state validation (ADR 0083). |
+| `task milestone show\|set MILESTONE [--rollover WORK_ID=demote\|repromote\|complete] [--project PATH]` | Inspect or explicitly configure the current project milestone; changing milestones requires explicit disposition for every active task. |
+| `task intake\|promote\|claim\|verify-claim\|checkpoint\|release\|reclaim\|complete ...` | Import external issues into roadmap backlog without activation, promote into the current milestone as unclaimed, claim via deterministic read-back, record durable checkpoints, explicitly reclaim >=72h inactive claims, and complete with verified roadmap checklists and evidence. |
 | `worker resolve-nvidia --compatibility FILE --worker-id ID --python-abi ABI [--observations FILE] [--toolkit VERSION] [--package NAME==VERSION]` | Select the oldest compatible exact stack from retained primary-source authority and a typed worker observation; never fetch or infer compatibility. |
 | `document verify --manifest FILE --component FILE` | Run the packaged independent document-pair structural, access, credential, geometry, notes, and placeholder acceptance oracle. |
 | `video init MANIFEST` | Create a narrative-neutral editable course manifest without overwriting an existing file. |
