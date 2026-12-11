@@ -24,6 +24,7 @@ CATALOG_FIELDS = (
 )
 PROJECT_ROOT_FIELDS = (*CATALOG_FIELDS, "documentation_roots")
 OPTIONAL_AGENT_SHIMS = (
+    "AGENT.md",
     "AGENTS.md",
     "CLAUDE.md",
     "agents/openai.yaml",

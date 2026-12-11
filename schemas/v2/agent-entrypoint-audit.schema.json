@@ -59,7 +59,7 @@
     },
     "entries": {
       "type": "array",
-      "maxItems": 4,
+      "maxItems": 5,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -70,6 +70,7 @@
         "properties": {
           "path": {
             "enum": [
+              "AGENT.md",
               "AGENTS.md",
               "CLAUDE.md",
               ".cursor/rules/literate-ai.mdc",
@@ -95,7 +96,7 @@
           }
         }
       },
-      "minItems": 4
+      "minItems": 5
     },
     "ready": {
       "type": "boolean"

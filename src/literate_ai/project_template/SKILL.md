@@ -50,7 +50,11 @@ The host owns connections and task operations; local work needs no A2A setup.
 
 ## Follow the project flow
 
-1. If `PROJECT.md` exists, treat it as the durable goals record; `docs/` is
+1. Start with task-first selection before general backlog scanning: follow
+   `skills/agent/manage-project-tasks/SKILL.md` (`litai task queue`, resuming your
+   own in-progress task first, then claiming a ready unclaimed task in the
+   configured current milestone with read-back verification and durable
+   checkpoints). If `PROJECT.md` exists, treat it as the durable goals record; `docs/` is
    subordinate. Follow `skills/agent/record-user-directed-work/SKILL.md` before
    substantive implementation. When a derived project discovers reusable parent-owned
    work, search or file the sanitized upstream issue before implementation as that

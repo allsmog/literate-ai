@@ -50,6 +50,12 @@ from .contracts import (
     require_source_intelligence_result,
     require_validation_result,
 )
+from .tasks import (
+    ExternalIssueRecord,
+    TaskAdapterRegistry,
+    TaskAdapterRegistryError,
+    TaskBackendAdapter,
+)
 
 __all__ = [
     "AUTHORIZED_EXECUTION_PROFILE",
@@ -100,4 +106,8 @@ __all__ = [
     "require_source_intelligence_result",
     "require_prepared_tree_result",
     "require_validation_result",
+    "ExternalIssueRecord",
+    "TaskAdapterRegistry",
+    "TaskAdapterRegistryError",
+    "TaskBackendAdapter",
 ]

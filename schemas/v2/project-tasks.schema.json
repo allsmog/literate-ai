@@ -1,0 +1,639 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:literate-ai:schema:v2:project-tasks-contracts",
+  "title": "First-class roadmap-backed project task coordination contracts",
+  "oneOf": [
+    {"$ref": "literate-ai/task-actor@1"},
+    {"$ref": "literate-ai/task-source-reference@1"},
+    {"$ref": "literate-ai/task-checkpoint@1"},
+    {"$ref": "literate-ai/task-event@1"},
+    {"$ref": "literate-ai/task-adapter-capabilities@1"},
+    {"$ref": "literate-ai/task-record@1"},
+    {"$ref": "literate-ai/task-ledger@1"},
+    {"$ref": "literate-ai/task-queue-view@1"}
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "work_id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9-]{2,63}$"
+    },
+    "utc_timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?Z$"
+    },
+    "nullable_string": {
+      "oneOf": [
+        {"type": "string", "minLength": 1, "maxLength": 4096},
+        {"type": "null"}
+      ]
+    },
+    "nullable_timestamp": {
+      "oneOf": [
+        {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/utc_timestamp"},
+        {"type": "null"}
+      ]
+    },
+    "running_job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "status_command", "observed_status", "observed_at"],
+      "properties": {
+        "job_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "status_command": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "observed_status": {
+          "enum": ["running", "pending", "unknown", "completed", "failed"]
+        },
+        "observed_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_timestamp"
+        }
+      }
+    },
+    "prior_owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor",
+        "claim_generation",
+        "claimed_at",
+        "ended_at",
+        "reason",
+        "checkpoint_id"
+      ],
+      "properties": {
+        "actor": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/actor"},
+        "claim_generation": {"type": "integer", "minimum": 0},
+        "claimed_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_timestamp"
+        },
+        "ended_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_timestamp"
+        },
+        "reason": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "checkpoint_id": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        }
+      }
+    },
+    "promotion_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "milestone_id",
+        "generation",
+        "promoted_at",
+        "prior_milestone",
+        "prior_assignees"
+      ],
+      "properties": {
+        "milestone_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "generation": {"type": "integer", "minimum": 1},
+        "promoted_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/utc_timestamp"
+        },
+        "prior_milestone": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "prior_assignees": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 256}
+        }
+      }
+    },
+    "imported_issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "work_id",
+        "title",
+        "description",
+        "source_reference",
+        "imported_at"
+      ],
+      "properties": {
+        "work_id": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/work_id"
+        },
+        "title": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "description": {"type": "string", "maxLength": 16384},
+        "source_reference": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/source_reference"},
+        "imported_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/utc_timestamp"
+        }
+      }
+    },
+    "milestone_transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "milestone_id",
+        "prior_milestone",
+        "configured_at",
+        "actor",
+        "rollover_resolutions"
+      ],
+      "properties": {
+        "milestone_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "prior_milestone": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "configured_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/utc_timestamp"
+        },
+        "actor": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/actor"},
+        "rollover_resolutions": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": ["demote", "repromote", "complete"]
+          }
+        }
+      }
+    },
+    "actor": {
+      "$id": "literate-ai/task-actor@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "actor_id",
+        "actor_kind",
+        "display_name",
+        "writer_identity"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/task-actor@1"},
+        "actor_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "actor_kind": {"enum": ["human", "agent"]},
+        "display_name": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "writer_identity": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        }
+      }
+    },
+    "source_reference": {
+      "$id": "literate-ai/task-source-reference@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "provider",
+        "repository",
+        "issue_id",
+        "url",
+        "observed_revision",
+        "source_milestone",
+        "source_assignees"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/task-source-reference@1"},
+        "provider": {"type": "string", "minLength": 1, "maxLength": 128},
+        "repository": {"type": "string", "minLength": 1, "maxLength": 512},
+        "issue_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "url": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "observed_revision": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "source_milestone": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "source_assignees": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 256}
+        }
+      }
+    },
+    "checkpoint": {
+      "$id": "literate-ai/task-checkpoint@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "checkpoint_id",
+        "recorded_at",
+        "meaningful_action",
+        "last_completed_action",
+        "current_result",
+        "source_revision",
+        "branch",
+        "retained_artifacts",
+        "running_jobs",
+        "failed_checks",
+        "blockers",
+        "next_safe_action",
+        "pending_approvals",
+        "private_checkpoint_ref",
+        "external_task_binding"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/task-checkpoint@1"},
+        "checkpoint_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "recorded_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/utc_timestamp"
+        },
+        "meaningful_action": {"type": "boolean"},
+        "last_completed_action": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "current_result": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "source_revision": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "branch": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "retained_artifacts": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
+        },
+        "running_jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/running_job"
+          }
+        },
+        "failed_checks": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
+        },
+        "blockers": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
+        },
+        "next_safe_action": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "pending_approvals": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
+        },
+        "private_checkpoint_ref": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "external_task_binding": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        }
+      }
+    },
+    "event": {
+      "$id": "literate-ai/task-event@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "event_id",
+        "event_kind",
+        "occurred_at",
+        "timestamp_source",
+        "provider_order",
+        "project_identity",
+        "work_id",
+        "milestone_id",
+        "generation",
+        "claim_generation",
+        "actor",
+        "claim_token",
+        "predecessor_state",
+        "predecessor_revision",
+        "source_reference",
+        "checkpoint",
+        "evidence_refs",
+        "note",
+        "identity"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/task-event@1"},
+        "event_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "event_kind": {
+          "enum": [
+            "issue_imported",
+            "milestone_configured",
+            "task_promoted",
+            "claim_attempted",
+            "claim_won",
+            "claim_conflicted",
+            "checkpoint_recorded",
+            "task_blocked",
+            "task_released",
+            "claim_reclaimed",
+            "task_completed",
+            "task_demoted",
+            "task_repromoted"
+          ]
+        },
+        "occurred_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_timestamp"
+        },
+        "timestamp_source": {
+          "enum": ["provider", "local-clock", "uncertain"]
+        },
+        "provider_order": {
+          "oneOf": [
+            {"type": "integer", "minimum": 0},
+            {"type": "null"}
+          ]
+        },
+        "project_identity": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/sha256"
+        },
+        "work_id": {
+          "oneOf": [
+            {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/work_id"},
+            {"type": "null"}
+          ]
+        },
+        "milestone_id": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "generation": {"type": "integer", "minimum": 0},
+        "claim_generation": {"type": "integer", "minimum": 0},
+        "actor": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/actor"},
+        "claim_token": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "predecessor_state": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "predecessor_revision": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "source_reference": {
+          "oneOf": [
+            {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/source_reference"},
+            {"type": "null"}
+          ]
+        },
+        "checkpoint": {
+          "oneOf": [
+            {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/checkpoint"},
+            {"type": "null"}
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
+        },
+        "note": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "identity": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/sha256"
+        }
+      }
+    },
+    "adapter_capabilities": {
+      "$id": "literate-ai/task-adapter-capabilities@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "adapter_id",
+        "provider",
+        "version",
+        "observable_revisions",
+        "provider_timestamps",
+        "provider_event_order",
+        "milestones",
+        "logical_actor_distinction",
+        "visible_assignment",
+        "read_back_verification",
+        "conditional_update",
+        "can_authorize_work"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/task-adapter-capabilities@1"},
+        "adapter_id": {"type": "string", "minLength": 1, "maxLength": 256},
+        "provider": {"type": "string", "minLength": 1, "maxLength": 128},
+        "version": {"type": "string", "minLength": 1, "maxLength": 64},
+        "observable_revisions": {"type": "boolean"},
+        "provider_timestamps": {"type": "boolean"},
+        "provider_event_order": {"type": "boolean"},
+        "milestones": {"type": "boolean"},
+        "logical_actor_distinction": {"type": "boolean"},
+        "visible_assignment": {"type": "boolean"},
+        "read_back_verification": {"type": "boolean"},
+        "conditional_update": {"type": "boolean"},
+        "can_authorize_work": {"type": "boolean"}
+      }
+    },
+    "task_record": {
+      "$id": "literate-ai/task-record@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "task_identity",
+        "project_identity",
+        "work_id",
+        "title",
+        "roadmap_path",
+        "roadmap_anchor",
+        "roadmap_state",
+        "milestone_id",
+        "generation",
+        "claim_generation",
+        "state",
+        "owner",
+        "claim_token",
+        "claimed_at",
+        "last_updated_at",
+        "last_meaningful_action_at",
+        "checkpoint",
+        "prior_owners",
+        "source_reference",
+        "promotion_history",
+        "completion_evidence",
+        "stale_warning",
+        "reclaim_eligible",
+        "freshness_status",
+        "freshness_detail"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/task-record@1"},
+        "task_identity": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/sha256"
+        },
+        "project_identity": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/sha256"
+        },
+        "work_id": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/work_id"
+        },
+        "title": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "roadmap_path": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "roadmap_anchor": {"type": "string", "minLength": 1, "maxLength": 512},
+        "roadmap_state": {"enum": ["open", "in_progress", "closed"]},
+        "milestone_id": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "generation": {"type": "integer", "minimum": 0},
+        "claim_generation": {"type": "integer", "minimum": 0},
+        "state": {
+          "enum": ["backlog", "unclaimed", "in_progress", "completed", "demoted"]
+        },
+        "owner": {
+          "oneOf": [
+            {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/actor"},
+            {"type": "null"}
+          ]
+        },
+        "claim_token": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "claimed_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_timestamp"
+        },
+        "last_updated_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_timestamp"
+        },
+        "last_meaningful_action_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_timestamp"
+        },
+        "checkpoint": {
+          "oneOf": [
+            {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/checkpoint"},
+            {"type": "null"}
+          ]
+        },
+        "prior_owners": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/prior_owner"
+          }
+        },
+        "source_reference": {
+          "oneOf": [
+            {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/source_reference"},
+            {"type": "null"}
+          ]
+        },
+        "promotion_history": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/promotion_record"
+          }
+        },
+        "completion_evidence": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1, "maxLength": 1024}
+        },
+        "stale_warning": {"type": "boolean"},
+        "reclaim_eligible": {"type": "boolean"},
+        "freshness_status": {
+          "enum": [
+            "fresh",
+            "yellow-24h",
+            "reclaim-eligible-72h",
+            "uncertain-clock",
+            "inactive"
+          ]
+        },
+        "freshness_detail": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        }
+      }
+    },
+    "ledger": {
+      "$id": "literate-ai/task-ledger@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "project_identity",
+        "current_milestone",
+        "milestone_history",
+        "imported_issues",
+        "events",
+        "identity"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/task-ledger@1"},
+        "project_identity": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/sha256"
+        },
+        "current_milestone": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "milestone_history": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/milestone_transition"
+          }
+        },
+        "imported_issues": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/imported_issue"
+          }
+        },
+        "events": {
+          "type": "array",
+          "items": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/event"}
+        },
+        "identity": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/sha256"
+        }
+      }
+    },
+    "queue_view": {
+      "$id": "literate-ai/task-queue-view@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "project_identity",
+        "roadmap_path",
+        "current_milestone",
+        "observed_at",
+        "actor_id",
+        "own_in_progress",
+        "ready_unclaimed",
+        "other_in_progress",
+        "stale_warnings",
+        "reclaim_eligible",
+        "backlog_count",
+        "completed_count"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/task-queue-view@1"},
+        "project_identity": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/sha256"
+        },
+        "roadmap_path": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "current_milestone": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "observed_at": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/utc_timestamp"
+        },
+        "actor_id": {
+          "$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/nullable_string"
+        },
+        "own_in_progress": {
+          "type": "array",
+          "items": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/task_record"}
+        },
+        "ready_unclaimed": {
+          "type": "array",
+          "items": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/task_record"}
+        },
+        "other_in_progress": {
+          "type": "array",
+          "items": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/task_record"}
+        },
+        "stale_warnings": {
+          "type": "array",
+          "items": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/task_record"}
+        },
+        "reclaim_eligible": {
+          "type": "array",
+          "items": {"$ref": "urn:literate-ai:schema:v2:project-tasks-contracts#/$defs/task_record"}
+        },
+        "backlog_count": {"type": "integer", "minimum": 0},
+        "completed_count": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

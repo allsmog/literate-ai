@@ -26,6 +26,7 @@ boundaries. Keeping them separate is the important part.
 | Agent development posture | `skills/agent/develop-in-production-workflow/` plus `staging/` and `staging/dev/` (`survey-peer-work/` and `land/` under `dev`) | Agent surveying peer PRs/worktrees and choosing when remote CI gates a land | No |
 | Project requirements | `skills/agent/track-project-requirements/` | Agent maintaining `PROJECT.md` | No |
 | User-directed work queue | `skills/agent/record-user-directed-work/` | Agent recording queue items and changelog outcomes | No |
+| Roadmap-backed project tasks | `skills/agent/manage-project-tasks/` plus `select/`, `checkpoint/`, and `recovery/` | Agent inspecting queue-first task state, claiming via read-back, checkpointing, and recovering stale 72h claims (`litai task`) | No |
 | Recurring-mistake structural correction | `skills/agent/correct-recurring-mistakes/` | Maintainer mining recurring Git defect classes and encoding structural checks (`litai skills mine-mistakes`, `litai skills check-enforcers`) | No |
 | Operator MCP catalog | `skills/agent/configure-operator-mcp/` | Agent discovering session MCPs and writing platform-resolved user `mcps.json` | No |
 | Release Jira association | `skills/agent/associate-release-jira/` | Agent associating a major/minor cut with Jira when that MCP is available | No |
@@ -56,10 +57,10 @@ reports discovery readiness without repairing files or granting execution author
 The skill routes: wrap `litai`, open only
 the nested `skills/agent/` skill that matches the task, preserve authority
 boundaries, and keep generated source out of the repository. Protocol, flags,
-deadlines, and error catalogs stay in Python (`litai help`). `AGENTS.md`,
-`CLAUDE.md`, `.cursor/rules/literate-ai.mdc`, and `agents/openai.yaml` are
-deliberately thin compatibility entrypoints. They must not fork the framework's
-rules or become another policy source.
+deadlines, and error catalogs stay in Python (`litai help`). `AGENT.md`,
+`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/literate-ai.mdc`, and
+`agents/openai.yaml` are deliberately thin compatibility entrypoints. They must
+not fork the framework's rules or become another policy source.
 
 The onboarding skill helps an agent use Literate AI; it does not become part of an
 application recipe and cannot grant build or execution authority. Its local Markdown

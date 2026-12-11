@@ -131,6 +131,7 @@ lists the per-project fields and their defaults.
 - [Accepted retained-project Standard lifecycle](decisions/0048-retained-project-standard-lifecycle.md)
 - [Accepted repository succession](decisions/0049-repository-succession.md)
 - [Accepted forge issues and reviews as the default tracker](decisions/0050-forge-issues-and-reviews-are-the-default-tracker.md)
+- [Accepted first-class roadmap-backed task management](decisions/0083-roadmap-backed-project-tasks.md)
 - [Proposed per-unit retained tree packages and verified worker transport](decisions/0052-per-unit-retained-tree-packages.md)
 - [Accepted declared rustup host-tool provenance](decisions/0053-declared-rustup-host-provenance.md)
 - [User-directed work loop](architecture/user-directed-work-loop.md)

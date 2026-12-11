@@ -107,6 +107,7 @@ _TOP_LEVEL_COMMANDS = frozenset(
         "flavor",
         "design",
         "shadow",
+        "task",
         "video",
     }
 )
@@ -129,6 +130,10 @@ SDLC catalog (verbs unchanged; grouped for flow):
 
   Dev workflow
     litai orchestrate plan | run
+    litai task queue | backlog | in-progress | stale | show | validate
+    litai task milestone show | set
+    litai task intake | promote | claim | verify-claim | checkpoint
+    litai task release | reclaim | complete
     litai verify
     litai lock
     litai plan
@@ -288,6 +293,10 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         from .work import work_from_args
 
         return work_from_args(args)
+    if args.command == "task":
+        from .tasks import task_from_args
+
+        return task_from_args(args)
     if args.command == "video":
         from .video import video_from_args
 
@@ -999,6 +1008,9 @@ def _parser() -> JsonArgumentParser:
     work_close = work_commands.add_parser("close")
     work_close.add_argument("work_id")
     work_close.add_argument("--project", default=".")
+    from .tasks import register_task_parser
+
+    register_task_parser(commands, parser_class=JsonArgumentParser)
     video = commands.add_parser(
         "video", help="author, rebuild, and verify narrated instructional courses"
     )
@@ -4001,6 +4013,7 @@ def main(
     scoped_layout = command == "project.layout"
     scoped_native_ci = command == "project.ci"
     scoped_tree_render = command == "render.tree"
+    scoped_task = command == "task" or command.startswith("task.")
     scoped_orchestration = (
         scoped_orchestration
         or scoped_worker_health
@@ -4009,6 +4022,7 @@ def main(
         or scoped_layout
         or scoped_native_ci
         or scoped_tree_render
+        or scoped_task
         or scoped_retained_promotion
     )
     scoped_evidence = (
