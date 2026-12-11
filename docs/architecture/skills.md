@@ -18,6 +18,8 @@ boundaries. Keeping them separate is the important part.
 | Package artifacts | `skills/agent/package-artifacts/` | Agent constructing native packages without publication | No |
 | Instructional videos | `skills/agent/author-instructional-videos/` | Agent creating evidence-backed narrated courses with captions | No |
 | CI test plan | `skills/agent/ci-test-plan/` plus `shard/` and `impact/` | Agent authoring fail-closed shard/impact CI | No |
+| Adversarial change interrogation | `skills/agent/interrogate-change/` | Agent running executable-repro adversarial review and pruning unverified nitpicks | No |
+| Native verification skill generator | `skills/agent/generate-verify-skill/` | Agent generating and auditing a project-local native Launch/Doctor/Drive/Evidence/Cleanup skill and feature map | No |
 | Convert project | `skills/agent/convert-project/` | Agent adopting an existing tree into the harness | No |
 | Bind lifecycle evidence | `skills/agent/bind-lifecycle-evidence/` | Agent confirming rebuild/SBOM/cache identities | No |
 | HTML observability | `skills/agent/render-html-observability/` | Agent rendering and verifying declared single-file authority graphs | No |
