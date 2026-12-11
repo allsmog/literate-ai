@@ -788,6 +788,12 @@ def capture_lifecycle_records(
                 "qualification.capture.lifecycle-incomplete"
             )
         documents.append((record.identity, record.to_dict()))
+    if lifecycle.root_acceptance_repair_history is not None:
+        history = lifecycle.root_acceptance_repair_history
+        documents.append((history.identity, history.to_dict()))
+        for entry in history.records:
+            documents.append((entry.identity, entry.to_dict()))
+            documents.append((entry.rejection.identity, entry.rejection.to_dict()))
     # Preflight all semantic identities before retaining any of these documents.
     if any(
         canonical_identity(document) != expected for expected, document in documents
@@ -821,6 +827,7 @@ def reopen_qualification_lifecycle(
         CandidateAttemptChain,
         ComponentContextBenchmarkRecord,
         ForwardGenerationContextCacheReport,
+        NativeRootAcceptanceRepairHistory,
         SourceGenerationNodeResult,
         SourceGenerationRunOutput,
         SourceGenerationScheduleResult,
@@ -965,6 +972,10 @@ def reopen_qualification_lifecycle(
             candidate_attempt_chains=tuple(
                 read(item, CandidateAttemptChain.from_dict)
                 for item in data["candidate_attempt_chain_identities"]
+            ),
+            root_acceptance_repair_history=read(
+                data.get("root_acceptance_repair_history_identity"),
+                NativeRootAcceptanceRepairHistory.from_dict,
             ),
         )
 

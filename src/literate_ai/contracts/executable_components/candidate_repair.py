@@ -95,7 +95,11 @@ class CandidateRepairDiagnostic:
             }
             or (
                 self.phase is StandardNodeFailurePhase.ACCEPT
-                and self.code == "component_acceptance.rust_harness_result_mismatch"
+                and self.code
+                in {
+                    "component_acceptance.rust_harness_result_mismatch",
+                    "component_acceptance.native_root_result_mismatch",
+                }
             )
         ):
             fail(
