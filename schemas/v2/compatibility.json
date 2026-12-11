@@ -298,7 +298,9 @@
     "literate-ai/worker-telemetry-observation@1",
     "literate-ai/worker-telemetry-response@1",
     "literate-ai/authenticated-worker-telemetry-request@1",
-    "literate-ai/authenticated-worker-telemetry-response@1"
+    "literate-ai/authenticated-worker-telemetry-response@1",
+    "literate-ai/project-layout-catalog-continuation@1",
+    "literate-ai/project-layout-catalog-continuation-result@1"
   ],
   "read_paths": [
     {
