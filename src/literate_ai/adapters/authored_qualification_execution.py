@@ -183,7 +183,6 @@ def open_authored_qualification_execution(
         def check():
             if not active:
                 raise ValueError("qualification.authored.execution_owner_expired")
-            current.require_unchanged()
             preparation.require_unchanged(prepared)
             lifecycle.require_current_authority()
             for request in requests:

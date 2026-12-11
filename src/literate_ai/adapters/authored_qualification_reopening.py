@@ -17,6 +17,9 @@ from literate_ai.adapters.authored_qualification_capture import (
 from literate_ai.adapters.authored_qualification_planning import (
     CurrentAuthoredQualificationPlan,
 )
+from literate_ai.adapters.authored_qualification_receiving import (
+    CurrentAuthoredQualificationReceivingPlan,
+)
 from literate_ai.adapters.authored_qualification_runs import (
     observe_authored_qualification_run,
 )
@@ -56,6 +59,7 @@ def reopen_authored_qualification(
     current_recipes,
     current_commands,
     max_package_bytes,
+    _verify_current: bool = True,
 ):
     """Verify all runs before reading products; execute no retained content.
 
@@ -65,14 +69,21 @@ def reopen_authored_qualification(
     """
 
     if (
-        not isinstance(current, CurrentAuthoredQualificationPlan)
+        not isinstance(
+            current,
+            (
+                CurrentAuthoredQualificationPlan,
+                CurrentAuthoredQualificationReceivingPlan,
+            ),
+        )
         or not isinstance(reader, QualificationEvidenceReader)
         or not isinstance(products_identity, ContentIdentity)
     ):
         raise TypeError("original current authored plan and bounded reader required")
     if type(max_package_bytes) is not int or max_package_bytes <= 0:
         raise QualificationCaptureError("qualification.capture.limit-invalid")
-    current.require_unchanged()
+    if _verify_current:
+        current.require_unchanged()
     with current.oracles.capture_current():
         lock = current.oracles.authority.locked.authority.lock
         revisions = {n.revision.identity for n in lock.nodes}
@@ -207,7 +218,11 @@ def reopen_authored_qualification(
             # This reuses complete current-plan/node membership and recomputes
             # every native independent comparison under the original oracles.
             observed = observe_authored_qualification_run(
-                current, request=run.request, execution=execution, reader=reader
+                current,
+                request=run.request,
+                execution=execution,
+                reader=reader,
+                _verify_current=False,
             )
             if observed != run:
                 raise QualificationCaptureError(
@@ -227,7 +242,6 @@ def reopen_authored_qualification(
                         "qualification.authored.reopen_surface_mismatch"
                     )
             executions.append((run.request.run_identity, execution))
-        current.require_unchanged()
         # Refuse stage/authority failures in either run before any product read.
         for run in reopened.result.runs:
             exports = exports_by_run[run.request.run_identity]
@@ -240,6 +254,6 @@ def reopen_authored_qualification(
                 ),
                 max_bytes=max_package_bytes,
             )
-            current.require_unchanged()
-    current.require_unchanged()
+    if _verify_current:
+        current.require_unchanged()
     return ReopenedAuthoredQualification(reopened, tuple(executions))

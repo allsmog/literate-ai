@@ -6,6 +6,9 @@ from literate_ai.adapters.authored_qualification_comparison import (
 from literate_ai.adapters.authored_qualification_planning import (
     CurrentAuthoredQualificationPlan,
 )
+from literate_ai.adapters.authored_qualification_receiving import (
+    CurrentAuthoredQualificationReceivingPlan,
+)
 from literate_ai.contracts.authored_qualification_requests import (
     AuthoredQualificationLifecycleRequest,
 )
@@ -19,7 +22,9 @@ from literate_ai.source_to_specification.qualification_lifecycle import (
 )
 
 
-def observe_authored_qualification_run(current, *, request, execution, reader):
+def observe_authored_qualification_run(
+    current, *, request, execution, reader, _verify_current: bool = True
+):
     """Capture a completed run without asserting permission or publication.
 
     The original executor still owns allocation, host authorization and model
@@ -28,12 +33,19 @@ def observe_authored_qualification_run(current, *, request, execution, reader):
     """
 
     if (
-        not isinstance(current, CurrentAuthoredQualificationPlan)
+        not isinstance(
+            current,
+            (
+                CurrentAuthoredQualificationPlan,
+                CurrentAuthoredQualificationReceivingPlan,
+            ),
+        )
         or not isinstance(request, AuthoredQualificationLifecycleRequest)
         or not isinstance(execution, QualificationLifecycleExecution)
     ):
         raise TypeError("original authored owner, request and Standard run required")
-    current.require_unchanged()
+    if _verify_current:
+        current.require_unchanged()
     with current.oracles.capture_current():
         if (
             request.origin != current.plan.origin
@@ -77,6 +89,7 @@ def observe_authored_qualification_run(current, *, request, execution, reader):
             run_identity=request.run_identity,
             root=lifecycle.root_integration,
             reader=reader,
+            _verify_current=False,
         )
         result = AuthoredQualificationRun(
             request,
@@ -100,5 +113,6 @@ def observe_authored_qualification_run(current, *, request, execution, reader):
                 for node in sorted(nodes, key=lambda n: n.component_revision.uri)
             ),
         )
-    current.require_unchanged()
+    if _verify_current:
+        current.require_unchanged()
     return result

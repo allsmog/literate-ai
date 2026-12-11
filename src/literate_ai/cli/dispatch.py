@@ -2836,6 +2836,12 @@ def _parser() -> JsonArgumentParser:
             retained.add_argument("--" + option, type=int, required=True)
         retained.add_argument("--target", default="host")
         retained.add_argument("--model")
+        retained.add_argument(
+            "--provider-flavor",
+            action="append",
+            default=[],
+            help="explicit Flavor selector for authored provider selection",
+        )
         archive_source = retained.add_mutually_exclusive_group(required=True)
         archive_source.add_argument("--archive")
         archive_source.add_argument(

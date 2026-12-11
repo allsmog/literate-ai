@@ -3,6 +3,9 @@
 from literate_ai.adapters.authored_qualification_planning import (
     CurrentAuthoredQualificationPlan,
 )
+from literate_ai.adapters.authored_qualification_receiving import (
+    CurrentAuthoredQualificationReceivingPlan,
+)
 from literate_ai.adapters.qualification_capture import (
     QualificationCaptureError,
     QualificationEvidenceReader,
@@ -28,6 +31,7 @@ def compare_authored_qualification(
     run_identity,
     root,
     reader,
+    _verify_current: bool = True,
 ) -> AuthoredQualificationComparison:
     """Compare actual records, without granting qualification or importer trust.
 
@@ -37,15 +41,23 @@ def compare_authored_qualification(
     """
 
     if (
-        not isinstance(current, CurrentAuthoredQualificationPlan)
+        not isinstance(
+            current,
+            (
+                CurrentAuthoredQualificationPlan,
+                CurrentAuthoredQualificationReceivingPlan,
+            ),
+        )
         or not isinstance(run_identity, ContentIdentity)
         or not isinstance(root, StandardRootIntegrationEvidence)
         or not isinstance(reader, QualificationEvidenceReader)
     ):
         raise TypeError("current authored owner and typed native evidence required")
-    current.require_unchanged()
+    if _verify_current:
+        current.require_unchanged()
     with current.oracles.capture_current():
         lock = current.oracles.authority.locked.authority.lock
+        oracle_set_identity = current.oracles._canonical_identity()
         graph = AuthoredGraphIndependentAcceptance.from_dict(
             reader.read_json(root.independent_acceptance_identity)
         )
@@ -54,7 +66,7 @@ def compare_authored_qualification(
         if (
             graph.identity != root.independent_acceptance_identity
             or graph.origin != current.plan.origin
-            or graph.oracle_set_identity != current.oracles.identity
+            or graph.oracle_set_identity != oracle_set_identity
             or root.component_lock_identity != lock.identity
             or root.package_plan.root_component_revision != lock.root_revision
             or root.execution_plan_identity != current.plan.execution_plan.identity
@@ -128,9 +140,10 @@ def compare_authored_qualification(
             current.plan.origin,
             current.plan.identity,
             run_identity,
-            current.oracles.identity,
+            oracle_set_identity,
             root.independent_acceptance_identity,
             graph.nodes,
         )
-    current.require_unchanged()
+    if _verify_current:
+        current.require_unchanged()
     return result

@@ -1271,6 +1271,16 @@
       "public_ids": []
     },
     {
+      "file": "authored-retained-cargo-binding.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:authored-retained-cargo-binding",
+      "public_ids": []
+    },
+    {
+      "file": "authored-retained-cargo-admission-receipt.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:authored-retained-cargo-admission-receipt",
+      "public_ids": []
+    },
+    {
       "file": "retained-project-promotion-evidence.schema.json",
       "root_id": "urn:literate-ai:schema:v2:retained-project-promotion-evidence-contracts",
       "public_ids": [
