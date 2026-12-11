@@ -1,7 +1,7 @@
 # Completed 1.3.1, 1.4.0, and 1.5.0 manifest roadmap evidence
 
 - **Status:** historical
-- **Owning queue item:** [SUBTRACT-HYGIENE-001](../../roadmap/active-work.md#subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals)
+- **Owning queue item:** [SUBTRACT-HYGIENE-001](../../roadmap/active-work.md#x-subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals)
 - **Completion / archival evidence:** [1.5.0 velocity and pruning plan](../../roadmap/1.5-velocity-and-pruning.md)
 
 Full implementation and evidence records archived from `docs/roadmap/active-work.md` under SUBTRACT-HYGIENE-001. Compact entries with IDs, anchors, release targets, and dependency edges remain in `active-work.md`.

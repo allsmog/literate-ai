@@ -10,7 +10,7 @@
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.5.0, deferred from 1.4.0 via `verification/1.4.0-approved-deferrals.json`;
   the requesting consumer's release is separate.
-- Roadmap: [RETAINED-RECEIPT-PROMOTE-001](../roadmap/active-work.md#retained-receipt-promote-001-promote-a-verified-retained-project-run-into-the-project-test-receipt)
+- Roadmap: [RETAINED-RECEIPT-PROMOTE-001](../roadmap/active-work.md#x-retained-receipt-promote-001-promote-a-verified-retained-project-run-into-the-project-test-receipt)
 - Issue: [#295](https://github.com/jordanhubbard/literate-ai/issues/295)
 - Draft review: [#297](https://github.com/jordanhubbard/literate-ai/pull/297)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)

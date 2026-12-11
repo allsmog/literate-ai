@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+<!-- litai-1.5.0-highlights:begin -->
+### Release Highlights (1.5.0)
+
+Literate AI **1.5.0** consolidates the 1.4/1.5 framework evolution into a faster, contained, and evidence-bound release train across derived-project layout, retained-project adoption, native child composition, cross-provider collaboration, and release engineering velocity.
+
+#### Release Velocity, Tiered Qualification & Hygiene (`VELOCITY-001`)
+- **Tiered on-demand CI qualification (`TIER-QUAL-001`, ADR 0084):** Moves non-core language and OS packs (C++/Bazel/Conan, Elixir/Mix, Rust/Cargo, FreeBSD, non-host OS shards) onto path-triggered and on-demand profiles with balanced core vs. integration shards while preserving full cross-platform qualification on release lines.
+- **Bounded release trains & patch-ID reuse (`RELEASE-SCOPE-001`, ADR 0085):** Adds `release_train` scope-freeze/WIP-cap policies (15-goal cap starting at `1.6.0`), parallel release-line isolation, `litai release plan --dry-run`, base-vs-candidate check triage (`--classify-base-checks`), cryptographic `git patch-id --stable` qualification lane reuse, and opt-in minor collateral policy.
+- **Early upstream pruning, blinded self-eval & subtraction hygiene (`EARLY-PRUNE-001`, `SELF-EVAL-001`, `SUBTRACT-HYGIENE-001`):** Adds fast preflight pruning, blinded ablation self-eval scorecards, compacted `docs/roadmap/active-work.md` (`< 250 KB`) and `PROJECT.md` (`< 250 lines`), modularized `sample_runner`, `standard_local`, and observation subsystems, and simplified single-walk retained-tree custody checks.
+
+#### Derived-Project Containment, Adoption & Retained Projects
+- **Derived-project `litai/` containment & automatic migration (`PROJECT-LAYOUT-001`, ADR 0071):** Contains derived-project framework files under `litai/`, adds read-only `litai project layout plan` / acknowledged `apply` / `recover` migrations with automatic `litai update` migration support, preserves 1.3.1 converter provenance and wide native IDs (`#499`, `#507`), and binds resident release-policy and imported catalog references (`#501`, `#503`, `#509`).
+- **Retained layout relocation & existing-repository delivery (`ADOPT-RELOCATE-001`, ADR 0057; ADR 0074):** Centralizes retained implementation layout resolution with transactional plan/apply relocation, rollback, and default contained native adoption under `litai/` (`ADOPT-CLI-001`).
+- **Retained Cargo, Python & Rust library ecosystems (`CARGO-COMPAT-001`, `CARGO-LEXICAL-PERF-001`, `RUST-HARNESS-DEPS-001`, `RETAINED-PYTHON-BRIDGE-001`; ADRs 0054, 0056, 0061):** Adds reviewed retained Cargo compatibility and bounded lexical path-parsing reuse (`#432`), offline Rust library verifier harness dependencies (`#217`), and accepted retained Python library child consumption (`#307`).
+- **Retained receipt promotion, tree explorer & observation bounds (`RETAINED-RECEIPT-PROMOTE-001`, `RETAINED-TREE-EXPLORER-001`, `SDK-OBSERVATION-COST-001`, `RETAINED-OBSERVATION-PERF-001`, `HTML-VERIFY-COST-001`; ADRs 0058, 0060):** Completes retained-project receipt promotion (`#295`), hierarchical retained-tree HTML rerender apply/recovery (`#279`), and operation-scoped observation consolidation (`project_observation_pass()`, `#117`, `#129`).
+- **Per-unit retained packaging & declared host provenance (`HOST-PROBE-ALIAS-001`; ADRs 0052, 0053):** Lands Linux-verifiable ADR 0052 per-unit retained-unit schemas/suites (`#235`), FreeBSD ARM64 host-install declarations (`#67`), VS 2026 ARM64 MSVC root discovery (`#43`), and explicit rustup host-install provenance (`#214`).
+
+#### Native Child Transactions, Authored Graphs & SDK Composition
+- **Atomic qualified native-child addition & revision (`QUALIFIED-CHILD-ADD-001`, `QUALIFIED-CHILD-REVISION-001`; ADRs 0062, 0066):** Adds reviewed `litai project native-child` (`plan-add`, `plan-revise`, `apply`, `status`, `recover`) journaled membership transactions (`#315`, `#350`).
+- **Authored native graphs, bounded repair & promotion authoring (`AUTHORED-GRAPH-QUALIFICATION-001`; ADRs 0069, 0070, 0072, 0086, 0087):** Adds `litai project qualify plan`/`apply`, independent promotion authoring (`#379`), reviewed retained command renewal, reviewed immutable source assets (`#363`, `#368`), and typed bounded repair after native root acceptance rejection.
+- **Sealed TypeScript npm SDK packages (ADR 0073):** Composes sealed Component libraries into TypeScript npm SDK packages (`#452`).
+
+#### Workers, Collaboration, Caching & Curriculum
+- **Continuous shadow qualification, worktrees & accepted-source cache (`SHADOW-001`, `WORKTREE-002`, `ACCEPTED-CACHE-DISCOVERY-001`, `HTTP-CACHE-REFERENCE-001`; ADR 0063):** Lands continuous upstream shadow qualification, canonical worktree lifecycle management, accepted-source discovery/selection fixes, and reference HTTP shared cache verification.
+- **Worker telemetry, command-worker evidence & lease hygiene (`WORKER-TELEMETRY-001`; ADRs 0055, 0059):** Adds authenticated read-only live worker telemetry, hardened nonzero remote RUN evidence/replay (`#278`), bounded command-worker lease reconciliation/expiry, and directory-before-file UFS fsync ordering (`#461`).
+- **Cross-provider collaboration & roadmap-backed task management (ADRs 0064, 0065, 0083):** Adds GitHub assignee work ownership (`#323`), cross-provider shared work with per-run receipts (`#321`), and first-class roadmap-backed project task management.
+- **Samples & progressive multi-Component labs (`LAB-AUTHORITY-001`):** Converts all six conference labs (`00`–`05`) to progressively composed canonical multi-Component graphs and strengthens spec-driven sample harness coverage across core features.
+<!-- litai-1.5.0-highlights:end -->
+
+### Detailed Change Log
+
 - Add reviewed `litai project native-child` (`plan-add`, `plan-revise`, `apply`,
   `status`, `recover`) membership transactions with recoverable journaled
   publication, complete accepted-specification intent comparison, wide native

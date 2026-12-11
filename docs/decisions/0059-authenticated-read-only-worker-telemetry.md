@@ -5,7 +5,7 @@
 - Acceptance: The directing user explicitly accepted ADRs 0056–0059 for 1.4 on 2026-11-03 ("Accept all four ADRs").
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.4.0
-- Roadmap: [WORKER-TELEMETRY-001](../roadmap/active-work.md#worker-telemetry-001-expose-bounded-authenticated-read-only-worker-telemetry)
+- Roadmap: [WORKER-TELEMETRY-001](../roadmap/active-work.md#x-worker-telemetry-001-expose-bounded-authenticated-read-only-worker-telemetry)
 - Issue: [#280](https://github.com/jordanhubbard/literate-ai/issues/280)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 

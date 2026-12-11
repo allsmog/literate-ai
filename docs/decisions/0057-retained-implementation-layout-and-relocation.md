@@ -5,7 +5,7 @@
 - Acceptance: The directing user explicitly accepted ADRs 0056–0059 for 1.4 on 2026-11-03 ("Accept all four ADRs").
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.4.0
-- Roadmap: [ADOPT-RELOCATE-001](../roadmap/active-work.md#adopt-relocate-001-support-selected-and-relocated-retained-implementation-layouts)
+- Roadmap: [ADOPT-RELOCATE-001](../roadmap/active-work.md#x-adopt-relocate-001-support-selected-and-relocated-retained-implementation-layouts)
 - Issue: [#265](https://github.com/jordanhubbard/literate-ai/issues/265)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 

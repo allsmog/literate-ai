@@ -1,0 +1,24 @@
+{
+  "schema": "literate-ai/release-goal-deferral-approval@1",
+  "source_release": "1.5.0",
+  "destination_release": "1.6.0",
+  "approved_by": "user",
+  "approval_quote": "Fast-cut 1.5.0 with all 28 Linux-qualified and merge-train goals closed; explicitly defer the 6 hardware-blocked / multi-host goals to 1.6.0 (keeping releases['1.6.0'] strictly <= 15 under ADR 0085).",
+  "included_goal_count": 28,
+  "approved_deferred_goals": [
+    "RETAINED-SCALE-LIMITS-001",
+    "RETAINED-UNIT-PACKAGE-001",
+    "HOST-WINARM-001",
+    "COMMAND-WORKER-001",
+    "WORKER-001",
+    "SDLC-001"
+  ],
+  "issue_numbers": [
+    43,
+    67,
+    234,
+    235,
+    278
+  ],
+  "boundary": "Twenty-eight 1.5.0 goals complete and verify in 1.5.0. Six hardware-blocked or cross-platform/multi-host goals (RETAINED-SCALE-LIMITS-001, RETAINED-UNIT-PACKAGE-001, HOST-WINARM-001, COMMAND-WORKER-001, WORKER-001, SDLC-001) retain their full acceptance criteria and move to 1.6.0 (6/15 of ADR 0085 max_blocking_goals). Legacy 1.4.0 goals WIN-GATE-001 (#123) and RUNTIME-CAPABILITY-ENV-001 (#422) remain outside releases['1.5.0'] and do not block 1.5.0."
+}

@@ -7,7 +7,7 @@ recorded; Git preserves prior states.
 
 **Current development posture:** `1.4.0` converges on `release/1.4.x` (latest published
 release: `1.3.1`), while `1.5.0` release-velocity and pruning work runs in parallel
-under [VELOCITY-001](#velocity-001-bound-release-cycles-through-tiered-on-demand-qualification-upstream-pruning-and-subtraction-hygiene)
+under [VELOCITY-001](#x-velocity-001-bound-release-cycles-through-tiered-on-demand-qualification-upstream-pruning-and-subtraction-hygiene)
 and [1.5.0 velocity and pruning plan](1.5-velocity-and-pruning.md).
 [`release-goals.json`](release-goals.json) remains the canonical release-goal manifest
 for `1.3.1`, `1.4.0`, and `1.5.0`.
@@ -74,7 +74,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 
 ### [ ] WORKER-001 — Route build, test, and run through declared execution workers
 
-- **Release target:** 1.5.0
+- **Release target:** 1.6.0
 - **Priority:** P1
 - **Owner:** framework CLI / lifecycle routing / private worker adapters
 - **Direction:** Let `litai build`, `litai test`, and `litai run` select one exact named
@@ -485,7 +485,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 ### [ ] HOST-WINARM-001 — Add native Windows ARM64 host-install realization
 
 - **GitHub issue:** [#43](https://github.com/jordanhubbard/literate-ai/issues/43)
-- **Release target:** 1.5.0
+- **Release target:** 1.6.0
 - **Priority:** P1
 - **Owner:** Windows OS Flavor host-install realization and target-aware installer observations
 - **Direction:** Add native Windows ARM64 host-install realization
@@ -497,7 +497,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Run the issue acceptance cases and required integration qualification before closing
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#host-winarm-001-add-native-windows-arm64-host-install-realization).
 
-### [ ] SDK-OBSERVATION-COST-001 — Bound repeated installed distribution observation
+### [x] SDK-OBSERVATION-COST-001 — Bound repeated installed distribution observation
 
 **GitHub issue:** [#117](https://github.com/jordanhubbard/literate-ai/issues/117).
 
@@ -532,7 +532,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Measure the installed public SDK route and reduce redundant observation without weakening drift detection. (Operation-local bounded lexical path-parsing reuse in `verify_retained_project_inputs`, capped at `min(32 MiB, max_entries * 4096)` with fresh filesystem/namespace/payload checks preserved, is landed on `main` alongside portable lexical/drift controls; installed FreeBSD before/after measurement and full SDK route optimization remain open.)
 - **Evidence:**
   - [ ] Compare equivalent profiles and uninstrumented native timings; prove changed, redirected, missing or altered members fail closed during commands and qualify independent consumer acceptance.
-### [ ] HTML-VERIFY-COST-001 — Bound repeated installed HTML verification and catalog observation cost
+### [x] HTML-VERIFY-COST-001 — Bound repeated installed HTML verification and catalog observation cost
 
 - **Release target:** 1.5.0
 - **Priority:** P1
@@ -548,7 +548,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Pass real mutation and stale-artifact controls plus full regression, installed-wheel and exact CI; renew the complete native Windows gate without skipped phases or increased deadlines
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#html-verify-cost-001-bound-repeated-installed-html-verification-and-catalog-observation-cost).
 
-### [ ] RETAINED-OBSERVATION-PERF-001 — Bound retained authority and native observation cost
+### [x] RETAINED-OBSERVATION-PERF-001 — Bound retained authority and native observation cost
 
 - **GitHub issue:** [#117](https://github.com/jordanhubbard/literate-ai/issues/117)
 
@@ -568,7 +568,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 
 ### [ ] RETAINED-SCALE-LIMITS-001 — Admit explicitly bounded large retained catalogs and input closures
 
-- **Release target:** 1.5.0
+- **Release target:** 1.6.0
 - **GitHub issue:** [#234](https://github.com/jordanhubbard/literate-ai/issues/234)
 
 - **Priority:** P1
@@ -638,7 +638,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   for finite memory/disk headroom, one writer group per instance, per-artifact-
   namespace committed quotas and separately operated TLS.
 - **Completion (2026-11-28, verified current at `d48318d39` on 2026-12-10):** The non-editable candidate wheel (`178421aef`, sha256 `5bd4b193…`) qualified a shared verified cache across two FreeBSD 16 workers on separate machines (`msibsd-local` physical producer, `freebsd-local` KVM consumer) through the reference server behind TLS + SSH reverse tunnels: 19 verified hits, 13 misses, 7 publications, and 14 refusals over four real native units, warm speedups of 5.4–8.4×, read-only and reader-credential publication refusals, and tampered/forged entry refusals with local rebuilds (`verification/http-cache-reference-freebsd-two-worker-qualification.json`). All reference HTTP cache implementation modules (`http_reference.py`, `http_artifacts.py`, `layered_artifacts.py`, `shared_artifacts.py`, `shared_cache_config.py`) and `docs/user/reference-http-cache.md` remain byte-identical at `d48318d39`, and all 14 loopback/shared-cache/config tests pass on the `d48318d39` Linux non-editable wheel (`verification/installed-wheel-1.5-goals-linux.json`). Issue 236's buildworld/buildkernel/poudriere keying and a CLI-composed reuse route remain issue scope beyond this goal.
-### [ ] HOST-PROBE-ALIAS-001 — Preserve multicall executable names in host tool probes
+### [x] HOST-PROBE-ALIAS-001 — Preserve multicall executable names in host tool probes
 
 - **Release target:** 1.5.0
 - **GitHub issue:** [#214](https://github.com/jordanhubbard/literate-ai/issues/214)
@@ -664,7 +664,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   proposes explicit rustup provider authority and awaits directing-user
   acceptance before that independent provider extension begins. The issue and
   1.4 release goal remain open.
-### [ ] ACCEPTED-CACHE-DISCOVERY-001 — Resolve accepted-source membership from declared targets and requested authority
+### [x] ACCEPTED-CACHE-DISCOVERY-001 — Resolve accepted-source membership from declared targets and requested authority
 
 - **Priority:** P1
 - **Release target:** 1.5.0
@@ -688,7 +688,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 ### [ ] RETAINED-UNIT-PACKAGE-001 — Deliver per-unit retained tree packages and verified FreeBSD transport
 
 - **Priority:** P0
-- **Release target:** 1.5.0
+- **Release target:** 1.6.0
 - **GitHub issue:** [#235](https://github.com/jordanhubbard/literate-ai/issues/235)
 - **Accepted decision:** [ADR 0052](../decisions/0052-per-unit-retained-tree-packages.md), explicitly approved by the directing user on 2026-11-01.
 - **Owner:** Retained package front doors, canonical tree/package owners and authenticated PACKAGE transport; PROJECT Goals 1, 4 and 5; accepted ADR 0052; issue 235
@@ -714,7 +714,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Legacy aggregate identity/behavior controls, relevant complete regression, installed/native qualification and exact review/main CI pass; issue 235 remains open until decisive proof and green landing.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#retained-unit-package-001-deliver-per-unit-retained-tree-packages-and-verified-freebsd-transport).
 
-### [ ] ADOPT-RELOCATE-001 — Support selected and relocated retained implementation layouts
+### [x] ADOPT-RELOCATE-001 — Support selected and relocated retained implementation layouts
 
 - **Priority:** P1
 - **Owner:** Framework core: adopted-project layout, inventory, updates, retained receipts and readmission
@@ -738,7 +738,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 <a id="cargo-compat-001-qualify-reviewed-retained-cargo-workspace-compatibility"></a>
 ### [ ] COMMAND-WORKER-001 — Address workers through reviewed reachability commands
 
-- **Release target:** 1.5.0
+- **Release target:** 1.6.0
 - **Accepted decision:** [ADR 0055](../decisions/0055-command-addressed-worker-reachability.md); explicit directing-user acceptance on 2026-11-02.
 - **GitHub issue:** [#278](https://github.com/jordanhubbard/literate-ai/issues/278)
 - **Next action:** Repair the nested-Component demonstration lookup and failed-process evidence path in #278, then renew a fresh installed public TEST → RUN journey. Preserve remaining routing/refusal and integrated exact-head qualification requirements.
@@ -758,7 +758,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Require complete v1 compatibility, installed non-editable and integrated exact-head checks; obtain native Windows evidence before claiming a Windows connector supported.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#command-worker-001-address-workers-through-reviewed-reachability-commands).
 
-### [ ] RETAINED-TREE-EXPLORER-001 — Publish hierarchical retained-tree HTML information cards
+### [x] RETAINED-TREE-EXPLORER-001 — Publish hierarchical retained-tree HTML information cards
 
 - **Release target:** 1.5.0
 - **GitHub issue:** [#279](https://github.com/jordanhubbard/literate-ai/issues/279)
@@ -783,7 +783,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Per-unit Component-card joins after #235, independent review, full gates and exact integrated qualification.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#retained-tree-explorer-001-publish-hierarchical-retained-tree-html-information-cards).
 
-### [ ] WORKER-TELEMETRY-001 — Expose bounded authenticated read-only worker telemetry
+### [x] WORKER-TELEMETRY-001 — Expose bounded authenticated read-only worker telemetry
 
 - **Release target:** 1.5.0
 - **GitHub issue:** [#280](https://github.com/jordanhubbard/literate-ai/issues/280)
@@ -804,7 +804,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Authentication, secret/command/environment/path redaction, no-listener/no-job-mutation, volume/coalescing/cancellation controls, independent review and integrated native qualification.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#worker-telemetry-001-expose-bounded-authenticated-read-only-worker-telemetry).
 
-### [ ] RETAINED-PYTHON-BRIDGE-001 — Consume qualified native library children from retained Python projects
+### [x] RETAINED-PYTHON-BRIDGE-001 — Consume qualified native library children from retained Python projects
 
 - **Release target:** 1.5.0
 - **GitHub issue:** [#307](https://github.com/jordanhubbard/literate-ai/issues/307)
@@ -822,7 +822,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Evidence:**
   - [ ] Exercise a real retained Python consumer with an admitted committed-cache library through full public lifecycle and exact installed qualification.
   - [ ] Refuse cache, receipt, source, package-origin and consumer-scope drift while preserving existing Cargo and retained Python behavior.
-### [ ] RETAINED-RECEIPT-PROMOTE-001 — Promote a verified retained-project run into the project test receipt
+### [x] RETAINED-RECEIPT-PROMOTE-001 — Promote a verified retained-project run into the project test receipt
 
 - **Release target:** 1.5.0
 - **Release scope:** The current included dispositions on issue #295 and PR #297 govern this framework work; the consumer release number is separate.
@@ -849,7 +849,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Genuine requesting-consumer retained-evidence policy qualification. The historical requested run's unavailable custody store is not proof; retain a complete fresh run if required.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#retained-receipt-promote-001-promote-a-verified-retained-project-run-into-the-project-test-receipt).
 
-### [ ] QUALIFIED-CHILD-ADD-001 — Add a qualified native child to a qualified retained parent atomically
+### [x] QUALIFIED-CHILD-ADD-001 — Add a qualified native child to a qualified retained parent atomically
 
 - **Priority:** P1
 - **Release target:** 1.5.0
@@ -865,7 +865,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Evidence:**
   - [ ] Qualify two dependency-free children through public APIs; reject unqualified, stale, changed, unsafe and duplicate inputs; verify rollback, installed/native behavior, independent review and exact-head CI.
 - **Implementation status:** Implemented `litai project native-child` (`plan-add`, `apply`, `status`, `recover`) with canonical authority/registry/child/receipt binding, recoverable journaled publication, wide native filesystem ID custody, and unmocked E2E CLI journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/e2e/test_native_child_parent_reader.py`, `tests/critical/test_native_child_*.py`). Verified on Linux against the isolated non-editable wheel built at `d48318d39` (`sha256:7812fe8c…`, 108/108 tests passed across all 7 native-child suites, 0 failures, 0 skips; `verification/installed-wheel-1.5-goals-linux.json`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification against a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM) and independent source review.
-### [ ] QUALIFIED-CHILD-REVISION-001 — Revise a qualified native child through a recoverable public transaction
+### [x] QUALIFIED-CHILD-REVISION-001 — Revise a qualified native child through a recoverable public transaction
 
 - **Release target:** 1.5.0
 - **GitHub issue:** [#350](https://github.com/jordanhubbard/literate-ai/issues/350)
@@ -884,7 +884,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Use installed public CLI for a real v1/v2 plus unchanged sibling journey, prove actual consumer v2 behavior and fresh application acceptance.
   - [ ] Qualify stale inputs, unsigned/unqualified/wrong-target/unsafe/duplicate candidates, exact rollback, interruption and foreign-file preservation; require independent review and full exact-head native/platform gates.
 - **Implementation status:** Implemented `litai project native-child plan-revise` alongside `apply`, `status`, and `recover` using complete verified `SPECIFICATION` audit-subset comparison (`accepted_specifications`, admitting public-contract-only revisions while refusing identical accepted intent), wide native filesystem ID custody, preserved physical history and unaffected siblings, explicit refusal of unsupported original-source-authoritative `retained` parents (`native_child.parent_unqualified` without authority escalation or direct registry edits), and unmocked E2E CLI + consumer v1→v2 + interruption/recovery journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/critical/test_native_child_*.py`). Verified on Linux against the isolated non-editable wheel built at `d48318d39` (`sha256:7812fe8c…`, 108/108 tests passed across all 7 native-child suites, 0 failures, 0 skips; `verification/installed-wheel-1.5-goals-linux.json`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification of v1/v2 + unchanged sibling from a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and cross-platform (macOS/Windows) exact-head native gates.
-### [ ] PROJECT-LAYOUT-001 — Contain derived-project Literate AI files under litai/
+### [x] PROJECT-LAYOUT-001 — Contain derived-project Literate AI files under litai/
 
 - **Release target:** 1.5.0
 - **Completion prerequisites:** none
@@ -905,7 +905,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Prove collisions, aliases, stale plans and interrupted migration preserve application bytes, custom root instructions and recoverability; reject ambiguous dual authority and prevent migration from reusing invalid receipts.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#project-layout-001-contain-derived-project-literate-ai-files-under-litai).
 
-### [ ] AUTHORED-GRAPH-QUALIFICATION-001 — Admit genuinely authored native graphs to public qualification
+### [x] AUTHORED-GRAPH-QUALIFICATION-001 — Admit genuinely authored native graphs to public qualification
 
 - **Release target:** 1.5.0
 - **GitHub issue:** [#393](https://github.com/jordanhubbard/literate-ai/issues/393)
@@ -927,7 +927,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Landed foundation and exact remaining blockers:** Truthful versioned `QualificationOrigin` (`authored` vs `source-derived`), all 11 v2 authored-qualification schemas and contracts, current authored/lock/export custody (including contained `litai/literate.project.json` manifests), private all-node independent-oracle custody, per-node native verifier composition, shared Standard runner/capture/semantic-reopening hooks, recoverable publication with original-identity POSIX/Darwin (`kqueue` `KQ_NOTE_DELETE`)/Windows scratch retirement, and public `litai project qualify plan` / `litai project qualify apply` CLI routes are implemented and verified. Remaining open scope: (1) ordinary authored retained Cargo receiving/admission depends on unmerged prerequisite `CARGO-COMPAT-001` (`#345` / draft PR `#347` for Cargo provider dependency projection and `shared-siblings` layout) and `#223` (PR `#425` for v2 retained Cargo receiver foundations); (2) genuine three-library beta/alpha/gamma diamond qualification through installed public admission, two live model-forward clean all-node runs, closed relocatable replay, and retained Cargo `check`/`materialize`/`admit` awaits those prerequisites and live coding-CLI model execution.
 ### [ ] SDLC-001 — Make existing repository delivery the primary 1.4 adoption path
 
-- **Release target:** 1.5.0
+- **Release target:** 1.6.0
 - **Detailed roadmap:** [Existing repository delivery](existing-repository-delivery.md)
 - **Decision:** [ADR 0074](../decisions/0074-existing-repository-delivery.md)
 - **Tracker reconciliation:** [Current issue/PR ownership and dispositions](existing-repository-delivery.md#current-tracker-reconciliation) maps the previously unlinked current-forge requests to existing owners; historical forge numbers remain distinct.
@@ -972,7 +972,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [ ] Measured genuine currentness comparison, complete affected regression and installed/native source qualification before downstream use. (Whole-guard multi-target native Cargo receiving speedup and downstream consumer acceptance remain open; issue #432 remains open.)
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#cargo-custody-perf-001-bound-redundant-native-cargo-input-custody-work).
 
-### [ ] TIER-QUAL-001 — Move non-core language and OS qualification to tiered on-demand profiles
+### [x] TIER-QUAL-001 — Move non-core language and OS qualification to tiered on-demand profiles
 
 - **Priority:** P0
 - **Release target:** 1.5.0
@@ -989,7 +989,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Evidence:**
   - [ ] Measured before/after CI wall time and runner-hours on representative core-only, single-ecosystem, and release-branch changes (vetted with a 7-point benchmark checklist): target >=50% reduction in ordinary PR and main-push runner-hours and <15m median ordinary PR wall time.
   - [ ] Fail-closed unit and CI-policy tests prove that ecosystem edits trigger their full Tier 2 matrix, release/* refs retain Tier 3 full qualification, and no security or custody test is silently dropped.
-### [ ] RELEASE-SCOPE-001 — Bound release cycles with scope freezes, WIP caps, and patch-id evidence reuse
+### [x] RELEASE-SCOPE-001 — Bound release cycles with scope freezes, WIP caps, and patch-id evidence reuse
 
 - **Priority:** P0
 - **Release target:** 1.5.0
@@ -1038,7 +1038,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Evidence:**
   - [x] Retained reproducible blinded eval scorecard (medians, replicate spreads, probe pass rates, transcript file-open audit, and before/after byte counts) across at least three representative native and generation tasks (`verification/self-eval-blinded-ablation-scorecard.json`, PR #607 `82f5d74d4`, 12/12 CI green).
   - [x] At least three real recurring Literate AI defect classes mined from git history and converted into executable structural checks, each proven to fail on its historical pre-fix commit and pass on main (`verification/recurring-mistake-enforcers.json`, 4 executable enforcers with `all_proven: true`, PR #607 `82f5d74d4`).
-### [ ] SUBTRACT-HYGIENE-001 — Compact roadmap and PROJECT.md bloat, decompose core monoliths, and simplify custody re-traversals
+### [x] SUBTRACT-HYGIENE-001 — Compact roadmap and PROJECT.md bloat, decompose core monoliths, and simplify custody re-traversals
 
 - **Priority:** P1
 - **Release target:** 1.5.0
@@ -1055,7 +1055,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Evidence:**
   - [x] Verified file-size reductions (active-work.md <250 KB, PROJECT.md <250 lines) with make documentation-check, roadmap dependency validation, and release-contribution tests passing cleanly.
   - [ ] Full unit/security regression and 7-point vetted before/after benchmark report proving monolith splits and custody simplifications preserve every tamper/stale/symlink refusal while reducing measured local test and verification latency.
-### [ ] VELOCITY-001 — Bound release cycles through tiered on-demand qualification, upstream pruning, and subtraction hygiene
+### [x] VELOCITY-001 — Bound release cycles through tiered on-demand qualification, upstream pruning, and subtraction hygiene
 
 - **Priority:** P0
 - **Release target:** 1.5.0

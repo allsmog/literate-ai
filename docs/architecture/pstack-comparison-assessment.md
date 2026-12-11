@@ -4,7 +4,7 @@ This assessment compares [cursor/plugins `pstack`](https://github.com/cursor/plu
 against Literate AI to separate shared SDLC values from architectural differences,
 empirically test why Literate AI release cycles have lengthened over time, evaluate
 the impact of recent `main`-branch mitigations, and identify concrete `pstack`
-practices worth adopting in `1.5.0` under [VELOCITY-001](../roadmap/active-work.md#velocity-001-bound-release-cycles-through-tiered-on-demand-qualification-upstream-pruning-and-subtraction-hygiene).
+practices worth adopting in `1.5.0` under [VELOCITY-001](../roadmap/active-work.md#x-velocity-001-bound-release-cycles-through-tiered-on-demand-qualification-upstream-pruning-and-subtraction-hygiene).
 
 ## Reviewed baselines and reproduction scope
 

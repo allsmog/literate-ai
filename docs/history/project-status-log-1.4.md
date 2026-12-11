@@ -2,7 +2,7 @@
 
 Chronological status notes, CI-run checkpoints, and historical development narratives
 archived verbatim from root `PROJECT.md` under
-[SUBTRACT-HYGIENE-001](../roadmap/active-work.md#subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals).
+[SUBTRACT-HYGIENE-001](../roadmap/active-work.md#x-subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals).
 `PROJECT.md` remains the authoritative root dashboard for Goals, Dependencies,
 Completeness, Current work, and Completed work.
 
@@ -121,7 +121,7 @@ PROJECT-LAYOUT-001 extends Goals 1, 4, 6 and 8 as a blocking 1.4.0 requirement.
 [ADR 0071](../decisions/0071-derived-project-litai-directory.md) is proposed;
 canonical `litai/` containment, supported migration and installed cross-platform
 qualification remain unimplemented and unchecked in the
-[owning queue item](../roadmap/active-work.md#project-layout-001-contain-derived-project-literate-ai-files-under-litai).
+[owning queue item](../roadmap/active-work.md#x-project-layout-001-contain-derived-project-literate-ai-files-under-litai).
 
 [WORKER-CPU-001](../roadmap/active-work.md#x-worker-cpu-001-measure-bounded-native-windows-cpu-pressure) qualifies bounded native Windows CPU observations for the existing worker-health goal; unavailable or incomplete processor-group evidence remains a hold under required-metric policy.
 

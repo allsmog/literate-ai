@@ -4,7 +4,7 @@
 - Date: 2026-11-10
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.4.0
-- Roadmap: [PROJECT-LAYOUT-001](../roadmap/active-work.md#project-layout-001-contain-derived-project-literate-ai-files-under-litai)
+- Roadmap: [PROJECT-LAYOUT-001](../roadmap/active-work.md#x-project-layout-001-contain-derived-project-literate-ai-files-under-litai)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 
 ## Context

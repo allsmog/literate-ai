@@ -106,11 +106,11 @@ Active top-level threads:
   [1.5.0 velocity and pruning plan](docs/roadmap/1.5-velocity-and-pruning.md) and
   [pstack comparison assessment](docs/architecture/pstack-comparison-assessment.md) under
   Goals 1–5 without blocking `1.4.0` convergence:
-  - [TIER-QUAL-001](docs/roadmap/active-work.md#tier-qual-001-move-non-core-language-and-os-qualification-to-tiered-on-demand-profiles) (tiered on-demand CI & Flavor qualification)
-  - [RELEASE-SCOPE-001](docs/roadmap/active-work.md#release-scope-001-bound-release-cycles-with-scope-freezes-wip-caps-and-patch-id-evidence-reuse) (scope freezes, WIP caps, and patch-id evidence reuse)
+  - [TIER-QUAL-001](docs/roadmap/active-work.md#x-tier-qual-001-move-non-core-language-and-os-qualification-to-tiered-on-demand-profiles) (tiered on-demand CI & Flavor qualification)
+  - [RELEASE-SCOPE-001](docs/roadmap/active-work.md#x-release-scope-001-bound-release-cycles-with-scope-freezes-wip-caps-and-patch-id-evidence-reuse) (scope freezes, WIP caps, and patch-id evidence reuse)
   - [EARLY-PRUNE-001](docs/roadmap/active-work.md#early-prune-001-add-upstream-source-level-pruning-adversarial-interrogation-and-2-strike-premise-attack-checks) (`make fast-check`, executable-repro review, and 2-strike premise checks)
   - [SELF-EVAL-001](docs/roadmap/active-work.md#self-eval-001-build-blinded-skill-ablation-evaluation-and-recurring-mistake-structural-correction-loop) (blinded skill ablation and structural mistake correction)
-  - [SUBTRACT-HYGIENE-001](docs/roadmap/active-work.md#subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals) (roadmap/`PROJECT.md` compaction, monolith splits, and custody simplification)
+  - [SUBTRACT-HYGIENE-001](docs/roadmap/active-work.md#x-subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals) (roadmap/`PROJECT.md` compaction, monolith splits, and custody simplification)
 - **Existing-repository delivery & containment (`SDLC-001`, `PROJECT-LAYOUT-001`):**
   Tracked in [existing-repository delivery](docs/roadmap/existing-repository-delivery.md)
   and [ADR 0074](docs/decisions/0074-existing-repository-delivery.md) under Goals 1, 4,

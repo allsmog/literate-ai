@@ -1,7 +1,7 @@
 # Reconciled pre-1.4 roadmap backlog
 
 - **Status:** historical
-- **Owning queue item:** [SUBTRACT-HYGIENE-001](../../roadmap/active-work.md#subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals)
+- **Owning queue item:** [SUBTRACT-HYGIENE-001](../../roadmap/active-work.md#x-subtract-hygiene-001-compact-roadmap-and-projectmd-bloat-decompose-core-monoliths-and-simplify-custody-re-traversals)
 - **Completion / archival evidence:** [1.5.0 velocity and pruning plan](../../roadmap/1.5-velocity-and-pruning.md)
 
 Unchecked `[ ]` and partial `[~]` pre-1.4 roadmap items (`0.8.0`–`1.3.0` and untargeted historical backlog) outside active `1.4.0`/`1.5.0` release manifests, archived verbatim under SUBTRACT-HYGIENE-001 without altering their original unchecked status.
