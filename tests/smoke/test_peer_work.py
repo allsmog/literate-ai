@@ -85,12 +85,26 @@ class SurveyPeerWorkTests(unittest.TestCase):
                         "statusCheckRollup": [{"state": "SUCCESS"}],
                     },
                 ],
+                ("gh", "api"): {"login": "alice"},
                 ("gh", "issue"): [
                     {
                         "number": 9,
-                        "title": "Ticket",
+                        "title": "Unassigned ticket",
                         "url": "https://github.com/org/repo/issues/9",
-                    }
+                        "assignees": [],
+                    },
+                    {
+                        "number": 10,
+                        "title": "Mine to resume",
+                        "url": "https://github.com/org/repo/issues/10",
+                        "assignees": [{"login": "alice"}],
+                    },
+                    {
+                        "number": 11,
+                        "title": "Taken by bob",
+                        "url": "https://github.com/org/repo/issues/11",
+                        "assignees": [{"login": "bob"}],
+                    },
                 ],
             }
 
@@ -103,8 +117,39 @@ class SurveyPeerWorkTests(unittest.TestCase):
             result = survey_peer_work(root, when="start", run_command=run_command)
             self.assertEqual([item["number"] for item in result["green_reviews"]], [1])
             self.assertEqual([item["number"] for item in result["reviews"]], [1, 3, 2])
-            self.assertEqual(result["issues"][0]["number"], 9)
+            self.assertEqual(result["authenticated_account"], "alice")
+            self.assertTrue(result["issue_ownership"]["supported"])
+            self.assertEqual([item["number"] for item in result["issues"]], [9, 10, 11])
+            self.assertEqual(
+                [item["number"] for item in result["recommended_issues"]], [10]
+            )
+            self.assertEqual(
+                [item["number"] for item in result["selectable_issues"]], [9]
+            )
+            self.assertEqual(
+                [item["number"] for item in result["occupied_issues"]], [11]
+            )
             self.assertEqual(result["collectable_worktrees"], [])
+
+    def test_start_reports_issue_ownership_unsupported_on_non_github_forge(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = _init_repo(Path(directory))
+            _git(
+                root,
+                "remote",
+                "add",
+                "origin",
+                "https://gitlab.example.test/team/project.git",
+            )
+            result = survey_peer_work(root, when="start")
+            self.assertEqual(result["forge"], "gitlab")
+            self.assertIsNone(result["authenticated_account"])
+            self.assertFalse(result["issue_ownership"]["supported"])
+            self.assertEqual(result["recommended_issues"], [])
+            self.assertEqual(result["selectable_issues"], [])
+            self.assertEqual(result["occupied_issues"], [])
 
     def test_end_names_unmerged_branches_and_other_worktrees(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -614,7 +614,8 @@ root-integration acceptance still remain.
 | `project retained-cargo check --binding PATH --plan PATH --gates PATH ...` | Verify reviewed Cargo bindings, current provider authority, an explicit local or HTTPS archive, and any present packages. Report missing packages without provisioning them. See [retained Cargo provisioning](retained-cargo.md) for required review and delivery inputs. |
 | `project retained-cargo materialize --binding PATH --plan PATH --gates PATH ...` | Verify the same authority and exclusively publish or reuse exact retained packages under the reviewed disposable paths. This command does not execute consumer gates or admit a receipt. |
 | `project retained-cargo admit --binding PATH --plan PATH --gates PATH --test-inventory PATH --retirement PATH --reviewer-review ID --reviewed-at TIMESTAMP --acknowledge-source-retirement --allow-host-execution ...` | Reverify and materialize the reviewed package set, run the exact consumer gates and tests, require an already-absent retired source tree, and return a canonical admission receipt without deleting source. |
-| `project peer-work survey --when start\|end [PATH]` | Survey green open PRs/MRs and issues at cycle start, or leftover worktrees and unmerged branches at cycle end. Does not delete Git state. |
+| `project peer-work survey --when start\|end [PATH]` | Survey green open PRs/MRs and issue ownership (surfacing assigned open issues as recommended work and keeping issues assigned only to others out of selectable work) at cycle start, or leftover worktrees and unmerged branches at cycle end. Does not delete Git state. |
+| `project peer-work issue-work [PATH] --issue N [--action check\|verify\|start\|invite\|accept\|handoff\|relinquish] [--collaborator LOGIN] [--to LOGIN] [--authorize-external-write]` | Enforce GitHub assignees as durable issue work ownership (ADR 0064). Resolves identity strictly from the authenticated GitHub account (rejects `--actor`), refuses closed/unavailable issues and non-GitHub forges without local simulation, requires `--authorize-external-write` for mutations, verifies fresh readback, requires attributed invite/accept comments for multi-assignee collaboration, and preserves unrelated assignees on handoff/relinquishment. |
 | `project peer-work mark --state merged\|dead --branch NAME --actor LOGIN [--reason TEXT] [--push]` | Record an exact-head lifecycle marker; `merged` proves ancestry in the default branch and `dead` requires a reason. |
 | `make runner-review` / `make runner-review-record` | Report the exact sample test-runner source-closure drift, then explicitly record its reviewed identity. |
 | `project peer-work gc [--apply --authorize-delete]` | Plan safe local branch/worktree collection by default; apply only after exact-marker, PR, ancestry, protected-branch, and cleanliness checks pass. |
@@ -2095,11 +2096,26 @@ remote URLs never appear in inspect evidence. This is not GitLab release-gate
 dispatch: `litai release check --target gitlab` stays unsupported until RELEASE-005.
 
 `litai project peer-work --when start|end [PATH]` surveys other developers' work
-around one cycle. Start lists open issues plus open PRs/MRs and classifies
-GitHub review CI; only non-draft reviews whose checks are all success are
-`green_reviews`. End lists leftover Git worktrees and local branches that are
+around one cycle. Start lists open issues plus open PRs/MRs, classifies
+GitHub review CI (only non-draft reviews whose checks are all success are
+`green_reviews`), and on GitHub classifies open issues against the authenticated
+GitHub account into `recommended_issues` (assigned to the current member),
+`selectable_issues` (unassigned), and `occupied_issues` (assigned only to
+others). End lists leftover Git worktrees and local branches that are
 not the current checkout, not the default branch, and not already ancestors of
 HEAD. The command never removes a worktree or deletes a branch.
+
+`litai project peer-work issue-work [PATH] --issue N [--action check|verify|start|invite|accept|handoff|relinquish]`
+manages durable GitHub issue work ownership (ADR 0064). Acting identity comes
+exclusively from the authenticated GitHub account (`--actor` is rejected).
+`check` inspects observed assignees without mutation; `verify` fails closed if
+ownership was lost or conflicts; `start` resumes sole or verified collaborating
+ownership without rewriting, or claims an unassigned open issue with
+`--authorize-external-write` followed by fresh readback; `invite` and `accept`
+record and verify attributed GitHub comment agreement for multi-assignee work;
+`handoff --to LOGIN` and `relinquish` update only the relevant assignees without
+removing unrelated assignees and verify readback. Non-GitHub forges report this
+mode as unsupported rather than simulating GitHub assignment locally.
 
 `litai project parent checkout URL[#REVISION] [--project PATH]
 [--repository-fetch-*-seconds N]` clones or updates a

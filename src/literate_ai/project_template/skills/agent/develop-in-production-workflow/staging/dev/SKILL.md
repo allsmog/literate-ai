@@ -14,8 +14,10 @@ workflow: `workflows/production/staging/dev/workflow.md`.
 ## Delta from staging
 
 0. At the beginning of this cycle, follow `survey-peer-work/SKILL.md`
-   (`--when start`). Prefer an already-green PR over starting a duplicate
-   branch.
+   (`--when start`). Prefer an already-green PR or an open GitHub issue assigned
+   to the current authenticated account over starting duplicate work. Before
+   editing source for a GitHub issue, claim or verify durable assignee ownership
+   with `litai project peer-work issue-work --action start --issue ISSUE [--authorize-external-write]`.
 1. Verify locally (unit tests, lint/format, the project's fast gate) before
    considering a piece done. That is the input staging expects.
 2. Keep iterating locally while you are the only one touching this work. Do not

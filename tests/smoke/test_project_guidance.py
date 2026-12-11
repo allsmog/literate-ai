@@ -117,6 +117,91 @@ class ProjectGuidanceTests(unittest.TestCase):
                 commands = {item["id"]: item["argv"] for item in result["argv"]}
                 self.assertEqual(commands["review-create"], expected)
 
+    def test_develop_and_land_project_github_issue_ownership_and_gitlab_skips(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.project(Path(directory), writers=[])
+            subprocess.run(
+                (
+                    "git",
+                    "-C",
+                    str(root),
+                    "remote",
+                    "add",
+                    "origin",
+                    "https://github.com/example/project.git",
+                ),
+                check=True,
+            )
+            develop = project_guidance(root, operation="develop")
+            dev_commands = {item["id"]: item["argv"] for item in develop["argv"]}
+            dev_requirements = {item["id"] for item in develop["requirements"]}
+            self.assertIn("issue-work-ownership", dev_requirements)
+            self.assertEqual(
+                dev_commands["issue-work-check"],
+                [
+                    "litai",
+                    "project",
+                    "peer-work",
+                    "issue-work",
+                    "--action",
+                    "check",
+                    "--issue",
+                    "ISSUE",
+                ],
+            )
+            self.assertEqual(
+                dev_commands["issue-work-start"],
+                [
+                    "litai",
+                    "project",
+                    "peer-work",
+                    "issue-work",
+                    "--action",
+                    "start",
+                    "--issue",
+                    "ISSUE",
+                    "--authorize-external-write",
+                ],
+            )
+            land = project_guidance(root, operation="land")
+            land_commands = {item["id"]: item["argv"] for item in land["argv"]}
+            land_requirements = {item["id"] for item in land["requirements"]}
+            self.assertIn("issue-work-recheck", land_requirements)
+            self.assertEqual(
+                land_commands["issue-work-verify"],
+                [
+                    "litai",
+                    "project",
+                    "peer-work",
+                    "issue-work",
+                    "--action",
+                    "verify",
+                    "--issue",
+                    "ISSUE",
+                ],
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.project(Path(directory), writers=[])
+            subprocess.run(
+                (
+                    "git",
+                    "-C",
+                    str(root),
+                    "remote",
+                    "add",
+                    "origin",
+                    "https://gitlab.com/example/project.git",
+                ),
+                check=True,
+            )
+            for operation in ("develop", "land"):
+                result = project_guidance(root, operation=operation)
+                skip_ids = {item["id"] for item in result["skips"]}
+                self.assertIn("issue-work-ownership-unsupported", skip_ids)
+
 
 if __name__ == "__main__":
     unittest.main()
