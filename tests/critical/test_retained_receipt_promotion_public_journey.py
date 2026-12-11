@@ -356,7 +356,11 @@ class RetainedReceiptPromotionPublicJourneyTests(unittest.TestCase):
                     SourceIntelligenceArtifactPublication.METADATA_ONLY
                 ),
             )
-            configuration_path = project / "literate.project.json"
+            configuration_path = (
+                project / "litai" / "literate.project.json"
+                if (project / "litai" / "literate.project.json").is_file()
+                else project / "literate.project.json"
+            )
             original_configuration = configuration_path.read_bytes()
             original_path = environment.get("PATH", "")
             try:

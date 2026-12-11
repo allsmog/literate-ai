@@ -264,6 +264,14 @@ def author_public_retained_project(
             20,
         ),
     )
+    loaded_project = load_project(project)
+    framework_root = loaded_project.framework_root
+    framework_prefix = (
+        ""
+        if framework_root == project
+        else f"{framework_root.relative_to(project).as_posix()}/"
+    )
+    release_policy_rel = f"{framework_prefix}literate.release.json"
     roots = {
         "original": "source",
         "tools": "toolchain",
@@ -271,13 +279,13 @@ def author_public_retained_project(
         "tests": "test-definition",
         "retained-docs": "docs-definition",
         "test-policy.json": "test-policy",
-        "literate.release.json": "release-policy",
+        release_policy_rel: "release-policy",
     }
     if package_zip:
         roots.update(
             {
                 path: "specification"
-                for path in load_project(project).definition.component_roots
+                for path in loaded_project.definition.component_roots
             }
         )
     limits = RetainedProjectLimits(100, 8 * 1024**2, 16 * 1024**2)
@@ -295,7 +303,7 @@ def author_public_retained_project(
         manifest.role_identity({"sdk", "toolchain"}),
         manifest.role_identity({"dependency"}),
         _identity(test_path.read_bytes()),
-        _identity((project / "literate.release.json").read_bytes()),
+        _identity((framework_root / "literate.release.json").read_bytes()),
         (("runner", "tools/runner", _identity(tool.read_bytes())),),
         actions,
         ("app.bin", "docs.txt"),
@@ -323,9 +331,10 @@ def author_public_retained_project(
     ):
         raise AssertionError("only the project-policy cycle was omitted")
     (project / "manifest.json").write_bytes(canonical_json_bytes(manifest.to_dict()))
-    configuration = json.loads((project / "literate.project.json").read_bytes())
+    manifest_path = framework_root / "literate.project.json"
+    configuration = json.loads(manifest_path.read_bytes())
     configuration["test_receipt_policy"] = policy.to_dict()
-    (project / "literate.project.json").write_bytes(canonical_json_bytes(configuration))
+    manifest_path.write_bytes(canonical_json_bytes(configuration))
     _invoke(invoke, ["project", "documentation-review", str(project), "--record"])
     for argv in (
         ["init", "-q", "--initial-branch=main"],
@@ -529,6 +538,12 @@ def forge_public_run_evidence(store, retained_receipt, promotion_reference, *, k
 
 def refresh_public_retained_manifest(project):
     """Re-author the fixture's exact declared inputs after an intentional edit."""
+    framework_root = load_project(project).framework_root
+    framework_prefix = (
+        ""
+        if framework_root == project
+        else f"{framework_root.relative_to(project).as_posix()}/"
+    )
     manifest = discover_retained_project_inputs(
         project,
         {
@@ -538,7 +553,7 @@ def refresh_public_retained_manifest(project):
             "tests": "test-definition",
             "retained-docs": "docs-definition",
             "test-policy.json": "test-policy",
-            "literate.release.json": "release-policy",
+            f"{framework_prefix}literate.release.json": "release-policy",
         },
         RetainedProjectLimits(100, 8 * 1024**2, 16 * 1024**2),
         executable_paths=("tools/runner",),
