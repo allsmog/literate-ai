@@ -98,6 +98,8 @@ litai project qualify apply
 litai project layout plan
 litai project layout apply
 litai project layout recover
+litai project layout finalize
+litai project layout renew
 litai project lifecycle rebind-standard
 litai project documentation-update
 litai project documentation-review
