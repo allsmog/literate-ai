@@ -280,6 +280,11 @@ class NativeSdkRepositoryBuilder:
                 stderr_limit_bytes=1024 * 1024,
                 error_prefix="builder.native_sdk",
             )
+            from literate_ai.adapters.retained_project_sdk_runtime import (
+                invalidate_retained_sdk_observations,
+            )
+
+            invalidate_retained_sdk_observations()
             require_workspace()
             diagnostics.append(
                 {

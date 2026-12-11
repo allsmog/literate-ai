@@ -13,6 +13,9 @@ from literate_ai.adapters.retained_project_inputs import _stream
 from literate_ai.adapters.retained_project_planning import (
     plan_retained_project_with_graph,
 )
+from literate_ai.adapters.standard_lifecycle_binding import (
+    scoped_installed_framework_distribution_observations,
+)
 from literate_ai.contracts.retained_project import RetainedProjectManifest
 from literate_ai.contracts.retained_project_lifecycle import RetainedProjectProfile
 from literate_ai.projects import ProjectError
@@ -174,6 +177,15 @@ def retained_project_from_args(
 
 
 def _retained_project_from_args(
+    project: Any, binding: Any, args: Any, *, consume_admission=None
+) -> dict[str, object]:
+    with scoped_installed_framework_distribution_observations():
+        return _retained_project_from_args_in_scope(
+            project, binding, args, consume_admission=consume_admission
+        )
+
+
+def _retained_project_from_args_in_scope(
     project: Any, binding: Any, args: Any, *, consume_admission=None
 ) -> dict[str, object]:
     from literate_ai.adapters.project_validation import ProjectValidationError

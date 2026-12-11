@@ -372,29 +372,34 @@ class NativeSdkSourceBuildService:
         if self._started:
             raise ValueError("SDK source build services are single-use")
         self._started = True
+        from literate_ai.adapters.retained_project_sdk_runtime import (
+            scoped_retained_sdk_observations,
+        )
+
         selected = self.selection
-        result = RepositorySourceResolver(
-            acquirer=GitRepositorySourceAcquirer(),
-            capturer=GitRepositorySourceCapturer(),
-            indexer=self,
-            planner=self.planner,
-            authorizer=self,
-            builder=self.builder,
-            cache=self.cache,
-        ).resolve(
-            selected.source_lock.dependency,
-            expected_lock=selected.source_lock,
-            effective_revision=selected.component_revision,
-            flavor_set=selected.target_identity,
-            toolchains=tuple(
-                tool.toolchain_identity for tool in self.builder.tools.values()
-            ),
-        )
-        self.snapshot.require_unchanged()
-        self._result = NativeSdkSourceBuild(
-            selected, result, self.builder.product(result.build_verification)
-        )
-        return self.completed_result()
+        with scoped_retained_sdk_observations():
+            result = RepositorySourceResolver(
+                acquirer=GitRepositorySourceAcquirer(),
+                capturer=GitRepositorySourceCapturer(),
+                indexer=self,
+                planner=self.planner,
+                authorizer=self,
+                builder=self.builder,
+                cache=self.cache,
+            ).resolve(
+                selected.source_lock.dependency,
+                expected_lock=selected.source_lock,
+                effective_revision=selected.component_revision,
+                flavor_set=selected.target_identity,
+                toolchains=tuple(
+                    tool.toolchain_identity for tool in self.builder.tools.values()
+                ),
+            )
+            self.snapshot.require_unchanged()
+            self._result = NativeSdkSourceBuild(
+                selected, result, self.builder.product(result.build_verification)
+            )
+            return self.completed_result()
 
     def completed_result(self) -> NativeSdkSourceBuild:
         """Read the completed build without reacquiring or executing source."""
