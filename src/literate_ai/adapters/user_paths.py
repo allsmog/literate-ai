@@ -84,6 +84,11 @@ class UserPaths:
     def channel_events(self) -> PurePath:
         return self.state_root / "events"
 
+    @property
+    def runtime_mutex_origins(self) -> PurePath:
+        """Host-only provenance of actual project mutex creation."""
+        return self.state_root / "runtime-mutex-origins"
+
     def project_test_config(self, project_id: str) -> PurePath:
         return (
             self.config_root / "projects" / _project_directory(project_id) / "test.json"

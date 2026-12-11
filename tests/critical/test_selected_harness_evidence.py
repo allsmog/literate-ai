@@ -1,0 +1,174 @@
+"""Genuine strict runs and actual generated-wrapper parity on complete source."""
+
+import json
+import os
+import shlex
+import sys
+import unittest
+from unittest.mock import patch
+
+from literate_ai.adapters import harness_inventory
+from literate_ai.adapters import selected_harness_evidence as evidence
+from literate_ai.adapters.harness_inventory import HarnessBaselineError
+from literate_ai.adapters.selected_harness_source import capture_selected_harness_source
+from tests.critical import test_complete_harness_source as fixtures
+
+
+@unittest.skipIf(
+    os.name == "nt", "Selected evidence requires native POSIX source observation"
+)
+class SelectedHarnessEvidenceTests(unittest.TestCase):
+    def fixture(self, implementation=".", *, empty_tests=False):
+        helper = fixtures.CompleteHarnessSourceTests("runTest")
+        self.addCleanup(helper.doCleanups)
+
+        def prepare(root):
+            (root / "tests").mkdir()
+            if not empty_tests:
+                (root / "tests/test_native.py").write_text(
+                    "import os, stat, unittest\nfrom pathlib import Path\n"
+                    "class NativeInputTests(unittest.TestCase):\n"
+                    " def test_exact_input_tree(self):\n"
+                    "  self.assertEqual(Path('_build/input.h').read_bytes(), "
+                    "b'ignored future build input\\n')\n"
+                    "  self.assertEqual(Path('alias.h').stat().st_ino, "
+                    "Path('_build/input.h').stat().st_ino)\n"
+                    "  self.assertEqual(os.readlink('link.h'), '_build/input.h')\n"
+                    "  self.assertEqual(stat.S_IMODE(Path('empty').stat().st_mode), "
+                    "0o711)\n"
+                    "  self.assertEqual(list(Path('skills').iterdir()), [])\n"
+                    "  self.assertFalse(Path('literate.project.json').exists())\n"
+                )
+            (root / "Makefile").write_text(
+                "build:\n\t@printf artifact > _build/artifact.bin\n"
+                f"test:\n\t@{shlex.quote(sys.executable)} "
+                "-m unittest discover -s tests -v\n"
+                "package:\n\t@mkdir -p dist\n"
+                "\t@cp _build/artifact.bin dist/package.bin\n"
+            )
+
+        return helper.fixture(implementation, prepare_source=prepare)
+
+    def capture(self, source, **overrides):
+        options = dict(
+            expected_source_identity=source.identity,
+            acknowledge=True,
+            timeout_seconds=60,
+        )
+        options.update(overrides)
+        return evidence.capture_selected_harness_evidence(source, **options)
+
+    def test_actual_direct_tests_and_generated_wrapper_pass_at_all_coordinates(self):
+        for implementation in (
+            ".",
+            "retained",
+            "nested/source",
+            "components/chosen/implementation",
+        ):
+            with self.subTest(implementation=implementation):
+                case, source, _ = self.fixture(implementation)
+                result = self.capture(source).to_dict()
+                self.assertEqual(result["state"], "captured-awaiting-metadata-renewal")
+                self.assertFalse(result["qualified"])
+                self.assertFalse(result["mutation_authorized"])
+                self.assertEqual(result["source_observation_identity"], source.identity)
+                self.assertEqual(result["direct_run"]["state"], "passed")
+                self.assertEqual(result["wrapper_parity"]["state"], "passed")
+                phases = result["direct_run"]["phases"]
+                self.assertEqual(len(phases), 3)
+                test = next(phase for phase in phases if phase["phase"] == "test")
+                self.assertEqual(test["test_collection"]["passed"], 1)
+                self.assertEqual(test["test_collection"]["total"], 1)
+                self.assertTrue(
+                    all(phase["parity"] for phase in result["wrapper_parity"]["phases"])
+                )
+                self.assertFalse(
+                    (source.implementation_root / "_build/artifact.bin").exists()
+                )
+                self.assertFalse((source.implementation_root / "dist").exists())
+                baseline = json.loads(
+                    (case.root / ".literate/legacy-harness-baseline.json").read_bytes()
+                )
+                self.assertEqual(baseline["state"], "pending")
+                self.assertFalse((case.root / "verification/current.json").exists())
+                source.require_current()
+
+    def test_acknowledgement_and_stale_scope_refuse_before_commands(self):
+        case, source, _ = self.fixture()
+        with patch.object(
+            evidence,
+            "execute_strict_harness_baseline",
+            side_effect=AssertionError("execution"),
+        ):
+            for overrides in (
+                {"acknowledge": False},
+                {"expected_source_identity": "sha256:" + "0" * 64},
+            ):
+                with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                    self.capture(source, **overrides)
+            (case.root / "_build/future-input").write_bytes(b"future source")
+            current = capture_selected_harness_source(
+                case.root, runtime_origin=source.runtime_origin
+            )
+            with self.assertRaisesRegex(ValueError, "stale"):
+                self.capture(current)
+        self.assertFalse((case.root / "_build/artifact.bin").exists())
+
+    def test_empty_real_test_suite_cannot_produce_passed_evidence(self):
+        case, source, _ = self.fixture("retained", empty_tests=True)
+        with self.assertRaises(HarnessBaselineError):
+            self.capture(source)
+        source.require_current()
+        self.assertEqual(
+            json.loads(
+                (case.root / ".literate/legacy-wrapper-parity.json").read_bytes()
+            )["state"],
+            "pending",
+        )
+
+    def test_source_edit_after_direct_run_prevents_parity_and_final_evidence(self):
+        _, source, _ = self.fixture("retained")
+        execute = evidence.execute_strict_harness_baseline
+
+        def edit(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            path = source.implementation_root / "main.py"
+            before = path.stat()
+            path.write_bytes(b"print('changed!')\n")
+            os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+            return result
+
+        with (
+            patch.object(evidence, "execute_strict_harness_baseline", side_effect=edit),
+            patch.object(
+                evidence,
+                "execute_harness_wrapper_parity",
+                side_effect=AssertionError("parity after changed source"),
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "changed"):
+                self.capture(source)
+        self.assertEqual(
+            (source.implementation_root / "main.py").read_bytes(),
+            b"print('changed!')\n",
+        )
+
+    def test_changed_disposable_input_refuses_before_any_harness_command(self):
+        _, source, _ = self.fixture("retained")
+        copy_source = evidence.copy_retained_source_tree
+
+        def edit(source_root, destination, scope, **kwargs):
+            copy_source(source_root, destination, scope, **kwargs)
+            (destination / "main.py").write_bytes(b"print('changed!')\n")
+
+        with (
+            patch.object(evidence, "copy_retained_source_tree", side_effect=edit),
+            patch.object(
+                harness_inventory,
+                "_run_harness_command",
+                side_effect=AssertionError("execution from changed input"),
+            ),
+        ):
+            with self.assertRaisesRegex(HarnessBaselineError, "recorded scope"):
+                self.capture(source)
+        source.require_current()

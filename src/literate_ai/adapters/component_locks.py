@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
+from literate_ai._cache_lock import CacheLockError
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
     path_is_link_or_reparse,
@@ -25,6 +25,8 @@ from literate_ai.contracts.identity import (
     canonical_identity,
     canonical_json_bytes,
 )
+
+from .runtime_mutex_origins import component_runtime_cache_lock
 
 LOCK_FILENAME = "component.lock.json"
 _WRITE_LOCK_FILENAME = ".component.lock.write.lock"
@@ -128,7 +130,7 @@ class ComponentLockStore:
         """Serialize every lock/audit operation for this Component root."""
 
         try:
-            with exclusive_cache_lock(self.operation_lock_path):
+            with component_runtime_cache_lock(self.root, self.operation_lock_path):
                 self._require_root_current()
                 yield
                 self._require_root_current()
@@ -158,7 +160,7 @@ class ComponentLockStore:
         expected = _lock_bytes(expected_current)
         replacement = snapshot.content
         try:
-            with exclusive_cache_lock(self.write_lock_path):
+            with component_runtime_cache_lock(self.root, self.write_lock_path):
                 self._require_root_current()
                 if self._read_bytes(required=False) != expected:
                     return False
@@ -388,7 +390,7 @@ class ComponentLockStore:
                 "Component lock exceeds the persisted byte limit",
             )
         try:
-            with exclusive_cache_lock(self.write_lock_path):
+            with component_runtime_cache_lock(self.root, self.write_lock_path):
                 self._require_root_current()
                 current = self._read_bytes(required=False)
                 if current == content:

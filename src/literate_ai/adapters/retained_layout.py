@@ -208,6 +208,19 @@ class ResolvedRetainedLayout:
     wrapper_root: Path
     implementation_directory: str
     implementation_root: Path
+    framework_owned_paths: frozenset[str] = frozenset()
+    layout_identity: str | None = None
+
+    def is_framework_owned_file(self, project_relative_path: str) -> bool:
+        """Match an exact declared file, never its ancestors or descendants.
+
+        This is structural partition membership, not execution qualification or
+        proof that an arbitrary caller's declaration was an authorized transition.
+        """
+
+        if not isinstance(project_relative_path, str):
+            raise TypeError("partition membership requires a project-relative string")
+        return project_relative_path in self.framework_owned_paths
 
 
 def _declaration_directory_ancestry(directory: Path) -> tuple:
@@ -415,11 +428,6 @@ def resolve_structural_layout(
             owned_paths = set(declaration.framework_owned_paths)
             if not {item.path for item in baseline.files}.issubset(owned_paths):
                 raise ValueError("root ownership omits initialized framework files")
-            metadata_root = root / ".literate"
-            for metadata in metadata_root.rglob("*"):
-                if metadata.is_file() or path_is_link_or_reparse(metadata):
-                    if metadata.relative_to(root).as_posix() not in owned_paths:
-                        raise ValueError("root ownership omits current metadata")
             for relative in declaration.framework_owned_paths:
                 owned = root.joinpath(*relative.split("/"))
                 require_safe_directory(owned.parent)
@@ -444,4 +452,6 @@ def resolve_structural_layout(
         wrapper_root=wrapper_root,
         implementation_directory=declaration.implementation_directory,
         implementation_root=implementation_root,
+        framework_owned_paths=frozenset(declaration.framework_owned_paths),
+        layout_identity=declaration.identity,
     )

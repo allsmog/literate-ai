@@ -425,12 +425,16 @@ def _inverse_skill_catalog(project: Any) -> tuple[dict[str, object], ...]:
 def _catalog_file_identities(
     project: Any, catalog: str
 ) -> tuple[dict[str, object], ...]:
+    from literate_ai.adapters.retained_catalog import selected_catalog_namespace
+
+    namespace = selected_catalog_namespace(project.root)
     closure = PinnedInputClosure.for_project(project)
     report: list[dict[str, object]] = []
     authorities: dict[tuple[Path, Path], str] = {}
     try:
         for root in project.roots(catalog):
-            for configured in sorted(root.rglob("*")):
+            candidates = root.rglob("*") if namespace is None else namespace.walk(root)
+            for configured in sorted(candidates):
                 if configured.is_symlink():
                     raise ProjectError(
                         f"project.{catalog}_invalid",
@@ -483,6 +487,8 @@ def _catalog_file_identities(
                     }
                 )
         closure.require_unchanged()
+        if namespace is not None:
+            namespace.require_current()
     except (ProjectError, PinnedInputClosureError) as exc:
         _error(exc, f"project.{catalog}_invalid", f"project {catalog} is invalid")
     return tuple(report)
@@ -723,27 +729,28 @@ def _doc_identity_advisories(project) -> list[dict[str, str]]:
     init-template placeholders with its own identity.
     """
     advisories: list[dict[str, str]] = []
-    for root in project.roots("documentation"):
-        for path in sorted(root.rglob("*.md")):
-            if path.is_symlink() or not path.is_file():
-                continue
-            try:
-                text = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
-            if _DOC_IDENTITY_MARKER in text:
-                relative = path.relative_to(project.root).as_posix()
-                advisories.append(
-                    {
-                        "code": "project.doc_identity_placeholder",
-                        "path": relative,
-                        "message": (
-                            f"{relative} still contains the DOC-IDENTITY template "
-                            "placeholder; replace it with this project's own "
-                            "description before release"
-                        ),
-                    }
-                )
+    for path in documentation_files(project):
+        if path.suffix != ".md":
+            continue
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if _DOC_IDENTITY_MARKER in text:
+            relative = path.relative_to(project.root).as_posix()
+            advisories.append(
+                {
+                    "code": "project.doc_identity_placeholder",
+                    "path": relative,
+                    "message": (
+                        f"{relative} still contains the DOC-IDENTITY template "
+                        "placeholder; replace it with this project's own "
+                        "description before release"
+                    ),
+                }
+            )
     return advisories
 
 

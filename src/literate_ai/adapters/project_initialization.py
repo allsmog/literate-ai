@@ -12,15 +12,18 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
-from dataclasses import replace
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from importlib import metadata
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 from urllib.parse import unquote, urlsplit
 from urllib.request import url2pathname
+
+if TYPE_CHECKING:
+    from .retained_layout_recovery import RetainedLayoutMetadataIntent
 
 from literate_ai.adapters.component_lock_application import update_component_lock
 from literate_ai.adapters.component_lock_planning import ComponentLockPlanningError
@@ -75,6 +78,7 @@ from literate_ai.adapters.repository_lineage import (
 )
 from literate_ai.adapters.retained_layout import (
     LEGACY_WRAPPER_COMPONENT,
+    RETAINED_LAYOUT_PATH,
     RetainedLayoutError,
     RetainedLayoutSelection,
     original_source_occupies_coordinate,
@@ -133,6 +137,7 @@ from literate_ai.contracts import (
     canonical_json_bytes,
     load_current_standard_lifecycle_policy,
 )
+from literate_ai.contracts.retained_project import RetainedProjectLimits
 from literate_ai.projects import (
     PROJECT_FILENAME,
     ProjectConfigurationStore,
@@ -187,6 +192,7 @@ def _initialization_prerequisites() -> dict[str, object]:
 DEFAULT_AUTHORITY_REVIEW_DOCUMENT = "docs/architecture/design-traceability.md"
 INITIALIZATION_ORIGIN_FILE = ".literate/initialization-origin.json"
 INITIALIZATION_BASELINE_FILE = ".literate/initialization-baseline.json"
+INITIALIZATION_EMPTY_ROOTS = ("components", "samples", "mcps", "verification")
 _MAXIMUM_INITIALIZED_FILE_BYTES = 16 * 1024 * 1024
 _PRESERVED_INITIALIZATION_ENTRIES = frozenset({".git", "README.md"})
 
@@ -495,6 +501,14 @@ def detect_repo_flavors(
 
 
 CONVERT_PLAN_SCHEMA = "literate-ai/convert-readiness@1"
+# Selected layout planning must bound the complete original namespace, rather
+# than pruning ignored inputs. These ceilings match retained-source transport;
+# they grant neither transport nor execution admission.
+_RETAINED_LAYOUT_PLAN_LIMITS = RetainedProjectLimits(
+    max_entries=100_000,
+    max_file_bytes=2 * 1024 * 1024 * 1024,
+    max_total_bytes=2 * 1024 * 1024 * 1024,
+)
 
 
 def _git_probe(root: Path, *arguments: str) -> str | None:
@@ -703,8 +717,10 @@ def plan_convert(
         implementation_directory is not None or wrapper_component is not None
     )
     placement: dict[str, object] | None = None
+    original_namespace = None
     if selected_placement:
-        from .harness_inventory import HARNESS_WRAPPER_FILENAME
+        from .harness_inventory import HARNESS_WRAPPER_FILENAME, legacy_shim_authority
+        from .lifecycle_lock import project_lifecycle_lock_path
 
         selected_wrapper = (
             LEGACY_WRAPPER_COMPONENT if wrapper_component is None else wrapper_component
@@ -726,16 +742,54 @@ def plan_convert(
         # A selected layout must reserve the framework's actual output files
         # before source custody changes.  A shared parent directory is fine;
         # an original file at an owned coordinate is not.
+        runtime_primary = (
+            project_lifecycle_lock_path(root)
+            .relative_to(root.resolve(strict=True))
+            .as_posix()
+        )
         reserved = {
+            runtime_primary,
+            runtime_primary + ".owner.json",
             selected.wrapper_component,
             PROJECT_FILENAME,
-            ".literate",
+            INITIALIZATION_ORIGIN_FILE,
+            INITIALIZATION_BASELINE_FILE,
+            RETAINED_LAYOUT_PATH,
+            ".literate/imports.json",
+            ".literate/harness-inventory.json",
+            ".literate/legacy-harness-baseline.json",
+            ".literate/legacy-wrapper-parity.json",
+            ".literate/legacy-lift-shift.json",
+            ".literate/initial-retained-source.json",
             HARNESS_WRAPPER_FILENAME,
             REPOSITORY_PARENT_FILE,
             REPOSITORY_LINEAGE_FILE,
+            "docs/decisions/0001-legacy-project-lift-and-shift.md",
+            "docs/decisions/0002-native-literate-ai-rewrite.md",
+            "docs/roadmap/native-rewrite-program.md",
+            # This renderer owns the shim's actual output coordinates. Its
+            # filenames do not depend on which baseline phases later qualify.
+            *legacy_shim_authority(
+                {"commands": {}},
+                {"phases": []},
+                wrapper_component=selected.wrapper_component,
+            ),
             *(_TEMPLATE_FILES),
             *(_STARTER_DOCS),
         }
+        if os.name != "nt":
+            from .retained_layout_inventory import observe_original_retained_namespace
+
+            try:
+                original_namespace = observe_original_retained_namespace(
+                    root, _RETAINED_LAYOUT_PLAN_LIMITS
+                )
+            except (OSError, ValueError) as exc:
+                raise ProjectInitializationError(
+                    "project.convert_original_namespace_rejected",
+                    "selected layout planning could not capture the complete "
+                    "original namespace within its declared bounds",
+                ) from exc
         placement = {
             "wrapper_component": selected.wrapper_component,
             "implementation_directory": selected.implementation_directory,
@@ -824,6 +878,45 @@ def plan_convert(
     }
     if placement is not None:
         plan["retained_placement"] = placement
+        if original_namespace is None:
+            plan["retained_original_namespace"] = {
+                "state": "unsupported-platform",
+                "limits": _RETAINED_LAYOUT_PLAN_LIMITS.to_dict(),
+            }
+        else:
+            # Bind one coherent original tree across all the harness/Git
+            # inspections above. No framework metadata or lock was created.
+            try:
+                current_original = observe_original_retained_namespace(
+                    root, _RETAINED_LAYOUT_PLAN_LIMITS
+                )
+            except (OSError, ValueError) as exc:
+                raise ProjectInitializationError(
+                    "project.convert_original_namespace_rejected",
+                    "selected layout planning could not revalidate the "
+                    "complete original namespace",
+                ) from exc
+            if (
+                current_original.namespace.identity
+                != original_namespace.namespace.identity
+            ):
+                raise ProjectInitializationError(
+                    "project.convert_original_namespace_changed",
+                    "original inputs changed during selected layout planning",
+                )
+            namespace = original_namespace.namespace
+            plan["retained_original_namespace"] = {
+                "state": "observed",
+                "observation_identity": namespace.identity,
+                "content_identity": namespace.content_identity,
+                "limits": namespace.limits.to_dict(),
+                "directory_geometry": [
+                    {"path": name, "mode": mode}
+                    for name, mode in original_namespace.directory_geometry
+                ],
+                "files": len(namespace.members),
+                "directories": len(namespace.directories),
+            }
     return plan
 
 
@@ -2420,6 +2513,57 @@ def render_starter_document(destination: str, *, converted: bool) -> str:
     return content
 
 
+def render_initialization_template_files(
+    active_flavors: frozenset[str], *, starter: bool = False
+) -> tuple[RetainedLayoutMetadataIntent, ...]:
+    """Render packaged files without opening or changing a project tree.
+
+    These passive bytes are only the packaged portion of initialization. Dynamic
+    project, lineage, wrapper and qualification records retain their own owners.
+    The metadata transaction separately checks bounds, collisions and custody.
+    """
+
+    from .retained_layout_recovery import RetainedLayoutMetadataIntent
+
+    selected = _STARTER_TEMPLATE_FILES if starter else _TEMPLATE_FILES
+    return tuple(
+        RetainedLayoutMetadataIntent(
+            destination, _template_text(resource).encode("utf-8")
+        )
+        for destination, resource in selected.items()
+        if starter or _include_template_file(destination, active_flavors)
+    )
+
+
+def render_initialization_document_files(
+    *, converted: bool
+) -> tuple[RetainedLayoutMetadataIntent, ...]:
+    """Render owned starter documents, without granting adoption authority."""
+
+    from .retained_layout_recovery import RetainedLayoutMetadataIntent
+
+    return tuple(
+        RetainedLayoutMetadataIntent(
+            destination,
+            render_starter_document(destination, converted=converted).encode("utf-8"),
+        )
+        for destination in _STARTER_DOCS
+    )
+
+
+def initialization_flavor_directories(selectors: tuple[str, ...]) -> frozenset[str]:
+    """Resolve the same selected packaged directories for rendering and init."""
+
+    return frozenset(
+        _FLAVOR_DIRECTORY_BY_CANONICAL[
+            FLAVOR_SELECTOR_CANONICAL_NAMES.get(
+                selector.removeprefix("+"), selector.removeprefix("+")
+            )
+        ]
+        for selector in selectors
+    )
+
+
 class ProjectInitializationError(ValueError):
     """Stable canonical-project initialization or review-recording failure."""
 
@@ -2673,15 +2817,26 @@ def _initialization_baseline(
     origin: ProjectInitializationOrigin,
     created: list[str],
 ) -> ProjectInitializationBaseline:
+    def content_files():
+        for relative in sorted(set(created)):
+            path = root.joinpath(*Path(relative).parts)
+            if path.is_symlink() or not path.is_file():
+                raise ProjectInitializationError(
+                    "project.init_baseline_file_invalid",
+                    f"initialized framework-owned file is not regular: {relative}",
+                )
+            yield relative, path.read_bytes()
+
+    return initialization_baseline_for_files(origin, content_files())
+
+
+def initialization_baseline_for_files(
+    origin: ProjectInitializationOrigin, content_files: Iterable[tuple[str, bytes]]
+) -> ProjectInitializationBaseline:
+    """Hash authored initialization bytes without claiming current qualification."""
+
     records: list[ProjectInitializationBaselineFile] = []
-    for relative in sorted(set(created)):
-        path = root.joinpath(*Path(relative).parts)
-        if path.is_symlink() or not path.is_file():
-            raise ProjectInitializationError(
-                "project.init_baseline_file_invalid",
-                f"initialized framework-owned file is not regular: {relative}",
-            )
-        content = path.read_bytes()
+    for relative, content in content_files:
         if len(content) > _MAXIMUM_INITIALIZED_FILE_BYTES:
             raise ProjectInitializationError(
                 "project.init_baseline_file_oversized",
@@ -2699,7 +2854,7 @@ def _initialization_baseline(
     return ProjectInitializationBaseline(
         origin_identity=origin.identity,
         template_protocol=PROJECT_TEMPLATE_PROTOCOL,
-        files=tuple(records),
+        files=tuple(sorted(records, key=lambda item: item.path)),
     )
 
 
@@ -2736,6 +2891,19 @@ def _atomic_replace(path: Path, content: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
+@dataclass(frozen=True, slots=True)
+class PreparedProjectAuthoring:
+    """Resolved authoring inputs; no project writes, review or execution admission."""
+
+    definition: ProjectDefinition
+    origin: ProjectInitializationOrigin
+    selection: RepositoryParentSelection
+    lineage: RepositoryLineage
+    catalogs: InheritedCatalogPlan
+    standard_binding: StandardInitializationBinding | None
+    prerequisites: dict[str, object]
+
+
 class FilesystemProjectInitializationAdapter:
     """Create canonical projects without depending on CLI-private argument state."""
 
@@ -2761,6 +2929,107 @@ class FilesystemProjectInitializationAdapter:
         self._initialization_origin_provider = initialization_origin_provider
         self._repository_lineage_resolver = repository_lineage_resolver
         self._repository_catalog_planner = repository_catalog_planner
+
+    def prepare_authoring(
+        self,
+        resolved_target: Path,
+        *,
+        project_id: str | None,
+        profile: str,
+        source_intelligence_provider: str,
+        parent_selection: RepositoryParentSelection | None,
+        flavor_selectors: tuple[str, ...],
+        resolved_project_type: str,
+        repository_policy: RepositoryPolicy,
+    ) -> PreparedProjectAuthoring:
+        """Resolve the same initialization owners without writing target files."""
+        origin = self._initialization_origin_provider()
+        if not isinstance(origin, ProjectInitializationOrigin):
+            raise ProjectInitializationError(
+                "project.init_origin_invalid",
+                "initialization origin provider returned an invalid contract",
+            )
+        selection = parent_selection or _default_repository_parent(origin)
+        if not isinstance(selection, RepositoryParentSelection):
+            raise ProjectInitializationError(
+                "repository_lineage.selection_invalid",
+                "project initialization requires typed repository-parent authority",
+            )
+        try:
+            repository_lineage = self._repository_lineage_resolver(selection)
+        except (
+            GitRepositoryLineageError,
+            RepositoryLineageResolutionError,
+            ValueError,
+        ) as exc:
+            raise ProjectInitializationError(
+                str(getattr(exc, "code", "repository_lineage.resolve_failed")),
+                str(
+                    getattr(exc, "message", "repository lineage could not be resolved")
+                ),
+            ) from exc
+        if (
+            not isinstance(repository_lineage, RepositoryLineage)
+            or repository_lineage.selection != selection
+        ):
+            raise ProjectInitializationError(
+                "repository_lineage.resolution_invalid",
+                "repository-lineage resolver returned inconsistent evidence",
+            )
+        inherited_catalogs = InheritedCatalogPlan(repository_lineage, ())
+        if parent_selection is not None and repository_lineage.nodes:
+            try:
+                inherited_catalogs = self._repository_catalog_planner(
+                    repository_lineage
+                )
+            except RepositoryCatalogError as exc:
+                raise ProjectInitializationError(exc.code, exc.message) from exc
+            if (
+                not isinstance(inherited_catalogs, InheritedCatalogPlan)
+                or inherited_catalogs.lineage != repository_lineage
+            ):
+                raise ProjectInitializationError(
+                    "repository_catalog.plan_invalid",
+                    "repository catalog planner returned inconsistent evidence",
+                )
+        source_intelligence = _source_intelligence_policy(source_intelligence_provider)
+        prerequisites = _initialization_prerequisites()
+        try:
+            standard_binding = self._standard_binding_provider()
+        except StandardLifecycleBindingError as exc:
+            raise ProjectInitializationError(exc.code, exc.message) from exc
+        lifecycle_driver = None if standard_binding is None else standard_binding[0]
+        receipt_policy = None if standard_binding is None else standard_binding[1]
+        definition = ProjectDefinition(
+            project_id=_project_id(resolved_target, project_id),
+            version="1.0.0",
+            profile=profile,
+            agent_skill="SKILL.md",
+            component_roots=("components", "samples"),
+            flavor_roots=("flavors",),
+            skill_roots=("skills",),
+            workflow_roots=("workflows",),
+            routing_roots=("routing",),
+            mcp_roots=("mcps",),
+            documentation_roots=("docs",),
+            source_intelligence=source_intelligence,
+            test_receipt="verification/current.json",
+            test_receipt_policy=receipt_policy,
+            lifecycle_driver=lifecycle_driver,
+            default_flavor_selectors=flavor_selectors,
+            source_cache=_default_source_cache(),
+            project_type=resolved_project_type,
+            repository_policy=repository_policy,
+        )
+        return PreparedProjectAuthoring(
+            definition,
+            origin,
+            selection,
+            repository_lineage,
+            inherited_catalogs,
+            standard_binding,
+            prerequisites,
+        )
 
     def initialize(
         self,
@@ -2961,98 +3230,31 @@ class FilesystemProjectInitializationAdapter:
             ).is_file()
         elif resolved_target.exists():
             _require_initializable_target(resolved_target)
-        origin = self._initialization_origin_provider()
-        if not isinstance(origin, ProjectInitializationOrigin):
-            raise ProjectInitializationError(
-                "project.init_origin_invalid",
-                "initialization origin provider returned an invalid contract",
-            )
-        selection = parent_selection or _default_repository_parent(origin)
-        if not isinstance(selection, RepositoryParentSelection):
-            raise ProjectInitializationError(
-                "repository_lineage.selection_invalid",
-                "project initialization requires typed repository-parent authority",
-            )
-        try:
-            repository_lineage = self._repository_lineage_resolver(selection)
-        except (
-            GitRepositoryLineageError,
-            RepositoryLineageResolutionError,
-            ValueError,
-        ) as exc:
-            raise ProjectInitializationError(
-                str(getattr(exc, "code", "repository_lineage.resolve_failed")),
-                str(
-                    getattr(exc, "message", "repository lineage could not be resolved")
-                ),
-            ) from exc
-        if (
-            not isinstance(repository_lineage, RepositoryLineage)
-            or repository_lineage.selection != selection
-        ):
-            raise ProjectInitializationError(
-                "repository_lineage.resolution_invalid",
-                "repository-lineage resolver returned inconsistent evidence",
-            )
-        inherited_catalogs = InheritedCatalogPlan(repository_lineage, ())
-        if parent_selection is not None and repository_lineage.nodes:
-            try:
-                inherited_catalogs = self._repository_catalog_planner(
-                    repository_lineage
-                )
-            except RepositoryCatalogError as exc:
-                raise ProjectInitializationError(exc.code, exc.message) from exc
-            if (
-                not isinstance(inherited_catalogs, InheritedCatalogPlan)
-                or inherited_catalogs.lineage != repository_lineage
-            ):
-                raise ProjectInitializationError(
-                    "repository_catalog.plan_invalid",
-                    "repository catalog planner returned inconsistent evidence",
-                )
-        source_intelligence = _source_intelligence_policy(source_intelligence_provider)
+        authoring = self.prepare_authoring(
+            resolved_target,
+            project_id=project_id,
+            profile=profile,
+            source_intelligence_provider=source_intelligence_provider,
+            parent_selection=parent_selection,
+            flavor_selectors=flavor_selectors,
+            resolved_project_type=resolved_project_type,
+            repository_policy=repository_policy,
+        )
+        definition = authoring.definition
+        origin = authoring.origin
+        selection = authoring.selection
+        repository_lineage = authoring.lineage
+        inherited_catalogs = authoring.catalogs
+        standard_binding = authoring.standard_binding
+        prerequisites = authoring.prerequisites
         del bootstrap_tools
         tool_bootstrap: dict[str, object] = {
             "state": "disabled",
             "reason": "no-source-intelligence-provider",
         }
-        prerequisites = _initialization_prerequisites()
-        try:
-            standard_binding = self._standard_binding_provider()
-        except StandardLifecycleBindingError as exc:
-            raise ProjectInitializationError(exc.code, exc.message) from exc
-        lifecycle_driver = None if standard_binding is None else standard_binding[0]
-        receipt_policy = None if standard_binding is None else standard_binding[1]
-        definition = ProjectDefinition(
-            project_id=_project_id(resolved_target, project_id),
-            version="1.0.0",
-            profile=profile,
-            agent_skill="SKILL.md",
-            component_roots=("components", "samples"),
-            flavor_roots=("flavors",),
-            skill_roots=("skills",),
-            workflow_roots=("workflows",),
-            routing_roots=("routing",),
-            mcp_roots=("mcps",),
-            documentation_roots=("docs",),
-            source_intelligence=source_intelligence,
-            test_receipt="verification/current.json",
-            test_receipt_policy=receipt_policy,
-            lifecycle_driver=lifecycle_driver,
-            default_flavor_selectors=flavor_selectors,
-            source_cache=_default_source_cache(),
-            project_type=resolved_project_type,
-            repository_policy=repository_policy,
-        )
-        active_flavors = frozenset(
-            _FLAVOR_DIRECTORY_BY_CANONICAL[
-                FLAVOR_SELECTOR_CANONICAL_NAMES.get(
-                    selector.removeprefix("+"), selector.removeprefix("+")
-                )
-            ]
-            for selector in flavor_selectors
-        )
+        active_flavors = initialization_flavor_directories(flavor_selectors)
         _validate_template_skill_catalog(active_flavors)
+        template_files = render_initialization_template_files(active_flavors)
         from literate_ai.application.roadmap_dependencies import RoadmapDependencyError
 
         from .roadmap_dependencies import require_project_roadmap_acyclic
@@ -3060,11 +3262,7 @@ class FilesystemProjectInitializationAdapter:
         try:
             require_project_roadmap_acyclic(
                 resolved_target,
-                {
-                    destination: _template_text(resource).encode("utf-8")
-                    for destination, resource in _TEMPLATE_FILES.items()
-                    if _include_template_file(destination, active_flavors)
-                },
+                {item.path: item.content for item in template_files},
             )
         except RoadmapDependencyError as exc:
             raise ProjectInitializationError(exc.code, exc.message) from exc
@@ -3165,8 +3363,7 @@ class FilesystemProjectInitializationAdapter:
         # can also be empty when the initialized example lives under samples/.
         # docs/, flavors/, skills/, workflows/, and routing/ receive content.
         # See #207 and SUBMODULE-ORCH-001's clean-clone acceptance.
-        _GITKEEP_CANDIDATES = ("components", "samples", "mcps", "verification")
-        for relative in _GITKEEP_CANDIDATES:
+        for relative in INITIALIZATION_EMPTY_ROOTS:
             path = resolved_target.joinpath(*Path(relative).parts)
             if path.is_dir() and not any(path.iterdir()):
                 (path / ".gitkeep").write_text("", encoding="utf-8")
@@ -3357,13 +3554,11 @@ class FilesystemProjectInitializationAdapter:
                 )
             )
             created.extend(shim_authority_paths)
-        for destination, resource in _TEMPLATE_FILES.items():
-            if not _include_template_file(destination, active_flavors):
-                continue
-            path = resolved_target.joinpath(*Path(destination).parts)
+        for item in template_files:
+            path = resolved_target.joinpath(*Path(item.path).parts)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(_template_text(resource), encoding="utf-8", newline="\n")
-            created.append(destination)
+            path.write_bytes(item.content)
+            created.append(item.path)
         if (
             convert
             and quarantine is not None
@@ -3500,13 +3695,13 @@ class FilesystemProjectInitializationAdapter:
             not effective_empty and resolved_project_type in PROJECT_TYPES_WITH_STARTER
         )
         if include_starter and not inherited_starter:
-            for destination, resource in _STARTER_TEMPLATE_FILES.items():
-                path = resolved_target.joinpath(*Path(destination).parts)
+            for item in render_initialization_template_files(
+                active_flavors, starter=True
+            ):
+                path = resolved_target.joinpath(*Path(item.path).parts)
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(
-                    _template_text(resource), encoding="utf-8", newline="\n"
-                )
-                created.append(destination)
+                path.write_bytes(item.content)
+                created.append(item.path)
         if repository_lineage.nodes:
             try:
                 created.extend(
@@ -3650,18 +3845,13 @@ class FilesystemProjectInitializationAdapter:
             created.append(_write_starter_acceptance_oracle(resolved_target))
         else:
             initial_lock = None
-        for destination in _STARTER_DOCS:
-            path = resolved_target.joinpath(*Path(destination).parts)
+        for item in render_initialization_document_files(
+            converted=harness_lift_shift_document is not None
+        ):
+            path = resolved_target.joinpath(*Path(item.path).parts)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(
-                render_starter_document(
-                    destination,
-                    converted=harness_lift_shift_document is not None,
-                ),
-                encoding="utf-8",
-                newline="\n",
-            )
-            created.append(destination)
+            path.write_bytes(item.content)
+            created.append(item.path)
         try:
             initialized_project = self._validation.validate(
                 resolved_target,
@@ -4126,4 +4316,6 @@ __all__ = [
     "host_platform_selector",
     "initialize_project",
     "record_project_authority_review",
+    "render_initialization_template_files",
+    "render_initialization_document_files",
 ]

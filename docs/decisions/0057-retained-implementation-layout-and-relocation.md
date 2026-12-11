@@ -20,6 +20,21 @@ Component name. All three remain required for 1.4.
 
 ## Decision
 
+### Content guards
+
+The directing user's 2026-11-09 clarification requires hashes rather than
+timestamps for change detection. Source, link targets and metadata are checked
+against their content hashes, including at closing boundaries. Filesystem mtime
+and ctime are not freshness, ownership or recovery guards. A timestamp-only
+change, or a write subsequently restored to the same bytes, does not invalidate
+an otherwise identical observation. Native inode identity, type, mode, ownership,
+link topology and exact directory membership remain separate custody checks.
+Directory size is not a content guard; directory contents are checked by their
+explicit bounded membership.
+Legacy internal physical-tuple time positions are reserved zeros; previously
+recorded time-dependent private checkpoints require fresh plans and are never
+silently upgraded into live authority.
+
 ### One current layout authority
 
 Introduce an opt-in versioned retained-layout declaration that names the wrapper
@@ -46,6 +61,23 @@ still apply. Receipt creation and lifecycle/package admission require the full
 renewed current authority. Do not expose a general caller-controlled switch that
 treats an unqualified layout as qualified, or accept a historical lock as current.
 
+Catalog discovery uses structurally current layout intent before qualification.
+For root placement it admits only exact declared framework files and their
+directory ancestry. For directory placement it prunes the actual implementation
+coordinate before traversing its descendants. Original Component, Flavor, skill,
+workflow, routing, MCP and documentation-shaped inputs, including future source
+files, remain retained source. Documentation advisories and MCP hygiene use the
+same boundary. A directory name or historical baseline file list alone cannot
+assign authority. Hash-bound current declaration, lift, wrapper and project
+inputs close each read-only discovery; missing declared evidence refuses rather
+than restoring legacy discovery. The authority graph binds the declared layout
+coordinates, while discovered authority nodes bind their own paths and content.
+Generated metadata ownership must not feed a graph-containing artifact's hash
+back into that same graph. Full declaration bytes still bind discovery freshness
+and source evidence. Catalog admission grants no source-exclusion, execution,
+recovery or qualified-admission authority, and existing independent-project boundaries remain
+protected by the placement owner.
+
 Existing projects without the new declaration keep their exact legacy behavior
 and evidence identities. A legacy lift-and-shift record remains readable through
 the same resolver. Selecting a new layout requires a supported transition; merely
@@ -68,6 +100,35 @@ must not become an allowlist that hides future source. Neither all ignored files
 all Component directories nor the entire root may be excluded by convention.
 An ancestor directory shared by the two partitions is not itself exclusive
 ownership. Nested independent projects keep their own declared authority.
+
+### Host runtime provenance
+
+Canonical mutex files are host state, separate from authored metadata. For a root
+layout with the complete selected source contract, actual lifecycle and Component
+operation/lock/audit owners record native creation under their held OS locks.
+Initial placement may persist its actual live new-primary handoff after the
+authored files are published. A supported fresh host may establish provenance
+when it creates a previously absent primary. Existing unproven files are never
+registered from their name, NUL content, PID or timestamps; an existing empty
+file must remain unchanged even when it appears during native acquisition.
+
+The central user-state root holds bounded, immutable private records outside
+source. Each record binds its own birth node, the actual root and mutex nodes,
+and current bytes. Ordinary callbacks synchronize mutex bindings and records
+before their application effects. Initial metadata effects already have the
+native publication journal; its host provenance transfers under the still-live
+creation owner. Records are revalidated at source-capture boundaries.
+Source observations bind the provenance hashes;
+they confer no lease, mutation or recovery authority. Only an actual current
+owner supplies a transient diagnostic observation. Foreign or abandoned hints,
+partial records, unknown entries and replaced nodes remain intact and refuse
+automatic reuse. Explicit recovery and retirement need their own supported
+owners; recording provenance does not implement those transitions.
+
+Do not copy canonical mutex files into portable initial metadata or hide derived
+lock/audit outputs by filename. Those outputs need their actual finite authoring
+and qualification owners. Projects without this selected root contract retain
+their existing mutex/source behavior.
 
 ### Reviewed relocation transaction
 

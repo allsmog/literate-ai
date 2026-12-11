@@ -88,12 +88,33 @@ def _open_lock_with_retry(lock_path: Path, flags: int) -> int:
             time.sleep(_LOCK_RETRY_SECONDS)
 
 
+def _open_lock_with_creation(
+    lock_path: Path, flags: int, *, require_new: bool = False
+) -> tuple[int, bool]:
+    """Report creation only after atomic O_EXCL success, never a prior stat."""
+    for _attempt in range(16):
+        try:
+            return _open_lock_with_retry(lock_path, flags | os.O_EXCL), True
+        except FileExistsError:
+            if require_new:
+                raise
+            try:
+                return _open_lock_with_retry(lock_path, flags & ~os.O_CREAT), False
+            except FileNotFoundError:
+                # The observed file disappeared; start another atomic attempt.
+                continue
+    raise OSError(errno.EAGAIN, "cache lock changed repeatedly during opening")
+
+
 @contextmanager
 def exclusive_cache_lock(
     path: Path,
     *,
     timeout_seconds: float = _LOCK_TIMEOUT_SECONDS,
     on_locked: Callable[[int], None] | None = None,
+    _on_locked_creation: Callable[[int, bool], None] | None = None,
+    _require_new: bool = False,
+    _preserve_existing_empty: bool = False,
 ) -> Iterator[None]:
     """Hold one same-host advisory lock until the publication decision is complete.
 
@@ -103,8 +124,20 @@ def exclusive_cache_lock(
     lock is held (passed the open descriptor) and before the safety re-check
     and ``yield`` -- callers use it to publish owner diagnostics or to signal a
     deterministic test synchronization point while still holding the lock.
+
+    The private creation callback observes actual O_EXCL creation under the live
+    lock; an existing file is never reported as newly created. New-only callers
+    refuse existing files before placeholder initialization. Neither observation
+    is serialized ownership or execution authority.
+
+    New provenance-aware owners preserve an existing empty file before any byte
+    initialization, including when that file appears during the native open.
     """
 
+    if type(_require_new) is not bool:
+        raise TypeError("Lock creation requirement must be boolean")
+    if type(_preserve_existing_empty) is not bool:
+        raise TypeError("Existing empty-file preservation must be boolean")
     lock_path = Path(path).absolute()
     try:
         ensure_safe_directory(lock_path.parent)
@@ -123,7 +156,17 @@ def exclusive_cache_lock(
     flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
     flags |= getattr(os, "O_NOFOLLOW", 0)
     try:
-        descriptor = _open_lock_with_retry(lock_path, flags)
+        if (
+            _on_locked_creation is None
+            and not _require_new
+            and not _preserve_existing_empty
+        ):
+            descriptor = _open_lock_with_retry(lock_path, flags)
+            created = False
+        else:
+            descriptor, created = _open_lock_with_creation(
+                lock_path, flags, require_new=_require_new
+            )
     except OSError as exc:
         raise CacheLockError(f"cache lock is unsafe: {lock_path}") from exc
     locked = False
@@ -147,6 +190,8 @@ def exclusive_cache_lock(
         # exact race only after the descriptor proves the byte now exists, then
         # let ``_acquire`` wait for the peer's byte-range lock normally.
         if descriptor_metadata.st_size == 0:
+            if _preserve_existing_empty and not created:
+                raise CacheLockError("Existing empty lock file remains unmodified")
             try:
                 os.write(descriptor, b"\0")
             except PermissionError:
@@ -155,6 +200,8 @@ def exclusive_cache_lock(
         os.lseek(descriptor, 0, os.SEEK_SET)
         _acquire(descriptor, lock_path, timeout_seconds=timeout_seconds)
         locked = True
+        if _on_locked_creation is not None:
+            _on_locked_creation(descriptor, created)
         if on_locked is not None:
             on_locked(descriptor)
         _require_safe_ancestors(lock_path.parent)
@@ -350,15 +397,21 @@ def _identity_matches(
 
 
 def _acquire(
-    descriptor: int, path: Path, *, timeout_seconds: float = _LOCK_TIMEOUT_SECONDS
+    descriptor: int,
+    path: Path,
+    *,
+    timeout_seconds: float = _LOCK_TIMEOUT_SECONDS,
+    offset: int = 0,
 ) -> None:
+    if type(offset) is not int or not 0 <= offset < 2**63:
+        raise ValueError("lock byte offset must be a bounded nonnegative integer")
     deadline = time.monotonic() + timeout_seconds
     while True:
         try:
             if os.name == "nt":
                 import msvcrt
 
-                os.lseek(descriptor, 0, os.SEEK_SET)
+                os.lseek(descriptor, offset, os.SEEK_SET)
                 msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
@@ -377,11 +430,13 @@ def _acquire(
             time.sleep(_LOCK_RETRY_SECONDS)
 
 
-def _release(descriptor: int) -> None:
+def _release(descriptor: int, *, offset: int = 0) -> None:
+    if type(offset) is not int or not 0 <= offset < 2**63:
+        raise ValueError("lock byte offset must be a bounded nonnegative integer")
     if os.name == "nt":
         import msvcrt
 
-        os.lseek(descriptor, 0, os.SEEK_SET)
+        os.lseek(descriptor, offset, os.SEEK_SET)
         msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
     else:
         import fcntl

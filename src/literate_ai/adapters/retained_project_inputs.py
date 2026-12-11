@@ -297,7 +297,7 @@ def _same_open_file(path_stat: os.stat_result, open_stat: os.stat_result) -> boo
     """Compare a path ``lstat`` with the open handle's ``fstat``.
 
     On Windows, path and handle stats report file identity through different APIs
-    (128-bit versus 64-bit file IDs), so only type, size and modification time are
+    (128-bit versus 64-bit file IDs), so only type and size are
     comparable there; path-to-path comparisons still use the full stamp.
     """
 
@@ -305,19 +305,20 @@ def _same_open_file(path_stat: os.stat_result, open_stat: os.stat_result) -> boo
         return (
             stat.S_IFMT(path_stat.st_mode) == stat.S_IFMT(open_stat.st_mode)
             and path_stat.st_size == open_stat.st_size
-            and path_stat.st_mtime_ns == open_stat.st_mtime_ns
         )
     return _stamp(path_stat) == _stamp(open_stat)
 
 
 def _stamp(value: os.stat_result) -> tuple[int, ...]:
+    # Keep legacy tuple positions, but never use filesystem time as a guard.
+    # Byte streams and link targets are verified by their content hashes.
     return (
         value.st_dev,
         value.st_ino,
         value.st_mode,
-        value.st_size,
-        value.st_mtime_ns,
-        value.st_ctime_ns,
+        0 if stat.S_ISDIR(value.st_mode) else value.st_size,
+        0,
+        0,
     )
 
 
@@ -386,6 +387,10 @@ def _link_bytes(root: Path, name: str, limit: int, access=None) -> bytes:
         ):
             raise RetainedProjectInputError("Retained symlink changed before read")
         data = os.readlink(path.name, dir_fd=parent).encode("utf-8")
+        if os.readlink(path.name, dir_fd=parent).encode("utf-8") != data:
+            raise RetainedProjectInputError(
+                "Retained symlink bytes changed during read"
+            )
         if _stamp(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) != _stamp(
             before
         ):
@@ -446,6 +451,16 @@ def _stream(
             digest.update(data)
             if output is not None:
                 output.write(data)
+        stream.seek(0)
+        closing_digest = hashlib.sha256()
+        closing_count = 0
+        while data := stream.read(min(_CHUNK, limit - closing_count + 1)):
+            closing_count += len(data)
+            if closing_count > limit:
+                raise RetainedProjectInputError("Retained input exceeds byte bound")
+            closing_digest.update(data)
+        if closing_count != count or closing_digest.digest() != digest.digest():
+            raise RetainedProjectInputError("Retained input bytes changed during read")
         after = os.fstat(stream.fileno())
     if (
         not _same_open_file(before, after)
@@ -479,6 +494,17 @@ def _inventory(
     names: list[str] = []
     directories: list[str] = []
     count = 0
+
+    def directory_names(path_or_descriptor):
+        result = set()
+        with os.scandir(path_or_descriptor) as entries:
+            for entry in entries:
+                if len(result) >= limit:
+                    raise RetainedProjectInputError(
+                        "Retained inputs exceed entry bound"
+                    )
+                result.add(entry.name)
+        return result
 
     def visit(name: str) -> None:
         nonlocal count
@@ -534,6 +560,7 @@ def _inventory(
             raise RetainedProjectInputError("Retained input is redirected")
         if stat.S_ISDIR(metadata.st_mode):
             directories.append(name)
+            children_seen = set()
             # Do not materialize an unbounded scandir listing before checking bounds.
             if os.name != "nt":
                 descriptor = _open_file(path, access)
@@ -544,13 +571,23 @@ def _inventory(
                         )
                     with os.scandir(descriptor) as children:
                         for child in children:
+                            children_seen.add(child.name)
                             visit(name + "/" + child.name)
+                    if directory_names(descriptor) != children_seen:
+                        raise RetainedProjectInputError(
+                            "Retained directory membership changed during inventory"
+                        )
                 finally:
                     os.close(descriptor)
             else:
                 with os.scandir(path) as children:
                     for child in children:
+                        children_seen.add(child.name)
                         visit(name + "/" + child.name)
+                if directory_names(path) != children_seen:
+                    raise RetainedProjectInputError(
+                        "Retained directory membership changed during inventory"
+                    )
             current = (
                 _safe(root, name).lstat() if access is None else access.metadata(path)
             )
@@ -813,6 +850,19 @@ def _verify_inputs(root, manifest, access):
         raise RetainedProjectInputError(
             "Retained hard link topology changed during verification"
         )
+    for member in manifest.members:
+        if member.hardlink_target is not None:
+            continue
+        if _stream(
+            root,
+            member.path,
+            member.size,
+            access=access,
+            windows_executable=member.mode == 0o755,
+        ) != (member.size, member.mode, member.sha256):
+            raise RetainedProjectInputError(
+                "Retained input bytes or mode changed during verification"
+            )
 
 
 def capture_retained_project_inputs(

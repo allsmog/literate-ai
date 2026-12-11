@@ -15,6 +15,9 @@ from literate_ai.contracts.project_mcp import (
     ProjectMcpMarkdown,
     generation_skill_requires_operator_mcp,
 )
+from literate_ai.projects import discover_project
+
+from .retained_catalog import SelectedCatalogNamespace, selected_catalog_namespace
 
 
 class ProjectMcpError(ValueError):
@@ -26,11 +29,20 @@ class ProjectMcpError(ValueError):
         super().__init__(message)
 
 
-def _iter_mcp_sentinels(catalog_root: Path) -> tuple[Path, ...]:
+def _iter_mcp_sentinels(
+    catalog_root: Path, namespace: SelectedCatalogNamespace | None = None
+) -> tuple[Path, ...]:
     if not catalog_root.is_dir() or catalog_root.is_symlink():
         return ()
     found: list[Path] = []
-    for path in sorted(catalog_root.rglob(PROJECT_MCP_SENTINEL)):
+    candidates = (
+        catalog_root.rglob(PROJECT_MCP_SENTINEL)
+        if namespace is None
+        else namespace.walk(catalog_root)
+    )
+    for path in sorted(candidates):
+        if path.name != PROJECT_MCP_SENTINEL:
+            continue
         if path.is_symlink() or not path.is_file():
             raise ProjectMcpError(
                 "project_mcp.sentinel_invalid",
@@ -51,7 +63,11 @@ def parse_project_mcp_markdown(content: bytes, *, source: str) -> ProjectMcpMark
 def load_project_mcps(*catalog_roots: Path) -> tuple[ProjectMcpMarkdown, ...]:
     items: list[ProjectMcpMarkdown] = []
     for catalog_root in catalog_roots:
-        for sentinel in _iter_mcp_sentinels(catalog_root):
+        project = discover_project(catalog_root)
+        namespace = (
+            selected_catalog_namespace(project.root) if project is not None else None
+        )
+        for sentinel in _iter_mcp_sentinels(catalog_root, namespace):
             item = parse_project_mcp_markdown(
                 sentinel.read_bytes(),
                 source=sentinel.as_posix(),
@@ -62,8 +78,10 @@ def load_project_mcps(*catalog_roots: Path) -> tuple[ProjectMcpMarkdown, ...]:
                     "project_mcp.id_mismatch",
                     f"mcp.md name {item.mcp_id!r} must match directory {expected!r}",
                 )
-            _reject_secret_siblings(sentinel.parent)
+            _reject_secret_siblings(sentinel.parent, namespace)
             items.append(item)
+        if namespace is not None:
+            namespace.require_current()
     try:
         unique(tuple(item.mcp_id for item in items), "project mcp catalog", "mcp ids")
     except ContractValidationError as exc:
@@ -71,8 +89,12 @@ def load_project_mcps(*catalog_roots: Path) -> tuple[ProjectMcpMarkdown, ...]:
     return tuple(items)
 
 
-def _reject_secret_siblings(directory: Path) -> None:
+def _reject_secret_siblings(
+    directory: Path, namespace: SelectedCatalogNamespace | None = None
+) -> None:
     for path in sorted(directory.iterdir()):
+        if namespace is not None and not namespace.admits(path):
+            continue
         if path.is_symlink() or not path.is_file():
             continue
         try:
@@ -90,10 +112,21 @@ def _reject_secret_siblings(directory: Path) -> None:
 
 def assert_generation_skills_are_mcp_free(skill_roots: tuple[Path, ...]) -> None:
     for skill_root in skill_roots:
+        project = discover_project(skill_root)
+        namespace = (
+            selected_catalog_namespace(project.root) if project is not None else None
+        )
         generation = skill_root / "specification-to-source"
         if not generation.is_dir() or generation.is_symlink():
             continue
-        for path in sorted(generation.rglob("SKILL.md")):
+        candidates = (
+            generation.rglob("SKILL.md")
+            if namespace is None
+            else namespace.walk(generation)
+        )
+        for path in sorted(candidates):
+            if path.name != "SKILL.md":
+                continue
             if path.is_symlink() or not path.is_file():
                 continue
             try:
@@ -109,6 +142,8 @@ def assert_generation_skills_are_mcp_free(skill_roots: tuple[Path, ...]) -> None
                     "specification-to-source skills must not require an operator MCP: "
                     f"{path}",
                 )
+        if namespace is not None:
+            namespace.require_current()
 
 
 def assert_project_mcp_hygiene(
