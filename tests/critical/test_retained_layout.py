@@ -565,3 +565,192 @@ class RetainedLayoutTests(unittest.TestCase):
                     resolve_legacy_implementation(
                         selected_root, {"implementation_directory": coordinate}
                     )
+
+    def test_selection_rejects_reserved_framework_roots(self) -> None:
+        for reserved in (
+            ".git",
+            ".literate",
+            ".litai-locks",
+            "literate.project.json",
+            "litai.harness.mk",
+            "flavors",
+            "workflows",
+            "routing",
+            "skills",
+            "mcps",
+            ".LITERATE/sub",
+        ):
+            with (
+                self.subTest(reserved=reserved),
+                self.assertRaises(RetainedLayoutError),
+            ):
+                RetainedLayoutSelection.from_values(None, reserved)
+
+    def test_structural_resolution_refuses_ambiguous_legacy_wrappers(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            component_md = legacy_shim_authority(
+                {"commands": {}, "stages": []}, {"phases": []}
+            )["components/legacy-project-wrapper/component.md"]
+            for name in ("legacy-project-wrapper", "second-wrapper"):
+                wrapper = root / "components" / name
+                wrapper.mkdir(parents=True)
+                (wrapper / "component.md").write_text(component_md, encoding="utf-8")
+            (root / "components/legacy-project-wrapper/implementation").mkdir()
+            with self.assertRaises(RetainedLayoutError):
+                resolve_structural_layout(
+                    root,
+                    {
+                        "state": "passed",
+                        "implementation_directory": (
+                            "components/legacy-project-wrapper/implementation"
+                        ),
+                    },
+                )
+
+    def test_qualified_resolution_refuses_unqualified_and_overlapping_root_scope(
+        self,
+    ) -> None:
+        from literate_ai.adapters.retained_layout import (
+            RETAINED_LAYOUT_PATH,
+            resolve_qualified_retained_layout,
+        )
+        from literate_ai.contracts import ProjectDefinition
+        from literate_ai.projects import ProjectConfigurationStore, discover_project
+        from tests.support.fixtures_test_source_cache import (
+            _source_intelligence_policy,
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            ProjectConfigurationStore(root).create(
+                ProjectDefinition(
+                    project_id="qual-check",
+                    version="1.0.0",
+                    profile="canonical",
+                    agent_skill="SKILL.md",
+                    component_roots=("components",),
+                    flavor_roots=("flavors",),
+                    skill_roots=("skills",),
+                    workflow_roots=("workflows",),
+                    routing_roots=(),
+                    documentation_roots=("docs",),
+                    source_intelligence=_source_intelligence_policy(),
+                )
+            )
+            wrapper = root / "components/root-wrapper"
+            wrapper.mkdir(parents=True)
+            component_md = legacy_shim_authority(
+                {"commands": {}, "stages": []},
+                {"phases": []},
+                wrapper_component="components/root-wrapper",
+            )["components/root-wrapper/component.md"]
+            (wrapper / "component.md").write_text(component_md, encoding="utf-8")
+            (root / ".literate").mkdir()
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            import hashlib
+
+            from literate_ai.contracts import ContentIdentity
+
+            manifest_bytes = (root / "literate.project.json").read_bytes()
+            (root / ".literate/initialization-baseline.json").write_bytes(
+                canonical_json_bytes(
+                    ProjectInitializationBaseline(
+                        origin_identity=ContentIdentity.parse_uri("sha256:" + "a" * 64),
+                        template_protocol="literate-ai/project-template@1",
+                        files=(
+                            ProjectInitializationBaselineFile(
+                                path="literate.project.json",
+                                size=len(manifest_bytes),
+                                identity=ContentIdentity.parse_uri(
+                                    "sha256:"
+                                    + hashlib.sha256(manifest_bytes).hexdigest()
+                                ),
+                            ),
+                        ),
+                    ).to_dict()
+                )
+                + b"\n"
+            )
+            owned = (
+                ".literate/initialization-baseline.json",
+                ".literate/legacy-lift-shift.json",
+                ".literate/retained-layout.json",
+                "components/root-wrapper/component.md",
+                "literate.project.json",
+            )
+            decl = RetainedLayoutDeclaration(
+                wrapper_component="components/root-wrapper",
+                implementation_directory=".",
+                framework_owned_paths=owned,
+                previous_layout_identity=None,
+            )
+            (root / RETAINED_LAYOUT_PATH).write_bytes(
+                canonical_json_bytes(decl.to_dict()) + b"\n"
+            )
+            lift_shift = {
+                "schema": "literate-ai/legacy-lift-shift@1",
+                "state": "relocated-unqualified",
+                "implementation_directory": ".",
+                "wrapper_component": "components/root-wrapper",
+                "layout_identity": decl.identity,
+            }
+            (root / ".literate/legacy-lift-shift.json").write_bytes(
+                canonical_json_bytes(lift_shift) + b"\n"
+            )
+            # Structural resolution accepts relocated-unqualified for readmission.
+            structural = resolve_structural_layout(root, lift_shift)
+            self.assertTrue(structural.is_root_placement)
+            project = discover_project(root)
+            self.assertIsNotNone(project)
+            assert project is not None
+            docs = {
+                "lift_shift": {"value": lift_shift},
+                "baseline": {"value": {"state": "passed"}},
+                "parity": {
+                    "value": {
+                        "schema": "literate-ai/legacy-wrapper-parity@2",
+                        "state": "passed",
+                    }
+                },
+                "inventory": {
+                    "value": {
+                        "source_scope": {
+                            "schema": "literate-ai/retained-source-scope@1",
+                            "paths": ["app.py"],
+                        }
+                    }
+                },
+            }
+            # Qualification MUST refuse relocated-unqualified!
+            with self.assertRaises(RetainedLayoutError):
+                resolve_qualified_retained_layout(project, docs)
+
+            # Even when lift_shift is passed, overlapping source_scope MUST refuse!
+            lift_shift_passed = {**lift_shift, "state": "passed"}
+            (root / ".literate/legacy-lift-shift.json").write_bytes(
+                canonical_json_bytes(lift_shift_passed) + b"\n"
+            )
+            docs["lift_shift"] = {"value": lift_shift_passed}
+            docs["inventory"] = {
+                "value": {
+                    "source_scope": {
+                        "schema": "literate-ai/retained-source-scope@1",
+                        "paths": ["app.py", "literate.project.json"],
+                    }
+                }
+            }
+            with self.assertRaises(RetainedLayoutError):
+                resolve_qualified_retained_layout(project, docs)
+
+            # Disjoint source_scope with passed baseline/parity/lift_shift succeeds!
+            from literate_ai.adapters.harness_tree import capture_retained_source_scope
+
+            valid_scope = capture_retained_source_scope(
+                root,
+                excluded_files=structural.effective_excluded_files(project),
+            )
+            docs["inventory"] = {"value": {"source_scope": valid_scope}}
+            qualified = resolve_qualified_retained_layout(project, docs)
+            self.assertTrue(qualified.is_root_placement)
+            self.assertEqual(qualified.wrapper_component, "components/root-wrapper")

@@ -31,10 +31,15 @@ from literate_ai.adapters.project_initialization import record_project_authority
 from literate_ai.adapters.project_validation import FilesystemProjectValidationAdapter
 from literate_ai.adapters.retained_harness_receipts import (
     RETAINED_HARNESS_SUITE_ID,
-    _implementation_root,
     _load_retained_documents,
     _require_qualified_parity,
     retained_harness_receipt_policy,
+)
+from literate_ai.adapters.retained_layout import (
+    RETAINED_LAYOUT_PATH,
+    RetainedLayoutDeclaration,
+    RetainedLayoutError,
+    resolve_qualified_retained_layout,
 )
 from literate_ai.application.project_authority import AUTHORITY_REVIEW_MARKER
 from literate_ai.contracts import canonical_identity, canonical_json_bytes
@@ -232,7 +237,11 @@ def plan_retained_scope_refresh(selected: Path) -> dict[str, Any]:
         )
     documents = _load_retained_documents(project)
     _require_qualified_parity(documents)
-    implementation = _implementation_root(project, documents)
+    try:
+        layout = resolve_qualified_retained_layout(project, documents)
+    except RetainedLayoutError as exc:
+        _fail("layout_invalid", str(exc))
+    implementation = layout.implementation_root
     _safe_path(root, implementation.relative_to(root).as_posix())
     qualified_children = (
         _qualified_child_basis(project, state, implementation)
@@ -241,9 +250,11 @@ def plan_retained_scope_refresh(selected: Path) -> dict[str, Any]:
     )
     inventory = documents["inventory"]["value"]
     old_paths, _ = _validated_scope(inventory.get("source_scope"))
+    excluded_files = layout.effective_excluded_files(project)
     new_scope = capture_retained_source_scope(
         implementation,
         required_paths=tuple(stage["evidence"] for stage in inventory["stages"]),
+        excluded_files=excluded_files,
     )
     new_paths, _ = _validated_scope(new_scope)
     members = _members(implementation, tuple(sorted(set(old_paths) | set(new_paths))))
@@ -339,10 +350,17 @@ def apply_retained_scope_refresh(
         inventory_path = _safe_path(root, _metadata_coordinate(root, INVENTORY))
         review_path = _safe_path(root, plan["authority_review"]["document"])
         manifest_path = ProjectConfigurationStore.manifest_path(root)
-        before = {
-            path: path.read_bytes()
-            for path in (inventory_path, manifest_path, review_path)
-        }
+        lift_shift_coordinate = _metadata_coordinate(
+            root, ".literate/legacy-lift-shift.json"
+        )
+        lift_shift_path = _safe_path(root, lift_shift_coordinate)
+        layout_coordinate = _metadata_coordinate(root, RETAINED_LAYOUT_PATH)
+        layout_path = root.joinpath(*Path(layout_coordinate).parts)
+        is_root_layout = plan["implementation"] == "." and layout_path.is_file()
+        tracked_paths = [inventory_path, manifest_path, review_path]
+        if is_root_layout:
+            tracked_paths.extend((layout_path, lift_shift_path))
+        before = {path: path.read_bytes() for path in tracked_paths}
         store = ProjectConfigurationStore(root)
         snapshot = store.read()
         if (
@@ -397,21 +415,68 @@ def apply_retained_scope_refresh(
                     root,
                     acknowledged=True,
                 )
+            if is_root_layout and created_history:
+                import json
+
+                history_rel = history.relative_to(root).as_posix()
+                current_decl = RetainedLayoutDeclaration.from_dict(
+                    json.loads(before[layout_path])
+                )
+                updated_owned = sorted(
+                    set(current_decl.framework_owned_paths) | {history_rel}
+                )
+                updated_decl = RetainedLayoutDeclaration(
+                    wrapper_component=current_decl.wrapper_component,
+                    implementation_directory=current_decl.implementation_directory,
+                    framework_owned_paths=tuple(updated_owned),
+                    previous_layout_identity=current_decl.previous_layout_identity,
+                )
+                decl_bytes = canonical_json_bytes(updated_decl.to_dict()) + b"\n"
+                FilesystemConversionAuthorityStore._atomic_write(
+                    layout_path, decl_bytes
+                )
+                written[layout_path] = decl_bytes
+                updated_lift = dict(json.loads(before[lift_shift_path]))
+                updated_lift["layout_identity"] = updated_decl.identity
+                lift_bytes = canonical_json_bytes(updated_lift) + b"\n"
+                FilesystemConversionAuthorityStore._atomic_write(
+                    lift_shift_path, lift_bytes
+                )
+                written[lift_shift_path] = lift_bytes
             review = FilesystemProjectValidationAdapter().documentation_review(root)
             written[review_path] = AUTHORITY_REVIEW_MARKER.sub(
                 review["expected_marker"].encode("utf-8"), before[review_path], count=1
             )
             record_project_authority_review(root)
+            preserved_check = {
+                relative: identity
+                for relative, identity in plan["preserved_metadata"].items()
+                if not (
+                    is_root_layout
+                    and created_history
+                    and relative == lift_shift_coordinate
+                )
+            }
             if any(
                 _identity(_safe_path(root, relative).read_bytes()) != identity
-                for relative, identity in plan["preserved_metadata"].items()
+                for relative, identity in preserved_check.items()
             ):
                 _fail("metadata_changed", "historical metadata changed during refresh")
-            implementation = root / plan["implementation"]
+            implementation = (
+                root if plan["implementation"] == "." else root / plan["implementation"]
+            )
+            refreshed_project = discover_project(root)
+            refreshed_docs = _load_retained_documents(refreshed_project)
+            refreshed_layout = resolve_qualified_retained_layout(
+                refreshed_project, refreshed_docs
+            )
             current_scope = capture_retained_source_scope(
                 implementation,
                 required_paths=tuple(
                     stage["evidence"] for stage in plan["new_inventory"]["stages"]
+                ),
+                excluded_files=refreshed_layout.effective_excluded_files(
+                    refreshed_project
                 ),
             )
             if (

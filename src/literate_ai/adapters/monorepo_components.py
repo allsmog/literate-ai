@@ -1028,6 +1028,26 @@ def check_installed_monorepo_components(project_root: Path) -> dict[str, Any]:
     ):
         _fail("installation_invalid", "unsupported installed Component custody")
     source = _direct(project, installation["source_root"])
+    lift_shift_path = project / ".literate" / "legacy-lift-shift.json"
+    if lift_shift_path.is_file() and not lift_shift_path.is_symlink():
+        from literate_ai.adapters.retained_layout import (
+            RetainedLayoutError,
+            resolve_structural_layout,
+        )
+
+        try:
+            lift_shift = _parse_document(_read(lift_shift_path))
+            resolved_layout = resolve_structural_layout(project, lift_shift)
+        except RetainedLayoutError as exc:
+            _fail(
+                "installation_invalid",
+                f"monorepo retained layout is invalid: {exc}",
+            )
+        if resolved_layout.implementation_root != source:
+            _fail(
+                "installation_invalid",
+                "installed monorepo source_root disagrees with retained layout",
+            )
     bundle = _direct(project, f"{INSTALLATION_ROOT}/bundle")
     names = installation["components"]
     if not isinstance(names, list) or names != sorted(set(names)):

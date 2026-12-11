@@ -392,7 +392,16 @@ class InitialSourcePlacementPlanTests(unittest.TestCase):
             self.assertEqual((self.root / ".git/HEAD").read_bytes(), before)
 
     def test_destination_inside_git_is_blocked_even_when_absent(self):
-        with self.publication(".git/implementation") as (
+        from literate_ai.adapters.retained_layout import (
+            RetainedLayoutError,
+            RetainedLayoutSelection,
+        )
+
+        with self.assertRaises(RetainedLayoutError):
+            RetainedLayoutSelection.from_values(
+                "components/custom", ".git/implementation"
+            )
+        with self.publication("nested/.git/implementation") as (
             _intent,
             _decl,
             _original,
@@ -413,7 +422,14 @@ class InitialSourcePlacementPlanTests(unittest.TestCase):
             self.assertEqual(before, self.snapshot())
 
     def test_destination_overlapping_framework_metadata_is_blocked(self):
-        with self.publication(".literate") as (_intent, _decl, _original, observe):
+        from literate_ai.adapters.retained_layout import (
+            RetainedLayoutError,
+            RetainedLayoutSelection,
+        )
+
+        with self.assertRaises(RetainedLayoutError):
+            RetainedLayoutSelection.from_values("components/custom", ".literate")
+        with self.publication("docs") as (_intent, _decl, _original, observe):
             self.assertIn(
                 "implementation-overlaps-framework-or-runtime",
                 observe().to_dict()["blocked_reasons"],

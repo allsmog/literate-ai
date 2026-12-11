@@ -50,8 +50,9 @@ from literate_ai.adapters.harness_workspace import (
     require_harness_workspace_link_evidence,
 )
 from literate_ai.adapters.retained_layout import (
+    RetainedLayoutDeclaration,
     RetainedLayoutError,
-    resolve_legacy_implementation,
+    resolve_structural_layout,
 )
 from literate_ai.contracts.paths import canonical_relative_posix_path
 from literate_ai.diagnostics import redact_secrets, trace_subprocess
@@ -1390,6 +1391,7 @@ def inspect_harness(
     legacy_root: Path,
     *,
     explicit_build_command: str | None = None,
+    excluded_files: frozenset[str] = frozenset(),
 ) -> dict[str, object]:
     """Return one versioned harness-inventory document for a legacy tree."""
 
@@ -1410,6 +1412,7 @@ def inspect_harness(
             for stage in stages
             if stage.get("evidence") and stage["evidence"] != "."
         ),
+        excluded_files=excluded_files,
     )
     inventory: dict[str, object] = {
         "schema": HARNESS_INVENTORY_SCHEMA,
@@ -2812,7 +2815,9 @@ def prepare_native_rewrite_program(
     if lift_shift.get("state") != "passed":
         raise ValueError("native rewrite requires a completed lift-and-shift")
     try:
-        implementation, _ = resolve_legacy_implementation(project_root, lift_shift)
+        implementation = resolve_structural_layout(
+            project_root, lift_shift
+        ).implementation_directory
     except RetainedLayoutError as exc:
         raise ValueError(
             "native rewrite requires a direct, recorded retained implementation"
@@ -2906,17 +2911,25 @@ def lift_shift_legacy_project(
     timeout_seconds: int = HARNESS_COMMAND_TIMEOUT_SECONDS,
     diagnostic_limit_chars: int = HARNESS_DIAGNOSTIC_CHARS,
     workspace_links: tuple[HarnessWorkspaceLink, ...] = (),
+    implementation_directory: str | None = None,
+    wrapper_component: str | None = None,
+    layout_declaration: RetainedLayoutDeclaration | None = None,
 ) -> dict[str, object]:
-    """Move retained legacy authority into its wrapper Component and prove parity."""
+    """Move retained legacy authority into its implementation dir and prove parity."""
 
     directory = quarantine.get("directory")
     moved = quarantine.get("moved")
     if not isinstance(directory, str) or not isinstance(moved, list):
         raise ValueError("lift-and-shift requires an exact quarantine manifest")
     legacy_root = project_root / directory
-    implementation = (
-        project_root / "components" / "legacy-project-wrapper" / "implementation"
+    target_relative = (
+        implementation_directory
+        if implementation_directory is not None
+        else "components/legacy-project-wrapper/implementation"
     )
+    if target_relative == ".":
+        raise ValueError("root placement does not use quarantine lift-and-shift")
+    implementation = project_root.joinpath(*Path(target_relative).parts)
     if implementation.exists() or not legacy_root.is_dir():
         raise ValueError("lift-and-shift source or destination is unavailable")
     implementation.mkdir(parents=True)
@@ -3015,7 +3028,7 @@ def lift_shift_legacy_project(
         encoding="utf-8",
         newline="\n",
     )
-    return {
+    result: dict[str, object] = {
         "schema": "literate-ai/legacy-lift-shift@1",
         "state": "passed",
         "implementation_directory": implementation.relative_to(project_root).as_posix(),
@@ -3025,3 +3038,10 @@ def lift_shift_legacy_project(
         "adr": adr_relative,
         "quarantine_removed": True,
     }
+    if layout_declaration is not None:
+        result["wrapper_component"] = (
+            wrapper_component or layout_declaration.wrapper_component
+        )
+        result["layout_identity"] = layout_declaration.identity
+        result["previous_layout_identity"] = layout_declaration.previous_layout_identity
+    return result

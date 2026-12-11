@@ -41,7 +41,7 @@ from literate_ai.projects import ProjectConfigurationStore, ProjectError
 
 from .harness_inventory import HARNESS_PARITY_SCHEMA
 from .harness_tree import SOURCE_SCOPE_SCHEMA, capture_retained_source_scope
-from .retained_layout import RetainedLayoutError, resolve_legacy_implementation
+from .retained_layout import RetainedLayoutError, resolve_structural_layout
 
 LEGACY_WRAPPER_PARITY_SCHEMA_V1 = "literate-ai/legacy-wrapper-parity@1"
 
@@ -106,10 +106,11 @@ def _resolve_implementation_root(
 ) -> Path | None:
     """Resolve lift-shift's recorded implementation directory, fail closed."""
     try:
-        _, resolved = resolve_legacy_implementation(project_root, lift_shift_document)
+        return resolve_structural_layout(
+            project_root, lift_shift_document
+        ).implementation_root
     except RetainedLayoutError:
         return None
-    return resolved
 
 
 def _read_json_document(path: Path) -> dict[str, Any] | None:

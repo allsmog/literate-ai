@@ -475,6 +475,10 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             from .operator import retained_harness_from_args
 
             return retained_harness_from_args(args), 0
+        if args.project_command == "relocate-implementation":
+            from .operator import relocate_implementation_from_args
+
+            return relocate_implementation_from_args(args), 0
         if args.project_command == "retained-cargo":
             from .retained_cargo import retained_cargo_from_args
 
@@ -1396,6 +1400,24 @@ def _parser() -> JsonArgumentParser:
         help=(
             "with --convert, explicitly admit one reviewed non-provisioning build "
             "command (for example when a Makefile default target is help-only)"
+        ),
+    )
+    initialize.add_argument(
+        "--implementation-directory",
+        default=None,
+        metavar="DIR",
+        help=(
+            "with --convert, place retained source at a chosen repository-relative "
+            "subdirectory or '.' for explicit repository-root placement"
+        ),
+    )
+    initialize.add_argument(
+        "--wrapper-component",
+        default=None,
+        metavar="COMPONENT_DIR",
+        help=(
+            "with --convert, name the repository-relative wrapper Component directory "
+            "under a declared component_root"
         ),
     )
     initialize.add_argument(
@@ -2779,6 +2801,44 @@ def _parser() -> JsonArgumentParser:
             "through reviewed v2 readmission; repeat for multiple phases"
         ),
     )
+    relocate_impl = project_commands.add_parser(
+        "relocate-implementation",
+        help="review, apply, or recover retained implementation relocation",
+    )
+    relocate_impl.add_argument(
+        "new_dir",
+        nargs="?",
+        default=None,
+        metavar="NEW_DIR",
+        help="target repository-relative implementation directory (or '.' for root)",
+    )
+    relocate_impl.add_argument(
+        "--implementation-directory",
+        default=None,
+        metavar="DIR",
+        help="target repository-relative implementation directory (or '.' for root)",
+    )
+    relocate_impl.add_argument(
+        "--wrapper-component",
+        default=None,
+        metavar="COMPONENT_DIR",
+        help="target repository-relative wrapper Component directory",
+    )
+    relocate_impl.add_argument("--project", default=".")
+    relocate_impl.add_argument("--apply", action="store_true")
+    relocate_impl.add_argument("--acknowledge", action="store_true")
+    relocate_impl.add_argument("--allow-host-execution", action="store_true")
+    relocate_impl.add_argument(
+        "--expected-plan-identity",
+        "--expect-plan",
+        dest="expected_plan_identity",
+        default=None,
+    )
+    relocate_impl.add_argument(
+        "--recover",
+        action="store_true",
+        help="explicitly recover a crash-retained relocation reservation",
+    )
     retained_cargo = project_commands.add_parser(
         "retained-cargo", help="check or provision a reviewed retained Cargo package"
     )
@@ -4136,7 +4196,8 @@ def main(
         performance_span = (
             nullcontext({})
             if (
-                getattr(args, "project_command", None) in ("retained-scope", "identity")
+                getattr(args, "project_command", None)
+                in ("retained-scope", "identity", "relocate-implementation")
                 or scoped_orchestration
                 or args.command in ("render", "verify", "shadow")
                 # A read-only onboard plan must not create OBJ_DIR in the tree

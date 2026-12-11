@@ -23,6 +23,7 @@ EXCLUDED_DIRECTORY_NAMES = frozenset(
         ".tox",
         ".venv",
         ".litai-venv",
+        ".litai-locks",
         "__pycache__",
         "build",
         "build-win",
@@ -37,7 +38,10 @@ EXCLUDED_DIRECTORY_NAMES = frozenset(
 
 
 def capture_retained_source_scope(
-    root: Path, *, required_paths: tuple[str, ...] = ()
+    root: Path,
+    *,
+    required_paths: tuple[str, ...] = (),
+    excluded_files: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Capture Git-visible source, falling back to a pruned filesystem walk."""
 
@@ -49,8 +53,13 @@ def capture_retained_source_scope(
     else:
         paths, excluded = git_scope
         policy = "git-visible@1"
+    if excluded_files:
+        paths = {path for path in paths if path not in excluded_files}
+        excluded = {path for path in excluded if path not in excluded_files}
     for required in required_paths:
         relative = _safe_relative_path(required)
+        if relative.as_posix() in excluded_files:
+            continue
         candidate = resolved.joinpath(*relative.parts)
         if candidate.is_file() or candidate.is_symlink():
             paths.add(relative.as_posix())
@@ -109,7 +118,12 @@ def copy_retained_source_tree(
             shutil.copy2(source_path, destination)
 
 
-def observe_retained_tree(root: Path, scope: object) -> dict[str, Any]:
+def observe_retained_tree(
+    root: Path,
+    scope: object,
+    *,
+    excluded_files: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     """Observe pre-command source authority and post-command artifacts separately."""
 
     if (
@@ -127,6 +141,11 @@ def observe_retained_tree(root: Path, scope: object) -> dict[str, Any]:
         excluded_roots=frozenset(declared_excluded),
         protected_paths=frozenset(original_paths),
     )
+    if excluded_files:
+        current_paths = {path for path in current_paths if path not in excluded_files}
+        observed_excluded = {
+            path for path in observed_excluded if path not in excluded_files
+        }
     source_members, source_bytes, source_missing = _observed_members(
         resolved, original_paths
     )

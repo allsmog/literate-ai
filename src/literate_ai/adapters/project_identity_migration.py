@@ -29,7 +29,6 @@ from literate_ai.adapters.harness_tree import (
 from literate_ai.adapters.lifecycle_lock import project_lifecycle_lock
 from literate_ai.adapters.project_validation import FilesystemProjectValidationAdapter
 from literate_ai.adapters.retained_harness_receipts import (
-    _implementation_root,
     _load_retained_documents,
     _require_qualified_parity,
 )
@@ -359,21 +358,39 @@ def validate_identity_migrations(root: Path, state: ConversionAuthorityState) ->
 
 
 def _capture_record(
-    project: LoadedProject, state: ConversionAuthorityState
+    project: LoadedProject,
+    state: ConversionAuthorityState,
+    *,
+    expected_conversion_project_id: str | None = None,
 ) -> dict[str, Any]:
     root = project.root
     documents = _load_retained_documents(project)
     _require_qualified_parity(documents)
-    implementation = _implementation_root(project, documents)
-    _safe_path(root, implementation.relative_to(root).as_posix())
+    from literate_ai.adapters.retained_layout import resolve_qualified_retained_layout
+
+    layout = resolve_qualified_retained_layout(
+        project,
+        documents,
+        expected_conversion_project_id=(
+            expected_conversion_project_id
+            if expected_conversion_project_id is not None
+            else state.project_id
+        ),
+    )
+    implementation = layout.implementation_root
+    if implementation != root:
+        _safe_path(root, implementation.relative_to(root).as_posix())
     inventory = documents["inventory"]["value"]
     scope = capture_retained_source_scope(
         implementation,
         required_paths=tuple(stage["evidence"] for stage in inventory["stages"]),
+        excluded_files=layout.effective_excluded_files(project),
     )
     paths, _ = _validated_scope(scope)
     members = _members(implementation, paths)
-    review = FilesystemProjectValidationAdapter().documentation_review(root)
+    review = FilesystemProjectValidationAdapter().documentation_review(
+        root, include_test_receipt=False
+    )
     authority_identity = review.get("authority_identity")
     if not isinstance(authority_identity, str):
         _fail(
@@ -490,7 +507,14 @@ def apply_project_identity_migration(
             # A concurrent authored change after the commit remains a refusal,
             # never an assertion of qualification for unobserved contents.
             current = load_project(project.root)
-            if _capture_record(current, previous) != plan["record"]:
+            if (
+                _capture_record(
+                    current,
+                    previous,
+                    expected_conversion_project_id=replacement.project_id,
+                )
+                != plan["record"]
+            ):
                 _fail(
                     "source_changed",
                     "source or authority changed during identity publication",

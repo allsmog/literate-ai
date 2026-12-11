@@ -198,7 +198,7 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
             envelope["error"]["code"], "project.convert_original_namespace_rejected"
         )
 
-    def test_selected_retained_placement_is_read_only_and_cannot_apply_yet(self):
+    def test_selected_retained_placement_plan_is_read_only_and_requires_review(self):
         with chdir(self.root):
             before = self.snapshot()
             status, native_refused = invoke(
@@ -239,12 +239,9 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
                     "source_collisions": [],
                 },
             )
-            self.assertFalse(plan["apply_supported"])
-            self.assertIn(
-                "retained-layout.initial-placement-not-yet-supported",
-                plan["blockers"],
-            )
-            status, refused = invoke(
+            self.assertTrue(plan["apply_supported"])
+            self.assertEqual(plan["blockers"], [])
+            status, stale = invoke(
                 "onboard",
                 "adopt",
                 ".",
@@ -257,10 +254,10 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
                 "--apply",
                 "--acknowledge",
                 "--expect-plan",
-                plan["plan_identity"],
+                "sha256:" + "0" * 64,
             )
-            self.assertEqual(status, 2, refused)
-            self.assertEqual(refused["error"]["code"], "operator.onboard_plan_blocked")
+            self.assertEqual(status, 2, stale)
+            self.assertEqual(stale["error"]["code"], "operator.onboard_plan_changed")
             self.assertEqual(self.snapshot(), before)
             status, invalid = invoke(
                 "onboard",
@@ -306,7 +303,7 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
                     "source_collisions": [],
                 },
             )
-            self.assertFalse(root_envelope["result"]["apply_supported"])
+            self.assertTrue(root_envelope["result"]["apply_supported"])
             self.assertNotEqual(
                 root_envelope["result"]["plan_identity"], plan["plan_identity"]
             )
@@ -393,7 +390,8 @@ class OnboardReadOnlyPlanTests(unittest.TestCase):
                 ],
                 [],
             )
-            self.assertFalse(envelope["result"]["apply_supported"])
+            self.assertFalse(envelope["result"]["writes"])
+            self.assertTrue(envelope["result"]["apply_supported"])
             self.assertEqual(self.snapshot(), before)
 
     def test_exact_framework_file_and_blocked_ancestor_are_collisions(self):

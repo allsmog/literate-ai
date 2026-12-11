@@ -261,8 +261,17 @@ def retained_cargo_wrapper_context_v2(reviewed: RetainedCargoReviewedFilesV2):
                 raise ValueError("retained.cargo.v2-original-authority-required")
             documents = _load_retained_documents(project)
             _require_qualified_parity(documents)
+            from .retained_layout import (
+                RetainedLayoutError,
+                resolve_qualified_retained_layout,
+            )
+
+            try:
+                resolved_layout = resolve_qualified_retained_layout(project, documents)
+            except RetainedLayoutError as exc:
+                raise ValueError("retained.cargo.v2-wrapper-layout-invalid") from exc
             bindings = current_project_component_lock_bindings(project)
-            wrapper = project.root / "components/legacy-project-wrapper"
+            wrapper = resolved_layout.wrapper_root
             selected = tuple((lock, c) for lock, c in bindings if c.root == wrapper)
             if len(selected) != 1:
                 raise ValueError("retained.cargo.v2-current-wrapper-lock-required")
