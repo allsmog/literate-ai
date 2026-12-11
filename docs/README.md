@@ -189,6 +189,7 @@ lists the per-project fields and their defaults.
 - [Reviewed local static source intake](decisions/0068-reviewed-static-source-intake.md)
 - [Independent promotion authoring selection](decisions/0069-independent-promotion-authoring-selection.md)
 - [Reviewed retained command renewal](decisions/0070-reviewed-retained-command-renewal.md)
+- [Accepted sealed Node SDK composition](decisions/0073-sealed-node-sdk-composition.md)
 - [Proposed tiered on-demand language and OS qualification](decisions/0084-tiered-on-demand-qualification.md)
 - [Bounded release trains and patch-id reuse](decisions/0085-bounded-release-trains-and-patch-id-reuse.md)
 - [Accepted reviewed immutable source assets through promotion](decisions/0086-reviewed-source-assets.md)

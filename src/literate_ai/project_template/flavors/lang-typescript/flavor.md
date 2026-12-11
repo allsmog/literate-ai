@@ -2,7 +2,7 @@
 schema: "literate-ai/flavor-markdown@1"
 namespace: "literate-ai"
 name: "lang-typescript"
-version: "1.0.0"
+version: "1.1.0"
 display_name: "Portable TypeScript on Node.js 20+"
 primary_axis: "implementation.language-ecosystem"
 target: "typescript"

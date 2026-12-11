@@ -178,6 +178,7 @@ def _provider_name(provider: dict[str, Any]) -> str:
         "/package-pip": "pip",
         "/package-zip": "zip",
         "/package-conan": "conan",
+        "/package-node-sdk": "node-sdk",
         "/package-npm": "npm",
         "/package-apt": "apt",
         "/package-pkg": "pkg",

@@ -40,6 +40,9 @@ STANDARD_MIX_COMMAND_PROFILE_SCHEMA = (
 STANDARD_NPM_COMMAND_PROFILE_SCHEMA = (
     "urn:literate-ai:schema:v2:standard-npm-command-profile"
 )
+STANDARD_NODE_SDK_COMMAND_PROFILE_SCHEMA = (
+    "urn:literate-ai:schema:v2:standard-node-sdk-command-profile"
+)
 STANDARD_PYTHON_WHEEL_COMMAND_PROFILE_SCHEMA = (
     "urn:literate-ai:schema:v2:standard-python-wheel-command-profile"
 )
@@ -746,6 +749,96 @@ class StandardNpmCommandProfile:
 
 
 @dataclass(frozen=True, slots=True)
+class StandardNodeSdkCommandProfile:
+    """Typed TypeScript Node SDK packaging profile selected by `package-node-sdk`."""
+
+    target: str
+    toolchain: str
+    compiler_toolchain: str
+    manifest: str
+    exports_manifest: str
+
+    SCHEMA: ClassVar[str] = STANDARD_NODE_SDK_COMMAND_PROFILE_SCHEMA
+
+    def __post_init__(self) -> None:
+        portable_name(self.target, "StandardNodeSdkCommandProfile.target")
+        portable_name(self.toolchain, "StandardNodeSdkCommandProfile.toolchain")
+        portable_name(
+            self.compiler_toolchain, "StandardNodeSdkCommandProfile.compiler_toolchain"
+        )
+        if (
+            self.target != "node-sdk"
+            or self.toolchain != "npm"
+            or self.compiler_toolchain != "typescript"
+        ):
+            fail(
+                "StandardNodeSdkCommandProfile.target",
+                "requires the node-sdk target with npm and typescript toolchains",
+            )
+        manifest = PurePosixPath(
+            _relative_path(self.manifest, "StandardNodeSdkCommandProfile.manifest")
+        )
+        exports = PurePosixPath(
+            _relative_path(
+                self.exports_manifest,
+                "StandardNodeSdkCommandProfile.exports_manifest",
+            )
+        )
+        if manifest.name != "package.json":
+            fail("StandardNodeSdkCommandProfile.manifest", "must name package.json")
+        if exports.name != "sdk-exports.json":
+            fail(
+                "StandardNodeSdkCommandProfile.exports_manifest",
+                "must name sdk-exports.json",
+            )
+        if manifest.parent != exports.parent:
+            fail(
+                "StandardNodeSdkCommandProfile.exports_manifest",
+                "must be beside the selected package.json",
+            )
+
+    @property
+    def identity(self) -> ContentIdentity:
+        return contract_identity(self)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "schema": self.SCHEMA,
+            "target": self.target,
+            "toolchain": self.toolchain,
+            "compiler_toolchain": self.compiler_toolchain,
+            "manifest": self.manifest,
+            "exports_manifest": self.exports_manifest,
+        }
+
+    @classmethod
+    def from_dict(
+        cls, value: Any, *, path: str = "StandardNodeSdkCommandProfile"
+    ) -> StandardNodeSdkCommandProfile:
+        data = contract_fields(
+            value,
+            path=path,
+            schema_uri=cls.SCHEMA,
+            required=frozenset(
+                {
+                    "target",
+                    "toolchain",
+                    "compiler_toolchain",
+                    "manifest",
+                    "exports_manifest",
+                }
+            ),
+        )
+        return cls(
+            portable_name(data["target"], f"{path}.target"),
+            portable_name(data["toolchain"], f"{path}.toolchain"),
+            portable_name(data["compiler_toolchain"], f"{path}.compiler_toolchain"),
+            _relative_path(data["manifest"], f"{path}.manifest"),
+            _relative_path(data["exports_manifest"], f"{path}.exports_manifest"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class StandardPythonWheelCommandProfile:
     """Binary-only Python dependency authority selected by a packaging Flavor."""
 
@@ -972,6 +1065,7 @@ StandardCommandProfile = (
     | StandardCargoCommandProfile
     | StandardMixCommandProfile
     | StandardNpmCommandProfile
+    | StandardNodeSdkCommandProfile
     | StandardPythonWheelCommandProfile
     | StandardPlatformCommandProfile
     | StandardAcceleratorCommandProfile
@@ -998,6 +1092,7 @@ def parse_standard_command_profile(
         ),
         StandardMixCommandProfile.SCHEMA: StandardMixCommandProfile.from_dict,
         StandardNpmCommandProfile.SCHEMA: StandardNpmCommandProfile.from_dict,
+        StandardNodeSdkCommandProfile.SCHEMA: StandardNodeSdkCommandProfile.from_dict,
         StandardPythonWheelCommandProfile.SCHEMA: (
             StandardPythonWheelCommandProfile.from_dict
         ),
@@ -1024,6 +1119,7 @@ __all__ = [
     "STANDARD_LANGUAGE_COMMAND_PROFILE_SCHEMA",
     "STANDARD_MAKE_COMMAND_PROFILE_SCHEMA",
     "STANDARD_NPM_COMMAND_PROFILE_SCHEMA",
+    "STANDARD_NODE_SDK_COMMAND_PROFILE_SCHEMA",
     "STANDARD_PYTHON_WHEEL_COMMAND_PROFILE_SCHEMA",
     "STANDARD_PLATFORM_COMMAND_PROFILE_SCHEMA",
     "StandardArtifactLayout",
@@ -1038,6 +1134,7 @@ __all__ = [
     "StandardLanguageCommandProfile",
     "StandardLanguageRuntimeStrategy",
     "StandardMakeCommandProfile",
+    "StandardNodeSdkCommandProfile",
     "StandardNpmCommandProfile",
     "StandardPythonWheelCommandProfile",
     "StandardPlatformCommandProfile",

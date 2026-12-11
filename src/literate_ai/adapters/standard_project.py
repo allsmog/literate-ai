@@ -122,6 +122,7 @@ from literate_ai.adapters.multi_entrypoint_build import (
     standalone_driver_source,
 )
 from literate_ai.adapters.native_cpp_build import compiler_driver_source
+from literate_ai.adapters.node_sdk_tools import discover_typescript_toolchain
 from literate_ai.adapters.registered_generation import register_source_generator
 from literate_ai.adapters.shared_cache_config import BoundSharedCache
 from literate_ai.adapters.source_generation import (
@@ -180,6 +181,7 @@ from literate_ai.contracts import (
     StandardLifecycleStageEvidence,
     StandardMakeCommandProfile,
     StandardMixCommandProfile,
+    StandardNodeSdkCommandProfile,
     StandardNpmCommandProfile,
     StandardPlatformCommandProfile,
     StandardPythonWheelCommandProfile,
@@ -1164,6 +1166,7 @@ def _profile_contributions(snapshot, node) -> tuple[object, ...]:
                     StandardMixCommandProfile,
                 ),
                 FlavorAxis.PACKAGING: (
+                    StandardNodeSdkCommandProfile,
                     StandardNpmCommandProfile,
                     StandardPythonWheelCommandProfile,
                 ),
@@ -2500,6 +2503,12 @@ def project_locked_standard_toolchain_closure(
             required=False,
             label="npm packaging command",
         )
+        node_sdk_profile = _one_profile(
+            profiles,
+            StandardNodeSdkCommandProfile,
+            required=False,
+            label="Node SDK packaging command",
+        )
         python_profile = _one_profile(
             profiles,
             StandardPythonWheelCommandProfile,
@@ -2551,6 +2560,24 @@ def project_locked_standard_toolchain_closure(
                 "modules; select the native Python profile (for example, "
                 "--flavor=-bazel --flavor=+python) or an explicit Python wheel "
                 "profile without a competing build-system profile",
+            )
+        if node_sdk_profile is not None and (
+            language.target != "typescript"
+            or authoring.resolved_kind != "library"
+            or bool(authoring.entrypoints)
+            or build_system is not None
+            or npm_profile is not None
+            or python_profile is not None
+            or (
+                accelerator is not None
+                and language.target in accelerator.applies_to_languages
+            )
+        ):
+            raise StandardCommandProjectionError(
+                "standard_command.node_sdk_profile_unsupported",
+                "package-node-sdk requires a kind: library TypeScript Component "
+                "without entrypoints or competing build-system, compiler, or "
+                "packaging profiles",
             )
         if not authoring.entrypoints and npm_profile is not None:
             raise StandardCommandProjectionError(
@@ -2616,6 +2643,9 @@ def project_locked_standard_toolchain_closure(
             required_tool_names.add("python")
         if npm_profile is not None:
             required_tool_names.add(npm_profile.toolchain)
+        if node_sdk_profile is not None:
+            required_tool_names.add(node_sdk_profile.toolchain)
+            required_tool_names.add(node_sdk_profile.compiler_toolchain)
         if (
             language.runtime_strategy
             is StandardLanguageRuntimeStrategy.NATIVE_EXECUTABLE
@@ -2630,7 +2660,7 @@ def project_locked_standard_toolchain_closure(
     discover = toolchain_discoverer or _discover_toolchain
     tools = {
         name: discover(name, merged_constraints.get(name), configured)
-        for name in sorted(required_tool_names - {"npm", "hex"})
+        for name in sorted(required_tool_names - {"npm", "hex", "typescript"})
     }
     if "hex" in required_tool_names:
         elixir = tools.get("elixir")
@@ -2721,6 +2751,38 @@ def project_locked_standard_toolchain_closure(
             raise StandardCommandProjectionError(
                 "standard_command.npm_toolchain_unavailable",
                 "supported npm from the selected Node.js installation is unavailable",
+            ) from exc
+    if "typescript" in required_tool_names:
+        node_toolchain = tools.get("node")
+        if node_toolchain is None:
+            raise StandardCommandProjectionError(
+                "standard_command.typescript_node_missing",
+                "package-node-sdk requires the selected Node.js toolchain",
+            )
+        ts_constraint = merged_constraints.get("typescript")
+        ts_min = (
+            ts_constraint.minimum_version
+            if ts_constraint is not None and ts_constraint.minimum_version is not None
+            else (5, 0)
+        )
+        ts_max = (
+            ts_constraint.maximum_exclusive_version
+            if ts_constraint is not None
+            and ts_constraint.maximum_exclusive_version is not None
+            else (6, 0)
+        )
+        try:
+            tools["typescript"] = discover_typescript_toolchain(
+                node_toolchain,
+                configured,
+                minimum_version=ts_min,
+                maximum_exclusive_version=ts_max,
+            )
+        except Exception as exc:
+            raise StandardCommandProjectionError(
+                "standard_command.typescript_toolchain_unavailable",
+                "supported TypeScript compiler for the selected Node.js "
+                "installation is unavailable",
             ) from exc
     for name, tool in tools.items():
         if (
