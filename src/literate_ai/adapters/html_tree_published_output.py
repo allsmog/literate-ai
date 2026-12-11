@@ -33,6 +33,7 @@ from .retained_project_inputs import _root
 
 _ISSUER = object()
 _OBSERVATIONS = weakref.WeakKeyDictionary()
+MAX_RETAINED_GENERATIONS = 16
 
 
 def _record(observation):
@@ -65,6 +66,23 @@ class ReadOnlyHtmlTreeOutput:
     @property
     def retained_memory_bytes(self):
         return _record(self)["retained_memory"]
+
+    @property
+    def retained_generations(self):
+        """Tuple of (wrapper_name, manifest, bytes) for retained generations."""
+        return _record(self)["retained_generations"]
+
+    @property
+    def index_snapshot(self):
+        return _record(self)["index_snapshot"]
+
+    @property
+    def owner_snapshot(self):
+        return _record(self)["owner_snapshot"]
+
+    @property
+    def total_retained_storage_bytes(self):
+        return _record(self)["total_retained_storage_bytes"]
 
     def require_current(self, *, reserved_memory_bytes=0):
         _record(self)["current"](reserved_memory_bytes=reserved_memory_bytes)
@@ -220,43 +238,71 @@ def observe_published_html_tree_output(project_root, request):
             raise ValueError("html.tree.published-index-unrecognized")
         digest = manifests[0].decode("ascii")
         generation = namespace / ("g-" + digest)
+        max_members = 1 + 2 * MAX_RETAINED_GENERATIONS
         with os.scandir(namespace_fd) as entries:
             names = set()
             for entry in entries:
-                if len(names) >= 3:
+                if len(names) >= max_members:
                     raise ValueError("html.tree.foreign-published-namespace-member")
                 names.add(entry.name)
-        wrappers = [
+        wrappers = sorted(
             name for name in names if re.fullmatch(r"\.staging-[0-9a-f]{32}", name)
-        ]
-        if len(wrappers) != 1 or names != {"owner.json", generation.name, wrappers[0]}:
-            raise ValueError("html.tree.published-namespace-incomplete")
-        wrapper_name = wrappers[0]
-        wrapper_fd = os.open(wrapper_name, flags, dir_fd=namespace_fd)
-        stack.callback(os.close, wrapper_fd)
-        wrapper_signature = _signature(os.fstat(wrapper_fd))
-        wrapper_snapshot = read_control(wrapper_fd, "owner.json", 4096)
-        provisional = _control(
-            wrapper_snapshot[1],
-            "literate-ai/provisional-tree-html-files@1",
-            {
-                "schema",
-                "request_identity",
-                "manifest",
-                "nonce",
-                "source_currentness_claimed",
-                "published",
-            },
         )
-        manifest = BlobRef.from_dict(provisional["manifest"])
+        generations = sorted(
+            name for name in names if re.fullmatch(r"g-[0-9a-f]{64}", name)
+        )
+        expected_names = {"owner.json", *wrappers, *generations}
+        if names != expected_names:
+            raise ValueError("html.tree.foreign-published-namespace-member")
         if (
-            manifest.digest != digest
-            or manifest.media_type != "application/json"
-            or provisional["request_identity"] != request.identity.uri
-            or provisional["nonce"] != wrapper_name.removeprefix(".staging-")
-            or provisional["source_currentness_claimed"] is not False
-            or provisional["published"] is not False
+            not wrappers
+            or len(wrappers) > MAX_RETAINED_GENERATIONS
+            or len(wrappers) != len(generations)
+            or generation.name not in generations
         ):
+            raise ValueError("html.tree.published-namespace-incomplete")
+        wrapper_entries = []
+        manifests_by_digest = {}
+        for wrapper_name in wrappers:
+            wrapper_fd = os.open(wrapper_name, flags, dir_fd=namespace_fd)
+            stack.callback(os.close, wrapper_fd)
+            wrapper_signature = _signature(os.fstat(wrapper_fd))
+            wrapper_snapshot = read_control(wrapper_fd, "owner.json", 4096)
+            provisional = _control(
+                wrapper_snapshot[1],
+                "literate-ai/provisional-tree-html-files@1",
+                {
+                    "schema",
+                    "request_identity",
+                    "manifest",
+                    "nonce",
+                    "source_currentness_claimed",
+                    "published",
+                },
+            )
+            item_manifest = BlobRef.from_dict(provisional["manifest"])
+            if (
+                item_manifest.media_type != "application/json"
+                or provisional["request_identity"] != request.identity.uri
+                or provisional["nonce"] != wrapper_name.removeprefix(".staging-")
+                or provisional["source_currentness_claimed"] is not False
+                or provisional["published"] is not False
+                or ("g-" + item_manifest.digest) not in generations
+                or item_manifest.digest in manifests_by_digest
+            ):
+                raise ValueError("html.tree.published-stage-context-differs")
+            manifests_by_digest[item_manifest.digest] = item_manifest
+            wrapper_entries.append(
+                (
+                    wrapper_name,
+                    wrapper_fd,
+                    wrapper_signature,
+                    wrapper_snapshot,
+                    item_manifest,
+                )
+            )
+        manifest = manifests_by_digest.get(digest)
+        if manifest is None:
             raise ValueError("html.tree.published-stage-context-differs")
 
         def paths_current():
@@ -270,11 +316,14 @@ def observe_published_html_tree_output(project_root, request):
                     os.stat(namespace.name, dir_fd=output_fd, follow_symlinks=False)
                 )
                 != namespace_signature
-                or _signature(os.fstat(wrapper_fd)) != wrapper_signature
-                or _signature(
-                    os.stat(wrapper_name, dir_fd=namespace_fd, follow_symlinks=False)
+                or any(
+                    _signature(os.fstat(w_fd)) != w_sig
+                    or _signature(
+                        os.stat(w_name, dir_fd=namespace_fd, follow_symlinks=False)
+                    )
+                    != w_sig
+                    for w_name, w_fd, w_sig, _w_snap, _w_manifest in wrapper_entries
                 )
-                != wrapper_signature
                 or _signature(
                     os.stat("index.html", dir_fd=output_fd, follow_symlinks=False)
                 )
@@ -288,13 +337,17 @@ def observe_published_html_tree_output(project_root, request):
                 _read_at(output_fd, "index.html", len(index_snapshot[1]))
                 != index_snapshot
                 or _read_at(namespace_fd, "owner.json", 4096) != owner_snapshot
-                or _read_at(wrapper_fd, "owner.json", 4096) != wrapper_snapshot
+                or any(
+                    _read_at(w_fd, "owner.json", 4096) != w_snap
+                    for _w_name, w_fd, _w_sig, w_snap, _w_manifest in wrapper_entries
+                )
             ):
                 raise ValueError("html.tree.published-output-controls-changed")
-            for descriptor, expected in (
-                (namespace_fd, names),
-                (wrapper_fd, {"owner.json"}),
-            ):
+            checks = [(namespace_fd, names)] + [
+                (w_fd, {"owner.json"})
+                for _w_name, w_fd, _w_sig, _w_snap, _w_manifest in wrapper_entries
+            ]
+            for descriptor, expected in checks:
                 with os.scandir(descriptor) as entries:
                     remaining = set(expected)
                     for entry in entries:
@@ -306,6 +359,32 @@ def observe_published_html_tree_output(project_root, request):
                     if remaining:
                         raise ValueError("html.tree.published-namespace-incomplete")
             paths_current()
+
+        superseded_entries = tuple(
+            (w_name, w_snap, w_manifest)
+            for w_name, _w_fd, _w_sig, w_snap, w_manifest in wrapper_entries
+            if w_manifest.digest != digest
+        )
+
+        def verify_superseded(additional_memory_bytes=0):
+            total_bytes = 0
+            verified = []
+            for w_name, w_snap, old_manifest in superseded_entries:
+                with observe_published_html_tree_generation(
+                    namespace / ("g-" + old_manifest.digest),
+                    old_manifest,
+                    request,
+                    revalidate_parent_paths=paths_current,
+                    reserved_memory_bytes=controls_memory + additional_memory_bytes,
+                ) as (_old_tree, old_staged, _old_files):
+                    item_bytes = (
+                        old_staged.page_bytes
+                        + old_staged.metadata_bytes
+                        + len(w_snap[1])
+                    )
+                    total_bytes += old_staged.page_bytes + old_staged.metadata_bytes
+                    verified.append((w_name, old_manifest, item_bytes))
+            return total_bytes, verified
 
         try:
             controls_current()
@@ -320,6 +399,12 @@ def observe_published_html_tree_output(project_root, request):
             )
             if _initial_index(request, staged) != index_snapshot[1]:
                 raise ValueError("html.tree.published-index-context-differs")
+            superseded_storage, superseded_summary = verify_superseded()
+            active_wrapper_name, active_wrapper_snap = next(
+                (w_name, w_snap)
+                for w_name, _w_fd, _w_sig, w_snap, w_manifest in wrapper_entries
+                if w_manifest.digest == digest
+            )
             retained = (
                 controls_memory
                 + tree.index.metadata_memory_bound
@@ -333,16 +418,32 @@ def observe_published_html_tree_output(project_root, request):
                 + 32 * request.limits.max_index_bytes
                 + files.retained_memory_bytes
             )
-            if (
+            total_retained_storage = (
                 staged.page_bytes
                 + staged.metadata_bytes
+                + superseded_storage
+                + len(index_snapshot[1])
+                + len(owner_snapshot[1])
                 + sum(
-                    len(value[1])
-                    for value in (index_snapshot, owner_snapshot, wrapper_snapshot)
+                    len(w_snap[1])
+                    for _w_name, _w_fd, _w_sig, w_snap, _w_manifest in wrapper_entries
                 )
-                > request.limits.max_retained_generation_bytes
-            ):
+            )
+            if total_retained_storage > request.limits.max_retained_generation_bytes:
                 raise ValueError("html.tree.published-output-storage-bound-exceeded")
+
+            retained_generations = tuple(
+                [
+                    *superseded_summary,
+                    (
+                        active_wrapper_name,
+                        manifest,
+                        staged.page_bytes
+                        + staged.metadata_bytes
+                        + len(active_wrapper_snap[1]),
+                    ),
+                ]
+            )
 
             def require_current(*, reserved_memory_bytes=0):
                 if (
@@ -354,6 +455,8 @@ def observe_published_html_tree_output(project_root, request):
                     raise ValueError("html.tree.published-output-memory-bound-exceeded")
                 controls_current()
                 files.require_current(reserved_memory_bytes=reserved_memory_bytes)
+                if superseded_entries:
+                    verify_superseded(additional_memory_bytes=reserved_memory_bytes)
                 controls_current()
 
             require_current()
@@ -367,6 +470,10 @@ def observe_published_html_tree_output(project_root, request):
                 "tree": tree,
                 "staged": staged,
                 "retained_memory": retained,
+                "retained_generations": retained_generations,
+                "index_snapshot": index_snapshot,
+                "owner_snapshot": owner_snapshot,
+                "total_retained_storage_bytes": total_retained_storage,
             }
             yield issued
             require_current()

@@ -169,6 +169,19 @@ def apply_html_tree_recovery(
     new source/output observation. The canonical index writer's actual inode is
     journaled before commit and checked through final source/output guards.
     """
+    from .html_tree_rerender_state import _target_has_rerender_history
+
+    if _target_has_rerender_history(root, declaration, state_root):
+        from .html_tree_rerender_recovery import apply_html_tree_rerender_recovery
+
+        return apply_html_tree_rerender_recovery(
+            root,
+            declaration,
+            acknowledged_plan_identity=acknowledged_plan_identity,
+            state_root=state_root,
+            require_declaration_current=require_declaration_current,
+            attempt=recovery_attempt,
+        )
     if recovery_attempt is not None:
         from .html_tree_continuation_apply import apply_html_tree_recovery_attempt
 

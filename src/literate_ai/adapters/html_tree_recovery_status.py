@@ -241,6 +241,20 @@ def observe_html_tree_recovery_status(
     root, declaration, *, attempt, state_root, require_declaration_current
 ):
     """Return current read-only facts, only after both native closing checks."""
+    from .html_tree_rerender_state import _target_has_rerender_attempt
+
+    if _target_has_rerender_attempt(root, declaration, state_root, attempt):
+        from .html_tree_rerender_recovery import (
+            observe_html_tree_rerender_recovery_status,
+        )
+
+        return observe_html_tree_rerender_recovery_status(
+            root,
+            declaration,
+            attempt=attempt,
+            state_root=state_root,
+            require_declaration_current=require_declaration_current,
+        )
     with _observe_html_tree_recovery_candidate(
         root,
         declaration,

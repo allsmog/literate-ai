@@ -3586,6 +3586,831 @@
           }
         }
       ]
+    },
+    "rerenderResult": {
+      "$id": "literate-ai/retained-tree-html-rerender-result@1",
+      "description": "Completed acknowledged rerender publication facts preserving prior generation(s).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "attempt",
+        "plan_identity",
+        "original_plan_identity",
+        "request_identity",
+        "previous_generation_manifest",
+        "previous_source_identity",
+        "source_identity",
+        "generation_manifest",
+        "index_path",
+        "index_identity",
+        "page_count",
+        "page_bytes",
+        "previous_generation_preserved",
+        "published"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-rerender-result@1"
+        },
+        "attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "previous_generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+        },
+        "previous_source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+        },
+        "index_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "index_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "index_signature": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6
+        },
+        "page_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "page_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "retained_generation_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "previous_generation_preserved": {
+          "const": true
+        },
+        "published": {
+          "const": true
+        }
+      }
+    },
+    "rerenderApplyResult": {
+      "$id": "literate-ai/retained-tree-html-rerender-apply-result@1",
+      "description": "CLI envelope for acknowledged rerender publication.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "publication"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-rerender-apply-result@1"
+            },
+            "status": {
+              "const": "published"
+            },
+            "publication": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderResult"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-rerender-apply-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderPlanResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "rerenderRecoveryPlan": {
+      "$id": "literate-ai/retained-tree-html-rerender-recovery-plan@1",
+      "description": "Read-only recovery plan for an interrupted rerender attempt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "action",
+        "root",
+        "declaration",
+        "request_identity",
+        "renderer_identity",
+        "framework_distribution_identity",
+        "target_identity",
+        "original_plan_identity",
+        "interrupted_attempt",
+        "interrupted_plan_identity",
+        "interrupted_complete_records",
+        "previous_generation_manifest",
+        "previous_index",
+        "writes_authorized",
+        "requires_acknowledgement"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-rerender-recovery-plan@1"
+        },
+        "action": {
+          "enum": [
+            "finish-rerender-publication",
+            "continue-rerender-index",
+            "replay-rerender-cleanup",
+            "cleanup-aborted-rerender-stage"
+          ]
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "declaration": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/declaration"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "renderer_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "framework_distribution_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "interrupted_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "interrupted_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "interrupted_complete_records": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "previous_generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+        },
+        "previous_index": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderPlan/properties/previous_index"
+        },
+        "provisional_wrapper": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "wrapper_name": {
+          "type": "string",
+          "pattern": "^\\.staging-[0-9a-f]{32}$"
+        },
+        "generation_state": {
+          "enum": [
+            "staged",
+            "generation-visible"
+          ]
+        },
+        "index_state": {
+          "enum": [
+            "previous-committed",
+            "new-committed-unrecorded"
+          ]
+        },
+        "pending_temp_index": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pending_temp_signature": {
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "current_source_verified": {
+          "type": "boolean"
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "requires_acknowledgement": {
+          "const": true
+        }
+      }
+    },
+    "rerenderRecoveryPlanResult": {
+      "$id": "literate-ai/retained-tree-html-rerender-recovery-plan-result@1",
+      "description": "CLI envelope for interrupted rerender recovery planning.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "plan",
+            "plan_identity"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-rerender-recovery-plan-result@1"
+            },
+            "status": {
+              "const": "planned"
+            },
+            "plan": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderRecoveryPlan"
+            },
+            "plan_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-rerender-recovery-plan-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderPlanResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "rerenderRecoveryResult": {
+      "$id": "literate-ai/retained-tree-html-rerender-recovery-result@1",
+      "description": "Completed acknowledged recovery result for an interrupted rerender attempt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "attempt",
+        "interrupted_attempt",
+        "plan_identity",
+        "action",
+        "published"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-rerender-recovery-result@1"
+        },
+        "attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "interrupted_attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "action": {
+          "enum": [
+            "finish-rerender-publication",
+            "continue-rerender-index",
+            "replay-rerender-cleanup",
+            "cleanup-aborted-rerender-stage"
+          ]
+        },
+        "source_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+        },
+        "index_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "index_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "index_signature": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6
+        },
+        "page_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "page_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "aborted_stage_cleaned": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        }
+      }
+    },
+    "rerenderRecoveryApplyResult": {
+      "$id": "literate-ai/retained-tree-html-rerender-recovery-apply-result@1",
+      "description": "CLI envelope for acknowledged interrupted rerender recovery.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "publication"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-rerender-recovery-apply-result@1"
+            },
+            "status": {
+              "enum": [
+                "published",
+                "cleaned"
+              ]
+            },
+            "publication": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderRecoveryResult"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-rerender-recovery-apply-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderPlanResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "rerenderRecoveryStatus": {
+      "$id": "literate-ai/retained-tree-html-rerender-recovery-status@1",
+      "description": "Read-only status observation of a rerender or rerender-recovery attempt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "attempt",
+        "original_plan_identity",
+        "request_identity",
+        "intent_schema",
+        "intent_identity",
+        "complete_records",
+        "recorded_phase",
+        "unresolved",
+        "published",
+        "writes_authorized",
+        "grants_output_ownership"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-rerender-recovery-status@1"
+        },
+        "attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "intent_schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intent_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "complete_records": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "recorded_phase": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unresolved": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "grants_output_ownership": {
+          "const": false
+        }
+      }
+    },
+    "collectionPlan": {
+      "$id": "literate-ai/retained-tree-html-collection-plan@1",
+      "description": "Read-only bounded collection plan for superseded generations.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "action",
+        "root",
+        "declaration",
+        "request_identity",
+        "renderer_identity",
+        "framework_distribution_identity",
+        "target_identity",
+        "original_plan_identity",
+        "retain_generations",
+        "retained_generation_count",
+        "active_generation_manifest",
+        "active_index",
+        "collectible_generations",
+        "preserved_generations",
+        "reclaimable_bytes",
+        "collection_needed",
+        "active_generation_preserved",
+        "writes_authorized",
+        "requires_acknowledgement"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-collection-plan@1"
+        },
+        "action": {
+          "const": "collect-superseded-generations"
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "declaration": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/declaration"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "renderer_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "framework_distribution_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "target_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "retain_generations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "retained_generation_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "active_generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+        },
+        "active_index": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderPlan/properties/previous_index"
+        },
+        "collectible_generations": {
+          "type": "array",
+          "maxItems": 15,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "generation_manifest",
+              "wrapper_name",
+              "reclaimable_bytes"
+            ],
+            "properties": {
+              "generation_manifest": {
+                "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+              },
+              "wrapper_name": {
+                "type": "string",
+                "pattern": "^\\.staging-[0-9a-f]{32}$"
+              },
+              "reclaimable_bytes": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "preserved_generations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+          }
+        },
+        "reclaimable_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "collection_needed": {
+          "type": "boolean"
+        },
+        "active_generation_preserved": {
+          "const": true
+        },
+        "writes_authorized": {
+          "const": false
+        },
+        "requires_acknowledgement": {
+          "const": true
+        }
+      }
+    },
+    "collectionPlanResult": {
+      "$id": "literate-ai/retained-tree-html-collection-plan-result@1",
+      "description": "CLI envelope for read-only bounded collection planning.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "plan",
+            "plan_identity"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-collection-plan-result@1"
+            },
+            "status": {
+              "const": "planned"
+            },
+            "plan": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/collectionPlan"
+            },
+            "plan_identity": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-collection-plan-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderPlanResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
+    },
+    "collectionResult": {
+      "$id": "literate-ai/retained-tree-html-collection-result@1",
+      "description": "Completed bounded collection facts after superseded generation pruning.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "attempt",
+        "plan_identity",
+        "original_plan_identity",
+        "request_identity",
+        "retain_generations",
+        "active_generation_manifest",
+        "collected_generations",
+        "preserved_generations",
+        "reclaimed_bytes",
+        "remaining_generation_count",
+        "active_generation_preserved"
+      ],
+      "properties": {
+        "schema": {
+          "const": "literate-ai/retained-tree-html-collection-result@1"
+        },
+        "attempt": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "original_plan_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "request_identity": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "retain_generations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "active_generation_manifest": {
+          "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+        },
+        "collected_generations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 15,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+          }
+        },
+        "preserved_generations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/jsonBlob"
+          }
+        },
+        "reclaimed_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "remaining_generation_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "active_generation_preserved": {
+          "const": true
+        }
+      }
+    },
+    "collectionApplyResult": {
+      "$id": "literate-ai/retained-tree-html-collection-apply-result@1",
+      "description": "CLI envelope for acknowledged bounded generation collection.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "collection"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-collection-apply-result@1"
+            },
+            "status": {
+              "const": "collected"
+            },
+            "collection": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/collectionResult"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema",
+            "status",
+            "refusal"
+          ],
+          "properties": {
+            "schema": {
+              "const": "literate-ai/retained-tree-html-collection-apply-result@1"
+            },
+            "status": {
+              "const": "refused"
+            },
+            "refusal": {
+              "$ref": "urn:literate-ai:schema:v2:retained-tree-html-contracts#/$defs/rerenderPlanResult/oneOf/1/properties/refusal"
+            }
+          }
+        }
+      ]
     }
   }
 }

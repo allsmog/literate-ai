@@ -204,25 +204,29 @@ def visit_html_tree_file_custody(
     return root["record_count"]
 
 
-def retain_html_tree_file_custody(
-    owner, provisional, store, staged, *, request_identity, checkpoint, require_current
+def _retain_provisional_file_custody(
+    provisional,
+    store,
+    staged,
+    *,
+    request_identity,
+    checkpoint,
+    require_current,
+    require_owner_current,
+    verify_checkpoint,
 ):
-    """Persist original live file bindings, then reopen them before publication.
-
-    The caller reserves the returned conservative storage/memory bounds before
-    physical generation staging. Interrupted CAS blobs remain unreferenced; the
-    journal only names a root after the full original-file comparison succeeds.
-    """
+    """Persist and verify original live file bindings for a provisional stage."""
     maximum, storage, memory = custody_reservations(staged)
     if (
         not isinstance(store, FileSystemCAS)
         or not isinstance(request_identity, ContentIdentity)
         or not callable(require_current)
+        or not callable(require_owner_current)
+        or not callable(verify_checkpoint)
     ):
         raise TypeError("html.tree.typed-live-custody-retention-required")
-    owner.require_current(reserved_memory_bytes=memory)
-    if snapshot_html_tree_output_checkpoint(owner, provisional) != checkpoint:
-        raise ValueError("html.tree.custody-checkpoint-changed")
+    require_owner_current(reserved_memory_bytes=memory)
+    verify_checkpoint()
     count, total, previous = 0, 0, None
 
     def retain(value):
@@ -280,7 +284,32 @@ def retain_html_tree_file_custody(
         visit=provisional.verify_checkpoint_file,
     )
     require_current()
-    owner.require_current(reserved_memory_bytes=memory)
-    if snapshot_html_tree_output_checkpoint(owner, provisional) != checkpoint:
-        raise ValueError("html.tree.custody-checkpoint-changed")
+    require_owner_current(reserved_memory_bytes=memory)
+    verify_checkpoint()
     return reference
+
+
+def retain_html_tree_file_custody(
+    owner, provisional, store, staged, *, request_identity, checkpoint, require_current
+):
+    """Persist original live file bindings, then reopen them before publication.
+
+    The caller reserves the returned conservative storage/memory bounds before
+    physical generation staging. Interrupted CAS blobs remain unreferenced; the
+    journal only names a root after the full original-file comparison succeeds.
+    """
+
+    def verify_checkpoint():
+        if snapshot_html_tree_output_checkpoint(owner, provisional) != checkpoint:
+            raise ValueError("html.tree.custody-checkpoint-changed")
+
+    return _retain_provisional_file_custody(
+        provisional,
+        store,
+        staged,
+        request_identity=request_identity,
+        checkpoint=checkpoint,
+        require_current=require_current,
+        require_owner_current=owner.require_current,
+        verify_checkpoint=verify_checkpoint,
+    )

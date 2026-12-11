@@ -425,6 +425,18 @@ def plan_html_tree_recovery(
     require_declaration_current,
     recovery_attempt=None,
 ):
+    from .html_tree_rerender_state import _target_has_rerender_history
+
+    if _target_has_rerender_history(root, declaration, state_root):
+        from .html_tree_rerender_recovery import plan_html_tree_rerender_recovery
+
+        return plan_html_tree_rerender_recovery(
+            root,
+            declaration,
+            state_root=state_root,
+            require_declaration_current=require_declaration_current,
+            attempt=recovery_attempt,
+        )
     if recovery_attempt is not None:
         from .html_tree_continuation_plan import plan_html_tree_continuation
 
