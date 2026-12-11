@@ -1,6 +1,6 @@
 # Design traceability
 
-<!-- literate-ai:authority-reviewed sha256:1a89252cf9b24cd15ca86c922a6b3b341a73f3cbe3d5fab220c464a26db71f1f -->
+<!-- literate-ai:authority-reviewed sha256:4c2e2ae2fb29639e90bc94534ead47b2d982f4bbc4de6aa482000ba0325ff917 -->
 
 This matrix is the short map from product concepts to code and proof. Start here; read a
 deeper document only for the row being changed.
