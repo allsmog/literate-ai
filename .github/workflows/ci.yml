@@ -453,6 +453,9 @@ jobs:
             "C:\Program Files\LLVM\bin"
           )
           Install-WhenMissing "rustc.exe" "rust" @("C:\ProgramData\chocolatey\bin")
+          # The installed retained cache continuation builds its public fixture
+          # with GNU Make; the wheel smoke below requires it on this cell.
+          Install-WhenMissing "make.exe" "make" @("C:\ProgramData\chocolatey\bin")
       - name: Preflight every required Windows tool
         if: matrix.task == 'windows-gates'
         shell: pwsh
@@ -464,7 +467,8 @@ jobs:
             @{ Command = "npm.cmd"; Arguments = @("--version") },
             @{ Command = "cl.exe"; Arguments = @("/?") },
             @{ Command = "rustc.exe"; Arguments = @("--version") },
-            @{ Command = "llvm-readobj.exe"; Arguments = @("--version") }
+            @{ Command = "llvm-readobj.exe"; Arguments = @("--version") },
+            @{ Command = "make.exe"; Arguments = @("--version") }
           )
           $missing = @()
           foreach ($requirement in $required) {
@@ -504,7 +508,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify the installed wheel outside the checkout
         if: matrix.task == 'windows-gates'
-        run: python scripts/wheel_smoke.py
+        run: python scripts/wheel_smoke.py --require-cache-continuation
       - name: Upload the smoke-tested wheel and exact manifest
         if: matrix.task == 'windows-gates'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
