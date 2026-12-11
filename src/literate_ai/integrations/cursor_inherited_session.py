@@ -301,7 +301,9 @@ def _transcript_identity(hook: Mapping[str, object]) -> ContentIdentity:
 
 
 def _write_exclusive_private(path: Path, content: bytes) -> None:
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    descriptor = os.open(
+        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600
+    )
     try:
         os.write(descriptor, content)
         os.fsync(descriptor)

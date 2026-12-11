@@ -148,7 +148,11 @@ class WorkspaceTreeStore:
         descriptor: int | None = None
         try:
             try:
-                descriptor = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                descriptor = os.open(
+                    lock,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+                    0o600,
+                )
             except FileExistsError as exc:
                 raise WorkspaceError(
                     "workspace.tree_busy", "Workspace tree publication is in progress"

@@ -50,5 +50,37 @@ class ConformanceReportStructureTests(unittest.TestCase):
         self.refuse("conformance.report_invalid", duplicated)
 
 
+class HandoffBoundTests(unittest.TestCase):
+    """Both handoff versions refuse oversized bytes before any JSON parsing."""
+
+    def test_size_bound_applies_before_parsing(self):
+        from unittest import mock
+
+        from literate_ai.application import tested_pin_binding_handoff as owner
+
+        candidate = mock.Mock()
+        limit = owner.MAXIMUM_TESTED_PIN_BINDING_HANDOFF_BYTES
+        for reader in (
+            owner.TestedPinBindingHandoff.from_bytes,
+            owner.SampleConformanceHandoff.from_bytes,
+        ):
+            with self.subTest(reader=reader.__qualname__):
+                with mock.patch.object(owner.json, "loads") as parser:
+                    with self.assertRaises(StandardTestedPinBindingError) as caught:
+                        reader(b" " * (limit + 1), candidate)
+                    parser.assert_not_called()
+                self.assertEqual(caught.exception.code, "standard_handoff.invalid")
+                with mock.patch.object(
+                    owner.json, "loads", side_effect=ValueError("spy")
+                ) as parser:
+                    with self.assertRaises(StandardTestedPinBindingError):
+                        reader(b" " * limit, candidate)
+                    parser.assert_called_once()
+                with mock.patch.object(owner.json, "loads") as parser:
+                    with self.assertRaises(StandardTestedPinBindingError):
+                        reader(b"", candidate)
+                    parser.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
