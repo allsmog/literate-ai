@@ -82,6 +82,8 @@ _SECRET = re.compile(
 )
 _WINDOWS_PATH = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:\\[^\r\n\t\"']+")
 _POSIX_PATH = re.compile(r"(?<![A-Za-z0-9_.-])/(?:[^/\s\"']+/)+[^/\s\"']*")
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_MAX_PROCESS_OUTPUT_CHARS = 65536
 
 
 class RemoteExecutionError(RuntimeError):
@@ -256,10 +258,18 @@ def _truncate_utf8_bytes(text: str, max_bytes: int) -> str:
     return encoded[:max_bytes].decode("utf-8", errors="ignore")
 
 
+def _bound_process_output(
+    value: object, *, limit: int = _MAX_PROCESS_OUTPUT_CHARS
+) -> str:
+    if not value:
+        return ""
+    return _CONTROL_CHARACTER.sub("", str(value))[:limit]
+
+
 def _redact_diagnostic(value: object, *, limit: int = 8192) -> str:
     """Apply the explicit remote diagnostic redaction policy before transport."""
 
-    text = str(value).replace("\x00", "")
+    text = _CONTROL_CHARACTER.sub("", str(value))
     text = _URL_CREDENTIAL.sub(r"\1<redacted>@", text)
     text = _AUTH_SCHEME_SECRET.sub(
         lambda match: f"{match.group(1)}{match.group(2)}<redacted>", text
@@ -305,7 +315,9 @@ def remote_control_summary(result: ExecutionDispatchResult) -> str:
     """Project one bounded redacted status summary into the SSH control channel."""
 
     selected = (
-        result.stdout if result.status is DispatchResultStatus.PASSED else result.stderr
+        result.stdout
+        if result.status is DispatchResultStatus.PASSED
+        else (result.stderr or result.stdout)
     )
     if not selected:
         return ""
@@ -1250,8 +1262,13 @@ def execute_remote_request(
             text=True,
             timeout=request.timeout_seconds,
         )
-        exit_status = completed.returncode
-        stdout, stderr = completed.stdout, completed.stderr
+        exit_status = (
+            128 + abs(completed.returncode)
+            if completed.returncode < 0
+            else completed.returncode
+        )
+        stdout = _bound_process_output(completed.stdout)
+        stderr = _bound_process_output(completed.stderr)
         artifact_reference = request.artifact_reference
     status = (
         DispatchResultStatus.PASSED if exit_status == 0 else DispatchResultStatus.FAILED
