@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 from literate_ai.adapters import project_initialization as initialization
-from literate_ai.adapters.project_scaffold_placement import ScaffoldLayout
 from literate_ai.adapters.lifecycle_lock import _project_lifecycle_custody
+from literate_ai.adapters.project_scaffold_placement import ScaffoldLayout
 from literate_ai.adapters.retained_layout_action import acquire_initial_metadata_action
 from literate_ai.adapters.retained_layout_inventory import (
     observe_original_retained_namespace,

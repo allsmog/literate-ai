@@ -392,8 +392,19 @@ class ProjectConfigurationStore:
             return parse_project_configuration(content).framework_directory == "litai"
 
         def require_direct(directory: Path) -> None:
+            candidate = directory.absolute()
+            if (
+                candidate.is_symlink()
+                or candidate.parent.is_symlink()
+                or not candidate.is_dir()
+            ):
+                raise ProjectError(
+                    "project.framework_directory_unsafe",
+                    "framework directory must be direct and unredirected",
+                )
             try:
-                require_safe_directory(directory.absolute())
+                resolved_parent = candidate.parent.resolve(strict=True)
+                require_safe_directory(resolved_parent / candidate.name)
             except (UnsafeFilesystemPathError, OSError) as exc:
                 raise ProjectError(
                     "project.framework_directory_unsafe",
@@ -506,8 +517,20 @@ class ProjectConfigurationStore:
             if path.exists() or path.is_symlink():
                 if context.framework_root != context.root:
                     try:
-                        require_safe_directory(candidate, allow_missing=True)
-                    except (UnsafeFilesystemPathError, OSError) as exc:
+                        resolved_root = root.resolve(strict=True)
+                        relative = candidate.relative_to(root)
+                        current = root
+                        for part in relative.parts:
+                            current = current / part
+                            if path_is_link_or_reparse(current):
+                                raise UnsafeFilesystemPathError(
+                                    f"directory component is unsafe: {part}"
+                                )
+                        require_safe_directory(
+                            resolved_root.joinpath(*relative.parts),
+                            allow_missing=True,
+                        )
+                    except (UnsafeFilesystemPathError, OSError, ValueError) as exc:
                         raise ProjectError(
                             "project.framework_directory_unsafe",
                             "contained discovery must not cross redirected paths",
