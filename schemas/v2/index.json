@@ -1363,6 +1363,41 @@
         "urn:literate-ai:schema:v1:native-root-acceptance-repair-record",
         "urn:literate-ai:schema:v1:native-root-acceptance-repair-history"
       ]
+    },
+    {
+      "file": "project-layout-framework-authority.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:project-layout-framework-authority",
+      "public_ids": [
+        "literate-ai/project-layout-framework-authority@1"
+      ]
+    },
+    {
+      "file": "project-layout-framework-authority-result.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:project-layout-framework-authority-result",
+      "public_ids": [
+        "literate-ai/project-layout-framework-authority-result@1"
+      ]
+    },
+    {
+      "file": "project-layout-framework-producer-result.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:project-layout-framework-producer-result",
+      "public_ids": [
+        "literate-ai/project-layout-framework-producer-result@1"
+      ]
+    },
+    {
+      "file": "project-layout-catalog-producer-result.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:project-layout-catalog-producer-result",
+      "public_ids": [
+        "literate-ai/project-layout-catalog-producer-result@1"
+      ]
+    },
+    {
+      "file": "project-layout-source-finalization-result.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:project-layout-source-finalization-result",
+      "public_ids": [
+        "literate-ai/project-layout-source-finalization-result@1"
+      ]
     }
   ]
 }

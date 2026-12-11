@@ -2263,7 +2263,7 @@ def _parser() -> JsonArgumentParser:
     project_validate = project_commands.add_parser("validate")
     project_validate.add_argument("path", nargs="?", default=".")
     project_layout = project_commands.add_parser(
-        "layout", help="plan or apply acknowledged legacy framework placement"
+        "layout", help="plan, apply, renew, finalize or recover framework placement"
     )
     layout_commands = project_layout.add_subparsers(
         dest="layout_command", required=True, parser_class=JsonArgumentParser
@@ -2271,15 +2271,34 @@ def _parser() -> JsonArgumentParser:
     layout_plan = layout_commands.add_parser("plan")
     layout_plan.add_argument("--project", default=".")
     layout_plan.add_argument("--migration", action="store_true")
+    layout_plan.add_argument(
+        "--place-framework-authority",
+        action="store_true",
+        help="plan original framework authority placement under litai/",
+    )
     layout_plan.add_argument("--place-forward-skills", action="store_true")
     layout_plan.add_argument("--place-imported-catalogs", action="store_true")
     layout_plan.add_argument("--place-release-policy", action="store_true")
     layout_plan.add_argument("--rewrite-reference", action="append", default=[])
-    for operation in ("apply", "recover"):
+    for operation in ("apply", "recover", "renew", "finalize"):
         layout_action = layout_commands.add_parser(operation)
         layout_action.add_argument("--project", default=".")
         layout_action.add_argument("--plan-identity", required=True)
         layout_action.add_argument("--acknowledge", action="store_true")
+        layout_action.add_argument(
+            "--place-framework-authority",
+            action="store_true",
+            help="use the reviewed framework authority plan and journal",
+        )
+        if operation in {"renew", "finalize"}:
+            layout_action.add_argument("--place-imported-catalogs", action="store_true")
+        if operation in {"recover", "renew", "finalize"}:
+            layout_action.add_argument("--successor-plan-identity")
+        if operation == "renew":
+            layout_action.add_argument("--component", required=True)
+            layout_action.add_argument("--target", required=True)
+            layout_action.add_argument("--flavor", action="append", default=[])
+            layout_action.add_argument("--flavor-root", action="append", default=[])
         if operation == "apply":
             layout_action.add_argument("--place-forward-skills", action="store_true")
             layout_action.add_argument("--place-imported-catalogs", action="store_true")
