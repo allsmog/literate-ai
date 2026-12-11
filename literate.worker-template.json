@@ -27,6 +27,7 @@
         },
         {"name": "rustc", "extra_paths": ["C:\\ProgramData\\chocolatey\\bin"]},
         {"name": "llvm-readobj", "extra_paths": ["C:\\Program Files\\LLVM\\bin"]},
+        {"name": "make", "extra_paths": ["C:\\ProgramData\\chocolatey\\bin"]},
         {"name": "sh", "extra_paths": ["C:\\Program Files\\Git\\bin"]},
         {
           "name": "mkdir",

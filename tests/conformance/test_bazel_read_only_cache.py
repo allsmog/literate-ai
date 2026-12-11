@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -29,6 +30,12 @@ class BazelReadOnlyCacheTests(unittest.TestCase):
             'genrule(name="product", outs=["product.txt"], '
             'cmd="printf deterministic-output > $@")\n'
         )
+        # Keep Bazel's install/user root and temporary files inside this isolated
+        # fixture root, so the proof never touches a host-wide Bazel root.
+        user_root = root / "bazel-user-root"
+        bazel_tmp = root / "tmp"
+        bazel_tmp.mkdir()
+        bazel_environment = {**os.environ, "TMPDIR": str(bazel_tmp)}
         config_path = root / "shared-cache.json"
         environment = {
             "LITAI_CONFIG_DIR": str(root),
@@ -55,6 +62,7 @@ class BazelReadOnlyCacheTests(unittest.TestCase):
                     "--nosystem_rc",
                     "--nohome_rc",
                     "--noworkspace_rc",
+                    f"--output_user_root={user_root}",
                     f"--output_base={stage / 'output'}",
                     "build",
                     "--symlink_prefix=/",
@@ -62,6 +70,7 @@ class BazelReadOnlyCacheTests(unittest.TestCase):
                     "//:product",
                 ],
                 cwd=workspace,
+                env=bazel_environment,
                 text=True,
                 capture_output=True,
                 timeout=180,
