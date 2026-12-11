@@ -185,6 +185,7 @@ lists the per-project fields and their defaults.
 - [Continuous upstream shadow qualification](decisions/0063-continuous-upstream-shadow-qualification.md)
 - [GitHub assignees for issue work ownership](decisions/0064-github-assignees-for-issue-work-ownership.md)
 - [Qualified native child revision](decisions/0066-qualified-native-child-revision.md)
+- [Reviewed retained command renewal](decisions/0070-reviewed-retained-command-renewal.md)
 - [Proposed tiered on-demand language and OS qualification](decisions/0084-tiered-on-demand-qualification.md)
 - [Proposed bounded release trains and patch-id reuse](decisions/0085-bounded-release-trains-and-patch-id-reuse.md)
 - [Accepted reviewed immutable source assets through promotion](decisions/0086-reviewed-source-assets.md)
