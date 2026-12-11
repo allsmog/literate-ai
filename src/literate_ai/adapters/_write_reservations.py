@@ -18,6 +18,7 @@ from types import TracebackType
 from literate_ai._cache_lock import CacheLockError, _acquire, _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    fsync_directory,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
@@ -124,6 +125,7 @@ class WriteReservationSet:
             except FileExistsError:
                 require_safe_directory(parent)
             else:
+                fsync_directory(parent.parent)
                 self._directories.append((parent, _key(parent.lstat()), target))
         require_safe_directory(target.path.parent)
 
@@ -203,6 +205,7 @@ class WriteReservationSet:
             if count <= 0:
                 _fail("write_failed", "write reservation token made no progress")
             marker.content = token[: len(marker.content) + count]
+        fsync_directory(target.path.parent)
         os.fsync(descriptor)
         if not self._matches(marker):
             _fail("changed", "write reservation changed while recording ownership")
@@ -284,6 +287,8 @@ class WriteReservationSet:
     def _release(self) -> None:
         self._active = False
         retained = False
+        dirty_directories: list[Path] = []
+        removed_directories: set[Path] = set()
         for marker in reversed(self._markers):
             removed = False
             try:
@@ -304,6 +309,7 @@ class WriteReservationSet:
                     and os.name != "nt"
                 ):
                     marker.target.path.unlink()
+                    dirty_directories.append(marker.target.path.parent)
                     removed = True
             except (OSError, ValueError, UnsafeFilesystemPathError):
                 current = False
@@ -320,6 +326,7 @@ class WriteReservationSet:
                 # Reopen only after closing our descriptor (Windows unlink rules).
                 if current and self._matches(marker):
                     marker.target.path.unlink()
+                    dirty_directories.append(marker.target.path.parent)
                 else:
                     retained = True
             except (OSError, ValueError, UnsafeFilesystemPathError):
@@ -331,7 +338,19 @@ class WriteReservationSet:
                 if _key(path.lstat()) != node:
                     retained = True
                 else:
+                    fsync_directory(path)
                     path.rmdir()  # Never remove a concurrent owner's contents.
+                    removed_directories.add(path)
+                    dirty_directories.append(path.parent)
+            except (OSError, ValueError, UnsafeFilesystemPathError):
+                retained = True
+        seen_directories: set[Path] = set()
+        for directory in dirty_directories:
+            if directory in removed_directories or directory in seen_directories:
+                continue
+            seen_directories.add(directory)
+            try:
+                fsync_directory(directory)
             except (OSError, ValueError, UnsafeFilesystemPathError):
                 retained = True
         self._active = False

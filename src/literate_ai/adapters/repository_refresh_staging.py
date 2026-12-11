@@ -16,7 +16,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from literate_ai._cache_lock import _identity_matches
-from literate_ai._filesystem import UnsafeFilesystemPathError, require_safe_directory
+from literate_ai._filesystem import (
+    UnsafeFilesystemPathError,
+    fsync_directory,
+    require_safe_directory,
+    sync_directories_before_files,
+)
 from literate_ai.contracts.identity import canonical_json_bytes
 
 from ._write_reservations import (
@@ -209,6 +214,7 @@ class StagedRefresh:
                 if count <= 0:
                     _fail("write_failed", "staged file write made no progress")
                 written += count
+            fsync_directory(self.path)
             os.fsync(descriptor)
         finally:
             try:
@@ -325,18 +331,12 @@ class StagedRefresh:
             os.replace(self.path / name, self.path / "application.json")
             replaced = True
             self._application_state = state
+            sync_directories_before_files(
+                (self.path,), (self.path / "application.json",)
+            )
             node = _node(self.path, "application.json", set(), _MAX_FILE)
             del self._records[name]
             self._records["application.json"] = node
-            if os.name != "nt":
-                descriptor = os.open(
-                    self.path,
-                    os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
-                )
-                try:
-                    os.fsync(descriptor)
-                finally:
-                    os.close(descriptor)
             self._marker.verify_all()
             self._verify_records()
         except BaseException:
@@ -452,6 +452,7 @@ class StagedRefresh:
                 if count <= 0:
                     _fail("write_failed", "terminal evidence write made no progress")
                 written += count
+            fsync_directory(evidence.parent)
             os.fsync(descriptor)
             os.close(descriptor)
             descriptor = -1
@@ -468,13 +469,16 @@ class StagedRefresh:
                 if current != expected:
                     _fail("changed", "deferred staging changed during cleanup")
                 (self.path / name).unlink()
+            fsync_directory(self.path)
             self.path.rmdir()
+            fsync_directory(self.path.parent)
             if (
                 _node(evidence.parent, evidence.name, set(), _MAX_FILE)
                 != evidence_expected
             ):
                 _fail("changed", "terminal cleanup evidence changed")
             evidence.unlink()
+            fsync_directory(evidence.parent)
             return True
         except (
             OSError,
@@ -553,6 +557,7 @@ class StagedRefresh:
                 ):
                     _fail("changed", "staging cleanup encountered changed custody")
                 (self.path / name).unlink()
+            fsync_directory(self.path)
         except (OSError, UnsafeFilesystemPathError, OrchestrationInventoryError):
             _fail(
                 "cleanup_incomplete",
@@ -570,6 +575,7 @@ def _exclusive_directory(root_git):
         path.mkdir(mode=0o700)
     except FileExistsError:
         _fail("busy", "existing staging requires its owner's explicit recovery")
+    fsync_directory(path.parent)
     node = _key(path)
     deferred = {"value": False}
     body_error = None
@@ -587,6 +593,7 @@ def _exclusive_directory(root_git):
                 _remove_owned_empty_directory(
                     path, parent_node=root_git.git_node, node=node
                 )
+                fsync_directory(path.parent)
             except (
                 OSError,
                 UnsafeFilesystemPathError,
@@ -704,13 +711,13 @@ def stage_refresh_files(
     ):
         _fail("limit", "staging manifest exceeds aggregate bounds")
     root_git = files._owner._prepared.refresh.root_git
+    body_error = None
+    body_traceback = None
+    marker_error = None
+    marker_cleanup_expected = False
+    stage = None
     try:
         files.require_current()
-        body_error = None
-        body_traceback = None
-        marker_error = None
-        marker_cleanup_expected = False
-        stage = None
         with _exclusive_directory(root_git) as (path, node, deferred):
             target = WriteReservationTarget(path / "owner", path, node)
             try:
@@ -754,36 +761,33 @@ def stage_refresh_files(
                 stage.retain_deferred_cleanup()
                 stage.retain_deferred_cleanup("stage-marker-artifacts")
                 marker_cleanup_expected = is_reservation_cleanup_error(error)
-        if body_error is not None and marker_error is not None:
-            if (
-                stage._application is not None
-                and stage._application.state == "committed"
-            ):
-                stage.retain_deferred_cleanup()
-            raise combine_body_and_release_errors(
-                "stage-marker",
-                body_error,
-                body_traceback,
-                marker_error,
-            )
-        if body_error is not None:
-            if (
-                stage._application is not None
-                and stage._application.state == "committed"
-            ):
-                stage.retain_deferred_cleanup()
-            raise body_error.with_traceback(body_traceback)
-        if marker_error is not None and (
-            not marker_cleanup_expected
-            or stage._application is None
-            or stage._application.state != "committed"
-        ):
-            raise marker_error
-        if stage._application is None:
-            files.require_current()
-        else:
-            stage._application.require_terminal()
+        if body_error is None and marker_error is None:
+            if stage._application is None:
+                files.require_current()
+            else:
+                stage._application.require_terminal()
     except OrchestrationInventoryError:
         raise
     except (OSError, UnsafeFilesystemPathError):
-        _fail("write_failed", "refresh staging could not complete safely")
+        if body_error is None:
+            _fail("write_failed", "refresh staging could not complete safely")
+        raise
+    if body_error is not None and marker_error is not None:
+        if stage._application is not None and stage._application.state == "committed":
+            stage.retain_deferred_cleanup()
+        raise combine_body_and_release_errors(
+            "stage-marker",
+            body_error,
+            body_traceback,
+            marker_error,
+        )
+    if body_error is not None:
+        if stage._application is not None and stage._application.state == "committed":
+            stage.retain_deferred_cleanup()
+        raise body_error.with_traceback(body_traceback)
+    if marker_error is not None and (
+        not marker_cleanup_expected
+        or stage._application is None
+        or stage._application.state != "committed"
+    ):
+        raise marker_error

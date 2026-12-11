@@ -16,8 +16,10 @@ from typing import Any
 
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    fsync_directory,
     require_safe_directory,
     stat_is_link_or_reparse,
+    sync_directories_before_files,
 )
 from literate_ai.contracts.identity import canonical_identity
 from literate_ai.contracts.repository_orchestration import RepositoryOrchestration
@@ -224,6 +226,7 @@ class _Additions:
         if stat_is_link_or_reparse(node) or not stat.S_ISDIR(node.st_mode):
             _fail("initialization_changed", "created directory is indirect")
         self.directories[path] = _key(node)
+        fsync_directory(path.parent)
 
     def current(self, owned: _OwnedFile) -> bool:
         self.guard(owned.path.parent)
@@ -245,6 +248,7 @@ class _Additions:
                 if count <= 0:
                     raise OSError("orchestration stage write made no progress")
                 owned.content = content[: len(owned.content) + count]
+            fsync_directory(path.parent)
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
@@ -260,10 +264,31 @@ class _Additions:
         os.link(source.path, target, follow_symlinks=False)
         owned = _OwnedFile(target, source.key, source.content)
         self.files.append(owned)
+        sync_directories_before_files((source.path.parent, target.parent), (target,))
         if not self.current(owned):
             _fail("initialization_changed", "published initialization bytes changed")
 
-    def cleanup(self, *, only_under: Path | None = None) -> tuple[str, ...]:
+    def sync_published(self, stage: Path) -> None:
+        published_files = [
+            item.path for item in self.files if not item.path.is_relative_to(stage)
+        ]
+        directories = [
+            stage.parent,
+            *(
+                path
+                for path in reversed(self.directories)
+                if not path.is_relative_to(stage)
+            ),
+            *(file_path.parent for file_path in published_files),
+            self.root,
+        ]
+        for directory in dict.fromkeys(directories):
+            self.guard(directory)
+        sync_directories_before_files(directories, published_files)
+
+    def cleanup(
+        self, *, only_under: Path | None = None, propagate_sync_errors: bool = False
+    ) -> tuple[str, ...]:
         retained = []
         try:
             self.guard(self.root)
@@ -298,9 +323,8 @@ class _Additions:
                 continue
             try:
                 self.guard(path)
-                path.rmdir()
             except FileNotFoundError:
-                pass
+                continue
             except (
                 OSError,
                 ValueError,
@@ -308,6 +332,27 @@ class _Additions:
                 OrchestrationInventoryError,
             ):
                 retained.append(path.relative_to(self.root).as_posix())
+                continue
+            try:
+                fsync_directory(path)
+            except FileNotFoundError:
+                continue
+            except (OSError, UnsafeFilesystemPathError):
+                if propagate_sync_errors:
+                    raise
+                retained.append(path.relative_to(self.root).as_posix())
+                continue
+            try:
+                path.rmdir()
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError):
+                retained.append(path.relative_to(self.root).as_posix())
+        if only_under is None:
+            try:
+                fsync_directory(self.root)
+            except (OSError, UnsafeFilesystemPathError):
+                retained.append(".")
         return tuple(sorted(set(retained)))
 
 
@@ -403,7 +448,14 @@ def initialize_orchestration(
             "root initialization refused; unchanged owned additions were removed"
             + (" and changed additions were preserved" if retained else ""),
         )
-    retained = owned.cleanup(only_under=stage)
+    retained = owned.cleanup(only_under=stage, propagate_sync_errors=True)
+    owned.sync_published(stage)
+    if any(
+        not owned.current(item)
+        for item in owned.files
+        if not item.path.is_relative_to(stage)
+    ):
+        _fail("initialization_changed", "initialized files changed after completion")
     return {
         "schema": "literate-ai/orchestration-initialization@1",
         "state": "initialized",
