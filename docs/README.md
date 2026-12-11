@@ -184,6 +184,8 @@ lists the per-project fields and their defaults.
 - [Prefix-installed CLI self-update](decisions/0037-prefix-installed-cli-self-update.md)
 - [Continuous upstream shadow qualification](decisions/0063-continuous-upstream-shadow-qualification.md)
 - [Qualified native child revision](decisions/0066-qualified-native-child-revision.md)
+- [Proposed tiered on-demand language and OS qualification](decisions/0084-tiered-on-demand-qualification.md)
+- [Proposed bounded release trains and patch-id reuse](decisions/0085-bounded-release-trains-and-patch-id-reuse.md)
 - [Source trust and build-security plan](security/source-trust-and-build-policy.md)
 
 ## Migration and roadmap
