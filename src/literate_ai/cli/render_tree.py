@@ -9,6 +9,10 @@ from pathlib import Path
 from literate_ai._cache_lock import CacheLockError
 from literate_ai._filesystem import UnsafeFilesystemPathError
 from literate_ai.adapters.html_tree_apply import apply_initial_html_tree
+from literate_ai.adapters.html_tree_collection import (
+    apply_html_tree_collection,
+    plan_html_tree_collection,
+)
 from literate_ai.adapters.html_tree_freshness import check_published_html_tree
 from literate_ai.adapters.html_tree_publication_status import (
     observe_html_tree_publication_status,
@@ -22,6 +26,7 @@ from literate_ai.adapters.html_tree_render import (
     HtmlTreeRenderError,
     plan_html_tree_render,
 )
+from literate_ai.adapters.html_tree_rerender_apply import apply_html_tree_rerender
 from literate_ai.adapters.html_tree_rerender_plan import plan_html_tree_rerender
 from literate_ai.adapters.user_paths import resolve_user_paths
 from literate_ai.cache_directories import CacheDirectoryError
@@ -55,9 +60,19 @@ def plan_tree_from_args(args):
     recovery_status = getattr(args, "recovery_status", None)
     publication_status = bool(getattr(args, "publication_status", False))
     rerender_plan = bool(getattr(args, "rerender_plan", False))
+    rerender = bool(getattr(args, "rerender", False))
+    collect_plan = bool(getattr(args, "collect_plan", False))
+    collect = bool(getattr(args, "collect", False))
+    retain_generations = getattr(args, "retain_generations", None)
     attempt = getattr(args, "attempt", None)
     schema = (
-        "literate-ai/retained-tree-html-rerender-plan-result@1"
+        "literate-ai/retained-tree-html-collection-apply-result@1"
+        if collect
+        else "literate-ai/retained-tree-html-collection-plan-result@1"
+        if collect_plan
+        else "literate-ai/retained-tree-html-rerender-apply-result@1"
+        if rerender
+        else "literate-ai/retained-tree-html-rerender-plan-result@1"
         if rerender_plan
         else "literate-ai/retained-tree-html-publication-status-result@1"
         if publication_status
@@ -79,6 +94,46 @@ def plan_tree_from_args(args):
     )
     try:
         acknowledgement = getattr(args, "ack_plan", None)
+        if retain_generations is not None and not (collect_plan or collect):
+            raise ValueError("html.tree.retain-generations-requires-collection-action")
+        if collect_plan and (
+            apply
+            or check
+            or recovery
+            or recover
+            or publication_status
+            or rerender_plan
+            or rerender
+            or collect
+            or recovery_status is not None
+            or attempt is not None
+            or acknowledgement is not None
+        ):
+            raise ValueError("html.tree.collection-plan-is-read-only")
+        if collect and (
+            apply
+            or check
+            or recovery
+            or recover
+            or publication_status
+            or rerender_plan
+            or rerender
+            or collect_plan
+            or recovery_status is not None
+            or attempt is not None
+        ):
+            raise ValueError("html.tree.collection-apply-is-separate-action")
+        if rerender and (
+            apply
+            or check
+            or recovery
+            or recover
+            or publication_status
+            or rerender_plan
+            or recovery_status is not None
+            or attempt is not None
+        ):
+            raise ValueError("html.tree.rerender-apply-is-separate-action")
         if rerender_plan and (
             apply
             or check
@@ -112,12 +167,13 @@ def plan_tree_from_args(args):
             raise ValueError("html.tree.recovery-plan-is-read-only")
         if recover and (apply or check or recovery):
             raise ValueError("html.tree.recovery-apply-is-separate-action")
-        if (apply or recover) and acknowledgement is None:
+        mutating = apply or recover or rerender or collect
+        if mutating and acknowledgement is None:
             raise ValueError("html.tree.explicit-plan-acknowledgement-required")
-        if not (apply or recover) and acknowledgement is not None:
+        if not mutating and acknowledgement is not None:
             raise ValueError("html.tree.acknowledgement-requires-apply")
         acknowledged_identity = (
-            ContentIdentity.parse_uri(acknowledgement) if apply or recover else None
+            ContentIdentity.parse_uri(acknowledgement) if mutating else None
         )
         source = Path(args.declaration).absolute()
         inputs = PinnedInputClosure(
@@ -129,6 +185,54 @@ def plan_tree_from_args(args):
         declaration = HtmlTreeViewDeclaration.from_dict(
             json.loads(raw, object_pairs_hook=_pairs, parse_constant=_constant)
         )
+        if collect_plan:
+            plan = plan_html_tree_collection(
+                Path(args.root),
+                declaration,
+                state_root=Path(resolve_user_paths().state_root),
+                require_declaration_current=inputs.require_unchanged,
+                retain_generations=(
+                    1 if retain_generations is None else retain_generations
+                ),
+            )
+            inputs.require_unchanged()
+            return {
+                "schema": schema,
+                "status": "planned",
+                "plan": plan,
+                "plan_identity": canonical_identity(plan).uri,
+            }, 0
+        if collect:
+            collection = apply_html_tree_collection(
+                Path(args.root),
+                declaration,
+                acknowledged_plan_identity=acknowledged_identity,
+                state_root=Path(resolve_user_paths().state_root),
+                require_declaration_current=inputs.require_unchanged,
+                retain_generations=(
+                    1 if retain_generations is None else retain_generations
+                ),
+            )
+            inputs.require_unchanged()
+            return {
+                "schema": schema,
+                "status": "collected",
+                "collection": collection,
+            }, 0
+        if rerender:
+            publication = apply_html_tree_rerender(
+                Path(args.root),
+                declaration,
+                acknowledged_plan_identity=acknowledged_identity,
+                state_root=Path(resolve_user_paths().state_root),
+                require_declaration_current=inputs.require_unchanged,
+            )
+            inputs.require_unchanged()
+            return {
+                "schema": schema,
+                "status": "published",
+                "publication": publication,
+            }, 0
         if rerender_plan:
             plan = plan_html_tree_rerender(
                 Path(args.root),
@@ -184,9 +288,17 @@ def plan_tree_from_args(args):
                 "literate-ai/retained-tree-html-cleanup-replay-result@1"
             ):
                 schema = "literate-ai/retained-tree-html-cleanup-replay-apply-result@1"
+            elif publication["schema"] == (
+                "literate-ai/retained-tree-html-rerender-recovery-result@1"
+            ):
+                schema = (
+                    "literate-ai/retained-tree-html-rerender-recovery-apply-result@1"
+                )
             return {
                 "schema": schema,
-                "status": "published",
+                "status": (
+                    "published" if publication.get("published", True) else "cleaned"
+                ),
                 "publication": publication,
             }, 0
         if recovery:
@@ -200,6 +312,13 @@ def plan_tree_from_args(args):
             inputs.require_unchanged()
             if plan["schema"] == "literate-ai/retained-tree-html-cleanup-replay-plan@1":
                 schema = "literate-ai/retained-tree-html-cleanup-replay-plan-result@1"
+            elif (
+                plan["schema"]
+                == "literate-ai/retained-tree-html-rerender-recovery-plan@1"
+            ):
+                schema = (
+                    "literate-ai/retained-tree-html-rerender-recovery-plan-result@1"
+                )
             return {
                 "schema": schema,
                 "status": "planned",
@@ -256,7 +375,13 @@ def plan_tree_from_args(args):
         RecursionError,
     ) as exc:
         code = (
-            "render.tree.rerender_plan_unavailable"
+            "render.tree.collection_unavailable"
+            if collect
+            else "render.tree.collection_plan_unavailable"
+            if collect_plan
+            else "render.tree.rerender_unavailable"
+            if rerender
+            else "render.tree.rerender_plan_unavailable"
             if rerender_plan
             else "render.tree.publication_status_unavailable"
             if publication_status

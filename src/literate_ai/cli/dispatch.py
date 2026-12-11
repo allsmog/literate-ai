@@ -1622,10 +1622,10 @@ def _parser() -> JsonArgumentParser:
         help="plan a bounded directory metadata view, or apply its initial plan",
         description=(
             "Read-only by default. Initial publication requires --apply and the "
-            "exact current --ack-plan identity. Use --check for published output "
-            "or --recovery-plan to inspect an interrupted initial publication. "
-            "Recovery planning grants no publication permission. Finish a fresh "
-            "recovery plan with --recover and its exact --ack-plan identity."
+            "exact current --ack-plan identity. Use --check for published output, "
+            "--recovery-plan/--recover for interrupted publication or rerender "
+            "recovery, --rerender-plan/--rerender for acknowledged regeneration, "
+            "and --collect-plan/--collect for bounded superseded-generation pruning."
         ),
     )
     render_tree.add_argument("--root", default=".", help="physical source project root")
@@ -1649,7 +1649,7 @@ def _parser() -> JsonArgumentParser:
     render_tree_actions.add_argument(
         "--recover",
         action="store_true",
-        help="finish initial publication using an acknowledged fresh recovery plan",
+        help="finish initial or rerender publication with an acknowledged plan",
     )
     render_tree_actions.add_argument(
         "--recovery-status",
@@ -1659,12 +1659,34 @@ def _parser() -> JsonArgumentParser:
     render_tree_actions.add_argument(
         "--publication-status",
         action="store_true",
-        help="verify completed initial publication against original private evidence",
+        help="verify completed publication against original private evidence",
     )
     render_tree_actions.add_argument(
         "--rerender-plan",
         action="store_true",
         help="plan a new generation from changed source and verified publication",
+    )
+    render_tree_actions.add_argument(
+        "--rerender",
+        action="store_true",
+        help="publish a new generation using an acknowledged fresh rerender plan",
+    )
+    render_tree_actions.add_argument(
+        "--collect-plan",
+        action="store_true",
+        help="plan bounded pruning of superseded generations without writing files",
+    )
+    render_tree_actions.add_argument(
+        "--collect",
+        action="store_true",
+        help="prune superseded generations using an acknowledged collection plan",
+    )
+    render_tree.add_argument(
+        "--retain-generations",
+        type=int,
+        default=None,
+        metavar="N",
+        help="generations to keep during collection (1..16, default 1)",
     )
     render_tree.add_argument(
         "--attempt",

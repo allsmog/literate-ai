@@ -1174,7 +1174,18 @@
         "literate-ai/retained-tree-html-publication-status@1",
         "literate-ai/retained-tree-html-publication-status-result@1",
         "literate-ai/retained-tree-html-rerender-plan@1",
-        "literate-ai/retained-tree-html-rerender-plan-result@1"
+        "literate-ai/retained-tree-html-rerender-plan-result@1",
+        "literate-ai/retained-tree-html-rerender-result@1",
+        "literate-ai/retained-tree-html-rerender-apply-result@1",
+        "literate-ai/retained-tree-html-rerender-recovery-plan@1",
+        "literate-ai/retained-tree-html-rerender-recovery-plan-result@1",
+        "literate-ai/retained-tree-html-rerender-recovery-result@1",
+        "literate-ai/retained-tree-html-rerender-recovery-apply-result@1",
+        "literate-ai/retained-tree-html-rerender-recovery-status@1",
+        "literate-ai/retained-tree-html-collection-plan@1",
+        "literate-ai/retained-tree-html-collection-plan-result@1",
+        "literate-ai/retained-tree-html-collection-result@1",
+        "literate-ai/retained-tree-html-collection-apply-result@1"
       ]
     },
     {

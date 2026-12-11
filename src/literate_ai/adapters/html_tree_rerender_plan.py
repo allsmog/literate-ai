@@ -17,6 +17,10 @@ from .html_tree_recovery_plan import (
     _candidate_record,
     _observe_html_tree_recovery_candidate,
 )
+from .html_tree_rerender_state import (
+    _observe_current_published_state,
+    _target_has_rerender_history,
+)
 
 RERENDER_PLAN_MEMORY_RESERVATION = 2 * (16 * 65536 + 65536)
 _ISSUER = object()
@@ -29,7 +33,8 @@ def _rerender_record(value):
     record = _CANDIDATES.get(value)
     if record is None:
         raise ValueError("html.tree.rerender-candidate-context-ended")
-    _candidate_record(record["base"])
+    if record.get("base") is not None:
+        _candidate_record(record["base"])
     return record
 
 
@@ -45,7 +50,11 @@ class HtmlTreeRerenderCandidate:
         return json.loads(_rerender_record(self)["plan_bytes"])
 
     def require_current(self):
-        _rerender_record(self)["base"].require_current()
+        record = _rerender_record(self)
+        if record.get("base") is not None:
+            record["base"].require_current()
+        else:
+            record["require_current"]()
 
     def __copy__(self):
         raise TypeError("rerender candidates cannot be copied")
@@ -61,6 +70,70 @@ class HtmlTreeRerenderCandidate:
 def _observe_html_tree_rerender_candidate(
     root, declaration, *, state_root, require_declaration_current
 ):
+    if _target_has_rerender_history(root, declaration, state_root):
+        with _observe_current_published_state(
+            root,
+            declaration,
+            state_root=state_root,
+            require_declaration_current=require_declaration_current,
+            require_source_unchanged=False,
+            observe_changed_source=True,
+            reserved_external_memory_bytes=RERENDER_PLAN_MEMORY_RESERVATION,
+        ) as context:
+            context["require_current"]()
+            active = context["history"].active
+            current_source = context["source_tree"].identity.uri
+            if active.source_identity == current_source:
+                raise ValueError("html.tree.rerender-source-unchanged")
+            plan = {
+                "schema": "literate-ai/retained-tree-html-rerender-plan@1",
+                "action": "publish-new-generation",
+                "root": str(context["root"]),
+                "declaration": declaration.to_dict(),
+                "request_identity": context["request"].identity.uri,
+                "renderer_identity": context["renderer"].uri,
+                "framework_distribution_identity": (
+                    context["framework"].framework_distribution_identity.uri
+                ),
+                "target_identity": context["target_identity"].uri,
+                "original_plan_identity": context["original_plan_identity"].uri,
+                "original_intent_signature": context["original_intent_signature"],
+                "initial_journal_record_identities": list(
+                    context["initial_journal"].record_identities
+                ),
+                "previous_generation_manifest": active.generation_manifest,
+                "previous_source_identity": active.source_identity,
+                "previous_index": {
+                    "index_path": context["request"].index_path,
+                    "node": context["active_index_node"],
+                    "signature": active.index_signature,
+                    "identity": active.index_identity,
+                    "link_count": 1,
+                },
+                "source_identity": current_source,
+                "source_member_count": context["source_tree"].index.member_count,
+                "current_source_verified": True,
+                "original_publication_verified": True,
+                "preserves_previous_generation": True,
+                "writes_authorized": False,
+                "collection_authorized": False,
+                "requires_acknowledgement": True,
+            }
+            content = canonical_json_bytes(plan)
+            if len(content) > 65536:
+                raise ValueError("html.tree.rerender-plan-byte-policy-exceeded")
+            issued = HtmlTreeRerenderCandidate(_issuer=_ISSUER)
+            _CANDIDATES[issued] = {
+                "base": None,
+                "require_current": context["require_current"],
+                "plan_bytes": content,
+            }
+            try:
+                yield issued
+                context["require_current"]()
+            finally:
+                _CANDIDATES.pop(issued, None)
+        return
     with _observe_html_tree_recovery_candidate(
         root,
         declaration,

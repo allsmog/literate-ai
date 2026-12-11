@@ -11,6 +11,10 @@ from .html_tree_recovery_plan import (
     _candidate_record,
     _observe_html_tree_recovery_candidate,
 )
+from .html_tree_rerender_state import (
+    _observe_current_published_state,
+    _target_has_rerender_history,
+)
 
 
 class _InitialStatusEvidence:
@@ -98,6 +102,33 @@ def observe_html_tree_publication_status(
     root, declaration, *, state_root, require_declaration_current
 ):
     """Return facts after native generation and source closing checks pass."""
+    if _target_has_rerender_history(root, declaration, state_root):
+        with _observe_current_published_state(
+            root,
+            declaration,
+            state_root=state_root,
+            require_declaration_current=require_declaration_current,
+            require_source_unchanged=True,
+            observe_changed_source=False,
+        ) as context:
+            context["require_current"]()
+            active = context["history"].active
+            return {
+                "schema": "literate-ai/retained-tree-html-publication-status@1",
+                "original_plan_identity": context["original_plan_identity"].uri,
+                "request_identity": context["request"].identity.uri,
+                "generation_manifest": active.generation_manifest,
+                "source_identity": active.source_identity,
+                "recorded_phase": "published",
+                "complete_records": 4,
+                "index_state": "committed",
+                "current_source_verified": True,
+                "original_generation_files_verified": True,
+                "original_index_inode_verified": True,
+                "completed_record_verified": True,
+                "writes_authorized": False,
+                "grants_output_ownership": False,
+            }
     with _observe_html_tree_recovery_candidate(
         root,
         declaration,

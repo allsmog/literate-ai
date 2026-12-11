@@ -1133,13 +1133,41 @@ restored-byte metadata changes refuse while preserving retained state. This
 action accepts neither `--ack-plan` nor `--attempt`.
 
 After changing source, use `--rerender-plan` to inspect a proposed new generation
-against a completed normal initial publication. It reopens original publication
-evidence and independently captures the changed source, returning distinct old
-and current source identities plus a fresh plan identity. Planning changes no
-source, output or operator state, grants no write or collection permission, and
-accepts neither acknowledgement nor recovery-attempt flags. An unchanged source
-refuses. Rerender mutation remains pending; `--apply` continues to accept only
-initial publication plans.
+against a completed publication. It reopens publication evidence and
+independently captures the changed source, returning distinct old and current
+source identities plus a fresh plan identity. Planning changes no source, output
+or operator state, grants no write or collection permission, and accepts neither
+acknowledgement nor recovery-attempt flags. An unchanged source refuses.
+
+Apply an acknowledged rerender plan with `--rerender --ack-plan SHA256_URI`,
+supplying the exact `plan_identity` returned by a fresh `--rerender-plan`.
+Rerender locks the physical target, revalidates the plan under the lock, retains
+a private rerender intent and 4-record journal under the operator state root,
+stages and verifies the new immutable generation beside preserved prior
+generation(s), and atomically replaces the separately owned top-level
+`index.html` last. Stale, tampered, missing, mismatched, or unacknowledged plans
+refuse without writing. Foreign files in the output directory remain preserved,
+and zero JavaScript is emitted. `--apply` continues to accept only initial
+publication plans.
+
+If a rerender is interrupted mid-flight (before or after staging the new
+generation, before or after swapping `index.html`, or with a leftover temporary
+index file), `--recovery-plan` inspects the interrupted rerender attempt and
+plans exact cold recovery (`cleanup-aborted-rerender-stage`,
+`finish-rerender-publication`, `continue-rerender-index`, or
+`replay-rerender-cleanup`). Finish it with `--recover --ack-plan SHA256_URI`
+and inspect any retained rerender or rerender-recovery attempt with
+`--recovery-status ATTEMPT`.
+
+To prune superseded generations within bounded retention limits, run the
+read-only `--collect-plan [--retain-generations N]` (`1 <= N <= 16`, default
+`1`), then apply its exact plan identity with
+`--collect --ack-plan SHA256_URI [--retain-generations N]`. Collection audits
+every candidate superseded generation before unlinking, never deletes the active
+generation or foreign sibling files, refuses symlinks, hardlinks, path escapes,
+or tampered members, and unlinks verified files bottom-up via `dir_fd` with
+`O_NOFOLLOW`. `--retain-generations` is accepted only with `--collect-plan` or
+`--collect`.
 
 For an interrupted initial publication, use the same root and declaration with
 `--recovery-plan`. This read-only command requires the original private operator
@@ -1224,8 +1252,8 @@ The selected intent and all predecessor journal references participate in the
 plan identity; changing partial evidence invalidates an earlier acknowledgement.
 The reader rejects cycles and charges each ancestor before reading it, within
 the same finite history, memory and retained-storage limits. Neither a status
-record nor a copied intent restores a publisher. Complete interruption/rollback
-qualification, rerendering and collection remain unfinished development work.
+record nor a copied intent restores a publisher. Per-unit Component-card joins
+and native browser scale qualification remain separate follow-on work.
 `--attempt`
 accompanies `--recovery-plan` or `--recover`; only the latter accepts
 `--ack-plan`.

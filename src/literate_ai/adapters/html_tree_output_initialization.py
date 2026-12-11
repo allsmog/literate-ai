@@ -269,6 +269,14 @@ def _html_tree_capture_exclusions(owner, source, *, reserved_memory_bytes=0):
         RecoveryHtmlTreeSource,
         _recovery_source_capture_exclusions,
     )
+    from .html_tree_rerender_apply import (
+        RerenderHtmlTreeOutput,
+        _rerender_html_tree_capture_exclusions,
+    )
+    from .html_tree_rerender_recovery import (
+        _rerender_recovery_capture_exclusions,
+        _RerenderRecoverySourceCustody,
+    )
 
     if type(owner) is ReadOnlyHtmlTreeOutput:
         return _readonly_html_tree_capture_exclusions(
@@ -276,6 +284,14 @@ def _html_tree_capture_exclusions(owner, source, *, reserved_memory_bytes=0):
         )
     if type(owner) is RecoveryHtmlTreeSource:
         return _recovery_source_capture_exclusions(
+            owner, source, reserved_memory_bytes=reserved_memory_bytes
+        )
+    if type(owner) is RerenderHtmlTreeOutput:
+        return _rerender_html_tree_capture_exclusions(
+            owner, source, reserved_memory_bytes=reserved_memory_bytes
+        )
+    if type(owner) is _RerenderRecoverySourceCustody:
+        return _rerender_recovery_capture_exclusions(
             owner, source, reserved_memory_bytes=reserved_memory_bytes
         )
     if type(owner) is not InitialHtmlTreeOutput:
