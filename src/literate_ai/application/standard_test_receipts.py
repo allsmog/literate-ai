@@ -22,6 +22,7 @@ from literate_ai.contracts.testing import (
     ProjectTestReceiptFinalizedCandidate,
     ProjectTestReceiptPolicy,
     ProjectTestReceiptProvisional,
+    ProjectTestReceiptScope,
     ProjectTestSummary,
 )
 
@@ -170,6 +171,7 @@ def project_standard_project_test_receipt(
     lifecycle_request_identity: ContentIdentity,
     lifecycle_invocation_identity: ContentIdentity,
     runner_identity: ContentIdentity,
+    receipt_scope: ProjectTestReceiptScope | None = None,
 ) -> ProjectTestReceipt:
     """Project one successful Standard result through exact receipt policy."""
 
@@ -177,6 +179,18 @@ def project_standard_project_test_receipt(
         raise TypeError("lifecycle_policy must be a StandardLifecyclePolicy")
     if not isinstance(receipt_policy, ProjectTestReceiptPolicy):
         raise TypeError("receipt_policy must be a ProjectTestReceiptPolicy")
+    if receipt_scope is not None and not isinstance(
+        receipt_scope, ProjectTestReceiptScope
+    ):
+        raise TypeError("receipt_scope must be a ProjectTestReceiptScope")
+    effective_scope = (
+        receipt_scope if receipt_scope is not None else ProjectTestReceiptScope()
+    )
+    if not effective_scope.satisfies(receipt_policy.effective_receipt_scope):
+        _error(
+            "standard_receipt.scope_mismatch",
+            "executed receipt scope does not satisfy the project receipt policy",
+        )
     if receipt_policy.runner_identity != runner_identity:
         _error(
             "standard_receipt.runner_mismatch",
@@ -247,6 +261,7 @@ def project_standard_project_test_receipt(
             ProjectTestEvidence(kind, identity)
             for kind, identity in sorted(evidence.items())
         ),
+        receipt_scope=receipt_scope,
     )
 
 
@@ -291,6 +306,9 @@ def combine_standard_project_test_receipts(
             or receipt.summary.total
             < max(
                 lifecycle_policy.minimum_test_count, receipt_policy.minimum_test_count
+            )
+            or not receipt.effective_receipt_scope.satisfies(
+                receipt_policy.effective_receipt_scope
             )
         ):
             _error(

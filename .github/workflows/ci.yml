@@ -3,6 +3,23 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      tier:
+        description: "Qualification tier (tier-3 default runs full release matrix; tier-2 runs Tier 1 + selected packs)"
+        required: false
+        default: "tier-3"
+        type: choice
+        options:
+          - tier-3
+          - tier-2
+          - tier-1
+      packs:
+        description: "Comma-separated Tier 2 packs when tier=tier-2 (e.g. cpp,elixir,rust,macos,windows,freebsd; empty = all Tier 2)"
+        required: false
+        default: ""
+        type: string
+  schedule:
+    - cron: "0 7 * * 0"
   push:
     branches: [main, "release/**"]
     tags: ["v*"]
@@ -28,6 +45,8 @@ jobs:
       matrix: ${{ steps.select.outputs.matrix }}
       freebsd_acl: ${{ steps.select.outputs.freebsd_acl }}
       full_qualification: ${{ steps.select.outputs.full_qualification }}
+      tier: ${{ steps.select.outputs.tier }}
+      packs: ${{ steps.select.outputs.packs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,17 +58,22 @@ jobs:
           CI_BASE_REF: ${{ github.base_ref || github.ref }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_DISPATCH_TIER: ${{ github.event.inputs.tier || '' }}
+          CI_DISPATCH_PACKS: ${{ github.event.inputs.packs || '' }}
         run: python3 scripts/select_ci_profile.py >> "$GITHUB_OUTPUT"
 
-  # Documentation-only PRs receive documentation/package-integrity feedback. Changes
-  # to this classifier receive its focused policy test. Any unrecognized product path
-  # fails closed to the ordinary cross-platform PR matrix, which includes one Ubuntu
-  # Elixir smoke cell. Elixir-scoped changes add all six native cells. Full qualification
-  # remains mandatory for product-code pushes, release refs, release-branch PRs,
-  # manual qualification, and unknown changes. Exact documentation/policy-only
-  # pushes to main use the same focused profiles as ordinary PRs. The two portable
-  # qualification-fixture modules receive their own Windows/macOS/Linux cells,
-  # including when mixed with product changes; release refs retain full coverage.
+  # Tiered qualification (ADR 0084 / TIER-QUAL-001):
+  # - Scoped non-product edits (documentation, ci-policy, labs, qualification-fixtures)
+  #   receive their narrow focused feedback cells.
+  # - Tier 1 (default fast core) runs sharded Linux Python 3.11 conformance
+  #   (fast-core + slow-integration) and Linux sample-composition on recognized
+  #   core PRs and main pushes.
+  # - Tier 2 ecosystem and non-core OS packs (C++/Bazel/Conan, all 6 Elixir/Mix
+  #   cells, Rust/Cargo, macOS, Windows, FreeBSD) trigger when matching paths
+  #   change or via manual dispatch. Any unrecognized/unmapped path fails closed
+  #   to full Tier 2 (all Tier 2 packs + FreeBSD ACL probe).
+  # - Tier 3 full qualification remains mandatory for release/* PRs and pushes,
+  #   tags, scheduled runs, and default manual dispatches.
 
   freebsd-posix-acl:
     needs: profile
@@ -284,24 +308,38 @@ jobs:
         if: matrix.task == 'conformance'
         run: python -m pip install -e ".[dev]"
       - name: Install isolated OpenSpec tooling
-        if: matrix.task == 'conformance'
+        if: matrix.task == 'conformance' && matrix.gates != 'tests'
         run: make tools-install
       - name: Run conformance gates
         if: matrix.task == 'conformance'
-        # Full single-job Linux suites plus every gate; Python 3.14 runs slowest.
+        # Sharded Linux 3.11 fast-core/slow-integration partitions; Python 3.14 runs full.
         timeout-minutes: 180
         env:
           # Inactive unless receipt evidence is enabled.
           PYTHON_TEST_RELEASE_EVIDENCE: ${{ vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
-        run: >-
-          make validate PYTHON=python RUFF=ruff
-          PYTHON_TEST_PATTERN="test*.py"
+          TEST_PATTERNS: ${{ matrix.test_patterns || 'test*.py' }}
+          GATES: ${{ matrix.gates || 'validate' }}
+          SHARD_BUDGET_MINUTES: ${{ matrix.budget_minutes || 0 }}
+        run: |
+          set -euo pipefail
+          read -r -a patterns <<< "$TEST_PATTERNS"
+          if [ "$GATES" = tests ]; then
+            make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[0]}"
+          else
+            make validate PYTHON=python RUFF=ruff PYTHON_TEST_PATTERN="${patterns[0]}"
+          fi
+          for index in "${!patterns[@]}"; do
+            [ "$index" -eq 0 ] && continue
+            make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[$index]}" \
+              PYTHON_TEST_CHECKPOINT="$PWD/_build/python-test-checkpoint-$index.json" \
+              PYTHON_TEST_REPORT="$PWD/_build/python-test-report-$index.json"
+          done
       - name: Verify the installed wheel outside the checkout
-        if: matrix.task == 'conformance'
+        if: matrix.task == 'conformance' && matrix.gates != 'tests'
         timeout-minutes: 90
         run: make wheel-check PYTHON=python
       - name: Upload the smoke-tested wheel and exact manifest
-        if: matrix.task == 'conformance'
+        if: matrix.task == 'conformance' && matrix.gates != 'tests'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qualified-wheel-${{ matrix.os }}-${{ matrix.python }}
@@ -311,7 +349,7 @@ jobs:
         if: matrix.task == 'conformance' && (always())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: release-evidence-${{ matrix.os }}-${{ matrix.python }}
+          name: release-evidence-${{ matrix.os }}-${{ matrix.python }}-g${{ matrix.group }}
           path: _build/evidence
           if-no-files-found: warn
       - name: Explain release evidence
@@ -789,6 +827,45 @@ jobs:
           name: native-cpp-qualification-${{ matrix.os }}
           path: cpp-native-qualification.xml
           if-no-files-found: error
+
+      # rust-native
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.task == 'rust-native'
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.task == 'rust-native'
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install Rust qualification tools
+        if: matrix.task == 'rust-native'
+        run: python -m pip install -e ".[dev]"
+      - name: Qualify Rust and Cargo ecosystem tests
+        if: matrix.task == 'rust-native'
+        shell: bash
+        timeout-minutes: 45
+        env:
+          PYTHON_TEST_RELEASE_EVIDENCE: ${{ vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
+          TEST_PATTERNS: ${{ matrix.test_patterns || 'test_rust*.py test_*cargo*.py test_guarded_rust*.py test_generated_rust*.py' }}
+        run: |
+          set -euo pipefail
+          read -r -a patterns <<< "$TEST_PATTERNS"
+          make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[0]}"
+          for index in "${!patterns[@]}"; do
+            [ "$index" -eq 0 ] && continue
+            make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[$index]}" \
+              PYTHON_TEST_CHECKPOINT="$PWD/_build/python-test-checkpoint-$index.json" \
+              PYTHON_TEST_REPORT="$PWD/_build/python-test-report-$index.json"
+          done
+      - name: Upload Rust qualification evidence
+        if: matrix.task == 'rust-native' && (always())
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rust-native-qualification-${{ matrix.os }}
+          path: _build/evidence
+          if-no-files-found: warn
 
       # elixir-native
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

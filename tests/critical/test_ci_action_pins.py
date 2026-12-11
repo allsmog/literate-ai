@@ -71,15 +71,39 @@ class CiActionPinTests(unittest.TestCase):
         )
         self.assertIn("conformance", {row["task"] for row in elixir})
 
-        for changed_paths in ((), ("src/literate_ai/cli/render.py",)):
+        for changed_paths in ((), None):
             with self.subTest(changed_paths=changed_paths):
                 selected = selector.select_matrix(
                     "pull_request", "main", changed_paths
                 )["include"]
-                self.assertTrue(selected)
-                self.assertNotIn("documentation", {row["task"] for row in selected})
-                self.assertNotIn("ci-policy", {row["task"] for row in selected})
-                self.assertIn("conformance", {row["task"] for row in selected})
+                tasks = {row["task"] for row in selected}
+                self.assertIn("conformance", tasks)
+                self.assertIn("cpp-native", tasks)
+                self.assertIn("elixir-native", tasks)
+                self.assertIn("rust-native", tasks)
+                self.assertEqual(
+                    len([row for row in selected if row["task"] == "elixir-native"]), 6
+                )
+                self.assertTrue(
+                    selector.select_freebsd_acl("pull_request", "main", changed_paths)
+                )
+
+        # Recognized core path runs Tier 1 fast core only (sharded Linux 3.11 +
+        # Linux sample-composition), without non-core ecosystems or OS cells.
+        core_selected = selector.select_matrix(
+            "pull_request", "main", ("src/literate_ai/cli/render.py",)
+        )["include"]
+        self.assertEqual(
+            [row["task"] for row in core_selected],
+            ["sample-composition", "conformance", "conformance"],
+        )
+        self.assertEqual({row["os"] for row in core_selected}, {"ubuntu-latest"})
+        self.assertEqual({row.get("tier") for row in core_selected}, {1})
+        self.assertFalse(
+            selector.select_freebsd_acl(
+                "pull_request", "main", ("src/literate_ai/cli/render.py",)
+            )
+        )
 
         full = selector.select_matrix("push", "", ("README.md",))["include"]
         self.assertTrue(full)
@@ -132,15 +156,16 @@ class CiActionPinTests(unittest.TestCase):
                     "verification/another-release.json",
                 ):
                     mixed = paths + (product,)
-                    tasks = {
-                        row["task"]
-                        for row in selector.select_matrix(event, ref, mixed)["include"]
-                    }
+                    rows_mixed = selector.select_matrix(event, ref, mixed)["include"]
+                    tasks = {row["task"] for row in rows_mixed}
                     self.assertIn("conformance", tasks)
-                    if event == "push":
-                        self.assertTrue(
-                            selector.select_full_qualification(event, ref, mixed)
-                        )
+                    self.assertNotIn("documentation", tasks)
+                    if product == "verification/another-release.json":
+                        # Unmapped path fails closed to full Tier 2.
+                        self.assertIn("cpp-native", tasks)
+                        self.assertIn("elixir-native", tasks)
+                        self.assertIn("rust-native", tasks)
+                        self.assertTrue(selector.select_freebsd_acl(event, ref, mixed))
 
     def test_only_documentation_root_manifest_changes_are_documentation_scope(self):
         selector = self.selector()
@@ -155,10 +180,10 @@ class CiActionPinTests(unittest.TestCase):
         ):
             for proposed, expected in (
                 (after, "documentation"),
-                ({**after, "component_roots": ["different"]}, None),
-                ({**after, "project_id": "other"}, None),
-                ({**after, "documentation_roots": []}, None),
-                (before, None),
+                ({**after, "component_roots": ["different"]}, "core"),
+                ({**after, "project_id": "other"}, "core"),
+                ({**after, "documentation_roots": []}, "core"),
+                (before, "core"),
             ):
                 with (
                     self.subTest(proposed=proposed),
@@ -172,7 +197,7 @@ class CiActionPinTests(unittest.TestCase):
             with mock.patch.object(
                 selector.subprocess, "run", side_effect=OSError("unavailable")
             ):
-                self.assertIsNone(selector._scope("literate.project.json"))
+                self.assertEqual(selector._scope("literate.project.json"), "core")
             for malformed in (
                 b"{",
                 b"[]",
@@ -186,11 +211,11 @@ class CiActionPinTests(unittest.TestCase):
                         mock.Mock(returncode=0, stdout=json.dumps(before).encode()),
                         mock.Mock(returncode=0, stdout=malformed),
                     ]
-                    self.assertIsNone(selector._scope("literate.project.json"))
+                    self.assertEqual(selector._scope("literate.project.json"), "core")
         with mock.patch.dict(
             selector.os.environ, {"CI_BASE_SHA": "", "CI_HEAD_SHA": ""}
         ):
-            self.assertIsNone(selector._scope("literate.project.json"))
+            self.assertEqual(selector._scope("literate.project.json"), "core")
 
     def test_lab_changes_select_browser_checks_and_keep_product_changes_broad(self):
         selector = self.selector()
@@ -308,15 +333,17 @@ class CiActionPinTests(unittest.TestCase):
                     selector.select_full_qualification("push", "refs/heads/main", paths)
                 )
 
+        # Tier 3 full qualification remains mandatory for release refs, tags,
+        # scheduled runs, default manual dispatches, and missing push diffs.
         for event, ref, paths in (
             ("push", "refs/heads/main", None),
             ("push", "refs/heads/main", ()),
-            ("push", "refs/heads/main", ("README.md", "src/literate_ai/cli.py")),
-            ("push", "refs/heads/main", ("unclassified-input",)),
-            ("push", "refs/heads/main", ("verification/current.json",)),
             ("push", "refs/heads/release/1.3.x", ("README.md",)),
+            ("push", "refs/heads/release/1.5.x", ("src/literate_ai/cli.py",)),
+            ("pull_request", "release/1.5.x", ("README.md",)),
             ("push", "refs/tags/v1.3.1", ("README.md",)),
             ("workflow_dispatch", "refs/heads/main", ("README.md",)),
+            ("schedule", "refs/heads/main", None),
         ):
             with self.subTest(event=event, ref=ref, paths=paths):
                 rows = selector.select_matrix(event, ref, paths)["include"]
@@ -325,8 +352,61 @@ class CiActionPinTests(unittest.TestCase):
                 self.assertEqual(
                     len([row for row in rows if row["task"] == "elixir-native"]), 6
                 )
+                self.assertEqual(
+                    len([row for row in rows if row["task"] == "cpp-native"]), 2
+                )
+                self.assertEqual(
+                    len([row for row in rows if row["task"] == "rust-native"]), 2
+                )
                 self.assertTrue(selector.select_freebsd_acl(event, ref, paths))
                 self.assertTrue(selector.select_full_qualification(event, ref, paths))
+
+        # Core main push runs Tier 1 fast core (not full 25-job Tier 3).
+        core_main = selector.select_matrix(
+            "push", "refs/heads/main", ("README.md", "src/literate_ai/cli.py")
+        )["include"]
+        self.assertEqual(
+            [row["task"] for row in core_main],
+            ["sample-composition", "conformance", "conformance"],
+        )
+        self.assertFalse(
+            selector.select_full_qualification(
+                "push", "refs/heads/main", ("README.md", "src/literate_ai/cli.py")
+            )
+        )
+        self.assertFalse(
+            selector.select_freebsd_acl(
+                "push", "refs/heads/main", ("README.md", "src/literate_ai/cli.py")
+            )
+        )
+
+        # Unmapped paths on PR or main push fail closed to full Tier 2.
+        for event, ref in (("pull_request", "main"), ("push", "refs/heads/main")):
+            for unknown_paths in (
+                ("unclassified-input",),
+                ("verification/current.json",),
+                ("flavors/lang-unknown/flavor.md",),
+            ):
+                with self.subTest(event=event, unknown_paths=unknown_paths):
+                    rows = selector.select_matrix(event, ref, unknown_paths)["include"]
+                    tasks = {row["task"] for row in rows}
+                    self.assertIn("conformance", tasks)
+                    self.assertEqual(
+                        len([row for row in rows if row["task"] == "cpp-native"]), 2
+                    )
+                    self.assertEqual(
+                        len([row for row in rows if row["task"] == "elixir-native"]), 6
+                    )
+                    self.assertEqual(
+                        len([row for row in rows if row["task"] == "rust-native"]), 2
+                    )
+                    self.assertIn("platform-smoke", tasks)
+                    self.assertTrue(
+                        selector.select_freebsd_acl(event, ref, unknown_paths)
+                    )
+                    self.assertFalse(
+                        selector.select_full_qualification(event, ref, unknown_paths)
+                    )
 
         self.assertTrue(
             selector.select_freebsd_acl(
@@ -339,16 +419,29 @@ class CiActionPinTests(unittest.TestCase):
     ) -> None:
         selector = self.selector()
         paths = ("src/literate_ai/cli.py",)
-        full = selector.select_matrix("push", "refs/heads/main", paths)["include"]
+        full = selector.select_matrix("push", "refs/heads/release/1.5.x", paths)[
+            "include"
+        ]
         tasks = {row["task"] for row in full}
         self.assertNotIn("platform-smoke", tasks)
         self.assertIn("windows-tests", tasks)
         self.assertIn("conformance", tasks)
         self.assertTrue(
-            selector.select_full_qualification("push", "refs/heads/main", paths)
+            selector.select_full_qualification(
+                "push", "refs/heads/release/1.5.x", paths
+            )
         )
-        pull = selector.select_matrix("pull_request", "main", paths)["include"]
-        self.assertIn("platform-smoke", {row["task"] for row in pull})
+        # Non-core OS edit triggers platform-smoke in Tier 2, while core edit does not.
+        core_pull = selector.select_matrix("pull_request", "main", paths)["include"]
+        self.assertNotIn("platform-smoke", {row["task"] for row in core_pull})
+        os_pull = selector.select_matrix(
+            "pull_request",
+            "main",
+            ("flavors/os-macos/flavor.md", "flavors/os-windows/flavor.md"),
+        )["include"]
+        self.assertEqual(
+            len([row for row in os_pull if row["task"] == "platform-smoke"]), 2
+        )
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         for module in (
             "tests.critical.test_host_install",
@@ -604,11 +697,19 @@ class CiActionPinTests(unittest.TestCase):
                 "--build-from-source" if row["otp_major"] == "29" else "",
             )
         selector = self.selector()
-        selected = selector.select_matrix("pull_request", "main")["include"]
-        selected_elixir = [row for row in selected if row["task"] == "elixir-native"]
-        self.assertEqual(len(selected_elixir), 1)
-        self.assertEqual(selected_elixir[0]["os"], "ubuntu-24.04")
-        self.assertEqual(selected_elixir[0]["elixir"], "1.18.0")
+        # Core PRs do not run Elixir cells; missing diff fails closed to all 6.
+        core_selected = selector.select_matrix(
+            "pull_request", "main", ("src/literate_ai/cli/render.py",)
+        )["include"]
+        self.assertEqual(
+            [row for row in core_selected if row["task"] == "elixir-native"], []
+        )
+        missing_diff = selector.select_matrix("pull_request", "main")["include"]
+        self.assertEqual(
+            [row for row in missing_diff if row["task"] == "elixir-native"],
+            elixir_rows,
+            "missing PR diff fails closed to full Tier 2 including all 6 Elixir cells",
+        )
 
         for event, base in (("pull_request", "release/1.2"), ("push", "")):
             with self.subTest(event=event, base=base):
@@ -661,3 +762,264 @@ class CiActionPinTests(unittest.TestCase):
                 else:
                     with self.assertRaises(SystemExit):
                         exec(probe, {})
+
+    def test_tier2_ecosystem_edits_trigger_full_pack_matrix(self) -> None:
+        selector = self.selector()
+        cases = (
+            (
+                "cpp",
+                ("flavors/lang-cpp/flavor.md",),
+                {"cpp-native": 2, "elixir-native": 0, "rust-native": 0},
+                False,
+            ),
+            (
+                "cpp-sample",
+                ("samples/cpp-bazel-hello/README.md",),
+                {"cpp-native": 2, "elixir-native": 0, "rust-native": 0},
+                False,
+            ),
+            (
+                "elixir",
+                ("flavors/lang-elixir/flavor.md",),
+                {"cpp-native": 0, "elixir-native": 6, "rust-native": 0},
+                False,
+            ),
+            (
+                "elixir-script",
+                ("scripts/stage_elixir_hex.py",),
+                {"cpp-native": 0, "elixir-native": 6, "rust-native": 0},
+                False,
+            ),
+            (
+                "rust",
+                ("flavors/lang-rust/flavor.md",),
+                {"cpp-native": 0, "elixir-native": 0, "rust-native": 2},
+                False,
+            ),
+            (
+                "rust-test",
+                ("tests/critical/test_rust_cargo_qualification.py",),
+                {"cpp-native": 0, "elixir-native": 0, "rust-native": 2},
+                False,
+            ),
+            (
+                "macos",
+                ("flavors/os-macos/flavor.md",),
+                {"cpp-native": 0, "elixir-native": 0, "rust-native": 0},
+                False,
+            ),
+            (
+                "windows",
+                ("flavors/os-windows/flavor.md",),
+                {"cpp-native": 0, "elixir-native": 0, "rust-native": 0},
+                False,
+            ),
+            (
+                "freebsd",
+                ("flavors/os-freebsd/flavor.md",),
+                {"cpp-native": 0, "elixir-native": 0, "rust-native": 0},
+                True,
+            ),
+            (
+                "cpp+rust",
+                (
+                    "flavors/lang-cpp/flavor.md",
+                    "samples/rust-cargo-hello/Cargo.toml",
+                ),
+                {"cpp-native": 2, "elixir-native": 0, "rust-native": 2},
+                False,
+            ),
+        )
+        for label, paths, expected_counts, expect_freebsd in cases:
+            for event, ref in (("pull_request", "main"), ("push", "refs/heads/main")):
+                with self.subTest(label=label, event=event):
+                    rows = selector.select_matrix(event, ref, paths)["include"]
+                    self.assertEqual(
+                        len([row for row in rows if row["task"] == "conformance"]), 2
+                    )
+                    for task, count in expected_counts.items():
+                        self.assertEqual(
+                            len([row for row in rows if row["task"] == task]),
+                            count,
+                            f"{label} on {event} expected {count} {task} cells",
+                        )
+                    if label == "macos":
+                        self.assertEqual(
+                            len([row for row in rows if row["os"] == "macos-latest"]), 2
+                        )
+                        self.assertEqual(
+                            len([row for row in rows if row["os"] == "windows-latest"]),
+                            0,
+                        )
+                    if label == "windows":
+                        self.assertEqual(
+                            len([row for row in rows if row["os"] == "windows-latest"]),
+                            2,
+                        )
+                        self.assertEqual(
+                            len([row for row in rows if row["os"] == "macos-latest"]), 0
+                        )
+                    self.assertEqual(
+                        selector.select_freebsd_acl(event, ref, paths), expect_freebsd
+                    )
+                    self.assertFalse(
+                        selector.select_full_qualification(event, ref, paths)
+                    )
+
+    def test_manual_dispatch_and_scheduled_tier_controls(self) -> None:
+        selector = self.selector()
+        # Default workflow_dispatch runs Tier 3 full qualification.
+        profile = selector.classify_profile("workflow_dispatch", "refs/heads/main", ())
+        self.assertEqual(profile["tier"], "tier-3")
+        self.assertTrue(profile["full_qualification"])
+        self.assertTrue(profile["freebsd_acl"])
+
+        # Scheduled runs enforce Tier 3 full qualification.
+        sched = selector.classify_profile("schedule", "refs/heads/main", None)
+        self.assertEqual(sched["tier"], "tier-3")
+        self.assertTrue(sched["full_qualification"])
+        self.assertTrue(sched["freebsd_acl"])
+
+        # Explicit Tier 1 dispatch runs only Tier 1 core jobs.
+        t1_rows = selector.select_matrix(
+            "workflow_dispatch", "refs/heads/main", (), dispatch_tier="tier-1"
+        )["include"]
+        self.assertEqual({row.get("tier") for row in t1_rows}, {1})
+        self.assertFalse(
+            selector.select_full_qualification(
+                "workflow_dispatch", "refs/heads/main", (), dispatch_tier="tier-1"
+            )
+        )
+
+        # Explicit Tier 2 dispatch with named packs selects Tier 1 + those packs.
+        t2_rows = selector.select_matrix(
+            "workflow_dispatch",
+            "refs/heads/main",
+            (),
+            dispatch_tier="tier-2",
+            dispatch_packs="cpp,rust",
+        )["include"]
+        self.assertEqual(
+            len([row for row in t2_rows if row["task"] == "cpp-native"]), 2
+        )
+        self.assertEqual(
+            len([row for row in t2_rows if row["task"] == "rust-native"]), 2
+        )
+        self.assertEqual(
+            len([row for row in t2_rows if row["task"] == "elixir-native"]), 0
+        )
+
+        # Unknown dispatch pack fails closed to full Tier 2 (all packs + FreeBSD).
+        unknown_pack = selector.classify_profile(
+            "workflow_dispatch",
+            "refs/heads/main",
+            (),
+            dispatch_tier="tier-2",
+            dispatch_packs="not-a-real-pack",
+        )
+        self.assertEqual(unknown_pack["tier"], "tier-2")
+        self.assertEqual(unknown_pack["matrix_packs"], selector.ALL_MATRIX_PACKS)
+        self.assertTrue(unknown_pack["freebsd_acl"])
+
+        # Unknown dispatch tier fails closed to Tier 3.
+        unknown_tier = selector.classify_profile(
+            "workflow_dispatch",
+            "refs/heads/main",
+            (),
+            dispatch_tier="invalid-tier",
+        )
+        self.assertEqual(unknown_tier["tier"], "tier-3")
+        self.assertTrue(unknown_tier["full_qualification"])
+
+    def test_linux_conformance_shards_cover_full_unittest_suite_without_overlap(
+        self,
+    ) -> None:
+        rows = json.loads((ROOT / ".github/ci-matrix.json").read_text())
+        linux_shards = [
+            row
+            for row in rows
+            if row["task"] == "conformance"
+            and row["os"] == "ubuntu-latest"
+            and row["python"] == "3.11"
+        ]
+        self.assertEqual(len(linux_shards), 2)
+        by_shard = {row["shard"]: row for row in linux_shards}
+        self.assertEqual(set(by_shard), {"fast-core", "slow-integration"})
+        self.assertEqual(by_shard["fast-core"]["tier"], 1)
+        self.assertEqual(by_shard["slow-integration"]["tier"], 1)
+        self.assertLessEqual(by_shard["fast-core"]["budget_minutes"], 20)
+        self.assertLessEqual(by_shard["slow-integration"]["budget_minutes"], 30)
+        self.assertNotEqual(by_shard["fast-core"].get("gates"), "tests")
+        self.assertEqual(by_shard["slow-integration"].get("gates"), "tests")
+
+        def collect_ids(suite: unittest.TestSuite) -> list[str]:
+            found: list[str] = []
+            for item in suite:
+                if isinstance(item, unittest.TestSuite):
+                    found.extend(collect_ids(item))
+                else:
+                    found.append(item.id())
+            return found
+
+        loader = unittest.TestLoader()
+        full_ids = set(
+            collect_ids(loader.discover(str(ROOT / "tests"), pattern="test*.py"))
+        )
+        self.assertTrue(full_ids)
+
+        seen: list[str] = []
+        for shard_name in ("fast-core", "slow-integration"):
+            patterns = by_shard[shard_name]["test_patterns"].split()
+            self.assertTrue(patterns)
+            for pattern in patterns:
+                matched = collect_ids(
+                    unittest.TestLoader().discover(str(ROOT / "tests"), pattern=pattern)
+                )
+                self.assertTrue(
+                    matched,
+                    f"conformance shard {shard_name!r} pattern "
+                    f"{pattern!r} matched 0 tests",
+                )
+                seen.extend(matched)
+
+        self.assertEqual(
+            len(seen),
+            len(set(seen)),
+            "conformance shards must not run duplicate tests across patterns",
+        )
+        self.assertEqual(
+            full_ids - set(seen),
+            set(),
+            "conformance shards must cover 100% of unittest tests "
+            "with zero dropped cases",
+        )
+        self.assertEqual(set(seen) - full_ids, set())
+
+        # Also prove rust-native patterns match real tests.
+        rust_rows = [row for row in rows if row["task"] == "rust-native"]
+        self.assertEqual(len(rust_rows), 2)
+        for pattern in rust_rows[0]["test_patterns"].split():
+            matched = collect_ids(
+                unittest.TestLoader().discover(str(ROOT / "tests"), pattern=pattern)
+            )
+            self.assertTrue(matched, f"rust-native pattern {pattern!r} matched 0 tests")
+
+    def test_ci_workflow_exposes_tiered_dispatch_schedule_and_shard_artifacts(
+        self,
+    ) -> None:
+        workflow_text = (ROOT / ".github/workflows/ci.yml").read_text()
+        workflow = load_yaml_subset(workflow_text)
+        triggers = workflow["on"]
+        self.assertIn("schedule", triggers)
+        dispatch_inputs = triggers["workflow_dispatch"]["inputs"]
+        self.assertIn("tier", dispatch_inputs)
+        self.assertIn("packs", dispatch_inputs)
+        profile_outputs = workflow["jobs"]["profile"]["outputs"]
+        self.assertIn("tier", profile_outputs)
+        self.assertIn("packs", profile_outputs)
+        self.assertIn(
+            "release-evidence-${{ matrix.os }}-"
+            "${{ matrix.python }}-g${{ matrix.group }}",
+            workflow_text,
+        )
+        self.assertIn("matrix.task == 'rust-native'", workflow_text)

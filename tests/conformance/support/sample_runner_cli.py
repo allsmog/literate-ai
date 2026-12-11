@@ -36,10 +36,13 @@ from literate_ai.adapters.models import (
     CodingCliSourceGenerator,
 )
 from literate_ai.contracts import (
+    PROJECT_TEST_RECEIPT_TIERS,
     REBUILD_SOURCE_CACHE_DERIVATION_PLAN_SCHEMA,
     ContentIdentity,
+    ContractValidationError,
     ProjectTestReceipt,
     ProjectTestReceiptProvisional,
+    ProjectTestReceiptScope,
     RebuildSourceCacheDerivationManifest,
     SourceDerivationCacheKey,
     canonical_identity,
@@ -312,13 +315,70 @@ def _receipted_driver_summary(
 ) -> dict[str, object]:
     """Keep process diagnostics bounded; the candidate file carries the evidence."""
 
-    return {
+    summary: dict[str, object] = {
         "schema": "literate-ai/receipted-sample-driver-summary@1",
         "passed": report["passed"],
         "receipt_identity": receipt.identity.uri,
         "recipe_count": report["recipe_count"],
         "test_count": report["test_count"],
     }
+    if receipt.receipt_scope is not None:
+        summary["receipt_scope"] = receipt.receipt_scope.to_dict()
+    return summary
+
+
+def _resolve_executed_receipt_scope(
+    *,
+    sample_patterns: Sequence[str],
+    flavor_selectors: Sequence[str],
+    receipt_tier: str | None,
+    receipt_shards: Sequence[str],
+    policy_scope: ProjectTestReceiptScope,
+) -> ProjectTestReceiptScope | None:
+    """Resolve and validate the exact executed scope for a receipted run."""
+
+    canonical_patterns = tuple(sorted(set(sample_patterns)))
+    canonical_flavors = tuple(sorted(set(flavor_selectors)))
+    canonical_shards = tuple(sorted(set(receipt_shards)))
+    is_default_full = (
+        receipt_tier is None
+        and canonical_patterns == ("*",)
+        and not canonical_flavors
+        and not canonical_shards
+    )
+    if is_default_full:
+        effective = ProjectTestReceiptScope()
+        if not effective.satisfies(policy_scope):
+            raise SampleFailure(
+                "executed receipt scope does not satisfy project test receipt policy"
+            )
+        return None
+    if receipt_tier is not None:
+        tier = receipt_tier
+    elif canonical_patterns == ("*",) and not canonical_flavors:
+        tier = "tier-3"
+    elif policy_scope.tier != "tier-3":
+        tier = policy_scope.tier
+    else:
+        tier = "tier-2"
+    try:
+        scope = ProjectTestReceiptScope(
+            tier=tier,
+            sample_patterns=canonical_patterns,
+            flavor_selectors=canonical_flavors,
+            shards=canonical_shards,
+        )
+    except ContractValidationError as exc:
+        raise SampleFailure(f"invalid receipt scope: {exc}") from exc
+    if not scope.satisfies(policy_scope):
+        if policy_scope.sample_patterns == ("*",) and canonical_patterns != ("*",):
+            raise SampleFailure(
+                "project test receipts require the complete '*' sample matrix"
+            )
+        raise SampleFailure(
+            "executed receipt scope does not satisfy project test receipt policy"
+        )
+    return scope
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -422,6 +482,21 @@ def _parser() -> argparse.ArgumentParser:
             "accepted Standard sample artifacts beneath OBJ_DIR"
         ),
     )
+    parser.add_argument(
+        "--receipt-tier",
+        choices=tuple(sorted(PROJECT_TEST_RECEIPT_TIERS)),
+        help=(
+            "declare the executed qualification tier (tier-1, tier-2, or tier-3) "
+            "for a scoped project test receipt"
+        ),
+    )
+    parser.add_argument(
+        "--receipt-shard",
+        action="append",
+        default=[],
+        metavar="SHARD",
+        help="record an executed conformance shard name in a scoped test receipt",
+    )
     return parser
 
 
@@ -436,11 +511,25 @@ def main(
         raise SampleFailure(
             f"remote target expected {args.expected_platform} but resolved {_host_os()}"
         )
-    if args.test_receipt is not None and sample_patterns != ("*",):
-        raise SampleFailure(
-            "project test receipts require the complete '*' sample matrix"
-        )
     root = Path(__file__).resolve().parents[3] / "samples"
+    receipt_scope: ProjectTestReceiptScope | None = None
+    if args.test_receipt is not None:
+        preliminary_project = discover_project(root)
+        if (
+            preliminary_project is not None
+            and preliminary_project.definition.test_receipt_policy is not None
+        ):
+            preliminary_policy = preliminary_project.definition.test_receipt_policy
+            policy_scope = preliminary_policy.effective_receipt_scope
+        else:
+            policy_scope = ProjectTestReceiptScope()
+        receipt_scope = _resolve_executed_receipt_scope(
+            sample_patterns=sample_patterns,
+            flavor_selectors=tuple(args.flavor),
+            receipt_tier=args.receipt_tier,
+            receipt_shards=tuple(args.receipt_shard),
+            policy_scope=policy_scope,
+        )
     try:
         resolver = (
             resolve_live_test_selection
@@ -661,6 +750,7 @@ def main(
                     source_cache_control=source_cache_control,
                     source_cache_decision=source_cache_decision,
                     source_cache_lifecycle_path=source_cache_lifecycle_path,
+                    receipt_scope=receipt_scope,
                 )
                 assert source_cache_control is not None
                 provisional = ProjectTestReceiptProvisional(

@@ -59,6 +59,7 @@
     "os": "ubuntu-latest",
     "python": "3.12",
     "group": 0,
+    "tier": 1,
     "pr": true
   },
   {
@@ -67,7 +68,9 @@
     "os": "macos-latest",
     "python": "3.12",
     "group": 0,
-    "pr": true
+    "tier": 2,
+    "pack": "macos",
+    "pr": false
   },
   {
     "task": "sample-composition",
@@ -75,14 +78,33 @@
     "os": "windows-latest",
     "python": "3.12",
     "group": 0,
+    "tier": 2,
+    "pack": "windows",
+    "pr": false
+  },
+  {
+    "task": "conformance",
+    "name": "ubuntu-latest / Python 3.11 (fast-core)",
+    "os": "ubuntu-latest",
+    "python": "3.11",
+    "group": 1,
+    "tier": 1,
+    "shard": "fast-core",
+    "budget_minutes": 20,
+    "test_patterns": "test_[!nprs]*.py test_r[!e]*.py",
     "pr": true
   },
   {
     "task": "conformance",
-    "name": "ubuntu-latest / Python 3.11",
+    "name": "ubuntu-latest / Python 3.11 (slow-integration)",
     "os": "ubuntu-latest",
     "python": "3.11",
-    "group": 0,
+    "group": 2,
+    "tier": 1,
+    "shard": "slow-integration",
+    "budget_minutes": 30,
+    "gates": "tests",
+    "test_patterns": "test_[nps]*.py test_re*.py",
     "pr": true
   },
   {
@@ -91,6 +113,7 @@
     "os": "ubuntu-latest",
     "python": "3.14",
     "group": 0,
+    "tier": 3,
     "pr": false
   },
   {
@@ -99,7 +122,9 @@
     "os": "macos-latest",
     "python": "3.14",
     "group": 0,
-    "pr": true
+    "tier": 2,
+    "pack": "macos",
+    "pr": false
   },
   {
     "task": "windows-gates",
@@ -107,6 +132,7 @@
     "os": "windows-latest",
     "python": "3.12",
     "group": 0,
+    "tier": 3,
     "pr": false
   },
   {
@@ -115,6 +141,7 @@
     "os": "windows-latest",
     "python": "3.12",
     "group": 1,
+    "tier": 3,
     "pr": false
   },
   {
@@ -123,6 +150,7 @@
     "os": "windows-latest",
     "python": "3.12",
     "group": 2,
+    "tier": 3,
     "pr": false
   },
   {
@@ -131,6 +159,7 @@
     "os": "windows-latest",
     "python": "3.12",
     "group": 3,
+    "tier": 3,
     "pr": false
   },
   {
@@ -139,7 +168,9 @@
     "os": "ubuntu-latest",
     "python": "3.12",
     "group": 0,
-    "pr": true
+    "tier": 2,
+    "pack": "cpp",
+    "pr": false
   },
   {
     "task": "cpp-native",
@@ -147,7 +178,9 @@
     "os": "windows-latest",
     "python": "3.12",
     "group": 0,
-    "pr": true
+    "tier": 2,
+    "pack": "cpp",
+    "pr": false
   },
   {
     "task": "platform-smoke",
@@ -155,7 +188,31 @@
     "os": "windows-latest",
     "python": "3.12",
     "group": 0,
-    "pr": true
+    "tier": 2,
+    "pack": "windows",
+    "pr": false
+  },
+  {
+    "task": "rust-native",
+    "name": "Rust and Cargo ecosystem / ubuntu-latest",
+    "os": "ubuntu-latest",
+    "python": "3.12",
+    "group": 0,
+    "tier": 2,
+    "pack": "rust",
+    "test_patterns": "test_rust*.py test_*cargo*.py test_guarded_rust*.py test_generated_rust*.py",
+    "pr": false
+  },
+  {
+    "task": "rust-native",
+    "name": "Rust and Cargo ecosystem / macos-latest",
+    "os": "macos-latest",
+    "python": "3.12",
+    "group": 0,
+    "tier": 2,
+    "pack": "rust",
+    "test_patterns": "test_rust*.py test_*cargo*.py test_guarded_rust*.py test_generated_rust*.py",
+    "pr": false
   },
   {
     "task": "elixir-native",
@@ -167,7 +224,9 @@
     "otp": "27.0",
     "otp_major": "27",
     "hex_args": "",
-    "pr": true
+    "tier": 2,
+    "pack": "elixir",
+    "pr": false
   },
   {
     "task": "elixir-native",
@@ -179,6 +238,8 @@
     "otp": "29.1.1",
     "otp_major": "29",
     "hex_args": "--build-from-source",
+    "tier": 2,
+    "pack": "elixir",
     "pr": false
   },
   {
@@ -191,6 +252,8 @@
     "otp": "27.0",
     "otp_major": "27",
     "hex_args": "",
+    "tier": 2,
+    "pack": "elixir",
     "pr": false
   },
   {
@@ -203,6 +266,8 @@
     "otp": "29.1.1",
     "otp_major": "29",
     "hex_args": "--build-from-source",
+    "tier": 2,
+    "pack": "elixir",
     "pr": false
   },
   {
@@ -215,6 +280,8 @@
     "otp": "27.0",
     "otp_major": "27",
     "hex_args": "",
+    "tier": 2,
+    "pack": "elixir",
     "pr": false
   },
   {
@@ -227,6 +294,8 @@
     "otp": "29.1.1",
     "otp_major": "29",
     "hex_args": "--build-from-source",
+    "tier": 2,
+    "pack": "elixir",
     "pr": false
   }
 ]

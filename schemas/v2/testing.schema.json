@@ -223,6 +223,31 @@
         }
       }
     },
+    "receiptScope": {
+      "description": "Explicit executed qualification tier, sample patterns, Flavor selectors, and shards for a scoped receipt or policy (ADR 0084). Absent implies Tier 3 full-matrix ('*') qualification.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "sample_patterns"],
+      "properties": {
+        "tier": {"enum": ["tier-1", "tier-2", "tier-3"]},
+        "sample_patterns": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/text"}
+        },
+        "flavor_selectors": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/text"}
+        },
+        "shards": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/text"}
+        }
+      }
+    },
     "receiptPolicy": {
       "$id": "urn:literate-ai:schema:v1:project-test-receipt-policy",
       "type": "object",
@@ -271,7 +296,8 @@
             ]
           }
         },
-        "minimum_test_count": {"type": "integer", "minimum": 1}
+        "minimum_test_count": {"type": "integer", "minimum": 1},
+        "receipt_scope": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/receiptScope"}
       }
     },
     "nullableIdentityUri": {
@@ -470,7 +496,8 @@
             },
             "workspace-admission": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/identityUri"}
           }
-        }
+        },
+        "receipt_scope": {"$ref": "urn:literate-ai:schema:v1:testing-contracts#/$defs/receiptScope"}
       }
     },
     "provisionalReceipt": {

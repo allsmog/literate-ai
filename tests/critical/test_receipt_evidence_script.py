@@ -186,8 +186,8 @@ class WorkflowTests(unittest.TestCase):
                 for step in WORKFLOW["jobs"][job]["steps"]
                 if "PYTHON_TEST_RELEASE_EVIDENCE" in (step.get("env") or {})
             ]
-            # checks: the conformance partitions and the Linux native ladder.
-            self.assertEqual(len(steps), 2 if job == "checks" else 1)
+            # checks: the conformance partitions, C++ native, and Rust native ladders.
+            self.assertEqual(len(steps), 3 if job == "checks" else 1)
             for step in steps:
                 self.assertEqual(step["env"]["PYTHON_TEST_RELEASE_EVIDENCE"], expected)
 

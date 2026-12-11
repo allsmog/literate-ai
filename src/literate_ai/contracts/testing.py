@@ -36,6 +36,9 @@ PROJECT_TEST_SUITE_KIND = "test-suite"
 PROJECT_TEST_OUTCOME_PASSED = "passed"
 PROJECT_TEST_RUNNER_EVIDENCE_KIND = "test-runner"
 PROJECT_TEST_TESTED_PIN_BINDING_EVIDENCE_KIND = "tested-pin-binding"
+PROJECT_TEST_RECEIPT_TIERS = frozenset({"tier-1", "tier-2", "tier-3"})
+PROJECT_TEST_RECEIPT_FULL_MATRIX_PATTERNS = ("*",)
+_PROJECT_TEST_RECEIPT_TIER_RANK = {"tier-1": 1, "tier-2": 2, "tier-3": 3}
 PROJECT_TEST_EVIDENCE_KINDS = frozenset(
     {
         "build-result",
@@ -144,6 +147,141 @@ def _component_lock_identities(
 
 
 @dataclass(frozen=True, slots=True)
+class ProjectTestReceiptScope:
+    """Explicit executed tier, sample/Flavor selection, and shard binding."""
+
+    tier: str = "tier-3"
+    sample_patterns: tuple[str, ...] = PROJECT_TEST_RECEIPT_FULL_MATRIX_PATTERNS
+    flavor_selectors: tuple[str, ...] = ()
+    shards: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        tier = string_value(self.tier, "ProjectTestReceiptScope.tier")
+        if tier not in PROJECT_TEST_RECEIPT_TIERS:
+            allowed = ", ".join(sorted(PROJECT_TEST_RECEIPT_TIERS))
+            fail("ProjectTestReceiptScope.tier", f"must be one of: {allowed}")
+        if not isinstance(self.sample_patterns, tuple) or not self.sample_patterns:
+            fail(
+                "ProjectTestReceiptScope.sample_patterns",
+                "must be a non-empty tuple of sample patterns",
+            )
+        for index, pattern in enumerate(self.sample_patterns):
+            string_value(pattern, f"ProjectTestReceiptScope.sample_patterns[{index}]")
+        unique(self.sample_patterns, "ProjectTestReceiptScope.sample_patterns")
+        if self.sample_patterns != tuple(sorted(self.sample_patterns)):
+            fail(
+                "ProjectTestReceiptScope.sample_patterns",
+                "must be sorted in canonical order",
+            )
+        if "*" in self.sample_patterns and self.sample_patterns != ("*",):
+            fail(
+                "ProjectTestReceiptScope.sample_patterns",
+                "wildcard '*' cannot be combined with subset patterns",
+            )
+        if self.tier == "tier-3" and self.sample_patterns != ("*",):
+            fail(
+                "ProjectTestReceiptScope.sample_patterns",
+                "tier-3 full-matrix scope requires sample_patterns == ('*',)",
+            )
+        if not isinstance(self.flavor_selectors, tuple):
+            fail(
+                "ProjectTestReceiptScope.flavor_selectors",
+                "must be a tuple of Flavor selectors",
+            )
+        for index, selector in enumerate(self.flavor_selectors):
+            string_value(selector, f"ProjectTestReceiptScope.flavor_selectors[{index}]")
+        unique(self.flavor_selectors, "ProjectTestReceiptScope.flavor_selectors")
+        if self.flavor_selectors != tuple(sorted(self.flavor_selectors)):
+            fail(
+                "ProjectTestReceiptScope.flavor_selectors",
+                "must be sorted in canonical order",
+            )
+        if not isinstance(self.shards, tuple):
+            fail("ProjectTestReceiptScope.shards", "must be a tuple of shard names")
+        for index, shard in enumerate(self.shards):
+            string_value(shard, f"ProjectTestReceiptScope.shards[{index}]")
+        unique(self.shards, "ProjectTestReceiptScope.shards")
+        if self.shards != tuple(sorted(self.shards)):
+            fail(
+                "ProjectTestReceiptScope.shards",
+                "must be sorted in canonical order",
+            )
+
+    @property
+    def is_full_matrix(self) -> bool:
+        return (
+            self.tier == "tier-3"
+            and self.sample_patterns == PROJECT_TEST_RECEIPT_FULL_MATRIX_PATTERNS
+            and not self.flavor_selectors
+        )
+
+    @property
+    def identity(self) -> ContentIdentity:
+        return contract_identity(self)
+
+    def satisfies(self, required: ProjectTestReceiptScope) -> bool:
+        """Fail closed unless this executed scope strictly covers ``required``."""
+
+        if not isinstance(required, ProjectTestReceiptScope):
+            raise TypeError("required must be a ProjectTestReceiptScope")
+        if (
+            _PROJECT_TEST_RECEIPT_TIER_RANK[self.tier]
+            < _PROJECT_TEST_RECEIPT_TIER_RANK[required.tier]
+        ):
+            return False
+        if required.sample_patterns == PROJECT_TEST_RECEIPT_FULL_MATRIX_PATTERNS:
+            if self.sample_patterns != PROJECT_TEST_RECEIPT_FULL_MATRIX_PATTERNS:
+                return False
+        elif self.sample_patterns != PROJECT_TEST_RECEIPT_FULL_MATRIX_PATTERNS:
+            if not set(required.sample_patterns) <= set(self.sample_patterns):
+                return False
+        if not required.flavor_selectors:
+            if self.flavor_selectors:
+                return False
+        elif self.flavor_selectors:
+            if not set(required.flavor_selectors) <= set(self.flavor_selectors):
+                return False
+        if required.shards and not (set(required.shards) <= set(self.shards)):
+            return False
+        return True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tier": self.tier,
+            "sample_patterns": list(self.sample_patterns),
+            "flavor_selectors": list(self.flavor_selectors),
+            "shards": list(self.shards),
+        }
+
+    @classmethod
+    def from_dict(
+        cls, value: Any, *, path: str = "ProjectTestReceiptScope"
+    ) -> ProjectTestReceiptScope:
+        data = fields(
+            value,
+            path=path,
+            required=frozenset({"tier", "sample_patterns"}),
+            optional=frozenset({"flavor_selectors", "shards"}),
+        )
+        return cls(
+            tier=string_value(data["tier"], f"{path}.tier"),
+            sample_patterns=string_tuple(
+                data["sample_patterns"], f"{path}.sample_patterns"
+            ),
+            flavor_selectors=(
+                string_tuple(data["flavor_selectors"], f"{path}.flavor_selectors")
+                if "flavor_selectors" in data
+                else ()
+            ),
+            shards=(
+                string_tuple(data["shards"], f"{path}.shards")
+                if "shards" in data
+                else ()
+            ),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectTestReceiptPolicy:
     """Project-owned admission policy for a compact passing test receipt."""
 
@@ -152,6 +290,7 @@ class ProjectTestReceiptPolicy:
     runner_identity: ContentIdentity
     required_evidence_kinds: tuple[str, ...]
     minimum_test_count: int
+    receipt_scope: ProjectTestReceiptScope | None = None
 
     SCHEMA: ClassVar[str] = PROJECT_TEST_RECEIPT_POLICY_SCHEMA
 
@@ -191,13 +330,28 @@ class ProjectTestReceiptPolicy:
             "ProjectTestReceiptPolicy.minimum_test_count",
             minimum=1,
         )
+        if self.receipt_scope is not None and not isinstance(
+            self.receipt_scope, ProjectTestReceiptScope
+        ):
+            fail(
+                "ProjectTestReceiptPolicy.receipt_scope",
+                "must be a ProjectTestReceiptScope",
+            )
+
+    @property
+    def effective_receipt_scope(self) -> ProjectTestReceiptScope:
+        return (
+            self.receipt_scope
+            if self.receipt_scope is not None
+            else ProjectTestReceiptScope()
+        )
 
     @property
     def identity(self) -> ContentIdentity:
         return contract_identity(self)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema": self.SCHEMA,
             "suite_id": self.suite_id,
             "suite_version": self.suite_version,
@@ -205,6 +359,9 @@ class ProjectTestReceiptPolicy:
             "required_evidence_kinds": list(self.required_evidence_kinds),
             "minimum_test_count": self.minimum_test_count,
         }
+        if self.receipt_scope is not None:
+            payload["receipt_scope"] = self.receipt_scope.to_dict()
+        return payload
 
     @classmethod
     def from_dict(
@@ -223,6 +380,7 @@ class ProjectTestReceiptPolicy:
                     "minimum_test_count",
                 }
             ),
+            optional=frozenset({"receipt_scope"}),
         )
         return cls(
             suite_id=string_value(data["suite_id"], f"{path}.suite_id"),
@@ -238,6 +396,13 @@ class ProjectTestReceiptPolicy:
                 data["minimum_test_count"],
                 f"{path}.minimum_test_count",
                 minimum=1,
+            ),
+            receipt_scope=(
+                ProjectTestReceiptScope.from_dict(
+                    data["receipt_scope"], path=f"{path}.receipt_scope"
+                )
+                if "receipt_scope" in data
+                else None
             ),
         )
 
@@ -334,6 +499,7 @@ class ProjectTestReceipt:
     summary: ProjectTestSummary
     result_identity: ContentIdentity
     evidence: tuple[ProjectTestEvidence, ...]
+    receipt_scope: ProjectTestReceiptScope | None = None
 
     SCHEMA: ClassVar[str] = PROJECT_TEST_RECEIPT_SCHEMA
 
@@ -381,6 +547,21 @@ class ProjectTestReceipt:
                 "ProjectTestReceipt.evidence",
                 "must be sorted by kind and contain each evidence kind at most once",
             )
+        if self.receipt_scope is not None and not isinstance(
+            self.receipt_scope, ProjectTestReceiptScope
+        ):
+            fail(
+                "ProjectTestReceipt.receipt_scope",
+                "must be a ProjectTestReceiptScope",
+            )
+
+    @property
+    def effective_receipt_scope(self) -> ProjectTestReceiptScope:
+        return (
+            self.receipt_scope
+            if self.receipt_scope is not None
+            else ProjectTestReceiptScope()
+        )
 
     @property
     def identity(self) -> ContentIdentity:
@@ -389,7 +570,7 @@ class ProjectTestReceipt:
     def to_dict(self) -> dict[str, Any]:
         """Return the intentionally tiny, canonical Git receipt wire shape."""
 
-        return {
+        payload: dict[str, Any] = {
             "schema": self.SCHEMA,
             "project": self.project_id,
             "project_revision": self.project_revision_identity.uri,
@@ -403,6 +584,9 @@ class ProjectTestReceipt:
             "result": self.result_identity.uri,
             "evidence": {item.kind: item.identity.uri for item in self.evidence},
         }
+        if self.receipt_scope is not None:
+            payload["receipt_scope"] = self.receipt_scope.to_dict()
+        return payload
 
     @classmethod
     def from_dict(
@@ -423,6 +607,7 @@ class ProjectTestReceipt:
                     "evidence",
                 }
             ),
+            optional=frozenset({"receipt_scope"}),
         )
         suite = fields(
             data["suite"],
@@ -461,6 +646,13 @@ class ProjectTestReceipt:
             summary=ProjectTestSummary(total, total, 0, 0),
             result_identity=_content_identity_uri(data["result"], f"{path}.result"),
             evidence=evidence,
+            receipt_scope=(
+                ProjectTestReceiptScope.from_dict(
+                    data["receipt_scope"], path=f"{path}.receipt_scope"
+                )
+                if "receipt_scope" in data
+                else None
+            ),
         )
 
 
@@ -1189,11 +1381,13 @@ __all__ = [
     "PROJECT_TEST_EVIDENCE_KINDS",
     "PROJECT_TEST_OUTCOME_PASSED",
     "PROJECT_TEST_POLICY_EVIDENCE_KINDS",
+    "PROJECT_TEST_RECEIPT_FULL_MATRIX_PATTERNS",
     "PROJECT_TEST_RECEIPT_POLICY_SCHEMA",
     "PROJECT_TEST_RECEIPT_FINALIZATION_BOUNDARY",
     "PROJECT_TEST_RECEIPT_FINALIZED_CANDIDATE_SCHEMA",
     "PROJECT_TEST_RECEIPT_PROVISIONAL_SCHEMA",
     "PROJECT_TEST_RECEIPT_SCHEMA",
+    "PROJECT_TEST_RECEIPT_TIERS",
     "PROJECT_TEST_RUNNER_EVIDENCE_KIND",
     "PROJECT_TEST_SUITE_KIND",
     "PROJECT_TEST_TESTED_PIN_BINDING_EVIDENCE_KIND",
@@ -1210,6 +1404,7 @@ __all__ = [
     "ProjectTestReceiptFinalizedCandidate",
     "ProjectTestReceiptPolicy",
     "ProjectTestReceiptProvisional",
+    "ProjectTestReceiptScope",
     "ProjectTestSummary",
     "TestedPinBinding",
     "TestedPinBindingParticipant",

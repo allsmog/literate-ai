@@ -355,6 +355,11 @@ def _policy_mismatch(
         return (
             "project test receipt runner identity is not authorized by project policy"
         )
+    if not receipt.effective_receipt_scope.satisfies(policy.effective_receipt_scope):
+        return (
+            "project test receipt scope does not satisfy the scope required by "
+            "project policy"
+        )
     return None
 
 
@@ -461,6 +466,8 @@ def inspect_project_test_receipt(
     }
     if policy is not None:
         result["policy_identity"] = policy.identity.uri
+    if receipt.receipt_scope is not None:
+        result["receipt_scope"] = receipt.receipt_scope.to_dict()
     if finalized is not None:
         result["finalized_candidate_identity"] = finalized.identity.uri
         result["component_lock_count"] = len(finalized.component_lock_identities)
