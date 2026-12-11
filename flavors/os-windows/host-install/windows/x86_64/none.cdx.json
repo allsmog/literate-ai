@@ -338,6 +338,10 @@
           "value": "[\"rustc\",\"cargo\"]"
         },
         {
+          "name": "literate-ai:host-install:alternative-provider",
+          "value": "rustup"
+        },
+        {
           "name": "literate-ai:host-install:path-entries",
           "value": "[\"%USERPROFILE%/.cargo/bin\"]"
         }
