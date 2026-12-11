@@ -145,7 +145,9 @@ def write_original_verification_evidence(path, evidence):
     if not isinstance(evidence, OriginalRetainedUnitEvidence):
         raise TypeError("retained.unit.typed-original-evidence-required")
     content = canonical_json_bytes(evidence.to_dict())
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    descriptor = os.open(
+        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600
+    )
     with os.fdopen(descriptor, "wb") as output:
         output.write(content)
 
