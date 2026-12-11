@@ -133,10 +133,15 @@ def prepare_update_parent(parent: Path, workspace: Path) -> tuple[str, str, byte
     checkout = workspace / "checkout"
     git("clone", "--no-local", "--no-checkout", str(parent), str(checkout))
     git("checkout", "--detach", baseline, cwd=checkout)
-    authority = checkout / UPDATE_AUTHORITY
+    authority_rel = (
+        UPDATE_AUTHORITY
+        if (checkout / UPDATE_AUTHORITY).is_file()
+        else "samples/hello-component/component.md"
+    )
+    authority = checkout / authority_rel
     updated = authority.read_bytes() + UPDATE_MARKER
     authority.write_bytes(updated)
-    git("add", "--", UPDATE_AUTHORITY, cwd=checkout)
+    git("add", "--", authority_rel, cwd=checkout)
     git("commit", "-m", "Advance local HTML acceptance authority", cwd=checkout)
     revision = git("rev-parse", "HEAD", cwd=checkout)
     git("push", str(parent), f"{revision}:refs/heads/html-acceptance", cwd=checkout)
@@ -329,13 +334,14 @@ def qualify_update(litai: Path, project: Path, distribution: str, parent: Path) 
     baseline, revision, updated = prepare_update_parent(
         parent, project.parent / "html-update-parent"
     )
-    authority = project / UPDATE_AUTHORITY
+    store = ProjectConfigurationStore(project.resolve(strict=True))
+    framework_root = store.context(project.resolve(strict=True)).framework_root
+    authority = framework_root / "samples/hello-component/component.md"
     previous = authority.read_bytes()
     if updated != previous + UPDATE_MARKER:
         raise RuntimeError(
             "HTML update fixture authority differs from its parent baseline"
         )
-    store = ProjectConfigurationStore(project.resolve(strict=True))
     snapshot = store.read()
     if snapshot.definition.html_render_requests:
         raise RuntimeError("HTML update qualification requires an undeclared fixture")
@@ -426,12 +432,13 @@ def qualify_update(litai: Path, project: Path, distribution: str, parent: Path) 
     ):
         raise RuntimeError("initial HTML verification did not bind the rendered inputs")
     original_html = (project / "graph.html").read_bytes()
-    manifest = (project / "litai/literate.project.json").read_bytes()
+    manifest_path = framework_root / "literate.project.json"
+    manifest = manifest_path.read_bytes()
     plan = command("update", str(project), "--follow-ref", revision)
     require_update(plan, baseline, revision, applied=False)
     if (
         authority.read_bytes() != previous
-        or (project / "litai/literate.project.json").read_bytes() != manifest
+        or manifest_path.read_bytes() != manifest
         or graph() != before_graph
         or (project / "graph.html").read_bytes() != original_html
     ):
@@ -790,7 +797,7 @@ def qualify_lock_health(litai: Path, project: Path, distribution: str) -> dict:
             "report_identity": canonical_identity(report).uri,
         }
 
-    component = project / "litai/samples/hello-component"
+    component = store.context(project).framework_root / "samples/hello-component"
     artifacts = (
         component / "component.lock.json",
         component / "component.resolution-audit.host.json",
@@ -958,7 +965,7 @@ def qualify_verification_health(litai: Path, project: Path, distribution: str) -
         if output.read_bytes() != before:
             raise RuntimeError("installed verification mutated the retained dashboard")
 
-    component = project / "litai/samples/hello-component"
+    component = store.context(project).framework_root / "samples/hello-component"
     lock = component / "component.lock.json"
     paths = (lock, component / "component.resolution-audit.host.json")
     retained = {path: path.read_bytes() if path.exists() else None for path in paths}
