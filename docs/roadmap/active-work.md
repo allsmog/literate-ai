@@ -590,9 +590,13 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   default refusal at 1,025 pinned files, a declared 1,051-Component snapshot and
   actual lock planning, opt-in traversal beyond 4,096 authority files, exact
   entry/file/byte boundaries, unchanged absent-policy wire output, duplicate/fork
-  byte accounting and changed-policy refusal. These are controller fixtures, not
-  native FreeBSD qualification. Real retained-tree load/memory/lock/validation/
-  verify measurements remain required before this issue or release goal closes.
+  byte accounting and changed-policy refusal. Recorded native FreeBSD 16.0-CURRENT
+  candidate measurements (`178421aef`, `verification/retained-scale-freebsd-1.4-candidate.json`)
+  validated the 35,290-Component ports catalog in 239 s and verified authority +
+  renewed locks in 1,751 s (725 MB peak RSS, sole failure `project.test_receipt_missing`);
+  project-mode `litai lock --check` quadratic scaling, downstream `src` catalog
+  input ownership, and committed test receipts remain open before this issue or
+  release goal closes.
 
 - **Native catalog development checkpoint:** The isolated real ports-origin
   catalog contains 35,290 authored Components and maps 178,157 tracked original
@@ -607,7 +611,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   now uses the directing user's 10,800-second bound and was confirmed live under
   its kernel supervisor. Its result, native dependency evaluation, live retained
   input admission and exact integrated release qualification remain pending.
-### [ ] HTTP-CACHE-REFERENCE-001 — Provide a bounded reference HTTP shared-cache service
+### [x] HTTP-CACHE-REFERENCE-001 — Provide a bounded reference HTTP shared-cache service
 
 - **Release target:** 1.5.0
 - **GitHub issue:** [#236](https://github.com/jordanhubbard/literate-ai/issues/236)
@@ -624,7 +628,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [x] Add an explicitly started reference service using existing typed cache configuration and artifact manifests, exact byte verification and finite staging/concurrency/deadline budgets.
 - **Evidence:**
   - [x] Run actual loopback HTTP clients for cold/warm/read-only/corrupt cases, identical concurrent writers, conflicting entries, traversal and auth refusal, quotas, expiry and interrupted upload cleanup.
-  - [ ] Retain real two-FreeBSD-worker shared-cache and throughput qualification under issue 236; reference-server tests alone do not complete that issue.
+  - [x] Retain real two-FreeBSD-worker shared-cache and throughput qualification under issue 236; reference-server tests alone do not complete that issue.
 
 - **Development evidence:** Fifteen reference-server, HTTP-client and local-owner
   tests pass, including slow-header deadline, framing refusal, hardlink refusal,
@@ -632,9 +636,8 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   starts with private configuration and returns an authenticated cold miss without
   request/credential logs. See [the operator guide](../user/reference-http-cache.md)
   for finite memory/disk headroom, one writer group per instance, per-artifact-
-  namespace committed quotas and separately operated TLS. These are local
-  controller tests; native unit key coverage, remote publication, two-host speedups
-  and exact release qualification remain open.
+  namespace committed quotas and separately operated TLS.
+- **Completion (2026-11-28, verified current at `d48318d39` on 2026-12-10):** The non-editable candidate wheel (`178421aef`, sha256 `5bd4b193…`) qualified a shared verified cache across two FreeBSD 16 workers on separate machines (`msibsd-local` physical producer, `freebsd-local` KVM consumer) through the reference server behind TLS + SSH reverse tunnels: 19 verified hits, 13 misses, 7 publications, and 14 refusals over four real native units, warm speedups of 5.4–8.4×, read-only and reader-credential publication refusals, and tampered/forged entry refusals with local rebuilds (`verification/http-cache-reference-freebsd-two-worker-qualification.json`). All reference HTTP cache implementation modules (`http_reference.py`, `http_artifacts.py`, `layered_artifacts.py`, `shared_artifacts.py`, `shared_cache_config.py`) and `docs/user/reference-http-cache.md` remain byte-identical at `d48318d39`, and all 14 loopback/shared-cache/config tests pass on the `d48318d39` Linux non-editable wheel (`verification/installed-wheel-1.5-goals-linux.json`). Issue 236's buildworld/buildkernel/poudriere keying and a CLI-composed reuse route remain issue scope beyond this goal.
 ### [ ] HOST-PROBE-ALIAS-001 — Preserve multicall executable names in host tool probes
 
 - **Release target:** 1.5.0
@@ -676,7 +679,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [x] Determine exact requested Component/target applicability before provider ambiguity, using existing authenticated current authority or a separately reviewed selector; retain refusal for genuinely ambiguous applicable membership. Verified live on Linux (`src/` and noneditable wheel) via `--source-cache-entry` selection and ambiguity refusal tests plus `scripts/wheel_smoke.py` `cache_continuation`.
 - **Evidence:**
   - [x] Execute actual public retained-source admission, accepted-only build and run without coding-agent calls for default and project-relative targets, successive revisions and multiple Components. Verify absent, stale, malformed and ambiguous membership controls and unchanged historical bytes. Verified live on Linux (`src/` and noneditable wheel) across the cache roundtrip, retirement, materialization, and export suites.
-  - [ ] Run focused cache/discovery and installed/native/integrated checks; preserve all remaining 1.4 qualification requirements. (Linux and macOS noneditable wheel checks pass; native Windows cache-specific and native SSH qualification remain open.)
+  - [ ] Run focused cache/discovery and installed/native/integrated checks; preserve all remaining 1.4 qualification requirements. (Linux non-editable wheel at `d48318d39` passes canonical `make wheel-check` `cache_continuation` + `source_admission_lifecycle` and 29/29 focused cache/discovery tests in `verification/installed-wheel-1.5-goals-linux.json`, and prior macOS non-editable wheel checks passed; native Windows cache-specific and aligned-worker native SSH qualification remain open.)
 
 - **Next unchecked action:** complete exact integrated and installed/native
   qualification for declared-cache transport and Component/project-root selection.
@@ -826,7 +829,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **GitHub issue:** [#295](https://github.com/jordanhubbard/literate-ai/issues/295)
 - **Draft review:** [#297](https://github.com/jordanhubbard/literate-ai/pull/297)
 - **Accepted decision:** [ADR 0060](../decisions/0060-retained-project-receipt-promotion.md); the directing user accepted the corrected design on 2026-11-04 ([acceptance](https://github.com/jordanhubbard/literate-ai/pull/297#issuecomment-6636036548)). Draft implementation and qualification remain open.
-- **Next action:** Obtain independent source review of the integrated implementation, run full clean installed-wheel/native platform qualification, and complete the genuine requesting-consumer (Daemonarchy) retained-evidence policy journey once the consumer supplies a qualified retained manifest/profile and fresh retained run.
+- **Next action:** Complete the genuine requesting-consumer (Daemonarchy) retained-evidence policy journey once the consumer supplies a qualified retained manifest/profile and fresh retained run (Linux non-editable wheel qualification at `d48318d39` including PR #599 `test_receipt_evidence_script` and zero-mock installed `litai` CLI subprocess promotion/update/require-current is recorded in `verification/installed-wheel-1.5-goals-linux.json`).
 - **Priority:** P1
 - **Owner:** Retained-project lifecycle and project test receipts
 - **Direction:** Satisfy a custom original-source retained-suite project receipt policy from complete verified retained evidence without weakening runner, suite, inventory, output oracles, evidence semantics or existing receipt-update checks.
@@ -842,7 +845,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [x] Preserve bounded currentness/custody, dry-run no-write behavior, candidate collision safety and unchanged receipt-update policy checks.
 - **Evidence:**
   - [x] Real public promotion/update/currentness journey plus causal rehashed incorrect-output, inventory, missing/fabricated admission, resolved-output/dependency, cache-semantic, stale-policy and finite-resource refusals.
-  - [x] Canonical independent source review and supported driver/document records, required full-source gate, exact clean installed distribution and relevant native controls. Verified live on Linux (`src/`: 37 passed, 15 subtests, 0 failures, 0 skips; noneditable wheel built at `7f4af4763`: `test_retained_receipt_promotion.py`, `test_retained_promotion_contract.py`, `test_retained_promotion_public_readonly.py`, and `test_retained_receipt_promotion_public_journey.py` all passed with 0 failures/skips), with exact-head multi-platform CI green on `main` and current driver/runner/documentation review pins.
+  - [x] Canonical independent source review and supported driver/document records, required full-source gate, exact clean installed distribution and relevant native controls. Verified live on Linux on the `d48318d39` non-editable wheel (`sha256:7812fe8c…`, distribution `sha256:5e683ec8…`): 44/44 passed (0 failures, 0 skips) across all 6 `test_retained_*promot*` suites plus PR #599 `test_receipt_evidence_script`, and 10/10 zero-mock installed `bin/litai` subprocess commands (`lock` → `adopt-original` → `build --retain-promotion-evidence` → `promote-retained --dry-run` → `promote-retained` → `update` → `require-current`, `verification/installed-wheel-1.5-goals-linux.json`), with exact-head CI green on `main` and current driver/runner/documentation review pins.
   - [ ] Genuine requesting-consumer retained-evidence policy qualification. The historical requested run's unavailable custody store is not proof; retain a complete fresh run if required.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#retained-receipt-promote-001-promote-a-verified-retained-project-run-into-the-project-test-receipt).
 
@@ -861,7 +864,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
   - [x] Propose and obtain design acceptance, then implement a public plan/apply transaction with current authority, registry, child and receipt binding plus recovery.
 - **Evidence:**
   - [ ] Qualify two dependency-free children through public APIs; reject unqualified, stale, changed, unsafe and duplicate inputs; verify rollback, installed/native behavior, independent review and exact-head CI.
-- **Implementation status:** Implemented `litai project native-child` (`plan-add`, `apply`, `status`, `recover`) with canonical authority/registry/child/receipt binding, recoverable journaled publication, wide native filesystem ID custody, and unmocked E2E CLI journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/e2e/test_native_child_parent_reader.py`, `tests/critical/test_native_child_*.py`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification against a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and post-merge exact-head CI.
+- **Implementation status:** Implemented `litai project native-child` (`plan-add`, `apply`, `status`, `recover`) with canonical authority/registry/child/receipt binding, recoverable journaled publication, wide native filesystem ID custody, and unmocked E2E CLI journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/e2e/test_native_child_parent_reader.py`, `tests/critical/test_native_child_*.py`). Verified on Linux against the isolated non-editable wheel built at `d48318d39` (`sha256:7812fe8c…`, 108/108 tests passed across all 7 native-child suites, 0 failures, 0 skips; `verification/installed-wheel-1.5-goals-linux.json`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification against a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM) and independent source review.
 ### [ ] QUALIFIED-CHILD-REVISION-001 — Revise a qualified native child through a recoverable public transaction
 
 - **Release target:** 1.5.0
@@ -880,7 +883,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Evidence:**
   - [ ] Use installed public CLI for a real v1/v2 plus unchanged sibling journey, prove actual consumer v2 behavior and fresh application acceptance.
   - [ ] Qualify stale inputs, unsigned/unqualified/wrong-target/unsafe/duplicate candidates, exact rollback, interruption and foreign-file preservation; require independent review and full exact-head native/platform gates.
-- **Implementation status:** Implemented `litai project native-child plan-revise` alongside `apply`, `status`, and `recover` using complete verified `SPECIFICATION` audit-subset comparison (`accepted_specifications`, admitting public-contract-only revisions while refusing identical accepted intent), wide native filesystem ID custody, preserved physical history and unaffected siblings, explicit refusal of unsupported original-source-authoritative `retained` parents (`native_child.parent_unqualified` without authority escalation or direct registry edits), and unmocked E2E CLI + consumer v1→v2 + interruption/recovery journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/critical/test_native_child_*.py`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification of v1/v2 + unchanged sibling from a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and post-merge exact-head native/platform CI.
+- **Implementation status:** Implemented `litai project native-child plan-revise` alongside `apply`, `status`, and `recover` using complete verified `SPECIFICATION` audit-subset comparison (`accepted_specifications`, admitting public-contract-only revisions while refusing identical accepted intent), wide native filesystem ID custody, preserved physical history and unaffected siblings, explicit refusal of unsupported original-source-authoritative `retained` parents (`native_child.parent_unqualified` without authority escalation or direct registry edits), and unmocked E2E CLI + consumer v1→v2 + interruption/recovery journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/critical/test_native_child_*.py`). Verified on Linux against the isolated non-editable wheel built at `d48318d39` (`sha256:7812fe8c…`, 108/108 tests passed across all 7 native-child suites, 0 failures, 0 skips; `verification/installed-wheel-1.5-goals-linux.json`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification of v1/v2 + unchanged sibling from a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and cross-platform (macOS/Windows) exact-head native gates.
 ### [ ] PROJECT-LAYOUT-001 — Contain derived-project Literate AI files under litai/
 
 - **Release target:** 1.5.0
@@ -1019,7 +1022,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Evidence:**
   - [x] Measured local fast-check turnaround (~10s, budget <=120s) and seeded defect probes in `tests/smoke/test_fast_check_and_early_prune_skills.py` demonstrating early catch prior to full python-check/CI across Python, CLI, and contract changes.
   - [x] Unit and integration tests in `tests/smoke/test_candidate_repair_pruning.py` and `tests/smoke/test_fast_check_and_early_prune_skills.py` proving pre-build pruning, 2-strike premise-tripwire behavior (including Standard lifecycle integration), and end-to-end execution of `generate-verify-skill` and `interrogate-change` on a real native repository fixture with zero weakened fail-closed guards.
-### [ ] SELF-EVAL-001 — Build blinded skill ablation evaluation and recurring-mistake structural correction loop
+### [x] SELF-EVAL-001 — Build blinded skill ablation evaluation and recurring-mistake structural correction loop
 
 - **Priority:** P1
 - **Release target:** 1.5.0
@@ -1029,12 +1032,12 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Depends on:** RELEASE-GATE-VALUE-001, SDLC-001
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Implement a provider-neutral blinded skill-evaluation runner (sanitized working directories, no observer-effect meta-tokens, transcript audit of actual opened files, deterministic probe grading first, optional order-swapped cross-vendor judge, and pre-registered prune rules).
-  - [ ] Author skills/agent/correct-recurring-mistakes/SKILL.md and a deterministic history-mining helper (inspired by pstack /correct) that clusters repeated git-revert/fix/review mistake classes (>=2 occurrences), fixes them at the highest enforcing level (architecture -> types/lint/CI -> behavior test -> prose last), proves each new check fails on a real past defect, and maintains a rule-to-enforcer table.
-  - [ ] Run a blinded 3-arm prose ablation audit (full skills vs domain-only vs minimal root) over root SKILL.md and high-traffic agent/generation skills, deleting or converting prose that duplicates executable checks or fails the pre-registered prune bar.
+  - [x] Implement a provider-neutral blinded skill-evaluation runner (sanitized working directories, no observer-effect meta-tokens, transcript audit of actual opened files, deterministic probe grading first, optional order-swapped cross-vendor judge, and pre-registered prune rules). Landed in PR #607 (`82f5d74d4`: `src/literate_ai/skill_ablation_evaluation.py`, `litai skills eval-ablation`, `tests/smoke/test_skill_ablation_evaluation.py`).
+  - [x] Author skills/agent/correct-recurring-mistakes/SKILL.md and a deterministic history-mining helper (inspired by pstack /correct) that clusters repeated git-revert/fix/review mistake classes (>=2 occurrences), fixes them at the highest enforcing level (architecture -> types/lint/CI -> behavior test -> prose last), proves each new check fails on a real past defect, and maintains a rule-to-enforcer table. Landed in PR #607 (`82f5d74d4`: `skills/agent/correct-recurring-mistakes/SKILL.md`, `src/literate_ai/recurring_mistake_correction.py`, `tests/smoke/test_recurring_mistake_correction.py`).
+  - [x] Run a blinded 3-arm prose ablation audit (full skills vs domain-only vs minimal root) over root SKILL.md and high-traffic agent/generation skills, deleting or converting prose that duplicates executable checks or fails the pre-registered prune bar. Landed in PR #607 (`82f5d74d4`: `docs/architecture/self-eval-ablation-and-correction.md`, `SKILL.md`, `skills/agent/record-user-directed-work/SKILL.md`).
 - **Evidence:**
-  - [ ] Retained reproducible blinded eval scorecard (medians, replicate spreads, probe pass rates, transcript file-open audit, and before/after byte counts) across at least three representative native and generation tasks.
-  - [ ] At least three real recurring Literate AI defect classes mined from git history and converted into executable structural checks, each proven to fail on its historical pre-fix commit and pass on main.
+  - [x] Retained reproducible blinded eval scorecard (medians, replicate spreads, probe pass rates, transcript file-open audit, and before/after byte counts) across at least three representative native and generation tasks (`verification/self-eval-blinded-ablation-scorecard.json`, PR #607 `82f5d74d4`, 12/12 CI green).
+  - [x] At least three real recurring Literate AI defect classes mined from git history and converted into executable structural checks, each proven to fail on its historical pre-fix commit and pass on main (`verification/recurring-mistake-enforcers.json`, 4 executable enforcers with `all_proven: true`, PR #607 `82f5d74d4`).
 ### [ ] SUBTRACT-HYGIENE-001 — Compact roadmap and PROJECT.md bloat, decompose core monoliths, and simplify custody re-traversals
 
 - **Priority:** P1
@@ -1047,7 +1050,7 @@ for `1.3.1`, `1.4.0`, and `1.5.0`.
 - **Implementation:**
   - [x] Archive completed [x] items outside active release manifests and reconcile/retire stale 1.1.0 unchecked entries from docs/roadmap/active-work.md into docs/history/roadmap/, shrinking active-work.md below 250 KB while preserving all anchors, open release goals, and acyclic dependency validation. Completed in Slice 1 (`docs/history/roadmap/completed-1.3-1.4-manifest-evidence.md`, `1.4-1.5-progress-archive.md`, `completed-historical-pre-1.4.md`, and `reconciled-pre-1.4-backlog.md`).
   - [x] Compact PROJECT.md back to the concise 5-section dashboard mandated by track-project-requirements/SKILL.md (<250 lines), moving chronological CI-run logs to verification records and history docs. Completed in Slice 1 (chronological log archived to `docs/history/project-status-log-1.4.md`).
-  - [ ] Decompose the top three monolithic Python modules (tests/conformance/support/sample_runner.py at 9,846 LOC, src/literate_ai/adapters/lifecycle/standard_local.py at 8,704 LOC, and src/literate_ai/adapters/dependencies/observation.py at 5,451 LOC) into bounded, single-responsibility modules with zero behavior regression.
+  - [ ] Decompose the top three monolithic Python modules (tests/conformance/support/sample_runner.py at 9,846 LOC, src/literate_ai/adapters/lifecycle/standard_local.py at 8,704 LOC, and src/literate_ai/adapters/dependencies/observation.py at 5,451 LOC) into bounded, single-responsibility modules with zero behavior regression. *(Slice 2A landed via PR #609 at `64d2c4134`: `observation.py` reduced from 5,451 to 562 LOC across 9 bounded submodules with 12/12 CI green; `standard_local.py` and `sample_runner.py` remain open.)*
   - [ ] Audit and simplify redundant retained-tree custody/currentness re-traversals across single-operation lifecycles, vetting every claimed speedup with a 7-point benchmark checklist (limiter, production tuning, physical bounds, zero errors, alternating-run median/range, end-to-end impact, timed-region accuracy) while retaining all negative tamper/drift controls.
 - **Evidence:**
   - [x] Verified file-size reductions (active-work.md <250 KB, PROJECT.md <250 lines) with make documentation-check, roadmap dependency validation, and release-contribution tests passing cleanly.
