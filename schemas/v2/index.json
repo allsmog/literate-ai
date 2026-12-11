@@ -1354,6 +1354,15 @@
         "literate-ai/retained-python-source-retirement@1",
         "literate-ai/retained-python-bridge-receipt@1"
       ]
+    },
+    {
+      "file": "root-acceptance-repair.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:root-acceptance-repair-contracts",
+      "public_ids": [
+        "urn:literate-ai:schema:v1:native-root-acceptance-rejection-evidence",
+        "urn:literate-ai:schema:v1:native-root-acceptance-repair-record",
+        "urn:literate-ai:schema:v1:native-root-acceptance-repair-history"
+      ]
     }
   ]
 }

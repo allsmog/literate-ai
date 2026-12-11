@@ -8,12 +8,21 @@ import os
 import shutil
 import tempfile
 import tomllib
+from collections import deque
 from contextlib import ExitStack
 from pathlib import Path, PurePosixPath
 
+from literate_ai.application.root_acceptance_repair import (
+    LiveNativeRootAcceptanceRejection,
+    construct_live_root_acceptance_rejection,
+)
 from literate_ai.contracts.component_locking import ComponentLock
 from literate_ai.contracts.executable_components import (
+    NATIVE_ROOT_VALUE_MISMATCH_CODE,
+    NATIVE_ROOT_VALUE_MISMATCH_FEEDBACK,
+    RUST_HARNESS_RESULT_MISMATCH_CODE,
     ComponentCommandPhase,
+    NativeRootAcceptanceRejectionClass,
     PackagePlan,
     PackageResult,
 )
@@ -31,6 +40,19 @@ from .standard_local_types import (
     _call_run_with_tree_kill,
     _child_process_environment,
 )
+
+
+class LocalNativeRootAcceptanceRejectedError(LocalStandardLifecycleError):
+    """Typed packaged library value-only rejection carrying a live verifier token."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        live_rejection: LiveNativeRootAcceptanceRejection,
+    ) -> None:
+        self.live_rejection = live_rejection
+        super().__init__(message)
 
 
 class _StandardLocalLibraryAcceptanceMixin:
@@ -286,9 +308,27 @@ class _StandardLocalLibraryAcceptanceMixin:
                     )
             elif oracle.language == "rust":
                 if rust_v2:
+                    from literate_ai.adapters.component_acceptance import (
+                        ComponentAcceptanceError,
+                    )
+                    from literate_ai.adapters.rust_library_acceptance import (
+                        capture_loaded_rust_library_verifier_inputs,
+                    )
                     from literate_ai.adapters.rust_library_harness_execution import (
+                        _result_values_differ,
                         execute_rust_library_harness,
                     )
+
+                    class _RustRootAcceptanceRejectedError(ComponentAcceptanceError):
+                        def __init__(
+                            self,
+                            code: str,
+                            message: str,
+                            *,
+                            live_rejection: LiveNativeRootAcceptanceRejection,
+                        ) -> None:
+                            self.live_rejection = live_rejection
+                            super().__init__(code, message)
 
                     target = rust_target
                     assert target is not None and original_rust_compiler is not None
@@ -319,34 +359,112 @@ class _StandardLocalLibraryAcceptanceMixin:
                                 "Rust verifier oracle changed"
                             )
 
+                    last_streams: deque[tuple[ContentIdentity, bytes]] = deque(maxlen=2)
+                    stream_limit = max(
+                        oracle.rust_harness.stdout_limit_bytes,
+                        oracle.rust_harness.stderr_limit_bytes,
+                    )
+
                     def record_rust_bytes(content):
                         if self._evidence_recorder is not None:
-                            return self._evidence_recorder.remember_bytes(content)
-                        return ContentIdentity.parse_uri(
-                            "sha256:" + hashlib.sha256(content).hexdigest()
-                        )
+                            recorded = self._evidence_recorder.remember_bytes(content)
+                        else:
+                            recorded = ContentIdentity.parse_uri(
+                                "sha256:" + hashlib.sha256(content).hexdigest()
+                            )
+                        if len(content) <= stream_limit:
+                            last_streams.append((recorded, content))
+                        return recorded
 
-                    completed, rust_observation = verifier_contexts.enter_context(
-                        execute_rust_library_harness(
-                            oracle,
-                            stage=temporary,
-                            export=export,
-                            library_manifest=export.joinpath(
-                                *PurePosixPath(target.manifest).parts
-                            ),
-                            library_alias=surface.package,
-                            cargo=binding,
-                            rustc=compiler,
-                            cases_document=cases_document,
-                            surface_document=surface_document,
-                            environment=environment,
-                            require_library_current=require_library_current,
-                            record_bytes=record_rust_bytes,
-                            evidence_root=self.object_root
-                            / "rust-library-acceptance-evidence",
-                            allow_host_execution=True,
+                    try:
+                        completed, rust_observation = verifier_contexts.enter_context(
+                            execute_rust_library_harness(
+                                oracle,
+                                stage=temporary,
+                                export=export,
+                                library_manifest=export.joinpath(
+                                    *PurePosixPath(target.manifest).parts
+                                ),
+                                library_alias=surface.package,
+                                cargo=binding,
+                                rustc=compiler,
+                                cases_document=cases_document,
+                                surface_document=surface_document,
+                                environment=environment,
+                                require_library_current=require_library_current,
+                                record_bytes=record_rust_bytes,
+                                evidence_root=self.object_root
+                                / "rust-library-acceptance-evidence",
+                                allow_host_execution=True,
+                            )
                         )
-                    )
+                    except ComponentAcceptanceError as error:
+                        if (
+                            error.code != RUST_HARNESS_RESULT_MISMATCH_CODE
+                            or component_revision is not None
+                        ):
+                            raise
+
+                        def revalidate_rust_current() -> None:
+                            require_library_current()
+                            with capture_loaded_rust_library_verifier_inputs(
+                                oracle
+                            ) as current_inputs:
+                                current_inputs.require_current()
+
+                        revalidate_rust_current()
+                        if len(last_streams) != 2:
+                            raise
+                        result_stream_identity, raw_stdout = last_streams[0]
+                        try:
+                            values_differ = _result_values_differ(raw_stdout, oracle)
+                        except ComponentAcceptanceError:
+                            raise error from None
+                        if not values_differ:
+                            raise error from None
+                        target_identity = getattr(package_plan, "target_identity", None)
+                        authority_identity = getattr(component_lock, "identity", None)
+                        if not isinstance(
+                            target_identity, ContentIdentity
+                        ) or not isinstance(authority_identity, ContentIdentity):
+                            raise error from None
+                        failure_evidence = self._record_evidence(
+                            {
+                                "schema": (
+                                    "literate-ai/native-root-acceptance-failure@1"
+                                ),
+                                "component_revision": selected_revision.uri,
+                                "package_plan_identity": package_plan.identity.uri,
+                                "package_result_identity": package_result.identity.uri,
+                                "package_custody_identity": custody.tree_identity.uri,
+                                "oracle_identity": oracle_identity.uri,
+                                "import_surface_identity": surface.identity.uri,
+                                "result_identity": result_stream_identity.uri,
+                                "code": error.code,
+                            }
+                        )
+                        live_rejection = construct_live_root_acceptance_rejection(
+                            component_revision=selected_revision,
+                            package_plan_identity=package_plan.identity,
+                            package_result_identity=package_result.identity,
+                            package_custody_identity=custody.tree_identity,
+                            target_identity=target_identity,
+                            verifier_identity=oracle_identity,
+                            profile_identity=surface.identity,
+                            approved_authority_identity=authority_identity,
+                            rejection_class=(
+                                NativeRootAcceptanceRejectionClass.VALUE_MISMATCH
+                            ),
+                            code=error.code,
+                            failure_evidence_identity=failure_evidence,
+                            sanitized_feedback=NATIVE_ROOT_VALUE_MISMATCH_FEEDBACK,
+                            revalidate_current=revalidate_rust_current,
+                        )
+                        raise _RustRootAcceptanceRejectedError(
+                            error.code,
+                            error.message,
+                            live_rejection=live_rejection,
+                        ) from error
                 else:
                     targets = getattr(self, "cargo_targets", {})
                     target = targets.get(selected_revision.uri)
@@ -504,15 +622,90 @@ class _StandardLocalLibraryAcceptanceMixin:
             )
         if oracle.identity != oracle_identity:
             raise LocalStandardLifecycleError("library acceptance oracle changed")
-        observations = []
         for case_id, case in expected.items():
-            item = observed[case_id]
-            if item["capability"] != case.capability or not product_json_values_equal(
-                item["result"], case.expected_result
-            ):
+            if observed[case_id]["capability"] != case.capability:
                 raise LocalStandardLifecycleError(
                     f"independent library acceptance result differs for {case_id!r}"
                 )
+        first_value_mismatch = next(
+            (
+                case_id
+                for case_id, case in expected.items()
+                if not product_json_values_equal(
+                    observed[case_id]["result"], case.expected_result
+                )
+            ),
+            None,
+        )
+        if first_value_mismatch is not None:
+            if component_revision is not None:
+                raise LocalStandardLifecycleError(
+                    "independent library acceptance result differs for "
+                    f"{first_value_mismatch!r}"
+                )
+
+            def revalidate_library_current() -> None:
+                if rust_v2:
+                    binding.require_command_unchanged()
+                else:
+                    binding.require_unchanged()
+                if _call_local_tree_identity(custody.root) != custody.tree_identity:
+                    raise LocalStandardLifecycleError(
+                        "independent library acceptance mutated immutable package "
+                        "custody"
+                    )
+                if oracle.identity != oracle_identity:
+                    raise LocalStandardLifecycleError(
+                        "library acceptance oracle changed"
+                    )
+
+            revalidate_library_current()
+            target_identity = getattr(package_plan, "target_identity", None)
+            authority_identity = getattr(component_lock, "identity", None)
+            if not isinstance(target_identity, ContentIdentity) or not isinstance(
+                authority_identity, ContentIdentity
+            ):
+                raise LocalStandardLifecycleError(
+                    "independent library acceptance result differs for "
+                    f"{first_value_mismatch!r}"
+                )
+            result_identity = self._record_product_evidence(result)
+            failure_evidence = self._record_evidence(
+                {
+                    "schema": "literate-ai/native-root-acceptance-failure@1",
+                    "component_revision": selected_revision.uri,
+                    "package_plan_identity": package_plan.identity.uri,
+                    "package_result_identity": package_result.identity.uri,
+                    "package_custody_identity": custody.tree_identity.uri,
+                    "oracle_identity": oracle_identity.uri,
+                    "import_surface_identity": surface.identity.uri,
+                    "result_identity": result_identity.uri,
+                    "code": NATIVE_ROOT_VALUE_MISMATCH_CODE,
+                }
+            )
+            live_rejection = construct_live_root_acceptance_rejection(
+                component_revision=selected_revision,
+                package_plan_identity=package_plan.identity,
+                package_result_identity=package_result.identity,
+                package_custody_identity=custody.tree_identity,
+                target_identity=target_identity,
+                verifier_identity=oracle_identity,
+                profile_identity=surface.identity,
+                approved_authority_identity=authority_identity,
+                rejection_class=NativeRootAcceptanceRejectionClass.VALUE_MISMATCH,
+                code=NATIVE_ROOT_VALUE_MISMATCH_CODE,
+                failure_evidence_identity=failure_evidence,
+                sanitized_feedback=NATIVE_ROOT_VALUE_MISMATCH_FEEDBACK,
+                revalidate_current=revalidate_library_current,
+            )
+            raise LocalNativeRootAcceptanceRejectedError(
+                "independent library acceptance result differs for "
+                f"{first_value_mismatch!r}",
+                live_rejection=live_rejection,
+            )
+        observations = []
+        for case_id, case in expected.items():
+            item = observed[case_id]
             observations.append(
                 {
                     "case_id": case_id,

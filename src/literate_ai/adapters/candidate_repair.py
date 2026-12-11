@@ -719,6 +719,18 @@ def classify_root_cause(
             "results; recheck every approved public boundary behavior and exact "
             "static error before producing a complete fresh replacement",
         )
+    if (
+        failure.phase is StandardNodeFailurePhase.ACCEPT
+        and failure.code == "component_acceptance.native_root_result_mismatch"
+    ):
+        from literate_ai.contracts.executable_components import (
+            NATIVE_ROOT_VALUE_MISMATCH_FEEDBACK,
+        )
+
+        return (
+            "native_acceptance_result_mismatch",
+            NATIVE_ROOT_VALUE_MISMATCH_FEEDBACK,
+        )
 
     if failure.code == "pre_build.symlink_escape":
         return (
@@ -935,7 +947,11 @@ class FilesystemStandardCandidateRepairAdapter:
             }
         ) or (
             failure.phase is StandardNodeFailurePhase.ACCEPT
-            and failure.code == "component_acceptance.rust_harness_result_mismatch"
+            and failure.code
+            in {
+                "component_acceptance.rust_harness_result_mismatch",
+                "component_acceptance.native_root_result_mismatch",
+            }
         )
 
         key = (failure.component_revision.uri, root_cause_class)

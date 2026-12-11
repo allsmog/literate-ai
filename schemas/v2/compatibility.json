@@ -330,7 +330,10 @@
     "urn:literate-ai:schema:v5:source-promotion-provenance",
     "urn:literate-ai:schema:v1:source-static-intake-plan",
     "urn:literate-ai:schema:v1:source-static-intake-review",
-    "urn:literate-ai:schema:v1:source-static-intake-validation"
+    "urn:literate-ai:schema:v1:source-static-intake-validation",
+    "urn:literate-ai:schema:v1:native-root-acceptance-rejection-evidence",
+    "urn:literate-ai:schema:v1:native-root-acceptance-repair-record",
+    "urn:literate-ai:schema:v1:native-root-acceptance-repair-history"
   ],
   "read_paths": [
     {
