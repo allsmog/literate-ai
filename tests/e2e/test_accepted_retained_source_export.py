@@ -529,6 +529,121 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
             finally:
                 retained_lock.rename(lock)
 
+    def test_default_target_continues_in_restored_receiver_custody(self):
+        """A receiver discovers membership where it restored the default store."""
+
+        from argparse import Namespace
+        from pathlib import Path
+
+        from literate_ai.adapters.remote_execution import (
+            _restore_accepted_source_cache,
+        )
+        from literate_ai.adapters.source_materialization import (
+            capture_source_archive,
+        )
+        from literate_ai.cache_directories import bind_cache_directories
+        from literate_ai.cli.rebuild import rebuild_from_args
+        from literate_ai.contracts import LifecycleDispatchAction
+        from literate_ai.remote_source_guard import extract_source_archive
+        from tests.support.fixtures_test_remote_execution import request
+
+        source = self.root / "retained"
+        author_retained_native_fixture(
+            self.project, source, component_path="samples/hello-component"
+        )
+        (self.root / "tools/claude").unlink()
+        self.environment["CODING_CLI"] = "no-generation-provider"
+        with patch(
+            "literate_ai.adapters.models.coding_cli.select_coding_cli",
+            side_effect=AssertionError("receiver continuation invoked coding agent"),
+        ):
+            status, plan = self.rebuild(
+                "--retained-source", str(source), "--retained-source-plan"
+            )
+            self.assertEqual(status, 0, plan)
+            status, admitted = self.rebuild(
+                "--retained-source",
+                str(source),
+                "--authorize-retained-source",
+                plan["result"]["authorization_identity"],
+            )
+            self.assertEqual(status, 0, admitted)
+            staging = self.root / "transport"
+            staging.mkdir()
+            with patch.dict(os.environ, self.environment):
+                captured = capture_source_archive(
+                    self.project,
+                    replace(
+                        request(LifecycleDispatchAction.BUILD),
+                        accepted_source_only=True,
+                    ),
+                    directory=staging,
+                )
+            self.assertIsNotNone(captured.accepted_source_cache_path)
+            received = self.root / "received"
+            extract_source_archive(
+                captured.path,
+                received,
+                captured.materialization.source_tree_identity.uri,
+            )
+            attempt = self.root / "attempt"
+            (attempt / "build").mkdir(parents=True)
+            _restore_accepted_source_cache(
+                attempt / "build", captured.accepted_source_cache_path
+            )
+            project = received / "literate-ai"
+            custody = bind_cache_directories(
+                project, build_dir=attempt / "build", obj_dir=attempt / "objects"
+            )
+            # The receiver's operator environment names an unrelated, absent
+            # build root; only the bound attempt custody holds membership.
+            environment = {
+                **self.environment,
+                "BUILD_DIR": str(self.root / "receiver-default-build"),
+                "OBJ_DIR": str(self.root / "receiver-default-objects"),
+            }
+            with (
+                patch.dict(os.environ, environment),
+                patch(
+                    "literate_ai.cli.rebuild.resolve_standard_project_lifecycle_driver",
+                    lambda driver: resolve_standard_project_lifecycle_driver(
+                        driver, distribution_observer=lambda: self.distribution
+                    ),
+                ),
+            ):
+                result = rebuild_from_args(
+                    Namespace(
+                        specification="samples/hello-component",
+                        project=str(project),
+                        runtime_root=str(attempt / "runtime"),
+                        candidate_receipt=str(attempt / "candidate-receipt.json"),
+                        update_receipt=False,
+                        keep_runtime=True,
+                        jobs=None,
+                        flavor=[],
+                        target="host",
+                        execution_worker=None,
+                        force_regeneration=False,
+                        model=None,
+                        source_cache_entry=list(
+                            admitted["result"][
+                                "source_cache_published_entry_identities"
+                            ]
+                        ),
+                        source_cache_root=[],
+                        allow_host_execution=True,
+                        from_accepted_source=True,
+                        accepted_source_provider_id=None,
+                        accepted_source_provider_identity=None,
+                    ),
+                    cache_directories=custody,
+                )
+        self.assertTrue(result["passed"], result)
+        self.assertFalse((self.root / "receiver-default-build").exists())
+        expected = self.root / "expected.pyc"
+        self.compile_expected(source / "main.py", expected)
+        self.assertEqual(Path(result["artifact"]).read_bytes(), expected.read_bytes())
+
     def test_admit_then_build_from_accepted_retained_source_without_agent(self):
         self.exercise_accepted_export(committed_target=False)
 
