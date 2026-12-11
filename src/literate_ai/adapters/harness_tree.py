@@ -67,7 +67,12 @@ def capture_retained_source_scope(
 
 
 def copy_retained_source_tree(
-    source_root: Path, destination_root: Path, scope: object, *, source_context=None
+    source_root: Path,
+    destination_root: Path,
+    scope: object,
+    *,
+    source_context=None,
+    allowed_missing_paths: frozenset[str] = frozenset(),
 ) -> None:
     """Copy only the captured authored-source paths into a fresh directory."""
 
@@ -94,6 +99,8 @@ def copy_retained_source_tree(
         source_path = source.joinpath(*relative.parts)
         destination = destination_root.joinpath(*relative.parts)
         if not source_path.is_file() and not source_path.is_symlink():
+            if relative.as_posix() in allowed_missing_paths:
+                continue
             raise ValueError(f"retained source path is unavailable: {raw}")
         destination.parent.mkdir(parents=True, exist_ok=True)
         if source_path.is_symlink():

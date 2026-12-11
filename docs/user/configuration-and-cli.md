@@ -136,6 +136,10 @@ litai project retained-harness readmit
 litai project retained-cargo check
 litai project retained-cargo materialize
 litai project retained-cargo admit
+litai project retained-python check
+litai project retained-python materialize
+litai project retained-python admit
+litai project retained-python retire
 litai project test-receipt run-retained
 litai project test-receipt promote-retained
 litai project test-receipt update

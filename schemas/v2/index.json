@@ -1320,6 +1320,16 @@
       "public_ids": [
         "literate-ai/project-layout-catalog-continuation-result@1"
       ]
+    },
+    {
+      "file": "retained-python-bridge.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:retained-python-bridge-contracts",
+      "public_ids": [
+        "literate-ai/retained-python-workspace-plan@1",
+        "literate-ai/retained-python-bridge-binding@1",
+        "literate-ai/retained-python-source-retirement@1",
+        "literate-ai/retained-python-bridge-receipt@1"
+      ]
     }
   ]
 }

@@ -19,6 +19,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
@@ -1559,6 +1560,8 @@ def _run_harness_command(
     observation_root: Path | None = None,
     source_scope: object | None = None,
     command_arguments: tuple[str, ...] | None = None,
+    environment_overrides: Mapping[str, str] | None = None,
+    removed_environment_keys: Iterable[str] = (),
 ) -> dict[str, object]:
     diagnostic_limit_chars = validate_harness_diagnostic_limit(diagnostic_limit_chars)
     if command_arguments is not None and (
@@ -1607,6 +1610,10 @@ def _run_harness_command(
     # root instead of the outer checkout (issue #315).
     environment["CI_PROJECT_DIR"] = str(observed_root)
     environment["OMNI_REPO_ROOT"] = str(observed_root)
+    for key in removed_environment_keys:
+        environment.pop(key, None)
+    if environment_overrides:
+        environment.update(environment_overrides)
     repo_test_results_before = (
         capture_repo_test_result_files(observed_root)
         if phase.split(".", 1)[0] == "test"
@@ -1755,6 +1762,8 @@ def execute_harness_baseline(
     timeout_seconds: int = HARNESS_COMMAND_TIMEOUT_SECONDS,
     diagnostic_limit_chars: int = HARNESS_DIAGNOSTIC_CHARS,
     run_baseline: bool = False,
+    environment_overrides: Mapping[str, str] | None = None,
+    removed_environment_keys: Iterable[str] = (),
 ) -> dict[str, object]:
     """Execute local-cheap legacy quality gates and return digest-only evidence."""
 
@@ -1842,6 +1851,8 @@ def execute_harness_baseline(
                 timeout_seconds=timeout_seconds,
                 diagnostic_limit_chars=diagnostic_limit_chars,
                 source_scope=source_scope,
+                environment_overrides=environment_overrides,
+                removed_environment_keys=removed_environment_keys,
             )
         except HarnessBaselineError as exc:
             report["state"] = "failed"
@@ -1894,6 +1905,8 @@ def execute_retained_harness(
     legacy_root: Path,
     timeout_seconds: int = HARNESS_COMMAND_TIMEOUT_SECONDS,
     diagnostic_limit_chars: int = HARNESS_DIAGNOSTIC_CHARS,
+    environment_overrides: Mapping[str, str] | None = None,
+    removed_environment_keys: Iterable[str] = (),
 ) -> dict[str, object]:
     """Execute every admitted gate with the retained-run report contract."""
     return _execute_strict_harness(
@@ -1902,6 +1915,8 @@ def execute_retained_harness(
         timeout_seconds=timeout_seconds,
         diagnostic_limit_chars=diagnostic_limit_chars,
         report_schema=RETAINED_HARNESS_RUN_SCHEMA,
+        environment_overrides=environment_overrides,
+        removed_environment_keys=removed_environment_keys,
     )
 
 
@@ -1929,6 +1944,8 @@ def _execute_strict_harness(
     timeout_seconds: int = HARNESS_COMMAND_TIMEOUT_SECONDS,
     diagnostic_limit_chars: int = HARNESS_DIAGNOSTIC_CHARS,
     report_schema: str,
+    environment_overrides: Mapping[str, str] | None = None,
+    removed_environment_keys: Iterable[str] = (),
 ) -> dict[str, object]:
     """Execute every admitted retained quality gate for receipt evidence.
 
@@ -1978,6 +1995,8 @@ def _execute_strict_harness(
         timeout_seconds=timeout_seconds,
         diagnostic_limit_chars=diagnostic_limit_chars,
         run_baseline=True,
+        environment_overrides=environment_overrides,
+        removed_environment_keys=removed_environment_keys,
     )
     report["schema"] = report_schema
     if report.get("state") != "passed":

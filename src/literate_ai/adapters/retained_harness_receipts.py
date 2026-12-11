@@ -48,6 +48,19 @@ from literate_ai.adapters.retained_layout import (
     resolve_legacy_implementation,
     resolve_legacy_layout,
 )
+from literate_ai.adapters.retained_python_authority import (
+    RETAINED_PYTHON_BRIDGE_FILE,
+    RetainedPythonBridgeError,
+    VerifiedPythonBridgeAuthority,
+    reopen_retained_python_bridge,
+)
+from literate_ai.adapters.retained_python_runtime import (
+    build_isolated_python_launcher,
+    materialize_verified_python_providers,
+    observe_retained_python_interpreter,
+    verify_consumer_no_shadowing,
+    verify_sealed_python_import_origins,
+)
 from literate_ai.contracts import (
     ContentIdentity,
     ExecutionWorker,
@@ -105,6 +118,18 @@ class RetainedHarnessReceiptError(RuntimeError):
 _NATIVE_REGISTRY_PATH = ".literate/native-projects.json"
 _NATIVE_PROJECTS_DIR = ".literate/native-projects"
 _NATIVE_CACHE_SCHEMA = "literate-ai/local-retained-native-caches@1"
+
+
+def _optional_python_bridge_authority(
+    project: LoadedProject,
+) -> VerifiedPythonBridgeAuthority | None:
+    bridge_file = project.root / RETAINED_PYTHON_BRIDGE_FILE
+    if not bridge_file.exists() and not bridge_file.is_symlink():
+        return None
+    try:
+        return reopen_retained_python_bridge(project)
+    except RetainedPythonBridgeError as exc:
+        _error(exc.code, exc.message)
 
 
 def _native_child_cache_files(project: LoadedProject) -> list[tuple[str, bytes, str]]:
@@ -401,6 +426,21 @@ def run_retained_harness_receipt(
             "retained_receipt.remote_workspace_links_unsupported",
             "remote retained execution does not yet transport external workspace links",
         )
+    python_bridge = _optional_python_bridge_authority(project)
+    if python_bridge is not None and execution_worker is not None:
+        _error(
+            "retained_receipt.remote_python_bridge_unsupported",
+            "remote retained execution does not transport "
+            "retained Python library bridges",
+        )
+    python_interpreter = None
+    if python_bridge is not None:
+        try:
+            python_interpreter = observe_retained_python_interpreter(
+                expected=python_bridge.workspace_plan.interpreter
+            )
+        except RetainedPythonBridgeError as exc:
+            _error(exc.code, exc.message)
     worker_identity = retained_harness_worker_identity(worker_id, execution_worker)
     stage_plan = _stage_plan(inventory)
     lifecycle_plan_identity = canonical_identity(
@@ -413,8 +453,12 @@ def run_retained_harness_receipt(
     workspace_runtime_identity = harness_workspace_runtime_identity(
         harness_workspace_links
     )
-    request_document = {
-        "schema": "literate-ai/retained-harness-request@1",
+    request_document: dict[str, object] = {
+        "schema": (
+            "literate-ai/retained-harness-request@2"
+            if python_bridge is not None
+            else "literate-ai/retained-harness-request@1"
+        ),
         "project_id": project.definition.project_id,
         "project_revision_identity": project_revision.uri,
         "runner_identity": retained_harness_runner_identity(inventory).uri,
@@ -423,16 +467,26 @@ def run_retained_harness_receipt(
         "timeout_seconds": timeout_seconds,
         "workspace_runtime_identity": workspace_runtime_identity.uri,
     }
-    native_cache_files = _native_child_cache_files(project)
-    if native_cache_files:
-        if execution_worker is not None:
-            _error(
-                "retained_receipt.remote_native_caches_unsupported",
-                "remote retained execution does not transport native child caches",
+    if python_bridge is not None:
+        assert python_interpreter is not None
+        request_document["python_bridge_authority_identity"] = (
+            python_bridge.authority_identity.uri
+        )
+        request_document["python_bridge_interpreter_identity"] = (
+            python_interpreter.identity.uri
+        )
+        native_cache_files: list[tuple[str, bytes, str]] = []
+    else:
+        native_cache_files = _native_child_cache_files(project)
+        if native_cache_files:
+            if execution_worker is not None:
+                _error(
+                    "retained_receipt.remote_native_caches_unsupported",
+                    "remote retained execution does not transport native child caches",
+                )
+            request_document["native_child_cache_identity"] = (
+                _native_child_cache_identity(native_cache_files).uri
             )
-        request_document["native_child_cache_identity"] = _native_child_cache_identity(
-            native_cache_files
-        ).uri
     lifecycle_request_identity = canonical_identity(request_document)
     lifecycle_command_identity = canonical_identity(
         {
@@ -465,15 +519,42 @@ def run_retained_harness_receipt(
     )
 
     source_scope = inventory.get("source_scope")
+    python_bridge_evidence: dict[str, object] | None = None
     try:
         with tempfile.TemporaryDirectory(
             prefix="literate-ai-retained-receipt-"
         ) as temporary_directory:
             workspace_root = Path(temporary_directory)
             execution_root = workspace_root / "implementation"
-            copy_retained_source_tree(implementation, execution_root, source_scope)
-            _materialize_native_child_caches(workspace_root, native_cache_files)
-            if execution_worker is None:
+            copy_retained_source_tree(
+                implementation,
+                execution_root,
+                source_scope,
+                allowed_missing_paths=(
+                    frozenset(python_bridge.workspace_plan.prospective_retired_paths)
+                    if python_bridge is not None
+                    else frozenset()
+                ),
+            )
+            if python_bridge is not None:
+                assert python_interpreter is not None
+                materialized_py = materialize_verified_python_providers(
+                    workspace_root, python_bridge
+                )
+                verify_consumer_no_shadowing(implementation, python_bridge)
+                verify_consumer_no_shadowing(execution_root, python_bridge)
+                launcher = build_isolated_python_launcher(
+                    workspace_root,
+                    execution_root=execution_root,
+                    materialized=materialized_py,
+                    interpreter=python_interpreter,
+                    runtime_environment=(
+                        python_bridge.workspace_plan.runtime_environment
+                    ),
+                )
+                import_origins = verify_sealed_python_import_origins(
+                    launcher, python_bridge, materialized=materialized_py
+                )
                 platform_observation = _platform_observation()
                 with materialize_harness_workspace_links(
                     workspace_root, harness_workspace_links
@@ -482,29 +563,57 @@ def run_retained_harness_receipt(
                         inventory,
                         legacy_root=execution_root,
                         timeout_seconds=timeout_seconds,
+                        environment_overrides=launcher.environment_overrides,
+                        removed_environment_keys=launcher.removed_environment_keys,
                     )
+                materialized_py.require_unchanged()
                 phases = _sanitized_phases(report)
-            else:
-                assert worker_catalog_identity is not None
-                remote = RetainedHarnessSshExecutor().execute(
-                    execution_worker,
-                    project_id=project.definition.project_id,
-                    project_revision_identity=project_revision,
-                    worker_catalog_identity=worker_catalog_identity,
-                    runner_identity=retained_harness_runner_identity(inventory),
-                    lifecycle_request_identity=lifecycle_request_identity,
-                    inventory=inventory,
-                    inventory_bytes=documents["inventory"]["bytes"],
-                    source_root=execution_root,
-                    source_identity=ContentIdentity.parse_uri(
-                        str(retained_source_tree["identity"])
+                python_bridge_evidence = {
+                    "authority_identity": python_bridge.authority_identity.uri,
+                    "binding_identity": python_bridge.binding.identity.uri,
+                    "workspace_plan_identity": (
+                        python_bridge.workspace_plan.identity.uri
                     ),
-                    timeout_seconds=timeout_seconds,
-                    cwd=project.root,
-                )
-                platform_observation = dict(remote.platform)
-                phases = [dict(item) for item in remote.phases]
-    except RetainedHarnessRemoteError as exc:
+                    "materialization_identity": (
+                        materialized_py.materialization_identity.uri
+                    ),
+                    "interpreter_observation_identity": python_interpreter.identity.uri,
+                    "import_origins": [item.to_dict() for item in import_origins],
+                }
+            else:
+                _materialize_native_child_caches(workspace_root, native_cache_files)
+                if execution_worker is None:
+                    platform_observation = _platform_observation()
+                    with materialize_harness_workspace_links(
+                        workspace_root, harness_workspace_links
+                    ):
+                        report = execute_retained_harness(
+                            inventory,
+                            legacy_root=execution_root,
+                            timeout_seconds=timeout_seconds,
+                        )
+                    phases = _sanitized_phases(report)
+                else:
+                    assert worker_catalog_identity is not None
+                    remote = RetainedHarnessSshExecutor().execute(
+                        execution_worker,
+                        project_id=project.definition.project_id,
+                        project_revision_identity=project_revision,
+                        worker_catalog_identity=worker_catalog_identity,
+                        runner_identity=retained_harness_runner_identity(inventory),
+                        lifecycle_request_identity=lifecycle_request_identity,
+                        inventory=inventory,
+                        inventory_bytes=documents["inventory"]["bytes"],
+                        source_root=execution_root,
+                        source_identity=ContentIdentity.parse_uri(
+                            str(retained_source_tree["identity"])
+                        ),
+                        timeout_seconds=timeout_seconds,
+                        cwd=project.root,
+                    )
+                    platform_observation = dict(remote.platform)
+                    phases = [dict(item) for item in remote.phases]
+    except (RetainedHarnessRemoteError, RetainedPythonBridgeError) as exc:
         _error(exc.code, exc.message)
     except OSError as exc:
         if exc.errno in {errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)}:
@@ -573,6 +682,8 @@ def run_retained_harness_receipt(
         "tests": tests,
         "phases": phases,
     }
+    if python_bridge_evidence is not None:
+        run_evidence["python_bridge"] = python_bridge_evidence
     result_identity = canonical_identity(run_evidence)
     evidence_by_kind = {
         "lifecycle-command": lifecycle_command_identity,
@@ -1038,6 +1149,22 @@ def _retained_project_authority_observation(
             f"retained authored-source authority is invalid: {exc}",
         )
     admission = _workspace_admission_identity(selected_documents)
+    python_bridge = _optional_python_bridge_authority(project)
+    if python_bridge is not None:
+        return (
+            canonical_identity(
+                {
+                    "schema": "literate-ai/retained-project-authority@2",
+                    "validated_project_authority_identity": validated_revision.uri,
+                    "workspace_admission_identity": admission.uri,
+                    "source_tree_identity": source_tree["identity"],
+                    "python_bridge_authority_identity": (
+                        python_bridge.authority_identity.uri
+                    ),
+                }
+            ),
+            source_tree,
+        )
     return (
         canonical_identity(
             {

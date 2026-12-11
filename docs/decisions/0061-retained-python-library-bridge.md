@@ -1,12 +1,12 @@
 # ADR 0061: Bind Qualified Python Libraries Into Retained Test Workspaces
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-04
 - Decision owners: literate-ai maintainers
-- Release target: 1.4.0
+- Release target: 1.5.0
 - Roadmap: [RETAINED-PYTHON-BRIDGE-001](../roadmap/active-work.md#retained-python-bridge-001-consume-qualified-native-library-children-from-retained-python-projects)
 - GitHub issue: [#307](https://github.com/jordanhubbard/literate-ai/issues/307)
-- Approval: pending explicit human acceptance of this design
+- Approval: Explicitly accepted by directing user Jordan Hubbard on 2026-12-10 for 1.5.0.
 
 ## Context
 
@@ -142,3 +142,18 @@ works. Repeating the workflow with an unchanged valid provider is model-free.
 These are required outcomes, not claims established by this proposal. Approval
 authorizes implementation; source retirement and lifecycle execution retain their
 existing separate acknowledgements.
+
+## Implementation ownership and execution order
+
+The implementation assigns each ADR 0061 boundary to a single owner so no
+contract, authority check, or execution step is duplicated across subsystems:
+
+| Boundary | Owner |
+| --- | --- |
+| Closed Python bridge contracts & v2 schemas (`workspace-plan`, `bridge-binding`, `source-retirement`, `bridge-receipt`) | `src/literate_ai/contracts/retained_python.py`, `schemas/v2/retained-python-bridge.schema.json` |
+| Pure inert Python dependency record reopening | `src/literate_ai/adapters/lifecycle/standard_python.py` (`reopen_standard_python_dependency_records`) |
+| Read-only current authority reopening (committed-cache native children & qualification-archive source/wheel exports) | `src/literate_ai/adapters/retained_python_authority.py` |
+| Transactional private materialization, collision/shadowing guards, isolated `-I -S -B` launcher & import-origin probe | `src/literate_ai/adapters/retained_python_runtime.py` |
+| Read-only check, disposable materialization, prospective qualification, acknowledged retirement, and post-retirement admission | `src/literate_ai/adapters/retained_python_execution.py` |
+| Retained receipt & readmission integration (versioned `@2` authority/request when bridge is active; `@1` untouched otherwise; remote refusal before dispatch) | `src/literate_ai/adapters/retained_harness_receipts.py`, `src/literate_ai/adapters/retained_harness_readmission.py`, `src/literate_ai/adapters/harness_inventory.py` |
+| Public CLI front door (`litai project retained-python check \| materialize \| admit \| retire`) | `src/literate_ai/cli/retained_python.py`, `src/literate_ai/cli/dispatch.py` |
