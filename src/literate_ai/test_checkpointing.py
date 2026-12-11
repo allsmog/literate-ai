@@ -756,6 +756,86 @@ def run_gates(
     return 0
 
 
+def _suite_selection(
+    suite: unittest.TestSuite,
+) -> tuple[tuple[unittest.TestCase, ...], tuple[str, ...]]:
+    """The runner's exact ordered tests and their unique report keys."""
+
+    tests = tuple(_flatten(suite))
+    test_ids = tuple(test.id() for test in tests)
+    if not test_ids:
+        raise ValueError("test discovery must return at least one test")
+    totals = Counter(test_ids)
+    occurrences: Counter[str] = Counter()
+    test_keys: list[str] = []
+    for test_id in test_ids:
+        occurrences[test_id] += 1
+        test_keys.append(
+            test_id if totals[test_id] == 1 else f"{test_id}#{occurrences[test_id]}"
+        )
+    return tests, tuple(test_keys)
+
+
+UNITTEST_SELECTION_SCHEMA = "literate-ai/python-unittest-selection@1"
+
+
+def unittest_selection(
+    root: Path,
+    *,
+    start_directory: str = "tests",
+    pattern: str = "test*.py",
+) -> dict[str, object]:
+    """Discover exactly what the runner would run, before running anything."""
+
+    root = root.resolve()
+    start = Path(start_directory)
+    suite = unittest.defaultTestLoader.discover(
+        str(start if start.is_absolute() else root / start),
+        pattern=pattern,
+        top_level_dir=str(root),
+    )
+    tests, test_keys = _suite_selection(suite)
+    framework = _try_framework_pins(root)
+    authority = (
+        suite_fallback_pin("python-unittest", test_keys)
+        if framework is None
+        else replace(
+            framework[0],
+            pipeline=test_keys,
+            declared_inputs=("python-unittest",),
+        )
+    ).identity
+    members, complete = _unittest_source_members(root, tests, test_keys)
+    pin, _pinned = _resolve_unittest_pin(root, test_keys, tests)
+    return {
+        "schema": UNITTEST_SELECTION_SCHEMA,
+        "start_directory": start_directory,
+        "pattern": pattern,
+        "keys": list(test_keys),
+        "authority": authority.uri,
+        "members": list(members),
+        "complete": complete,
+        "pin": pin.identity.uri,
+    }
+
+
+def unittest_selection_pin(
+    authority: ContentIdentity,
+    members: Sequence[Mapping[str, str]],
+    complete: bool,
+) -> ContentIdentity:
+    """Recompute the runner's source pin from an authority and source members."""
+
+    return canonical_identity(
+        {
+            "schema": "literate-ai/python-unittest-source-pin@1",
+            "authority": authority.uri,
+            "tests": [dict(item) for item in members],
+            "complete": complete,
+        }
+    )
+
+
 def _flatten(suite: unittest.TestSuite) -> Iterable[unittest.TestCase]:
     for test in suite:
         if isinstance(test, unittest.TestSuite):
