@@ -607,6 +607,13 @@ class ProjectScaffoldPlacement:
                 f'  default_prompt: "Read {skill} and use '
                 '$literate-ai for this project."\n'
             )
+        elif relative == "AGENTS.md":
+            target = posixpath.relpath(skill, posixpath.dirname(relative) or ".")
+            body = (
+                f"Read and follow [project authority]({target}).\n"
+                "Before picking new work, inspect the project task queue via "
+                "`litai task queue`.\n"
+            )
         else:
             target = posixpath.relpath(skill, posixpath.dirname(relative) or ".")
             body = f"Read and follow [project authority]({target}).\n"

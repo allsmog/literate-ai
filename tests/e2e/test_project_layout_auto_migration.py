@@ -112,6 +112,7 @@ class ProjectLayoutAutoMigrationE2ETests(unittest.TestCase):
                 top_entries,
                 [
                     ".cursor",
+                    "AGENT.md",
                     "AGENTS.md",
                     "CHANGELOG.md",
                     "CLAUDE.md",

@@ -144,6 +144,7 @@ class DerivedLayoutMigrationTests(unittest.TestCase):
                 and path.relative_to(root).as_posix() not in app_files
                 and path.relative_to(root).parts[0]
                 not in {
+                    "AGENT.md",
                     "AGENTS.md",
                     "CLAUDE.md",
                     "CHANGELOG.md",

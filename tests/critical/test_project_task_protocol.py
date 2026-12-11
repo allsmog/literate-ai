@@ -768,6 +768,7 @@ class ProjectTaskProtocolTests(unittest.TestCase):
 
         # Verify generated project receives manage-project-tasks + nested deltas.
         repo_root = Path(__file__).resolve().parents[2]
+        framework_root = load_project(proj_root).framework_root
         for rel in (
             "skills/agent/manage-project-tasks/SKILL.md",
             "skills/agent/manage-project-tasks/select/SKILL.md",
@@ -775,7 +776,7 @@ class ProjectTaskProtocolTests(unittest.TestCase):
             "skills/agent/manage-project-tasks/recovery/SKILL.md",
         ):
             self.assertEqual(
-                (proj_root / rel).read_bytes(), (repo_root / rel).read_bytes()
+                (framework_root / rel).read_bytes(), (repo_root / rel).read_bytes()
             )
 
         # Queue orders caller's own in-progress tasks before ready unclaimed tasks.
