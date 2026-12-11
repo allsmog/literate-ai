@@ -42,7 +42,8 @@
       "kind": "document-pair",
       "name": "literate-ai-manager-overview",
       "ecosystem": "google-workspace",
-      "required_for": ["minor", "major"],
+      "required_for": ["major"],
+      "opt_in_releases": ["1.4.0"],
       "artifacts": {
         "presentation": "docs/presentations/literate-ai-manager-overview/literate-ai-manager-and-engineering-overview.pptx",
         "narrative": "docs/presentations/literate-ai-manager-overview/literate-ai-manager-and-engineering-overview.docx"
@@ -55,6 +56,11 @@
       }
     }
   ],
+  "release_train": {
+    "max_blocking_goals": 15,
+    "applies_to_releases_at_or_after": "1.6.0",
+    "parallel_release_lines": true
+  },
   "allowed_transitions": ["patch", "minor", "major", "prerelease", "explicit"],
   "gate": {
     "argv": ["make", "release-check"],

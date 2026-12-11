@@ -112,18 +112,26 @@ def _release_from_args_body(args: argparse.Namespace) -> tuple[dict[str, Any], i
                             "{version}", selected_version
                         )
                     )
-                result = sweep_release_contributions(
-                    Path(args.project),
-                    release=selected_version,
-                    current_milestone=selected_milestone,
-                    remote=args.remote,
-                    default_branch=args.default_branch,
-                    roadmap_goal_manifest=(
+                sweep_kwargs: dict[str, Any] = {
+                    "release": selected_version,
+                    "current_milestone": selected_milestone,
+                    "remote": args.remote,
+                    "default_branch": args.default_branch,
+                    "roadmap_goal_manifest": (
                         None
                         if release_policy is None
                         or release_policy.contributions is None
                         else release_policy.contributions.roadmap_goal_manifest
                     ),
+                }
+                release_train = getattr(release_policy, "release_train", None)
+                if release_train is not None:
+                    sweep_kwargs["release_train"] = release_train.to_dict()
+                if getattr(args, "classify_base_checks", False):
+                    sweep_kwargs["query_base_checks"] = True
+                result = sweep_release_contributions(
+                    Path(args.project),
+                    **sweep_kwargs,
                 )
                 if args.require_ready:
                     require_release_contributions_ready(result)
@@ -134,11 +142,16 @@ def _release_from_args_body(args: argparse.Namespace) -> tuple[dict[str, Any], i
                 raise CliFailure(exc.code, exc.message) from exc
         if args.release_command == "plan":
             transition = "explicit" if args.version is not None else args.bump
+            plan_kwargs: dict[str, Any] = {
+                "transition": transition,
+                "explicit_version": args.version,
+            }
+            if getattr(args, "dry_run", False):
+                plan_kwargs["dry_run"] = True
             return (
                 create_release_plan(
                     Path(args.project),
-                    transition=transition,
-                    explicit_version=args.version,
+                    **plan_kwargs,
                 ),
                 0,
             )
@@ -356,6 +369,14 @@ def add_release_parser(commands: argparse._SubParsersAction) -> None:
         action="store_true",
         help="fail when work is unclassified or included work remains open",
     )
+    contribution_sweep.add_argument(
+        "--classify-base-checks",
+        action="store_true",
+        help=(
+            "query exact base-commit check runs to classify failing PR checks "
+            "into candidate_introduced vs pre_existing_on_base"
+        ),
+    )
     contribution_disposition = contribution_commands.add_parser(
         "disposition",
         help="set one milestone and append its machine-readable scope comment",
@@ -386,6 +407,15 @@ def add_release_parser(commands: argparse._SubParsersAction) -> None:
         ),
     )
     plan.add_argument("--project", default=".")
+    plan.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "validate release-train scope-freeze, WIP-cap, and parallel-branch "
+            "isolation without requiring pre-release state flip; dry-run plans "
+            "cannot be passed to prepare or check"
+        ),
+    )
     selection = plan.add_mutually_exclusive_group(required=True)
     selection.add_argument("--bump", choices=("patch", "minor", "major"))
     selection.add_argument("--version", help="explicit canonical Semantic Version")

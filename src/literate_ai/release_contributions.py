@@ -10,6 +10,8 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from packaging.version import InvalidVersion, Version
+
 from literate_ai.adapters.peer_work import (
     BranchLifecycleMarker,
     load_branch_lifecycle_markers,
@@ -24,11 +26,13 @@ from literate_ai.application.roadmap_dependencies import (
     validate_roadmap_dependencies,
     visible_roadmap,
 )
+from literate_ai.contracts import SemanticVersion
 from literate_ai.contracts.identity import canonical_identity
 
 RELEASE_CONTRIBUTIONS_SCHEMA = "literate-ai/release-contributions@1"
 RELEASE_DISPOSITION_SCHEMA = "literate-ai/release-disposition@1"
 RELEASE_DISPOSITION_MARKER = "literate-ai-release-disposition:v1"
+CHECK_CLASSIFICATION_SCHEMA = "literate-ai/release-check-classification@1"
 
 _TRACKER_TIMEOUT_SECONDS = 120
 _GIT_TIMEOUT_SECONDS = 30
@@ -36,6 +40,20 @@ _RELEASE_BRANCH = re.compile(r"release/[0-9]+\.[0-9]+\.x")
 _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?")
 _REMOTE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 _GOAL_ID = re.compile(r"[A-Z][A-Z0-9-]*-[0-9]+")
+_COMMIT_SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+_FAILING_CHECK_STATES = frozenset(
+    {
+        "FAILURE",
+        "ERROR",
+        "TIMED_OUT",
+        "STARTUP_FAILURE",
+        "ACTION_REQUIRED",
+        "FAILED",
+    }
+)
+_P0_ROUTING_LABELS = frozenset(
+    {"p0", "priority:p0", "security", "release-blocker", "blocker"}
+)
 _ROADMAP_HEADING = re.compile(
     r"^### \[(?P<state>[ x~])\] (?P<id>[A-Z][A-Z0-9-]{2,63})(?=\s|$)",
     re.MULTILINE,
@@ -58,8 +76,173 @@ class ReleaseContributionsError(RuntimeError):
         super().__init__(message)
 
 
+def _version_at_least(release: str, floor: str) -> bool:
+    try:
+        return SemanticVersion.parse(release) >= SemanticVersion.parse(floor)
+    except ValueError:
+        try:
+            return Version(release) >= Version(floor)
+        except InvalidVersion:
+            return True
+
+
+def _next_minor_milestone(release: str) -> str | None:
+    try:
+        parsed = SemanticVersion.parse(release)
+        return f"{parsed.major}.{parsed.minor + 1}.0"
+    except ValueError:
+        try:
+            parsed_pep = Version(release)
+            parts = (*parsed_pep.release, 0, 0)
+            return f"{parts[0]}.{parts[1] + 1}.0"
+        except InvalidVersion:
+            return None
+
+
+def _normalize_check_entry(entry: Mapping[str, Any]) -> dict[str, str] | None:
+    """Normalize a GitHub/GitLab check entry to canonical name, workflow, and state."""
+    name_raw = entry.get("name") or entry.get("context")
+    if not isinstance(name_raw, str) or not name_raw.strip():
+        return None
+    name = name_raw.strip()
+    workflow_raw = entry.get("workflowName") or entry.get("workflow") or ""
+    workflow = workflow_raw.strip() if isinstance(workflow_raw, str) else ""
+    conclusion_raw = (
+        entry.get("conclusion") or entry.get("state") or entry.get("status") or ""
+    )
+    conclusion = (
+        conclusion_raw.strip().upper() if isinstance(conclusion_raw, str) else ""
+    )
+    check_id = canonical_identity({"name": name, "workflow": workflow}).uri
+    return {
+        "name": name,
+        "workflow": workflow,
+        "conclusion": conclusion,
+        "check_identity": check_id,
+    }
+
+
+def classify_candidate_check_failures(
+    *,
+    candidate_checks: Sequence[Mapping[str, Any]],
+    base_checks: Sequence[Mapping[str, Any]] | None,
+    base_revision: str | None,
+    base_ref: str | None = None,
+) -> dict[str, object]:
+    """Classify failing checks into candidate_introduced vs pre_existing_on_base.
+
+    Fail-closed invariant: if ``base_revision`` is absent/invalid or ``base_checks``
+    is unavailable (``None``), every failing candidate check is classified as
+    ``candidate_introduced`` (reason ``base-check-evidence-unavailable``). A check
+    is classified as ``pre_existing_on_base`` ONLY when an exact matching
+    ``check_identity`` is also failing on the exact observed ``base_revision``.
+    """
+    valid_base = isinstance(base_revision, str) and bool(
+        _COMMIT_SHA.fullmatch(base_revision)
+    )
+    base_failing: dict[str, dict[str, str]] = {}
+    base_evidence_available = valid_base and base_checks is not None
+    if base_evidence_available:
+        assert base_checks is not None
+        for entry in base_checks:
+            if not isinstance(entry, Mapping):
+                continue
+            normalized = _normalize_check_entry(entry)
+            if (
+                normalized is not None
+                and normalized["conclusion"] in _FAILING_CHECK_STATES
+            ):
+                base_failing[normalized["check_identity"]] = normalized
+
+    candidate_introduced: list[dict[str, object]] = []
+    pre_existing_on_base: list[dict[str, object]] = []
+    seen: set[str] = set()
+    for entry in candidate_checks:
+        if not isinstance(entry, Mapping):
+            continue
+        normalized = _normalize_check_entry(entry)
+        if normalized is None or normalized["conclusion"] not in _FAILING_CHECK_STATES:
+            continue
+        check_id = normalized["check_identity"]
+        if check_id in seen:
+            continue
+        seen.add(check_id)
+        if base_evidence_available and check_id in base_failing:
+            pre_existing_on_base.append(
+                {
+                    **normalized,
+                    "classification": "pre_existing_on_base",
+                    "base_revision": base_revision,
+                    "base_ref": base_ref,
+                    "base_conclusion": base_failing[check_id]["conclusion"],
+                }
+            )
+        else:
+            reason = (
+                "not-failing-on-base"
+                if base_evidence_available
+                else "base-check-evidence-unavailable"
+            )
+            candidate_introduced.append(
+                {
+                    **normalized,
+                    "classification": "candidate_introduced",
+                    "base_revision": base_revision if valid_base else None,
+                    "base_ref": base_ref,
+                    "reason": reason,
+                }
+            )
+    candidate_introduced.sort(
+        key=lambda item: (str(item["workflow"]), str(item["name"]))
+    )
+    pre_existing_on_base.sort(
+        key=lambda item: (str(item["workflow"]), str(item["name"]))
+    )
+    payload: dict[str, object] = {
+        "schema": CHECK_CLASSIFICATION_SCHEMA,
+        "base_ref": base_ref,
+        "base_revision": base_revision if valid_base else None,
+        "base_evidence_available": base_evidence_available,
+        "candidate_introduced": candidate_introduced,
+        "pre_existing_on_base": pre_existing_on_base,
+    }
+    payload["identity"] = canonical_identity(payload).uri
+    return payload
+
+
+def _fetch_github_base_checks(
+    root: Path,
+    slug: str,
+    base_revision: str,
+    runner: CommandRunner,
+) -> list[dict[str, Any]] | None:
+    try:
+        value = _completed_json(
+            runner,
+            (
+                "gh",
+                "api",
+                f"repos/{slug}/commits/{base_revision}/check-runs?per_page=100",
+            ),
+            root,
+            code="release.contributions_base_checks_invalid",
+        )
+    except ReleaseContributionsError:
+        return None
+    if not isinstance(value, Mapping):
+        return None
+    runs = value.get("check_runs")
+    if not isinstance(runs, list):
+        return None
+    return [dict(item) for item in runs if isinstance(item, Mapping)]
+
+
 def _roadmap_release_goals(
-    root: Path, *, release: str, manifest_path: str
+    root: Path,
+    *,
+    release: str,
+    manifest_path: str,
+    release_train: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     """Validate the durable release-goal ledger against its roadmap authority."""
 
@@ -195,14 +378,129 @@ def _roadmap_release_goals(
     for goal, (_complete, target) in sections.items():
         if target == release and goal not in seen:
             invalid.append({"id": goal, "reason": "roadmap-goal-missing-from-manifest"})
+    active_blocking = [
+        str(item["id"]) for item in normalized if item.get("disposition") == "include"
+    ]
+    train_summary: dict[str, object] | None = None
+    if isinstance(release_train, Mapping):
+        max_blocking = release_train.get("max_blocking_goals")
+        applies_floor = release_train.get("applies_to_releases_at_or_after")
+        cap_applies = isinstance(max_blocking, int) and (
+            not isinstance(applies_floor, str)
+            or _version_at_least(release, applies_floor)
+        )
+        scope_freeze = release_train.get("scope_freeze")
+        scope_frozen = False
+        unapproved_additions: list[str] = []
+        approved_override_ids: set[str] = set()
+        default_next_milestone: str | None = None
+        if isinstance(scope_freeze, Mapping):
+            configured_next = scope_freeze.get("default_next_milestone")
+            if isinstance(configured_next, str) and configured_next.strip():
+                default_next_milestone = configured_next.strip()
+            overrides_by_release = scope_freeze.get("approved_overrides")
+            if isinstance(overrides_by_release, Mapping):
+                raw_overrides = overrides_by_release.get(release, ())
+                if isinstance(raw_overrides, list | tuple):
+                    for override in raw_overrides:
+                        if (
+                            isinstance(override, Mapping)
+                            and isinstance(override.get("id"), str)
+                            and _GOAL_ID.fullmatch(override["id"]) is not None
+                            and override.get("approved_by") == "user"
+                            and isinstance(override.get("approval_reference"), str)
+                            and override["approval_reference"].strip()
+                            and isinstance(override.get("reason"), str)
+                            and override["reason"].strip()
+                        ):
+                            approved_override_ids.add(override["id"])
+                        else:
+                            invalid.append(
+                                {
+                                    "id": (
+                                        str(override.get("id", ""))
+                                        if isinstance(override, Mapping)
+                                        else ""
+                                    ),
+                                    "reason": "unapproved-or-invalid-scope-override",
+                                }
+                            )
+            frozen_releases = scope_freeze.get("frozen_releases")
+            if isinstance(frozen_releases, Mapping) and release in frozen_releases:
+                scope_frozen = True
+                frozen_raw = frozen_releases[release]
+                frozen_ids = (
+                    {str(item) for item in frozen_raw}
+                    if isinstance(frozen_raw, list | tuple)
+                    else set()
+                )
+                for goal_id in active_blocking:
+                    if (
+                        goal_id not in frozen_ids
+                        and goal_id not in approved_override_ids
+                    ):
+                        unapproved_additions.append(goal_id)
+                        invalid.append(
+                            {
+                                "id": goal_id,
+                                "reason": "unapproved-scope-freeze-addition",
+                            }
+                        )
+        if default_next_milestone is None:
+            default_next_milestone = _next_minor_milestone(release)
+        effective_blocking_count = sum(
+            1 for goal_id in active_blocking if goal_id not in approved_override_ids
+        )
+        wip_cap_exceeded = bool(
+            cap_applies
+            and isinstance(max_blocking, int)
+            and effective_blocking_count > max_blocking
+        )
+        train_summary = {
+            "active_blocking_goals": len(active_blocking),
+            "effective_blocking_goals": effective_blocking_count,
+            "max_blocking_goals": max_blocking if cap_applies else None,
+            "wip_cap_exceeded": wip_cap_exceeded,
+            "scope_frozen": scope_frozen,
+            "approved_scope_overrides": sorted(approved_override_ids),
+            "unapproved_scope_additions": unapproved_additions,
+            "default_next_milestone": default_next_milestone,
+        }
     return {
         "manifest": manifest_path,
         "roadmap": roadmap_path,
         "goals": normalized,
         "open": open_goals,
         "invalid": invalid,
-        "ready": not open_goals and not invalid,
+        "ready": (
+            not open_goals
+            and not invalid
+            and (
+                train_summary is None
+                or (
+                    not train_summary["wip_cap_exceeded"]
+                    and not train_summary["unapproved_scope_additions"]
+                )
+            )
+        ),
+        **({"release_train": train_summary} if train_summary is not None else {}),
     }
+
+
+def validate_release_roadmap_goals(
+    root: Path,
+    *,
+    release: str,
+    manifest_path: str,
+    release_train: Mapping[str, object] | None = None,
+) -> dict[str, object]:
+    """Validate roadmap release goals with optional release-train freeze/WIP caps."""
+    return _roadmap_release_goals(
+        root,
+        release=release,
+        manifest_path=manifest_path,
+        release_train=release_train,
+    )
 
 
 def _run(
@@ -763,6 +1061,20 @@ def _worktrees(
     return parsed
 
 
+def _item_has_p0_or_security_label(item: Mapping[str, Any]) -> bool:
+    labels = item.get("labels")
+    if not isinstance(labels, list):
+        return False
+    for entry in labels:
+        if isinstance(entry, str) and entry.strip().lower() in _P0_ROUTING_LABELS:
+            return True
+        if isinstance(entry, Mapping):
+            name = entry.get("name")
+            if isinstance(name, str) and name.strip().lower() in _P0_ROUTING_LABELS:
+                return True
+    return False
+
+
 def sweep_release_contributions(
     path: Path,
     *,
@@ -773,6 +1085,9 @@ def sweep_release_contributions(
     run_command: CommandRunner | None = None,
     refresh_remote: bool = True,
     roadmap_goal_manifest: str | None = None,
+    release_train: Mapping[str, object] | None = None,
+    base_check_runs: Mapping[str, Mapping[str, object]] | None = None,
+    query_base_checks: bool = False,
 ) -> dict[str, object]:
     """Return a read-only normalized contribution closure for one release cycle."""
 
@@ -914,9 +1229,134 @@ def sweep_release_contributions(
         None
         if roadmap_goal_manifest is None
         else _roadmap_release_goals(
-            root, release=release, manifest_path=roadmap_goal_manifest
+            root,
+            release=release,
+            manifest_path=roadmap_goal_manifest,
+            release_train=release_train,
         )
     )
+    # Classify failing PR status checks into candidate vs pre-existing base failures.
+    base_cache: dict[str, tuple[str | None, Sequence[Mapping[str, Any]] | None]] = {}
+    triage_reviews: list[dict[str, object]] = []
+    any_check_triage = base_check_runs is not None
+    for raw_review, classified_review in zip(review_payloads, reviews, strict=True):
+        raw_checks = raw_review.get("statusCheckRollup")
+        if not isinstance(raw_checks, list):
+            continue
+        check_entries = [entry for entry in raw_checks if isinstance(entry, Mapping)]
+        has_failure = any(
+            (normalized := _normalize_check_entry(entry)) is not None
+            and normalized["conclusion"] in _FAILING_CHECK_STATES
+            for entry in check_entries
+        )
+        if not has_failure:
+            continue
+        any_check_triage = True
+        base_ref = str(
+            raw_review.get("baseRefName")
+            or raw_review.get("target_branch")
+            or default_branch
+        )
+        if base_ref not in base_cache:
+            supplied = (
+                base_check_runs.get(base_ref)
+                if isinstance(base_check_runs, Mapping)
+                else None
+            )
+            if isinstance(supplied, Mapping):
+                supplied_rev = supplied.get("revision")
+                supplied_checks = supplied.get("checks")
+                base_cache[base_ref] = (
+                    str(supplied_rev) if isinstance(supplied_rev, str) else None,
+                    [c for c in supplied_checks if isinstance(c, Mapping)]
+                    if isinstance(supplied_checks, list)
+                    else None,
+                )
+            elif forge == "github" and query_base_checks:
+                try:
+                    base_rev = _revision(root, f"refs/remotes/{remote}/{base_ref}")
+                except ReleaseContributionsError:
+                    base_rev = None
+                fetched = (
+                    _fetch_github_base_checks(root, slug, base_rev, runner)
+                    if base_rev is not None
+                    else None
+                )
+                base_cache[base_ref] = (base_rev, fetched)
+            else:
+                try:
+                    base_rev = _revision(root, f"refs/remotes/{remote}/{base_ref}")
+                except ReleaseContributionsError:
+                    base_rev = None
+                base_cache[base_ref] = (base_rev, None)
+        resolved_base_rev, resolved_base_checks = base_cache[base_ref]
+        triage = classify_candidate_check_failures(
+            candidate_checks=check_entries,
+            base_checks=resolved_base_checks,
+            base_revision=resolved_base_rev,
+            base_ref=base_ref,
+        )
+        classified_review["check_failures"] = triage
+        triage_reviews.append(
+            {
+                "number": classified_review["number"],
+                "base_ref": base_ref,
+                "base_revision": triage["base_revision"],
+                "candidate_introduced": triage["candidate_introduced"],
+                "pre_existing_on_base": triage["pre_existing_on_base"],
+            }
+        )
+
+    next_release_routing: list[dict[str, object]] = []
+    train_meta = (
+        roadmap_goals.get("release_train")
+        if isinstance(roadmap_goals, Mapping)
+        else None
+    )
+    scope_frozen = isinstance(train_meta, Mapping) and bool(
+        train_meta.get("scope_frozen")
+    )
+    if not scope_frozen and isinstance(release_train, Mapping):
+        sf = release_train.get("scope_freeze")
+        if isinstance(sf, Mapping) and isinstance(sf.get("frozen_releases"), Mapping):
+            scope_frozen = release in sf["frozen_releases"]
+    if scope_frozen:
+        default_next = (
+            train_meta.get("default_next_milestone")
+            if isinstance(train_meta, Mapping)
+            else None
+        )
+        if not isinstance(default_next, str) or not default_next:
+            sf = (
+                release_train.get("scope_freeze")
+                if isinstance(release_train, Mapping)
+                else None
+            )
+            configured_next = (
+                sf.get("default_next_milestone") if isinstance(sf, Mapping) else None
+            )
+            default_next = (
+                configured_next
+                if isinstance(configured_next, str) and configured_next.strip()
+                else _next_minor_milestone(release)
+            )
+        for raw_item, classified in (
+            *zip(issue_payloads, issues, strict=True),
+            *zip(review_payloads, reviews, strict=True),
+        ):
+            if classified["decision"] == "defer":
+                continue
+            if not _item_has_p0_or_security_label(raw_item):
+                next_release_routing.append(
+                    {
+                        "kind": classified["kind"],
+                        "number": classified["number"],
+                        "recommended_decision": "defer",
+                        "recommended_milestone": default_next,
+                        "reason": "scope-frozen-non-p0-routes-to-next-release",
+                    }
+                )
+
     result: dict[str, object] = {
         "schema": RELEASE_CONTRIBUTIONS_SCHEMA,
         "release": release,
@@ -941,6 +1381,8 @@ def sweep_release_contributions(
         and not in_scope_open
         and (roadmap_goals is None or bool(roadmap_goals["ready"])),
         **({"roadmap_goals": roadmap_goals} if roadmap_goals is not None else {}),
+        **({"check_triage": triage_reviews} if any_check_triage else {}),
+        **({"next_release_routing": next_release_routing} if scope_frozen else {}),
     }
     result["identity"] = canonical_identity(result).uri
     return result
@@ -961,6 +1403,22 @@ def require_release_contributions_ready(result: Mapping[str, object]) -> None:
         )
     roadmap = result.get("roadmap_goals")
     if isinstance(roadmap, Mapping):
+        train = roadmap.get("release_train")
+        if isinstance(train, Mapping):
+            unapproved_scope = train.get("unapproved_scope_additions")
+            if isinstance(unapproved_scope, list) and unapproved_scope:
+                raise ReleaseContributionsError(
+                    "release.scope_freeze_violation",
+                    f"{len(unapproved_scope)} unapproved scope-freeze addition(s): "
+                    + ", ".join(str(item) for item in unapproved_scope),
+                )
+            if train.get("wip_cap_exceeded") is True:
+                raise ReleaseContributionsError(
+                    "release.wip_cap_exceeded",
+                    f"active blocking goals ({train.get('effective_blocking_goals')}) "
+                    f"exceed configured max_blocking_goals "
+                    f"({train.get('max_blocking_goals')})",
+                )
         invalid = roadmap.get("invalid")
         if isinstance(invalid, list) and invalid:
             raise ReleaseContributionsError(
@@ -1112,13 +1570,16 @@ def disposition_release_contribution(
 
 
 __all__ = [
+    "CHECK_CLASSIFICATION_SCHEMA",
     "RELEASE_CONTRIBUTIONS_SCHEMA",
     "RELEASE_DISPOSITION_MARKER",
     "RELEASE_DISPOSITION_SCHEMA",
     "ReleaseContributionsError",
+    "classify_candidate_check_failures",
     "disposition_release_contribution",
     "parse_release_disposition",
     "render_release_disposition",
     "require_release_contributions_ready",
     "sweep_release_contributions",
+    "validate_release_roadmap_goals",
 ]

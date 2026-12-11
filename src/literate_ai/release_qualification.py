@@ -18,6 +18,8 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 
 from literate_ai.contracts import canonical_identity
 
@@ -347,6 +349,164 @@ def plan_qualification(
         candidates,
         remaining if not policy.ci_mandatory else policy.ci_platforms,
         ci_required,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class QualificationReusePlan:
+    """Lane-level qualification plan combining cryptographic reuse and fresh runs."""
+
+    execution_plan: QualificationPlan
+    reused_cells: tuple[dict[str, object], ...]
+    fresh_cells: tuple[dict[str, str], ...]
+    decisions: tuple[dict[str, object], ...]
+    fresh_platforms: tuple[str, ...]
+    ci_required: bool
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "execution_plan": self.execution_plan.to_dict(),
+            "reused_cells": list(self.reused_cells),
+            "fresh_cells": list(self.fresh_cells),
+            "decisions": list(self.decisions),
+            "fresh_platforms": list(self.fresh_platforms),
+            "ci_required": self.ci_required,
+        }
+
+
+def plan_qualification_with_reuse(
+    policy: ReleaseQualificationPolicy,
+    *,
+    host: tuple[str | None, str | None] | None,
+    workers: Sequence[QualificationRunner],
+    candidate_snapshots: Mapping[tuple[str, str], object],
+    prior_verdicts: Mapping[tuple[str, str], object],
+    repo_root: Path | None = None,
+    now: datetime | None = None,
+    unavailable_workers: frozenset[str] = frozenset(),
+) -> QualificationReusePlan:
+    """Plan qualification lanes, reusing verdicts only on exact cryptographic match.
+
+    Any missing snapshot, missing/expired verdict, code diff, built-artifact
+    mismatch, dependency/caller/toolchain/TCB drift, platform mismatch, or
+    policy/tier mismatch fails closed and schedules fresh execution for the
+    affected platform via ``plan_qualification``.
+    """
+    from literate_ai.release_patch_reuse import (
+        PATCH_EQUIVALENCE_DECISION_SCHEMA,
+        PatchEquivalenceSnapshot,
+        QualificationLaneVerdict,
+        evaluate_qualification_lane_reuse,
+    )
+
+    reused_cells: list[dict[str, object]] = []
+    fresh_cells: list[dict[str, str]] = []
+    decisions: list[dict[str, object]] = []
+    fresh_platform_set: set[str] = set()
+
+    for platform in policy.platforms:
+        for action in policy.actions:
+            key = (platform, action.name)
+            expected_action_id = canonical_identity(action.to_dict()).uri
+            candidate = candidate_snapshots.get(key)
+            prior = prior_verdicts.get(key)
+
+            if not isinstance(candidate, PatchEquivalenceSnapshot):
+                decisions.append(
+                    {
+                        "schema": PATCH_EQUIVALENCE_DECISION_SCHEMA,
+                        "lane_id": f"{platform}:{action.name}",
+                        "platform": platform,
+                        "action_name": action.name,
+                        "reusable": False,
+                        "refusal_reasons": ["candidate_snapshot_missing"],
+                        "patch_id_matched": False,
+                        "artifacts_matched": False,
+                        "base_closure_matched": False,
+                        "lane_policy_matched": False,
+                        "prior_verdict_identity": None,
+                        "candidate_snapshot_identity": None,
+                    }
+                )
+                fresh_cells.append({"platform": platform, "action": action.name})
+                fresh_platform_set.add(platform)
+                continue
+
+            policy_mismatch_reasons: list[str] = []
+            if candidate.platform != platform:
+                policy_mismatch_reasons.append("target_platform_mismatch")
+            if (
+                candidate.action_name != action.name
+                or candidate.action_identity != expected_action_id
+            ):
+                policy_mismatch_reasons.append("lane_action_mismatch")
+            if candidate.policy_identity != policy.identity:
+                policy_mismatch_reasons.append("policy_identity_mismatch")
+
+            verdict_obj = prior if isinstance(prior, QualificationLaneVerdict) else None
+            decision = evaluate_qualification_lane_reuse(
+                candidate,
+                verdict_obj,
+                repo_root=repo_root,
+                now=now,
+            )
+            combined_reasons = tuple(
+                dict.fromkeys((*policy_mismatch_reasons, *decision.refusal_reasons))
+            )
+            reusable = decision.reusable and not combined_reasons
+            decision_dict = decision.to_dict()
+            if policy_mismatch_reasons:
+                decision_dict["reusable"] = False
+                decision_dict["lane_policy_matched"] = False
+                decision_dict["refusal_reasons"] = list(combined_reasons)
+            decisions.append(decision_dict)
+
+            if reusable:
+                assert verdict_obj is not None
+                reused_cells.append(
+                    {
+                        "platform": platform,
+                        "action": action.name,
+                        "patch_id": candidate.patch_id,
+                        "prior_verdict_identity": verdict_obj.identity,
+                        "reuse_decision_identity": decision.identity,
+                    }
+                )
+            else:
+                fresh_cells.append({"platform": platform, "action": action.name})
+                fresh_platform_set.add(platform)
+
+    fresh_platforms = tuple(
+        platform for platform in policy.platforms if platform in fresh_platform_set
+    )
+    if fresh_platforms:
+        scoped_policy = ReleaseQualificationPolicy(
+            platforms=fresh_platforms,
+            actions=policy.actions,
+            ci_mandatory=policy.ci_mandatory,
+            ci_platforms=policy.ci_platforms,
+            ci_coverage=policy.ci_coverage,
+        )
+        execution_plan = plan_qualification(
+            scoped_policy,
+            host=host,
+            workers=workers,
+            unavailable_workers=unavailable_workers,
+        )
+    else:
+        execution_plan = QualificationPlan(
+            local=(),
+            workers={},
+            ci=policy.ci_platforms if policy.ci_mandatory else (),
+            ci_required=policy.ci_mandatory,
+        )
+    return QualificationReusePlan(
+        execution_plan=execution_plan,
+        reused_cells=tuple(reused_cells),
+        fresh_cells=tuple(fresh_cells),
+        decisions=tuple(decisions),
+        fresh_platforms=fresh_platforms,
+        ci_required=execution_plan.ci_required,
     )
 
 

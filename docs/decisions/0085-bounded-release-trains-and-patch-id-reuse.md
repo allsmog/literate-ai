@@ -1,6 +1,6 @@
 # ADR 0085: Bounded Release Trains, Scope Freezes, Opt-In Collateral, and Cryptographic Patch-ID Reuse
 
-- Status: Proposed
+- Status: Accepted — directing user Jordan Hubbard explicitly approved ADR 0085 for 1.5.0 on 2026-12-10
 - Date: 2026-12-10
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.5.0
@@ -101,10 +101,11 @@ release-train controls while preserving immutable release custody and fail-close
        version transition cleanly after `release/<N>.x` is cut.
 
 6. **Governance and cutover boundary (ADR 0006):**
-   - This ADR is **Proposed**. No modification to `literate.release.json`,
-     `src/literate_ai/project_releases.py` release-policy schema, or
-     `skills/agent/release-project/SKILL.md` policy cutover may land until the
-     directing user explicitly accepts this ADR.
+   - Explicitly **Accepted** on `2026-12-10` by directing user Jordan Hubbard for
+     `1.5.0`, authorizing the release-policy schema extension (`release_train`,
+     opt-in collateral cadence), cryptographic `git patch-id` qualification lane
+     reuse, pre-existing vs. candidate check triage, and `release-project` skill
+     cutover.
 
 ## Consequences
 
