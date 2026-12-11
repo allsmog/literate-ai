@@ -6,6 +6,9 @@ import json
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
+from literate_ai.adapters.locked_generation_authority import (
+    read_only_component_catalog_observations,
+)
 from literate_ai.adapters.retained_cargo_current import _unique_object
 from literate_ai.adapters.retained_cargo_execution_v2 import (
     execute_retained_cargo_consumer_v2,
@@ -23,7 +26,10 @@ from literate_ai.contracts.retained_cargo_admission import (
 from literate_ai.contracts.retained_cargo_admission_v2 import (
     RetainedCargoAdmissionReceiptV2,
 )
-from literate_ai.projects import PinnedInputClosure
+from literate_ai.projects import (
+    PinnedInputClosure,
+    read_only_project_configuration_parses,
+)
 
 _CREATION_KEY = object()
 
@@ -44,14 +50,21 @@ class RetainedCargoRetirementAuthorityV2:
         ):
             object.__setattr__(self, name, value)
 
-    def require_unchanged(self):
-        self.materialized.require_unchanged()
+    def _require_retirement_files_unchanged(self):
         self._inputs.require_unchanged()
         root = self.materialized.files.reviewed.project.root
         for relative in self.retirement.retired_roots:
             _require_absent(root, relative)
         self._inputs.require_unchanged()
-        self.materialized.require_unchanged()
+
+    def require_unchanged(self):
+        with (
+            read_only_project_configuration_parses(isolated=True),
+            read_only_component_catalog_observations(isolated=True),
+        ):
+            self.materialized.require_unchanged()
+            self._require_retirement_files_unchanged()
+            self.materialized.require_unchanged()
 
 
 def read_retained_cargo_retirement_authority_v2(
@@ -82,60 +95,64 @@ def read_retained_cargo_retirement_authority_v2(
     )
     if len(retirement_path) > 128:
         raise ValueError("retained.admission.v2-retirement-path-too-long")
-    materialized.require_unchanged()
-    reviewed = materialized.files.reviewed
-    root = reviewed.project.root
-    inputs = PinnedInputClosure(
-        maximum_files=1,
-        maximum_file_bytes=maximum_bytes,
-        maximum_total_bytes=maximum_bytes,
-    )
-    content = inputs.pin(
-        root / retirement_path,
-        boundary=root,
-        label=retirement_path,
-        expected_identity=reviewed_retirement.identity,
-    )
-    if len(content) != reviewed_retirement.size:
-        raise ValueError("retained.admission.v2-retirement-size-mismatch")
-    retirement = RetainedCargoSourceRetirement.from_dict(
-        json.loads(content, object_pairs_hook=_unique_object)
-    )
-    if (
-        retirement.importer_project_id != reviewed.project.definition.project_id
-        or retirement.binding_identity != reviewed.binding.identity
+    with (
+        read_only_project_configuration_parses(isolated=True),
+        read_only_component_catalog_observations(isolated=True),
     ):
-        raise ValueError("retained.admission.v2-retirement-authority-mismatch")
-    protected = [
-        PurePosixPath(path) for _, path in reviewed.binding.common.destinations
-    ]
-    protected.extend(
-        PurePosixPath(reviewed.plan.common.workspace_root) / item.path
-        for item in reviewed.plan.common.manifests
-        if item.after is not None
-    )
-    protected.extend(
-        PurePosixPath(path) for path in (*reviewed.document_paths, retirement_path)
-    )
-    protected.extend(
-        PurePosixPath(reviewed.plan.common.workspace_root) / item.path
-        for item in reviewed.plan.scratch_roots
-    )
-    for relative in retirement.retired_roots:
-        path = PurePosixPath(relative)
-        if any(
-            path.is_relative_to(other) or other.is_relative_to(path)
-            for other in protected
+        materialized.require_unchanged()
+        reviewed = materialized.files.reviewed
+        root = reviewed.project.root
+        inputs = PinnedInputClosure(
+            maximum_files=1,
+            maximum_file_bytes=maximum_bytes,
+            maximum_total_bytes=maximum_bytes,
+        )
+        content = inputs.pin(
+            root / retirement_path,
+            boundary=root,
+            label=retirement_path,
+            expected_identity=reviewed_retirement.identity,
+        )
+        if len(content) != reviewed_retirement.size:
+            raise ValueError("retained.admission.v2-retirement-size-mismatch")
+        retirement = RetainedCargoSourceRetirement.from_dict(
+            json.loads(content, object_pairs_hook=_unique_object)
+        )
+        if (
+            retirement.importer_project_id != reviewed.project.definition.project_id
+            or retirement.binding_identity != reviewed.binding.identity
         ):
-            raise ValueError("retained.admission.v2-retirement-overlap")
-    result = RetainedCargoRetirementAuthorityV2(
-        key=_CREATION_KEY,
-        materialized=materialized,
-        retirement=retirement,
-        inputs=inputs,
-    )
-    result.require_unchanged()
-    return result
+            raise ValueError("retained.admission.v2-retirement-authority-mismatch")
+        protected = [
+            PurePosixPath(path) for _, path in reviewed.binding.common.destinations
+        ]
+        protected.extend(
+            PurePosixPath(reviewed.plan.common.workspace_root) / item.path
+            for item in reviewed.plan.common.manifests
+            if item.after is not None
+        )
+        protected.extend(
+            PurePosixPath(path) for path in (*reviewed.document_paths, retirement_path)
+        )
+        protected.extend(
+            PurePosixPath(reviewed.plan.common.workspace_root) / item.path
+            for item in reviewed.plan.scratch_roots
+        )
+        for relative in retirement.retired_roots:
+            path = PurePosixPath(relative)
+            if any(
+                path.is_relative_to(other) or other.is_relative_to(path)
+                for other in protected
+            ):
+                raise ValueError("retained.admission.v2-retirement-overlap")
+        result = RetainedCargoRetirementAuthorityV2(
+            key=_CREATION_KEY,
+            materialized=materialized,
+            retirement=retirement,
+            inputs=inputs,
+        )
+        result.require_unchanged()
+        return result
 
 
 def admit_retained_cargo_consumer_v2(
@@ -159,12 +176,13 @@ def admit_retained_cargo_consumer_v2(
         or retirement_authority.materialized is not materialized
     ):
         raise TypeError("retained.admission.v2-retirement-authority-required")
-    retirement_authority.require_unchanged()
+    retirement_authority._require_retirement_files_unchanged()
     before = consumer_inputs.current_identity(environment=execution["environment"])
+    retirement_authority._require_retirement_files_unchanged()
     result = execute_retained_cargo_consumer_v2(
         materialized, consumer_inputs=consumer_inputs, **execution
     )
-    retirement_authority.require_unchanged()
+    retirement_authority._require_retirement_files_unchanged()
     if (
         before != result.consumer_inputs_identity
         or consumer_inputs.current_identity(environment=execution["environment"])
@@ -191,5 +209,5 @@ def admit_retained_cargo_consumer_v2(
     receipt.require_declarations(
         reviewed.binding, reviewed.plan, reviewed.policy, reviewed.inventory
     )
-    retirement_authority.require_unchanged()
+    retirement_authority._require_retirement_files_unchanged()
     return receipt

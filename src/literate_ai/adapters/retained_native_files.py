@@ -68,15 +68,18 @@ class RetainedNativeFiles:
             }
         )
 
-    def require_unchanged(self):
-        self.closure.require_unchanged()
+    def _verify_nodes_and_loaders(self):
         if any(_node(path) != node for path, node in self.nodes) or any(
             path.resolve(strict=True) != resolved
             or _symlink_chain_snapshot(path) != links
             for path, resolved, links in self.loaders
         ):
             raise ValueError("retained.native.custody-changed")
+
+    def require_unchanged(self):
+        self._verify_nodes_and_loaders()
         self.closure.require_unchanged()
+        self._verify_nodes_and_loaders()
 
 
 def capture_retained_native_files(
@@ -208,5 +211,5 @@ def capture_retained_native_files(
         tuple(loaders),
         tuple(sorted(missing)),
     )
-    result.require_unchanged()
+    result._verify_nodes_and_loaders()
     return result

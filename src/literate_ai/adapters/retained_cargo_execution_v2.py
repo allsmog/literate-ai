@@ -94,7 +94,6 @@ def execute_retained_cargo_consumer_v2(
         )
     ):
         raise ValueError("retained.execution.v2-bounds-invalid")
-    materialized.require_unchanged()
     reviewed = materialized.files.reviewed
     plan, policy = reviewed.plan, reviewed.policy
     plan.require_gate_policy(policy)
@@ -111,6 +110,7 @@ def execute_retained_cargo_consumer_v2(
     ):
         raise ValueError("retained.execution.v2-input-policy-mismatch")
     base_environment = dict(environment)
+    # current_identity() brackets its capture with materialized.require_unchanged().
     baseline = consumer_inputs.current_identity(environment=base_environment)
     registry = {} if registry_sources is None else dict(registry_sources)
     registry_identity = canonical_identity(registry)
@@ -276,12 +276,13 @@ def execute_retained_cargo_consumer_v2(
             lockfile=(workspace / "Cargo.lock").read_bytes(),
             registry_sources=registry,
         )
-        consumer_inputs.require_metadata_paths(document, environment=base_environment)
+        # run() just verified current_identity() on exit; verify paths and close
+        # with one full guard() rather than three adjacent current_identity() passes.
+        consumer_inputs._verify_metadata_paths(document)
         guard()
         return document
 
     try:
-        guard()
         before = metadata()
         for command in plan.common.gates:
             run(command, tools[command.argv[0]])
@@ -300,7 +301,6 @@ def execute_retained_cargo_consumer_v2(
             registry_sources=registry,
         )
         metadata()
-        guard()
     except Exception as error:
         raise RetainedCargoExecutionError(
             "retained.execution.v2-failed", observations
