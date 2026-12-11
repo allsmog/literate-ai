@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from literate_ai.contracts.html_observability import HtmlRenderRefusal
+from literate_ai.contracts.html_tree_unit_cards import HtmlTreeUnitJoinSelection
 from literate_ai.contracts.html_trees import HtmlTreeViewDeclaration
 from literate_ai.contracts.identity import canonical_identity
 
@@ -66,7 +67,7 @@ def _source_node(root, relative):
     )
 
 
-def plan_html_tree_render(root, declaration):
+def plan_html_tree_render(root, declaration, *, unit_join_selection=None):
     """Observe initial output intent without creating files or publication rights.
 
     Source contents are observed only during the separately authorized render.
@@ -76,6 +77,10 @@ def plan_html_tree_render(root, declaration):
     """
     if not isinstance(declaration, HtmlTreeViewDeclaration):
         raise TypeError("render.tree.typed-declaration-required")
+    if unit_join_selection is not None and not isinstance(
+        unit_join_selection, HtmlTreeUnitJoinSelection
+    ):
+        raise TypeError("html.tree.unit.typed-join-selection-required")
     root = _root(Path(root))
     framework = _framework()
     renderer = _renderer_identity(framework)
@@ -96,6 +101,9 @@ def plan_html_tree_render(root, declaration):
         "source_node": source_node,
         "output_plan": output_plan,
     }
+    if unit_join_selection is not None:
+        result["unit_join_selection"] = unit_join_selection.to_dict()
+        result["unit_join_selection_identity"] = unit_join_selection.identity.uri
     if (
         _framework() != framework
         or _source_node(root, request.source_root) != source_node

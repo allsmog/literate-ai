@@ -13,9 +13,12 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from literate_ai.contracts.blobs import BlobRef
+from literate_ai.contracts.html_tree_unit_cards import HtmlTreeUnitPackageJoin
 from literate_ai.contracts.html_trees import HtmlTreeRenderRequest
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 from literate_ai.contracts.native_tree_shards import ComposedNativeTree
+
+from .html_tree_unit_cards import project_html_tree_unit_cards
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,14 +29,21 @@ class HtmlTreeProjection:
     source_member_count: int
     page_count: int
     metadata_memory_bound: int
+    unit_summary: BlobRef | None = None
+    unit_count: int = 0
+    unit_page_count: int = 0
 
 
-def project_html_tree(tree, request, *, reserved_memory_bytes=0):
+def project_html_tree(tree, request, *, reserved_memory_bytes=0, unit_join=None):
     """Bind every child, including aliases and empty directories, without I/O."""
     if not isinstance(tree, ComposedNativeTree) or not isinstance(
         request, HtmlTreeRenderRequest
     ):
         raise TypeError("html.tree.typed-observation-and-request-required")
+    if unit_join is not None:
+        if not isinstance(unit_join, HtmlTreeUnitPackageJoin):
+            raise TypeError("html.tree.unit.typed-unit-join-required")
+        unit_join.require_tree(tree)
     policy = request.limits
     if (
         type(reserved_memory_bytes) is not int
@@ -134,6 +144,28 @@ def project_html_tree(tree, request, *, reserved_memory_bytes=0):
         records.append((ref, content))
         return ref
 
+    unit_summary = None
+    unit_count = 0
+    unit_page_count = 0
+    owner_by_path: dict[str, str] = {}
+    units_by_directory: dict[str, list[str]] = {}
+    if unit_join is not None:
+        (
+            unit_summary,
+            unit_count,
+            unit_page_count,
+            owner_by_path,
+            units_by_directory,
+            _unit_names,
+        ) = project_html_tree_unit_cards(
+            tree,
+            request,
+            unit_join,
+            retain=retain,
+            used_pages=0,
+        )
+        pages += unit_page_count
+
     # Child directory commitments exist before their parents. The parent
     # navigation coordinate is not a parent digest, so no hash cycle is formed.
     for path in sorted(directories, key=lambda p: (-len(PurePosixPath(p).parts), p)):
@@ -149,16 +181,17 @@ def project_html_tree(tree, request, *, reserved_memory_bytes=0):
             for name, kind, identity, target in rows[
                 start : start + policy.max_children_per_group
             ]:
-                group.append(
-                    {
-                        "coordinate": name,
-                        "kind": kind,
-                        "target": target,
-                        "identity": commitments[name].identity
-                        if kind == "directory"
-                        else identity,
-                    }
-                )
+                entry = {
+                    "coordinate": name,
+                    "kind": kind,
+                    "target": target,
+                    "identity": commitments[name].identity
+                    if kind == "directory"
+                    else identity,
+                }
+                if unit_summary is not None:
+                    entry["owner_unit_identity"] = owner_by_path.get(name)
+                group.append(entry)
             groups.append(
                 retain(
                     {
@@ -169,18 +202,19 @@ def project_html_tree(tree, request, *, reserved_memory_bytes=0):
                     }
                 )
             )
-        commitments[path] = retain(
-            {
-                "schema": "literate-ai/retained-tree-html-directory@1",
-                "coordinate": path,
-                "source_identity": source_identity,
-                "request_identity": request_identity,
-                "child_count": len(rows),
-                "page_count": page_count,
-                "groups": [ref.to_dict() for ref in groups],
-            },
-            index=True,
-        )
+        directory_record = {
+            "schema": "literate-ai/retained-tree-html-directory@1",
+            "coordinate": path,
+            "source_identity": source_identity,
+            "request_identity": request_identity,
+            "child_count": len(rows),
+            "page_count": page_count,
+            "groups": [ref.to_dict() for ref in groups],
+        }
+        if unit_summary is not None:
+            directory_record["unit_summary"] = unit_summary.to_dict()
+            directory_record["owning_units"] = units_by_directory.get(path, [])
+        commitments[path] = retain(directory_record, index=True)
     return HtmlTreeProjection(
         commitments["."],
         tuple(records),
@@ -188,4 +222,7 @@ def project_html_tree(tree, request, *, reserved_memory_bytes=0):
         source.member_count,
         pages,
         baseline + 16 * retained_bytes + 4096 * len(records),
+        unit_summary=unit_summary,
+        unit_count=unit_count,
+        unit_page_count=unit_page_count,
     )

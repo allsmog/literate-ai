@@ -1773,6 +1773,14 @@ def _parser() -> JsonArgumentParser:
     render_tree.add_argument(
         "--ack-plan", help="exact sha256 identity of the current full read-only plan"
     )
+    render_tree.add_argument(
+        "--unit-join",
+        help="bounded ADR 0052 per-unit package join selection JSON",
+    )
+    render_tree.add_argument(
+        "--unit-custody-root",
+        help="explicit read-only CAS root holding ADR 0052 per-unit package artifacts",
+    )
     render_html = render_commands.add_parser(
         "html",
         help="render one provenance-bound single-file HTML view",

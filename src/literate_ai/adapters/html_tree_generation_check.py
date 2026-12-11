@@ -16,7 +16,33 @@ from literate_ai.contracts.identity import ContentIdentity, canonical_json_bytes
 from literate_ai.storage import FileSystemCAS
 
 from .html_tree_generation import stage_html_tree_generation
+from .html_tree_unit_cards import read_html_tree_unit_package_join
 from .native_tree_shards import read_native_tree
+
+_BASE_MANIFEST_KEYS = frozenset(
+    {
+        "schema",
+        "request_identity",
+        "source_index",
+        "projection_root",
+        "root_page",
+        "root_page_path",
+        "page_shards",
+        "page_count",
+        "page_bytes",
+        "directory_count",
+        "source_member_count",
+        "metadata_bytes_before_manifest",
+    }
+)
+_UNIT_JOIN_MANIFEST_KEYS = _BASE_MANIFEST_KEYS | {
+    "unit_join",
+    "unit_summary",
+    "unit_index_page_path",
+    "unit_count",
+    "unit_page_count",
+    "unit_status",
+}
 
 
 class _ExistingGenerationCAS(FileSystemCAS):
@@ -73,21 +99,7 @@ def verify_staged_html_tree_generation(
     manifest = json.loads(raw)
     if (
         not isinstance(manifest, dict)
-        or set(manifest)
-        != {
-            "schema",
-            "request_identity",
-            "source_index",
-            "projection_root",
-            "root_page",
-            "root_page_path",
-            "page_shards",
-            "page_count",
-            "page_bytes",
-            "directory_count",
-            "source_member_count",
-            "metadata_bytes_before_manifest",
-        }
+        or set(manifest) not in (_BASE_MANIFEST_KEYS, _UNIT_JOIN_MANIFEST_KEYS)
         or manifest["schema"] != "literate-ai/retained-tree-html-generation@1"
         or manifest["request_identity"] != request.identity.uri
         or canonical_json_bytes(manifest) != raw
@@ -105,11 +117,20 @@ def verify_staged_html_tree_generation(
         maximum_index_bytes=limits.max_index_bytes,
         maximum_metadata_memory_bytes=limits.max_metadata_memory_bytes,
     )
+    unit_join = None
+    if "unit_join" in manifest:
+        unit_join = read_html_tree_unit_package_join(
+            tree,
+            store,
+            BlobRef.from_dict(manifest["unit_join"]),
+            limits=limits,
+        )
     checked = stage_html_tree_generation(
         tree,
         request,
         _ExistingGenerationCAS(store),
         reserved_memory_bytes=reserved_memory_bytes,
+        unit_join=unit_join,
     )
     if checked.manifest != reference:
         raise ValueError("html.tree.generation-complete-closure-mismatch")

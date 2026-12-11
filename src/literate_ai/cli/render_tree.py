@@ -30,6 +30,7 @@ from literate_ai.adapters.html_tree_rerender_apply import apply_html_tree_rerend
 from literate_ai.adapters.html_tree_rerender_plan import plan_html_tree_rerender
 from literate_ai.adapters.user_paths import resolve_user_paths
 from literate_ai.cache_directories import CacheDirectoryError
+from literate_ai.contracts.html_tree_unit_cards import HtmlTreeUnitJoinSelection
 from literate_ai.contracts.html_trees import HtmlTreeViewDeclaration
 from literate_ai.contracts.identity import ContentIdentity, canonical_identity
 from literate_ai.projects import PinnedInputClosure, ProjectError
@@ -176,15 +177,50 @@ def plan_tree_from_args(args):
             ContentIdentity.parse_uri(acknowledgement) if mutating else None
         )
         source = Path(args.declaration).absolute()
+        unit_join_path = getattr(args, "unit_join", None)
+        unit_custody_root = getattr(args, "unit_custody_root", None)
+        if unit_join_path is not None or unit_custody_root is not None:
+            if (
+                recovery
+                or recover
+                or recovery_status is not None
+                or publication_status
+                or rerender_plan
+                or rerender
+                or collect_plan
+                or collect
+            ):
+                raise ValueError("html.tree.unit.join-unsupported-for-action")
+            if (apply or check) and (
+                unit_join_path is None or unit_custody_root is None
+            ):
+                raise ValueError(
+                    "html.tree.unit.join-selection-and-custody-root-required"
+                )
+            if unit_join_path is None:
+                raise ValueError(
+                    "html.tree.unit.join-selection-and-custody-root-required"
+                )
         inputs = PinnedInputClosure(
-            maximum_files=1,
+            maximum_files=2 if unit_join_path is not None else 1,
             maximum_file_bytes=_MAXIMUM_DECLARATION_BYTES,
-            maximum_total_bytes=_MAXIMUM_DECLARATION_BYTES,
+            maximum_total_bytes=2 * _MAXIMUM_DECLARATION_BYTES
+            if unit_join_path is not None
+            else _MAXIMUM_DECLARATION_BYTES,
         )
         raw = inputs.pin(source, boundary=source.parent, label="tree-html-declaration")
         declaration = HtmlTreeViewDeclaration.from_dict(
             json.loads(raw, object_pairs_hook=_pairs, parse_constant=_constant)
         )
+        unit_join_selection = None
+        if unit_join_path is not None:
+            join_file = Path(unit_join_path).absolute()
+            raw_join = inputs.pin(
+                join_file, boundary=join_file.parent, label="tree-html-unit-join"
+            )
+            unit_join_selection = HtmlTreeUnitJoinSelection.from_dict(
+                json.loads(raw_join, object_pairs_hook=_pairs, parse_constant=_constant)
+            )
         if collect_plan:
             plan = plan_html_tree_collection(
                 Path(args.root),
@@ -330,6 +366,10 @@ def plan_tree_from_args(args):
                 Path(args.root),
                 declaration,
                 require_declaration_current=inputs.require_unchanged,
+                unit_join_selection=unit_join_selection,
+                unit_custody_root=None
+                if unit_custody_root is None
+                else Path(unit_custody_root),
             )
             inputs.require_unchanged()
             return {"schema": schema, "status": "current", "freshness": freshness}, 0
@@ -340,6 +380,10 @@ def plan_tree_from_args(args):
                 acknowledged_plan_identity=acknowledged_identity,
                 state_root=Path(resolve_user_paths().state_root),
                 require_declaration_current=inputs.require_unchanged,
+                unit_join_selection=unit_join_selection,
+                unit_custody_root=None
+                if unit_custody_root is None
+                else Path(unit_custody_root),
             )
             inputs.require_unchanged()
             return {
@@ -347,7 +391,11 @@ def plan_tree_from_args(args):
                 "status": "published",
                 "publication": publication,
             }, 0
-        plan = plan_html_tree_render(Path(args.root), declaration)
+        plan = plan_html_tree_render(
+            Path(args.root),
+            declaration,
+            unit_join_selection=unit_join_selection,
+        )
         inputs.require_unchanged()
         return {
             "schema": schema,

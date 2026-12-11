@@ -26,6 +26,7 @@ from .html_tree_emitter import directory_page_path
 from .html_tree_file_staging import stage_html_tree_files
 from .html_tree_generation import StagedHtmlTreeGeneration
 from .html_tree_generation_files import observe_html_tree_generation_files
+from .html_tree_unit_cards import unit_index_page_path
 from .repository_refresh import _local_identity_wire
 from .retained_project_inputs import _root
 
@@ -93,24 +94,48 @@ def _publication_signature(signature):
 
 
 def _initial_index(request, staged):
-    link = (
-        f".litai-tree-{request.request_id}/g-{staged.manifest.digest}/"
-        + directory_page_path(".")
-    )
-    content = (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<meta name="litai-tree-request" content="'
-        + html.escape(request.identity.uri, quote=True)
-        + '"><meta name="litai-tree-manifest" content="'
-        + html.escape(staged.manifest.identity, quote=True)
-        + '"><title>Directory information cards</title></head><body>'
-        "<main><h1>Directory information cards</h1><p>"
-        + str(staged.page_count)
-        + ' pages of directory metadata.</p><p><a href="'
-        + html.escape(link, quote=True)
-        + '">Open the root directory card</a></p></main></body></html>'
-    ).encode("utf-8")
+    prefix = f".litai-tree-{request.request_id}/g-{staged.manifest.digest}/"
+    link = prefix + directory_page_path(".")
+    if staged.unit_summary is None:
+        content = (
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta name="litai-tree-request" content="'
+            + html.escape(request.identity.uri, quote=True)
+            + '"><meta name="litai-tree-manifest" content="'
+            + html.escape(staged.manifest.identity, quote=True)
+            + '"><title>Directory information cards</title></head><body>'
+            "<main><h1>Directory information cards</h1><p>"
+            + str(staged.page_count)
+            + ' pages of directory metadata.</p><p><a href="'
+            + html.escape(link, quote=True)
+            + '">Open the root directory card</a></p></main></body></html>'
+        ).encode("utf-8")
+    else:
+        assert staged.unit_status is not None
+        unit_link = prefix + unit_index_page_path(0)
+        content = (
+            '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<meta name="litai-tree-request" content="'
+            + html.escape(request.identity.uri, quote=True)
+            + '"><meta name="litai-tree-manifest" content="'
+            + html.escape(staged.manifest.identity, quote=True)
+            + '"><meta name="litai-tree-unit-summary" content="'
+            + html.escape(staged.unit_summary.identity, quote=True)
+            + '"><title>Directory and Component package cards</title></head><body>'
+            "<main><h1>Directory and Component package cards</h1><p>"
+            + str(staged.page_count)
+            + " pages of directory and Component package metadata covering "
+            + str(staged.unit_count)
+            + " retained units (package status: "
+            + html.escape(staged.unit_status.state)
+            + ').</p><p><a href="'
+            + html.escape(link, quote=True)
+            + '">Open the root directory card</a></p><p><a href="'
+            + html.escape(unit_link, quote=True)
+            + '">Open the Component package cards index</a></p></main></body></html>'
+        ).encode("utf-8")
     if (
         len(content) > min(MAX_INITIAL_TREE_INDEX_BYTES, request.limits.max_page_bytes)
         or staged.page_bytes + len(content) > request.limits.max_total_generated_bytes

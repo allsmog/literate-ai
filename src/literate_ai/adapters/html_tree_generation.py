@@ -12,6 +12,12 @@ import json
 from dataclasses import dataclass
 
 from literate_ai.contracts.blobs import BlobRef
+from literate_ai.contracts.html_tree_unit_cards import (
+    UNIT_CARD_SCHEMA,
+    UNIT_SUMMARY_SCHEMA,
+    HtmlTreeUnitPackageJoin,
+    HtmlTreeUnitPackageStatus,
+)
 from literate_ai.contracts.html_trees import HtmlTreeRenderRequest
 from literate_ai.contracts.identity import canonical_json_bytes
 from literate_ai.contracts.native_tree_shards import (
@@ -22,6 +28,11 @@ from literate_ai.storage import FileSystemCAS
 
 from .html_tree_emitter import directory_page_path, emit_html_tree_pages
 from .html_tree_projection import project_html_tree
+from .html_tree_unit_cards import (
+    retain_html_tree_unit_package_join,
+    unit_card_page_path,
+    unit_index_page_path,
+)
 from .native_tree_shards import retain_native_tree
 
 
@@ -32,6 +43,10 @@ class StagedHtmlTreeGeneration:
     page_bytes: int
     metadata_bytes: int
     metadata_record_count: int
+    unit_summary: BlobRef | None = None
+    unit_count: int = 0
+    unit_page_count: int = 0
+    unit_status: HtmlTreeUnitPackageStatus | None = None
 
     def __post_init__(self):
         require_html_tree_generation_receipt(self)
@@ -55,9 +70,30 @@ def require_html_tree_generation_receipt(value):
         )
     ):
         raise ValueError("html.tree.invalid-staged-generation-receipt")
+    if value.unit_summary is None:
+        if (
+            value.unit_count != 0
+            or value.unit_page_count != 0
+            or value.unit_status is not None
+        ):
+            raise ValueError("html.tree.invalid-staged-generation-receipt")
+    else:
+        if (
+            not isinstance(value.unit_summary, BlobRef)
+            or value.unit_summary.media_type != "application/json"
+            or value.unit_summary.size <= 0
+            or type(value.unit_count) is not int
+            or not 0 < value.unit_count <= 1_000_000
+            or type(value.unit_page_count) is not int
+            or not 0 < value.unit_page_count <= value.page_count
+            or not isinstance(value.unit_status, HtmlTreeUnitPackageStatus)
+        ):
+            raise ValueError("html.tree.invalid-staged-generation-receipt")
 
 
-def stage_html_tree_generation(tree, request, store, *, reserved_memory_bytes=0):
+def stage_html_tree_generation(
+    tree, request, store, *, reserved_memory_bytes=0, unit_join=None
+):
     """Retain the complete page closure without retaining all rendered pages.
 
     A page shard contains only bounded path/byte/directory commitments. The root
@@ -71,6 +107,10 @@ def stage_html_tree_generation(tree, request, store, *, reserved_memory_bytes=0)
         or not isinstance(store, FileSystemCAS)
     ):
         raise TypeError("html.tree.typed-generation-staging-required")
+    if unit_join is not None:
+        if not isinstance(unit_join, HtmlTreeUnitPackageJoin):
+            raise TypeError("html.tree.unit.typed-unit-join-required")
+        unit_join.require_tree(tree)
     limits = request.limits
     if (
         type(reserved_memory_bytes) is not int
@@ -157,7 +197,10 @@ def stage_html_tree_generation(tree, request, store, *, reserved_memory_bytes=0)
         row_bytes = 0
 
     for page in emit_html_tree_pages(
-        tree, request, reserved_memory_bytes=reserved_memory_bytes + staging_memory
+        tree,
+        request,
+        reserved_memory_bytes=reserved_memory_bytes + staging_memory,
+        unit_join=unit_join,
     ):
         if (
             page_count >= limits.max_pages
@@ -167,20 +210,38 @@ def stage_html_tree_generation(tree, request, store, *, reserved_memory_bytes=0)
         ):
             raise ValueError("html.tree.generation-output-policy-exceeded")
         # Filename derivation is fixed; source labels never become output paths.
-        if page.path != directory_page_path(page.directory, page.ordinal):
+        if page.page_kind == "directory":
+            expected_path = directory_page_path(page.directory, page.ordinal)
+        elif page.page_kind == "unit-index":
+            expected_path = unit_index_page_path(page.ordinal)
+        elif page.page_kind == "unit-card":
+            expected_path = unit_card_page_path(page.unit_identity, page.ordinal)
+        else:
+            raise ValueError("html.tree.generation-page-path-mismatch")
+        if page.path != expected_path:
             raise ValueError("html.tree.generation-page-path-mismatch")
         reference = BlobRef(
             hashlib.sha256(page.content).hexdigest(),
             len(page.content),
             media_type="text/html",
         )
-        row = {
-            "path": page.path,
-            "directory": page.directory,
-            "ordinal": page.ordinal,
-            "directory_commitment": page.commitment.to_dict(),
-            "content": reference.to_dict(),
-        }
+        if page.page_kind == "directory":
+            row = {
+                "path": page.path,
+                "directory": page.directory,
+                "ordinal": page.ordinal,
+                "directory_commitment": page.commitment.to_dict(),
+                "content": reference.to_dict(),
+            }
+        else:
+            row = {
+                "path": page.path,
+                "page_kind": page.page_kind,
+                "unit_identity": page.unit_identity,
+                "ordinal": page.ordinal,
+                "card_commitment": page.commitment.to_dict(),
+                "content": reference.to_dict(),
+            }
         encoded_size = len(canonical_json_bytes(row))
         # Charge descriptor geometry before adding the next bounded row. The
         # empty document includes its current ordinal and request commitment.
@@ -207,7 +268,11 @@ def stage_html_tree_generation(tree, request, store, *, reserved_memory_bytes=0)
         row_bytes += encoded_size
         page_bytes += len(page.content)
         page_count += 1
-        if page.directory == "." and page.ordinal == 0:
+        if (
+            page.page_kind == "directory"
+            and page.directory == "."
+            and page.ordinal == 0
+        ):
             if root_page is not None:
                 raise ValueError("html.tree.generation-duplicate-root-page")
             root_page = reference
@@ -223,17 +288,25 @@ def stage_html_tree_generation(tree, request, store, *, reserved_memory_bytes=0)
     # It does not recapture or reread any source file. Persist its actual complete
     # metadata DAG now without keeping two projection allocations concurrently.
     projection = project_html_tree(
-        tree, request, reserved_memory_bytes=reserved_memory_bytes + staging_memory
+        tree,
+        request,
+        reserved_memory_bytes=reserved_memory_bytes + staging_memory,
+        unit_join=unit_join,
     )
     if projection.page_count != page_count:
         raise ValueError("html.tree.generation-page-count-mismatch")
     for expected, content in projection.records:
-        directory_record = (
-            json.loads(content)["schema"]
-            == "literate-ai/retained-tree-html-directory@1"
+        record_schema = json.loads(content)["schema"]
+        index_record = record_schema in (
+            "literate-ai/retained-tree-html-directory@1",
+            UNIT_CARD_SCHEMA,
+            UNIT_SUMMARY_SCHEMA,
         )
-        if retain_metadata(content, index=directory_record) != expected:
+        if retain_metadata(content, index=index_record) != expected:
             raise ValueError("html.tree.generation-projection-reference-mismatch")
+    unit_join_ref = None
+    if unit_join is not None:
+        unit_join_ref = retain_html_tree_unit_package_join(unit_join, retain_metadata)
     # Retain canonical source descriptors, not another copy of source payloads.
     # Charge them before invoking the canonical descriptor storage boundary.
     source_bytes = sum(ref.size for ref in tree.index.shards)
@@ -262,7 +335,23 @@ def stage_html_tree_generation(tree, request, store, *, reserved_memory_bytes=0)
         "source_member_count": projection.source_member_count,
         "metadata_bytes_before_manifest": metadata_bytes,
     }
+    if unit_join is not None and unit_join_ref is not None:
+        assert projection.unit_summary is not None
+        manifest["unit_join"] = unit_join_ref.to_dict()
+        manifest["unit_summary"] = projection.unit_summary.to_dict()
+        manifest["unit_index_page_path"] = unit_index_page_path(0)
+        manifest["unit_count"] = projection.unit_count
+        manifest["unit_page_count"] = projection.unit_page_count
+        manifest["unit_status"] = unit_join.status.to_dict()
     result = retain_metadata(canonical_json_bytes(manifest), index=True)
     return StagedHtmlTreeGeneration(
-        result, page_count, page_bytes, metadata_bytes, metadata_record_count
+        result,
+        page_count,
+        page_bytes,
+        metadata_bytes,
+        metadata_record_count,
+        unit_summary=projection.unit_summary,
+        unit_count=projection.unit_count,
+        unit_page_count=projection.unit_page_count,
+        unit_status=None if unit_join is None else unit_join.status,
     )

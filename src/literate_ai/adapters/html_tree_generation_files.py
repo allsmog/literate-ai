@@ -25,6 +25,7 @@ from .html_tree_generation import (
     stage_html_tree_generation,
 )
 from .html_tree_generation_check import _ExistingGenerationCAS
+from .html_tree_unit_cards import reopen_staged_html_tree_unit_join
 from .retained_project_inputs import _root
 
 _ISSUER = object()
@@ -130,12 +131,17 @@ def observe_html_tree_generation_files(
         raise ValueError("html.tree.invalid-memory-reservation")
     # A caller-supplied receipt is descriptive. Validate it against the complete
     # existing CAS before using its totals to bound the physical observation.
+    existing_store = _ExistingGenerationCAS(store)
+    unit_join = reopen_staged_html_tree_unit_join(
+        staged.manifest, tree, request, existing_store
+    )
     if (
         stage_html_tree_generation(
             tree,
             request,
-            _ExistingGenerationCAS(store),
+            existing_store,
             reserved_memory_bytes=reserved_memory_bytes,
+            unit_join=unit_join,
         )
         != staged
     ):
@@ -298,6 +304,7 @@ def observe_html_tree_generation_files(
                 reserved_memory_bytes=(
                     reserved_memory_bytes + additional_memory_bytes + maps_memory
                 ),
+                unit_join=unit_join,
             ):
                 file("root", page.path, page.content)
             del page
@@ -309,6 +316,7 @@ def observe_html_tree_generation_files(
                     reserved_memory_bytes=(
                         reserved_memory_bytes + additional_memory_bytes + maps_memory
                     ),
+                    unit_join=unit_join,
                 )
                 != staged
             ):
