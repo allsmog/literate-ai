@@ -168,7 +168,35 @@ def _place_imported_catalogs(
     project, plan: InheritedCatalogPlan
 ) -> InheritedCatalogPlan:
     coordinates = contained_catalog_coordinates(project.root)
-    if not coordinates:
+
+    def _is_fully_contained_root(name: str) -> bool:
+        if project.definition.framework_directory != "litai":
+            return False
+        field_name = {
+            "components": "component_roots",
+            "samples": "component_roots",
+            "flavors": "flavor_roots",
+            "skills": "skill_roots",
+            "workflows": "workflow_roots",
+            "routing": "routing_roots",
+        }.get(name)
+        if field_name is None:
+            return False
+        declared = getattr(project.definition, field_name)
+        return f"litai/{name}" in declared and name not in declared
+
+    any_contained_root = any(
+        _is_fully_contained_root(name)
+        for name in (
+            "components",
+            "samples",
+            "flavors",
+            "skills",
+            "workflows",
+            "routing",
+        )
+    )
+    if not coordinates and not any_contained_root:
         return plan
 
     recorded = {
@@ -188,10 +216,17 @@ def _place_imported_catalogs(
 
     def place(item: InheritedCatalogItem) -> InheritedCatalogItem:
         name = catalog_placement_root(item.kind, item.files[0].destination)
-        if name is None or scope(name, item.name) not in active:
+        if name is None:
+            return item
+        fully_contained = _is_fully_contained_root(name)
+        if not fully_contained and scope(name, item.name) not in active:
             return item
         owned = recorded.get((item.kind, item.name), ())
-        if owned and not any(row.path.startswith("litai/") for row in owned):
+        if (
+            not fully_contained
+            and owned
+            and not any(row.path.startswith("litai/") for row in owned)
+        ):
             return item
         coordinate = f"{name}/{item.name}"
         prefix = coordinate + "/"
@@ -203,7 +238,11 @@ def _place_imported_catalogs(
                     "repository_update.skill_placement_conflict",
                     f"inherited catalog file is outside its item: {relative}",
                 )
-            if relative not in coordinates and os.path.lexists(project.root / relative):
+            if (
+                not fully_contained
+                and relative not in coordinates
+                and os.path.lexists(project.root / relative)
+            ):
                 raise RepositoryUpdateError(
                     "repository_update.skill_placement_conflict",
                     f"old-root file occupies inherited destination: {relative}",
@@ -741,7 +780,11 @@ class FilesystemRepositoryUpdateAdapter:
         from .roadmap_dependencies import require_project_roadmap_acyclic
 
         try:
-            require_project_roadmap_acyclic(project.root, write_content)
+            require_project_roadmap_acyclic(
+                project.root,
+                write_content,
+                framework_directory=project.definition.framework_directory,
+            )
         except RoadmapDependencyError as exc:
             raise RepositoryUpdateError(exc.code, exc.message) from exc
         store = FilesystemRepositoryLineageStore(project.root)

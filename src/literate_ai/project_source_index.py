@@ -801,10 +801,15 @@ class CodeGraphProjectSourceIntelligence:
                 "project.source_intelligence_provider_unsupported",
                 "the configured project source-intelligence provider is unsupported",
             )
-        if policy.artifact_path != ".codegraph/codegraph.db":
+        if policy.artifact_path not in {
+            ".codegraph/codegraph.db",
+            "litai/codegraph.db",
+            "litai/.codegraph/codegraph.db",
+        }:
             raise ProjectSourceIntelligenceError(
                 "project.source_intelligence_path_unsupported",
-                "CodeGraph project intelligence must use .codegraph/codegraph.db",
+                "CodeGraph project intelligence must use .codegraph/codegraph.db "
+                "or its contained litai/ equivalent",
             )
         if engine is not None and binary is not None:
             raise ValueError("inject either a source-index engine or binary, not both")

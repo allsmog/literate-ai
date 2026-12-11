@@ -119,7 +119,17 @@ def _require_generation_project_index(project, *, synchronize: bool) -> None:
 
 
 def _prepare_generation(args) -> PreparedLockedGeneration:
+    from literate_ai.projects import configured_component_coordinate
+
     component_root = Path(args.specification)
+    if not component_root.exists() and not component_root.is_absolute():
+        discovered = discover_project(Path.cwd())
+        if discovered is not None:
+            candidate = discovered.root / configured_component_coordinate(
+                discovered, str(args.specification)
+            )
+            if candidate.exists():
+                component_root = candidate
     explicit_selectors = tuple(getattr(args, "flavor", ()))
     project = discover_project(component_root)
     selectors = (

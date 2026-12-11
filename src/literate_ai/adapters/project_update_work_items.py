@@ -73,6 +73,18 @@ def record_work_items(
 ) -> RecordedWorkItems:
     """Append absent items to the queue and report what was added and what was not."""
 
+    from literate_ai.projects import ProjectConfigurationStore, ProjectError
+
+    framework_directory: str | None = None
+    try:
+        context = ProjectConfigurationStore.context(project_root)
+        if context.framework_root != context.root:
+            framework_directory = "litai"
+    except ProjectError:
+        framework_directory = None
+    if queue_path == DEFAULT_QUEUE_PATH and framework_directory is not None:
+        queue_path = f"{framework_directory}/{DEFAULT_QUEUE_PATH}"
+
     target = project_root.joinpath(*Path(queue_path).parts)
     if not target.is_file():
         raise ProjectUpdateWorkItemError(
@@ -92,7 +104,10 @@ def record_work_items(
     skipped = tuple(item.item_id for item in items if item.item_id in present)
     try:
         require_project_roadmap_acyclic(
-            project_root, {queue_path: existing.encode()}, additional_queue=queue_path
+            project_root,
+            {queue_path: existing.encode()},
+            additional_queue=queue_path,
+            framework_directory=framework_directory,
         )
     except RoadmapDependencyError as exc:
         raise ProjectUpdateWorkItemError(exc.code, exc.message) from exc
@@ -106,7 +121,10 @@ def record_work_items(
         body += "\n" + _render(item)
     try:
         require_project_roadmap_acyclic(
-            project_root, {queue_path: body.encode()}, additional_queue=queue_path
+            project_root,
+            {queue_path: body.encode()},
+            additional_queue=queue_path,
+            framework_directory=framework_directory,
         )
     except RoadmapDependencyError as exc:
         raise ProjectUpdateWorkItemError(exc.code, exc.message) from exc

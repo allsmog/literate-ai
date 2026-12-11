@@ -99,14 +99,17 @@ class RepositoryInitializationEndToEndTests(unittest.TestCase):
             self.assertEqual(result["repository_lineage"]["node_count"], 3)
             self.assertGreater(result["inherited_catalogs"]["item_count"], 0)
             self.assertTrue(
-                (target / "samples" / "hello-component" / "component.md").is_file()
+                (
+                    target / "litai" / "samples" / "hello-component" / "component.md"
+                ).is_file()
             )
             self.assertTrue(
-                (target / "flavors" / "lang-python" / "flavor.md").is_file()
+                (target / "litai" / "flavors" / "lang-python" / "flavor.md").is_file()
             )
             self.assertTrue(
                 (
                     target
+                    / "litai"
                     / "skills"
                     / "specification-to-source"
                     / "python-portable-application"
@@ -117,14 +120,16 @@ class RepositoryInitializationEndToEndTests(unittest.TestCase):
             update = FilesystemRepositoryUpdateAdapter().plan(target)
             self.assertFalse(update.contract.changed)
 
-            selected_flavor = selected / "flavors" / "lang-python" / "flavor.md"
+            selected_flavor = (
+                selected / "litai" / "flavors" / "lang-python" / "flavor.md"
+            )
             selected_flavor.write_text(
                 selected_flavor.read_text(encoding="utf-8")
                 + "\n<!-- inherited update -->\n",
                 encoding="utf-8",
                 newline="\n",
             )
-            git(selected, "add", "flavors/lang-python/flavor.md")
+            git(selected, "add", "litai/flavors/lang-python/flavor.md")
             git(selected, "commit", "-m", "Advance inherited Python flavor")
             adapter = FilesystemRepositoryUpdateAdapter()
             update = adapter.plan(target)
@@ -132,16 +137,18 @@ class RepositoryInitializationEndToEndTests(unittest.TestCase):
                 item.path: item.classification for item in update.contract.files
             }
             self.assertEqual(
-                classifications["flavors/lang-python/flavor.md"],
+                classifications["litai/flavors/lang-python/flavor.md"],
                 ProjectUpdateClassification.UPSTREAM_ONLY,
             )
 
             applied = adapter.apply(target, update)
 
-            self.assertIn("flavors/lang-python/flavor.md", applied.applied)
+            self.assertIn("litai/flavors/lang-python/flavor.md", applied.applied)
             self.assertIn(
                 "<!-- inherited update -->",
-                (target / "flavors" / "lang-python" / "flavor.md").read_text(),
+                (
+                    target / "litai" / "flavors" / "lang-python" / "flavor.md"
+                ).read_text(),
             )
 
 

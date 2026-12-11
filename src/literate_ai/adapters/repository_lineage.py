@@ -462,13 +462,42 @@ class GitRepositorySnapshotProvider:
             "field_provenance": dict(self.deadline_field_provenance),
         }
 
+    def _manifest_blob(self, repository: Path, revision: str) -> tuple[bytes, str]:
+        root_manifest: bytes | None = None
+        contained_manifest: bytes | None = None
+        try:
+            root_manifest = self._blob(repository, revision, _PROJECT_FILE)
+        except GitRepositoryLineageError as exc:
+            if exc.code != "repository_lineage.authority_missing":
+                raise
+        try:
+            contained_manifest = self._blob(
+                repository, revision, f"litai/{_PROJECT_FILE}"
+            )
+        except GitRepositoryLineageError as exc:
+            if exc.code != "repository_lineage.authority_missing":
+                raise
+        if root_manifest is not None and contained_manifest is not None:
+            raise GitRepositoryLineageError(
+                "repository_lineage.authority_invalid",
+                "repository revision declares both root and litai/ project authority",
+            )
+        if contained_manifest is not None:
+            return contained_manifest, "litai/"
+        if root_manifest is not None:
+            return root_manifest, ""
+        raise GitRepositoryLineageError(
+            "repository_lineage.authority_missing",
+            f"repository revision does not contain required authority: {_PROJECT_FILE}",
+        )
+
     def resolve(
         self, reference: RepositoryParentReference
     ) -> ResolvedRepositorySnapshot:
         with self._locked_repository(reference.repository_url) as repository:
             revision = self._resolve_revision(repository, reference)
-        manifest = self._blob(repository, revision, _PROJECT_FILE)
-        parent = self._blob(repository, revision, REPOSITORY_PARENT_FILE)
+        manifest, prefix = self._manifest_blob(repository, revision)
+        parent = self._blob(repository, revision, f"{prefix}{REPOSITORY_PARENT_FILE}")
         try:
             definition = parse_project_configuration(manifest)
         except ValueError as exc:
@@ -476,6 +505,12 @@ class GitRepositorySnapshotProvider:
                 "repository_lineage.authority_invalid",
                 f"repository project authority is invalid: {exc}",
             ) from exc
+        if prefix and definition.framework_directory != "litai":
+            raise GitRepositoryLineageError(
+                "repository_lineage.authority_invalid",
+                "contained repository project authority must declare "
+                "framework_directory 'litai'",
+            )
         try:
             parent_selection = RepositoryParentSelection.from_dict(json.loads(parent))
         except (TypeError, ValueError, UnicodeError, json.JSONDecodeError) as exc:
@@ -521,6 +556,16 @@ class GitRepositorySnapshotProvider:
                 except GitRepositoryLineageError as exc:
                     if exc.code != "repository_lineage.authority_missing":
                         raise
+                    if not path.startswith("litai/"):
+                        try:
+                            result[path] = self._blob(
+                                repository,
+                                reference.requested_revision,
+                                f"litai/{path}",
+                            )
+                        except GitRepositoryLineageError as nested:
+                            if nested.code != "repository_lineage.authority_missing":
+                                raise
             return result
 
     def catalog(self, node) -> ResolvedRepositoryCatalog:
@@ -540,7 +585,7 @@ class GitRepositorySnapshotProvider:
                 "repository_lineage.revision_changed",
                 "exact repository revision changed during catalog resolution",
             )
-        manifest = self._blob(repository, revision, _PROJECT_FILE)
+        manifest, _prefix = self._manifest_blob(repository, revision)
         if (
             ContentIdentity(HashAlgorithm.SHA256, hashlib.sha256(manifest).hexdigest())
             != node.project_identity

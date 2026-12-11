@@ -998,10 +998,9 @@ def _project_root(selected: Path) -> Path:
                 "release.contained_profile_unavailable",
                 "contained release requires initialization and conversion authority",
             ) from exc
-        if (
-            baseline.profile != "generated"
-            or conversion is None
-            or conversion.project_id != project.definition.project_id
+        if baseline.profile != "generated" or (
+            conversion is not None
+            and conversion.project_id != project.definition.project_id
         ):
             raise ProjectReleaseError(
                 "release.native_profile_unsupported",

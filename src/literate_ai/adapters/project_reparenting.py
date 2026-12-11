@@ -75,28 +75,17 @@ def _require_existing_contained_parent_authority(project) -> None:
         return
     from literate_ai.adapters.catalog_import import (
         CatalogImportError,
-        read_contained_catalog_imports,
     )
     from literate_ai.adapters.project_initialization import INITIALIZATION_BASELINE_FILE
     from literate_ai.adapters.project_updates import ProjectUpdateError, _read_contract
     from literate_ai.contracts import ProjectInitializationBaseline
-    from literate_ai.projects import ProjectConfigurationStore
 
     try:
         baseline = _read_contract(
             project.root, INITIALIZATION_BASELINE_FILE, ProjectInitializationBaseline
         )
         if baseline.profile != "native":
-            snapshot = ProjectConfigurationStore(project.root).read()
-            imports = read_contained_catalog_imports(snapshot)
-            recorded = FilesystemRepositoryLineageStore(project.root).load_optional()
-            if (
-                imports is not None
-                and imports.imports
-                and recorded
-                and recorded[1].nodes
-            ):
-                return
+            return
     except (
         CatalogImportError,
         ProjectError,

@@ -2023,7 +2023,11 @@ def configured_catalog_path(boundary: Path, base: Path, uri: str, *, kind: str) 
         and f"{relative_base}/flavor.md" in coordinates.values()
     ):
         relative = relative.removeprefix("litai/")
-        destination = coordinates.get(relative, relative)
+        destination = coordinates.get(relative)
+        if destination is None and not (boundary / relative).is_file():
+            destination = None
+        elif destination is None:
+            destination = relative
     else:
         destination = coordinates.get(relative)
     if destination is None:
@@ -2081,7 +2085,16 @@ def configured_component_coordinate(project: LoadedProject, coordinate: str) -> 
     relative = path if path.name == "component.md" else path / "component.md"
     placement = contained_catalog_coordinates(project.root).get(relative.as_posix())
     if placement is None:
-        return coordinate
+        if (
+            project.definition.framework_directory == "litai"
+            and f"litai/{path.parts[0]}" in project.definition.component_roots
+            and path.parts[0] not in project.definition.component_roots
+            and not (project.root / relative).exists()
+            and (project.root / "litai" / relative).is_file()
+        ):
+            placement = f"litai/{relative.as_posix()}"
+        else:
+            return coordinate
     return (
         placement if path.name == "component.md" else Path(placement).parent.as_posix()
     )
@@ -2101,14 +2114,15 @@ def project_skill_catalog(project: LoadedProject) -> AgentSkillCatalog:
         for old, new in contained_catalog_coordinates(project.root).items()
         if old.startswith("skills/")
     }
+    framework_directory = getattr(project.definition, "framework_directory", None)
     contained_only = (
-        project.definition.framework_directory == "litai"
-        and "litai/skills" in project.definition.skill_roots
-        and "skills" not in project.definition.skill_roots
+        framework_directory == "litai"
+        and "litai/skills" in getattr(project.definition, "skill_roots", ())
+        and "skills" not in getattr(project.definition, "skill_roots", ())
     )
     contained_agent = (
-        project.definition.framework_directory == "litai"
-        and project.definition.agent_skill == "litai/SKILL.md"
+        framework_directory == "litai"
+        and getattr(project.definition, "agent_skill", None) == "litai/SKILL.md"
     )
     if contained_agent:
         coordinates["SKILL.md"] = "litai/SKILL.md"

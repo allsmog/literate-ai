@@ -127,6 +127,7 @@ from literate_ai.project_source_index import (
 )
 from literate_ai.projects import (
     PROJECT_FILENAME,
+    ProjectConfigurationStore,
     ProjectError,
     discover_project,
     validate_project_structure,
@@ -711,6 +712,67 @@ def _update_native_project(args, project) -> dict[str, Any]:
         raise CliFailure(exc.code, exc.message) from exc
 
 
+def _update_contained_generated_root_project(
+    args, project, selection, lineage, *, layout_migration: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Plan or apply framework template updates on a contained root derived project."""
+    from literate_ai.adapters.update_merge import load_resolutions
+    from literate_ai.contracts import canonical_identity
+
+    try:
+        adapter = FilesystemProjectUpdateAdapter(
+            adopt_added=bool(getattr(args, "adopt_added", False)),
+        )
+        plan = adapter.plan(project.root)
+        identity = canonical_identity(plan.to_dict()).uri
+        has_updates = any(
+            item.classification
+            not in {
+                ProjectUpdateClassification.UNCHANGED,
+                ProjectUpdateClassification.PRESERVED_DYNAMIC,
+            }
+            for item in plan.files
+        )
+        value: dict[str, Any] = {
+            "schema": "literate-ai/contained-project-update@1",
+            "mode": "read-only-plan",
+            "framework": plan.to_dict(),
+            "plan_identity": identity,
+            "repository_parent_identity": selection.identity.uri,
+            "repository_lineage_identity": lineage.identity.uri,
+            "changed": has_updates or layout_migration is not None,
+            "apply_supported": True,
+            "authority_review_required": False,
+        }
+        if layout_migration is not None:
+            value["layout_migration"] = layout_migration
+        if not getattr(args, "apply", False):
+            return value
+        resolutions = load_resolutions(getattr(args, "resolutions", None), plan.files)
+        applied = apply_project_update(
+            plan,
+            project.root,
+            adopt_added=bool(getattr(args, "adopt_added", False)),
+            resolutions=resolutions,
+            validator=lambda candidate: validate_project(
+                candidate,
+                require_authority_review=False,
+                synchronize_source_intelligence=True,
+            ),
+        )
+        value["framework"]["applied"] = applied.to_dict()
+        if layout_migration is not None or applied.applied or applied.adopted:
+            from literate_ai.adapters.derived_layout_migration import (
+                _renew_migrated_component_locks,
+            )
+
+            _renew_migrated_component_locks(project.root)
+        value["mode"] = "applied"
+        return value
+    except ProjectUpdateError as exc:
+        raise CliFailure(exc.code, exc.message) from exc
+
+
 def update_project_from_args(args) -> dict[str, Any]:
     """Plan a three-way initialized-project update; optionally record advisory items.
 
@@ -718,6 +780,13 @@ def update_project_from_args(args) -> dict[str, Any]:
     upstream deltas, which is a separate explicit act: it records decisions to make,
     never framework file changes to apply.
     """
+    from literate_ai.adapters.derived_layout_migration import (
+        apply_derived_layout_migration,
+        has_derived_migration_journal,
+        is_legacy_derived_root_project,
+        plan_derived_layout_migration,
+    )
+    from literate_ai.adapters.project_layout_planning import ProjectLayoutPlanError
 
     take_upstream = frozenset(getattr(args, "take_upstream", ()) or ())
     keep_local = frozenset(getattr(args, "keep_local", ()) or ())
@@ -731,10 +800,26 @@ def update_project_from_args(args) -> dict[str, Any]:
             "and require --apply",
         )
     try:
+        target_path = Path(args.path).resolve()
+        if target_path.is_file():
+            target_path = target_path.parent
+        for candidate in (target_path, *target_path.parents):
+            if has_derived_migration_journal(candidate):
+                raise CliFailure(
+                    "project.layout.dirty_state",
+                    "interrupted layout migration journal is present; run "
+                    "`litai project layout recover` before running `litai update`",
+                )
         project = discover_project(Path(args.path))
         if project is None:
             raise CliFailure(
                 "project.not_found", f"no {PROJECT_FILENAME} found from {args.path}"
+            )
+        if has_derived_migration_journal(project.root):
+            raise CliFailure(
+                "project.layout.dirty_state",
+                "interrupted layout migration journal is present; run "
+                "`litai project layout recover` before running `litai update`",
             )
         report_progress("Loading recorded parent lineage")
         selection, lineage = FilesystemRepositoryLineageStore(project.root).load()
@@ -742,10 +827,79 @@ def update_project_from_args(args) -> dict[str, Any]:
         raise CliFailure(exc.code, exc.message) from exc
     except RepositoryLineageStoreError as exc:
         raise CliFailure(exc.code, exc.message) from exc
+
+    legacy_migration_plan: dict[str, Any] | None = None
+    layout_migration_applied: dict[str, Any] | None = None
+    if is_legacy_derived_root_project(project.root):
+        try:
+            report_progress("Planning automatic litai/ layout migration")
+            legacy_migration_plan = plan_derived_layout_migration(project.root)
+            if getattr(args, "apply", False):
+                report_progress("Migrating legacy root layout into litai/")
+                layout_migration_applied = apply_derived_layout_migration(
+                    project.root,
+                    legacy_migration_plan["plan_identity"],
+                    acknowledge=True,
+                )
+                moved_map = {
+                    item["source"]: item["destination"]
+                    for item in layout_migration_applied.get("moves", ())
+                }
+                take_upstream = frozenset(
+                    moved_map.get(path, path) for path in take_upstream
+                )
+                keep_local = frozenset(moved_map.get(path, path) for path in keep_local)
+                project = discover_project(project.root)
+                assert project is not None
+                selection, lineage = FilesystemRepositoryLineageStore(
+                    project.root
+                ).load()
+        except (
+            ProjectLayoutPlanError,
+            ProjectError,
+            RepositoryLineageStoreError,
+        ) as exc:
+            raise CliFailure(exc.code, str(exc)) from exc
+
     if project.definition.framework_directory == "litai" and not selection.parents:
-        return _update_native_project(args, project)
+        from literate_ai.adapters.project_initialization import (
+            INITIALIZATION_BASELINE_FILE,
+        )
+        from literate_ai.adapters.project_updates import _read_contract
+        from literate_ai.contracts import ProjectInitializationBaseline
+
+        try:
+            baseline = _read_contract(
+                project.root,
+                INITIALIZATION_BASELINE_FILE,
+                ProjectInitializationBaseline,
+            )
+        except (ProjectError, ProjectUpdateError) as exc:
+            raise CliFailure(exc.code, exc.message) from exc
+        if baseline.profile == "native":
+            return _update_native_project(args, project)
+        return _update_contained_generated_root_project(
+            args,
+            project,
+            selection,
+            lineage,
+            layout_migration=layout_migration_applied,
+        )
     if not selection.parents:
         provider = _repository_fetch_provider(args)
+        if legacy_migration_plan is not None:
+            return {
+                "schema": "literate-ai/contained-project-update@1",
+                "mode": "read-only-plan",
+                "reason": "legacy-root-layout-requires-litai-migration",
+                "layout_migration": legacy_migration_plan,
+                "repository_parent_identity": selection.identity.uri,
+                "repository_lineage_identity": lineage.identity.uri,
+                "changed": True,
+                "apply_supported": True,
+                "authority_review_required": False,
+                "repository_fetch_deadline": provider.deadline_evidence,
+            }
         return {
             "schema": "literate-ai/project-update-noop@1",
             "mode": "no-op",
@@ -929,10 +1083,16 @@ def update_project_from_args(args) -> dict[str, Any]:
         "parent_selectors": _parent_selector_reports(reported_lineage),
         "changed": framework_plan.previous_origin != framework_plan.upstream_origin
         or lineage_update.contract.changed
-        or follow_plan is not None,
+        or follow_plan is not None
+        or legacy_migration_plan is not None
+        or layout_migration_applied is not None,
         "apply_supported": True,
         "repository_fetch_deadline": provider.deadline_evidence,
     }
+    if layout_migration_applied is not None:
+        value["layout_migration"] = layout_migration_applied
+    elif legacy_migration_plan is not None:
+        value["layout_migration"] = legacy_migration_plan
     if follow_plan is not None:
         value["follow"] = {
             "schema": "literate-ai/repository-parent-follow@1",
@@ -1046,6 +1206,12 @@ def update_project_from_args(args) -> dict[str, Any]:
             if item.path in resolutions
         ]
         value["framework"]["applied"] = applied.to_dict()
+        if layout_migration_applied is not None:
+            from literate_ai.adapters.derived_layout_migration import (
+                _renew_migrated_component_locks,
+            )
+
+            _renew_migrated_component_locks(project.root)
         if evidence_migration is not None and evidence_migration.migrated:
             value["retained_evidence_migration"] = evidence_migration.to_dict()
         value["mode"] = "applied"
@@ -1148,6 +1314,13 @@ def project_source_intelligence_from_args(args) -> dict[str, Any]:
 
 def project_layout_from_args(args) -> dict[str, Any]:
     """Dispatch read-only inspection and explicitly acknowledged placement."""
+    from literate_ai.adapters.derived_layout_migration import (
+        apply_derived_layout_migration,
+        has_derived_migration_journal,
+        is_legacy_derived_root_project,
+        plan_derived_layout_migration,
+        recover_derived_layout_migration,
+    )
     from literate_ai.adapters.project_layout_migration import (
         apply_legacy_layout_migration,
         plan_legacy_layout_migration,
@@ -1157,6 +1330,22 @@ def project_layout_from_args(args) -> dict[str, Any]:
         ProjectLayoutPlanError,
         plan_project_layout,
     )
+
+    def _use_derived_full_migration(target: Path) -> bool:
+        if (
+            getattr(args, "rewrite_reference", None)
+            or getattr(args, "place_forward_skills", False)
+            or getattr(args, "place_imported_catalogs", False)
+            or getattr(args, "place_release_policy", False)
+        ):
+            return False
+        if not is_legacy_derived_root_project(target):
+            return False
+        snapshot = ProjectConfigurationStore.discover(target)
+        if snapshot is None:
+            return False
+        conversion_file = snapshot.root / ".literate" / "conversion-authority.json"
+        return not conversion_file.is_file()
 
     try:
         project = Path(args.project)
@@ -1286,6 +1475,12 @@ def project_layout_from_args(args) -> dict[str, Any]:
                 finally:
                     close_observed_framework_selection(selected)
         if args.layout_command == "apply":
+            if _use_derived_full_migration(project):
+                return apply_derived_layout_migration(
+                    project,
+                    args.plan_identity,
+                    acknowledge=args.acknowledge,
+                )
             return apply_legacy_layout_migration(
                 project,
                 args.plan_identity,
@@ -1296,6 +1491,10 @@ def project_layout_from_args(args) -> dict[str, Any]:
                 place_release_policy=args.place_release_policy,
             )
         if args.layout_command == "recover":
+            if has_derived_migration_journal(project):
+                return recover_derived_layout_migration(
+                    project, args.plan_identity, acknowledge=args.acknowledge
+                )
             return recover_legacy_layout_migration(
                 project,
                 args.plan_identity,
@@ -1307,6 +1506,8 @@ def project_layout_from_args(args) -> dict[str, Any]:
                 ),
             )
         if args.migration:
+            if _use_derived_full_migration(project):
+                return plan_derived_layout_migration(project)
             return plan_legacy_layout_migration(
                 project,
                 tuple(args.rewrite_reference),

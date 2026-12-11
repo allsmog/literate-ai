@@ -3992,13 +3992,14 @@ def _perf_build_root(args: argparse.Namespace) -> Path | None:
             CacheDirectoryError,
             select_cache_directories,
         )
+        from literate_ai.projects import ProjectError
 
         return select_cache_directories(
             project_root,
             build_dir=getattr(args, "build_dir", None),
             obj_dir=getattr(args, "obj_dir", None),
         ).obj_dir
-    except CacheDirectoryError:
+    except (CacheDirectoryError, ProjectError):
         return project_root / "_build"
 
 

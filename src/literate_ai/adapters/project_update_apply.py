@@ -7,6 +7,7 @@ unselected overlapping conflicts remain untouched.
 
 from __future__ import annotations
 
+import inspect
 import os
 import stat
 import tempfile
@@ -152,10 +153,22 @@ def apply_project_update(
     baseline_paths = {
         item.path for item in plan.files if item.baseline_identity is not None
     }
+    contained_generated = False
+    if profile != "native" and context.framework_root != root:
+        snapshot = ProjectConfigurationStore(root).read()
+        contained_generated = (
+            snapshot.definition.framework_directory == "litai"
+            and snapshot.definition.agent_skill.startswith("litai/")
+        )
     upstream_content = (
         _upstream_template(baseline_paths, profile="native")
         if profile == "native"
-        else _upstream_template(baseline_paths)
+        else (
+            _upstream_template(baseline_paths, contained=True, root=root)
+            if contained_generated
+            and "contained" in inspect.signature(_upstream_template).parameters
+            else _upstream_template(baseline_paths)
+        )
     )
     applied: list[str] = []
     adopted: list[str] = []
@@ -237,8 +250,11 @@ def apply_project_update(
 
     from .roadmap_dependencies import require_project_roadmap_acyclic
 
+    framework_directory = "litai" if context.framework_root != root else None
     try:
-        require_project_roadmap_acyclic(root, write_content)
+        require_project_roadmap_acyclic(
+            root, write_content, framework_directory=framework_directory
+        )
     except RoadmapDependencyError as exc:
         raise ProjectUpdateError(exc.code, exc.message) from exc
     written: list[str] = []

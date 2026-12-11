@@ -687,7 +687,9 @@ def _resolve_reference(
 ) -> PurePosixPath | None:
     raw = token.replace("\\", "/")
     parts = (
-        [] if raw.startswith(("skills/", "litai/skills/")) else list(directory.parts)
+        []
+        if raw.startswith(("skills/", "litai/skills/")) or raw == "litai/SKILL.md"
+        else list(directory.parts)
     )
     for part in PurePosixPath(raw).parts:
         if part in {"", "."}:

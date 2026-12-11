@@ -75,6 +75,26 @@ def project_owned_runtime_references(
             coordinates.update(
                 {"skills/agent/": "litai/skills/agent/", "docs/": "litai/docs/"}
             )
+        if logical == "docs/user/project-layout.md":
+            coordinates.update(
+                {
+                    "components/NAME/component.md": (
+                        "litai/components/NAME/component.md"
+                    ),
+                    "flavors/build-bazel/": "litai/flavors/build-bazel/",
+                    "skills/specification-to-source/bazel-build-system/": (
+                        "litai/skills/specification-to-source/bazel-build-system/"
+                    ),
+                }
+            )
+        if logical == "docs/architecture/skills.md":
+            coordinates.update(
+                {
+                    "skills/specification-to-source/": (
+                        "litai/skills/specification-to-source/"
+                    ),
+                }
+            )
         # The selected starter command names the Component directory, not component.md.
         if "samples/hello-component/component.md" in coordinates:
             coordinates["samples/hello-component"] = "litai/samples/hello-component"

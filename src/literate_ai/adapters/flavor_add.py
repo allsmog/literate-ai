@@ -75,9 +75,12 @@ def add_flavor_to_project(
         )
     incoming = _template_authoring(directory)
     store = ProjectConfigurationStore(snapshot.root)
+    framework_root = ProjectConfigurationStore.context(snapshot.root).framework_root
     selected = list(snapshot.definition.default_flavor_selectors)
     if canonical in selected:
-        created = _stamp_flavor_files(snapshot.root, directory, overwrite=False)
+        created = _stamp_flavor_files(
+            snapshot.root, directory, overwrite=False, framework_root=framework_root
+        )
         if not created:
             return {
                 "schema": FLAVOR_ADD_SCHEMA,
@@ -100,7 +103,9 @@ def add_flavor_to_project(
         # Install files only — no default selection, no conflict check.
         # Used for polyglot projects where per-Component flavor_slots
         # select this Flavor at lock/build time.
-        created = _stamp_flavor_files(snapshot.root, directory, overwrite=False)
+        created = _stamp_flavor_files(
+            snapshot.root, directory, overwrite=False, framework_root=framework_root
+        )
         locks = _invalidate_component_locks(snapshot.root)
         return {
             "schema": FLAVOR_ADD_SCHEMA,
@@ -111,8 +116,10 @@ def add_flavor_to_project(
             "created": created,
             "locks_invalidated": locks,
         }
-    _reject_conflicts(snapshot, incoming, directory)
-    created = _stamp_flavor_files(snapshot.root, directory, overwrite=False)
+    _reject_conflicts(snapshot, incoming, directory, framework_root=framework_root)
+    created = _stamp_flavor_files(
+        snapshot.root, directory, overwrite=False, framework_root=framework_root
+    )
     updated = replace(
         snapshot.definition,
         default_flavor_selectors=(
@@ -167,13 +174,16 @@ def _flavor_identities(authoring, directory: str) -> set[str]:
     }
 
 
-def _reject_conflicts(project, incoming, directory: str) -> None:
+def _reject_conflicts(
+    project, incoming, directory: str, *, framework_root: Path | None = None
+) -> None:
+    base = framework_root if framework_root is not None else project.root
     new_ids = _flavor_identities(incoming, directory)
     new_conflicts = set(incoming.conflicts)
     for current in project.definition.default_flavor_selectors:
         signed = current if current.startswith(("+", "-")) else f"+{current}"
         existing_directory = flavor_selector_directory(signed)
-        flavor_path = project.root / "flavors" / existing_directory / "flavor.md"
+        flavor_path = base / "flavors" / existing_directory / "flavor.md"
         if flavor_path.is_file():
             existing = parse_flavor_markdown(
                 flavor_path.read_bytes(), source=flavor_path.as_posix()
@@ -190,7 +200,14 @@ def _reject_conflicts(project, incoming, directory: str) -> None:
             )
 
 
-def _stamp_flavor_files(root: Path, directory: str, *, overwrite: bool) -> list[str]:
+def _stamp_flavor_files(
+    root: Path,
+    directory: str,
+    *,
+    overwrite: bool,
+    framework_root: Path | None = None,
+) -> list[str]:
+    base = framework_root if framework_root is not None else root
     created: list[str] = []
     resource_root = files("literate_ai.project_template").joinpath("flavors", directory)
     if not resource_root.is_dir():
@@ -199,23 +216,23 @@ def _stamp_flavor_files(root: Path, directory: str, *, overwrite: bool) -> list[
             f"Flavor directory {directory!r} is missing from the init template",
         )
     for relative, resource in _walk_template(resource_root, f"flavors/{directory}"):
-        destination = root.joinpath(*Path(relative).parts)
+        destination = base.joinpath(*Path(relative).parts)
         if destination.exists() and not overwrite:
             continue
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(resource.read_bytes())
-        created.append(relative)
+        created.append(destination.relative_to(root).as_posix())
     for relative in _SKILL_FILES_BY_DIRECTORY.get(directory, ()):
         if relative not in _TEMPLATE_FILES:
             continue
-        destination = root.joinpath(*Path(relative).parts)
+        destination = base.joinpath(*Path(relative).parts)
         if destination.exists() and not overwrite:
             continue
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(
             _template_text(_TEMPLATE_FILES[relative]), encoding="utf-8", newline="\n"
         )
-        created.append(relative)
+        created.append(destination.relative_to(root).as_posix())
     return created
 
 

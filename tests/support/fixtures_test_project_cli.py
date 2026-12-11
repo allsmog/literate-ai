@@ -29,33 +29,43 @@ def invoke(*arguments: str) -> tuple[int, dict[str, object]]:
 
 
 def copy_generation_catalogs(target: Path) -> None:
+    root = (
+        target / "litai"
+        if (target / "litai" / "literate.project.json").is_file()
+        else target
+    )
     shutil.copytree(
         REPO_ROOT / "skills" / "specification-to-source",
-        target / "skills" / "specification-to-source",
+        root / "skills" / "specification-to-source",
         dirs_exist_ok=True,
     )
     shutil.copytree(
         REPO_ROOT / "skills" / "agent" / "swift-toolchain-prerequisite",
-        target / "skills" / "agent" / "swift-toolchain-prerequisite",
+        root / "skills" / "agent" / "swift-toolchain-prerequisite",
         dirs_exist_ok=True,
     )
     shutil.copytree(
         REPO_ROOT / "skills" / "agent" / "select-nvidia-accelerated-stack",
-        target / "skills" / "agent" / "select-nvidia-accelerated-stack",
+        root / "skills" / "agent" / "select-nvidia-accelerated-stack",
         dirs_exist_ok=True,
     )
     shutil.copy2(
         REPO_ROOT / "workflows" / "sample-host.md",
-        target / "workflows" / "sample-host.md",
+        root / "workflows" / "sample-host.md",
     )
     shutil.copy2(
         REPO_ROOT / "routing" / "sample-host.json",
-        target / "routing" / "sample-host.json",
+        root / "routing" / "sample-host.json",
     )
 
 
 def copy_hello_component(target: Path) -> Path:
-    component = target / "samples" / "hello-component"
+    root = (
+        target / "litai"
+        if (target / "litai" / "literate.project.json").is_file()
+        else target
+    )
+    component = root / "samples" / "hello-component"
     if not component.is_dir():
         shutil.copytree(REPO_ROOT / "samples" / "hello-component", component)
     for generated_lock in component.glob("component.*.json"):
@@ -64,7 +74,10 @@ def copy_hello_component(target: Path) -> Path:
 
 
 def refresh_authority_review(target: Path) -> None:
-    manifest = json.loads((target / "literate.project.json").read_text())
+    from literate_ai.projects import ProjectConfigurationStore
+
+    context = ProjectConfigurationStore.context(target)
+    manifest = json.loads(context.manifest_path.read_text())
     documents = sorted(
         path
         for root in manifest["documentation_roots"]

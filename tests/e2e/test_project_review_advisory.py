@@ -23,7 +23,7 @@ class ProjectReviewAdvisoryTests(unittest.TestCase):
             self.initialize(root)
             adapter = FilesystemProjectValidationAdapter()
             previous = adapter.authority_identity(root)
-            guide = root / "docs/user/framework-flow.md"
+            guide = root / "litai/docs/user/framework-flow.md"
             guide.write_text(guide.read_text() + "\nUpdated narrative.\n")
             before = {
                 p.relative_to(root): p.read_bytes()
@@ -52,7 +52,7 @@ class ProjectReviewAdvisoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "project"
             self.initialize(root)
-            trace = root / "docs/architecture/design-traceability.md"
+            trace = root / "litai/docs/architecture/design-traceability.md"
             trace.write_text(
                 re.sub(
                     r"<!--\s*literate-ai:authority-reviewed sha256:[0-9a-f]{64}\s*-->",
@@ -64,7 +64,7 @@ class ProjectReviewAdvisoryTests(unittest.TestCase):
             self.assertEqual(status, 0, envelope)
             self.assertEqual(envelope["result"]["authority_review"]["state"], "missing")
 
-            manifest = root / "literate.project.json"
+            manifest = root / "litai/literate.project.json"
             value = json.loads(manifest.read_text())
             value["project_id"] = 42
             manifest.write_text(json.dumps(value))

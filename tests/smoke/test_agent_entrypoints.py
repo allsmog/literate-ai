@@ -26,13 +26,14 @@ def configure_custom_skill(root, *, repair_delegates=True):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
         "---\nname: literate-ai\ndescription: Project onboarding authority\n---\n\n"
-        "Follow this project's [documentation](README.md) and "
-        "[test matrix](user/test-matrix.md).\n"
+        "Follow this project's [documentation](../litai/docs/README.md) and "
+        "[test matrix](../litai/docs/user/test-matrix.md).\n"
     )
     store = ProjectConfigurationStore(root)
     snapshot = store.read()
+    old_skill = snapshot.definition.agent_skill
     store.update(snapshot, replace(snapshot.definition, agent_skill=declared))
-    (root / "SKILL.md").unlink()
+    (root / old_skill).unlink()
     if repair_delegates:
         for name in ["AGENT.md", "AGENTS.md", "CLAUDE.md"]:
             (root / name).write_text(
@@ -41,7 +42,7 @@ def configure_custom_skill(root, *, repair_delegates=True):
             )
         cursor = root / ".cursor/rules/literate-ai.mdc"
         cursor.write_text(
-            cursor.read_text().replace("../../SKILL.md", "../../" + declared)
+            cursor.read_text().replace("../../" + old_skill, "../../" + declared)
         )
         metadata = root / "agents/openai.yaml"
         value = yaml.safe_load(metadata.read_text())
@@ -74,11 +75,13 @@ class AgentEntrypointTests(unittest.TestCase):
     def test_initialized_project_ships_current_optional_host_peer_guidance(self):
         relative = Path("skills/agent/use-connected-a2a-peers/SKILL.md")
         canonical = Path(__file__).resolve().parents[2] / relative
-        self.assertEqual((self.root / relative).read_bytes(), canonical.read_bytes())
-        self.assertIn(relative.as_posix(), (self.root / "SKILL.md").read_text())
+        self.assertEqual(
+            (self.root / "litai" / relative).read_bytes(), canonical.read_bytes()
+        )
+        self.assertIn(relative.as_posix(), (self.root / "litai/SKILL.md").read_text())
         self.assertIn(
             "use-connected-a2a-peers/SKILL.md",
-            (self.root / "skills/agent/SKILL.md").read_text(),
+            (self.root / "litai/skills/agent/SKILL.md").read_text(),
         )
         self.assertTrue(self.audit()["ready"])
 
@@ -122,7 +125,8 @@ class AgentEntrypointTests(unittest.TestCase):
 
     def test_customized_current_instructions_preserve_exact_bytes(self):
         content = (
-            b"# Custom rules\r\n\r\nKeep our workflow. Read and follow `SKILL.md`.\r\n"
+            b"# Custom rules\r\n\r\nKeep our workflow. "
+            b"Read and follow `litai/SKILL.md`.\r\n"
         )
         (self.root / "AGENTS.md").write_bytes(content)
         before = self.snapshot()
@@ -161,7 +165,8 @@ class AgentEntrypointTests(unittest.TestCase):
     def test_scalar_yaml_alias_remains_valid_without_writes(self):
         path = self.root / "agents/openai.yaml"
         path.write_text(
-            'prompt: &prompt "Use $literate-ai"\ninterface: {default_prompt: *prompt}\n'
+            'prompt: &prompt "Read litai/SKILL.md and use $literate-ai"\n'
+            "interface: {default_prompt: *prompt}\n"
         )
         before = self.snapshot()
         self.assertTrue(self.audit()["ready"])
@@ -171,7 +176,7 @@ class AgentEntrypointTests(unittest.TestCase):
         graph = "a0: &a0 {key: value}\n" + "".join(
             f"a{i}: &a{i} {{<<: [*a{i - 1}, *a{i - 1}]}}\n" for i in range(1, 13)
         )
-        for relative in ("agents/openai.yaml", "SKILL.md"):
+        for relative in ("agents/openai.yaml", "litai/SKILL.md"):
             with self.subTest(relative=relative):
                 path = self.root / relative
                 original = path.read_bytes()
@@ -251,14 +256,14 @@ class AgentEntrypointTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), raw)
 
     def test_missing_or_invalid_onboarding_skill_is_not_ready(self):
-        path = self.root / "SKILL.md"
+        path = self.root / "litai" / "SKILL.md"
         path.unlink()
         self.assertEqual(self.audit()["agent_skill"]["state"], "missing")
         path.write_text("No canonical onboarding frontmatter\n")
         self.assertEqual(self.audit()["agent_skill"]["state"], "invalid")
 
     def test_crlf_onboarding_frontmatter_remains_valid(self):
-        path = self.root / "SKILL.md"
+        path = self.root / "litai" / "SKILL.md"
         path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
         self.assertTrue(self.audit()["ready"])
 
@@ -485,6 +490,7 @@ class AgentEntrypointTests(unittest.TestCase):
             ]
         }
         legacy["schema"] = "urn:literate-ai:schema:v1:project-definition"
+        legacy["agent_skill"] = "SKILL.md"
         legacy["source_index"] = {
             "schema": "urn:literate-ai:schema:v1:project-source-index-requirement",
             "provider_id": "codegraph",

@@ -105,7 +105,7 @@ _YAML_END = "# literate-ai:project-entrypoint end"
 _FRAMEWORK_IGNORE = (
     b"# Framework-owned state below this directory only.\n"
     b"generated/*\n!generated/committed-source-cache/\n_build/\nlogs/\n"
-    b".litai-locks/\n.litai-cache-locks/\n.component*.write.lock\n"
+    b".litai-venv/\n.litai-locks/\n.litai-cache-locks/\n.component*.write.lock\n"
     b"/literate.test.json\n/literate.workers.json\n/literate.worker-observations.json\n"
     b"/codegraph.db\n/codegraph.db-wal\n/codegraph.db-shm\n/codegraph.lock\n/errors.log\n"
 )

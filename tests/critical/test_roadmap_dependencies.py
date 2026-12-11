@@ -443,7 +443,7 @@ class RoadmapDependencyTests(unittest.TestCase):
             RootParentProjectInitializationAdapter(
                 standard_binding_provider=lambda: None,
             ).initialize(root, empty=True, source_intelligence_provider="none")
-            queue = root / "docs/roadmap/active-work.md"
+            queue = root / "litai/docs/roadmap/active-work.md"
             queue.write_text(item("AAA-001", "AAA-001"), encoding="utf-8")
             before = queue.read_bytes()
             with self.assertRaises(ProjectValidationError) as caught:

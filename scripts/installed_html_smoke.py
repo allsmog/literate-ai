@@ -18,7 +18,7 @@ from dataclasses import replace
 from html.parser import HTMLParser
 from pathlib import Path
 
-UPDATE_AUTHORITY = "samples/hello-component/component.md"
+UPDATE_AUTHORITY = "litai/samples/hello-component/component.md"
 UPDATE_MARKER = b"\n<!-- Installed HTML parent-update acceptance fixture. -->\n"
 
 
@@ -426,12 +426,12 @@ def qualify_update(litai: Path, project: Path, distribution: str, parent: Path) 
     ):
         raise RuntimeError("initial HTML verification did not bind the rendered inputs")
     original_html = (project / "graph.html").read_bytes()
-    manifest = (project / "literate.project.json").read_bytes()
+    manifest = (project / "litai/literate.project.json").read_bytes()
     plan = command("update", str(project), "--follow-ref", revision)
     require_update(plan, baseline, revision, applied=False)
     if (
         authority.read_bytes() != previous
-        or (project / "literate.project.json").read_bytes() != manifest
+        or (project / "litai/literate.project.json").read_bytes() != manifest
         or graph() != before_graph
         or (project / "graph.html").read_bytes() != original_html
     ):
@@ -790,7 +790,7 @@ def qualify_lock_health(litai: Path, project: Path, distribution: str) -> dict:
             "report_identity": canonical_identity(report).uri,
         }
 
-    component = project / "samples/hello-component"
+    component = project / "litai/samples/hello-component"
     artifacts = (
         component / "component.lock.json",
         component / "component.resolution-audit.host.json",
@@ -958,7 +958,7 @@ def qualify_verification_health(litai: Path, project: Path, distribution: str) -
         if output.read_bytes() != before:
             raise RuntimeError("installed verification mutated the retained dashboard")
 
-    component = project / "samples/hello-component"
+    component = project / "litai/samples/hello-component"
     lock = component / "component.lock.json"
     paths = (lock, component / "component.resolution-audit.host.json")
     retained = {path: path.read_bytes() if path.exists() else None for path in paths}

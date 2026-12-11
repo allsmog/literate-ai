@@ -31,9 +31,9 @@ OPTIONAL_AGENT_SHIMS = (
     ".cursor/rules/literate-ai.mdc",
 )
 BAZEL_TEMPLATE_ASSETS = (
-    "flavors/build-bazel/flavor.md",
-    "flavors/build-bazel/openspec/spec.md",
-    "skills/specification-to-source/bazel-build-system/SKILL.md",
+    "litai/flavors/build-bazel/flavor.md",
+    "litai/flavors/build-bazel/openspec/spec.md",
+    "litai/skills/specification-to-source/bazel-build-system/SKILL.md",
 )
 
 
@@ -52,33 +52,43 @@ def invoke(*arguments: str) -> tuple[int, dict[str, object]]:
 
 
 def copy_generation_catalogs(target: Path) -> None:
+    root = (
+        target / "litai"
+        if (target / "litai" / "literate.project.json").is_file()
+        else target
+    )
     shutil.copytree(
         REPO_ROOT / "skills" / "specification-to-source",
-        target / "skills" / "specification-to-source",
+        root / "skills" / "specification-to-source",
         dirs_exist_ok=True,
     )
     shutil.copytree(
         REPO_ROOT / "skills" / "agent" / "swift-toolchain-prerequisite",
-        target / "skills" / "agent" / "swift-toolchain-prerequisite",
+        root / "skills" / "agent" / "swift-toolchain-prerequisite",
         dirs_exist_ok=True,
     )
     shutil.copytree(
         REPO_ROOT / "skills" / "agent" / "select-nvidia-accelerated-stack",
-        target / "skills" / "agent" / "select-nvidia-accelerated-stack",
+        root / "skills" / "agent" / "select-nvidia-accelerated-stack",
         dirs_exist_ok=True,
     )
     shutil.copy2(
         REPO_ROOT / "workflows" / "sample-host.md",
-        target / "workflows" / "sample-host.md",
+        root / "workflows" / "sample-host.md",
     )
     shutil.copy2(
         REPO_ROOT / "routing" / "sample-host.json",
-        target / "routing" / "sample-host.json",
+        root / "routing" / "sample-host.json",
     )
 
 
 def copy_hello_component(target: Path) -> Path:
-    component = target / "samples" / "hello-component"
+    root = (
+        target / "litai"
+        if (target / "litai" / "literate.project.json").is_file()
+        else target
+    )
+    component = root / "samples" / "hello-component"
     if not component.is_dir():
         shutil.copytree(REPO_ROOT / "samples" / "hello-component", component)
     for generated_lock in component.glob("component.*.json"):
@@ -103,7 +113,7 @@ class ProjectCliTests(unittest.TestCase):
                 )[0],
                 0,
             )
-            guide = target / "docs" / "user" / "getting-started.md"
+            guide = target / "litai" / "docs" / "user" / "getting-started.md"
             guide.write_text(
                 guide.read_text(encoding="utf-8") + "\nRun `litai obsolete-command`.\n",
                 encoding="utf-8",
@@ -144,7 +154,7 @@ class ProjectCliTests(unittest.TestCase):
                 )[0],
                 0,
             )
-            guide = target / "docs" / "user" / "framework-flow.md"
+            guide = target / "litai" / "docs" / "user" / "framework-flow.md"
             guide.write_text(
                 guide.read_text(encoding="utf-8") + "\nReviewed autonomous change.\n",
                 encoding="utf-8",
@@ -167,7 +177,9 @@ class ProjectCliTests(unittest.TestCase):
             self.assertEqual(envelope["result"]["state"], "current")
             self.assertIn(
                 envelope["result"]["expected_marker"],
-                (target / "docs/architecture/design-traceability.md").read_text(),
+                (
+                    target / "litai" / "docs/architecture/design-traceability.md"
+                ).read_text(),
             )
             self.assertEqual(invoke("project", "validate", str(target))[0], 0)
             self.assertEqual(
@@ -237,10 +249,15 @@ class ProjectCliTests(unittest.TestCase):
             result = envelope["result"]
             assert isinstance(result, dict)
             self.assertEqual(result["project_id"], "demo-app")
-            self.assertFalse((target / "components" / "source").exists())
-            manifest = json.loads((target / "literate.project.json").read_text())
-            self.assertEqual(manifest["agent_skill"], "SKILL.md")
-            self.assertEqual(manifest["test_receipt"], "verification/current.json")
+            self.assertFalse((target / "litai" / "components" / "source").exists())
+            manifest = json.loads(
+                (target / "litai" / "literate.project.json").read_text()
+            )
+            self.assertEqual(manifest["framework_directory"], "litai")
+            self.assertEqual(manifest["agent_skill"], "litai/SKILL.md")
+            self.assertEqual(
+                manifest["test_receipt"], "litai/verification/current.json"
+            )
             self.assertNotIn("test_receipt_policy", manifest)
             self.assertEqual(
                 manifest["default_flavor_selectors"],
@@ -252,9 +269,13 @@ class ProjectCliTests(unittest.TestCase):
                 ],
             )
             self.assertTrue(
-                (target / "samples" / "hello-component" / "component.md").is_file()
+                (
+                    target / "litai" / "samples" / "hello-component" / "component.md"
+                ).is_file()
             )
-            project_ignore = (target / ".gitignore").read_text(encoding="utf-8")
+            project_ignore = (target / "litai" / ".gitignore").read_text(
+                encoding="utf-8"
+            )
             ignore_lines = project_ignore.splitlines()
             # Derivation caches stay ignored, but the project-relative source-cache
             # target is deliberately committable.
@@ -266,22 +287,26 @@ class ProjectCliTests(unittest.TestCase):
             self.assertIn(
                 "/literate.worker-observations.json", project_ignore.splitlines()
             )
-            self.assertTrue((target / "literate.workers.example.json").is_file())
-            self.assertIn(".gitignore", result["created"])
+            self.assertTrue(
+                (target / "litai" / "literate.workers.example.json").is_file()
+            )
+            self.assertIn("litai/.gitignore", result["created"])
             test_matrix = result["test_matrix"]
             self.assertEqual(test_matrix["state"], "optional-user-configured")
             self.assertEqual(Path(test_matrix["configuration"]).name, "test.json")
             self.assertEqual(
                 Path(test_matrix["worker_configuration"]).name, "workers.json"
             )
-            self.assertEqual(test_matrix["example"], "literate.test.example.json")
+            self.assertEqual(test_matrix["example"], "litai/literate.test.example.json")
             self.assertEqual(
-                test_matrix["worker_example"], "literate.workers.example.json"
+                test_matrix["worker_example"], "litai/literate.workers.example.json"
             )
-            self.assertEqual(test_matrix["documentation"], "docs/user/test-matrix.md")
+            self.assertEqual(
+                test_matrix["documentation"], "litai/docs/user/test-matrix.md"
+            )
             self.assertEqual(test_matrix["version_control"], "outside-project")
-            self.assertTrue((target / "docs/user/test-matrix.md").is_file())
-            self.assertTrue((target / "docs/roadmap/active-work.md").is_file())
+            self.assertTrue((target / "litai/docs/user/test-matrix.md").is_file())
+            self.assertTrue((target / "litai/docs/roadmap/active-work.md").is_file())
             self.assertEqual(
                 manifest["source_intelligence"],
                 {
@@ -314,7 +339,7 @@ class ProjectCliTests(unittest.TestCase):
             )
             self.assertTrue(set(BAZEL_TEMPLATE_ASSETS) <= set(result["created"]))
             specification_guide = (
-                target / "docs" / "user" / "specifications.md"
+                target / "litai" / "docs" / "user" / "specifications.md"
             ).read_text(encoding="utf-8")
             self.assertIn("Start every normal Component", specification_guide)
             self.assertIn("one `component.md`", specification_guide)
@@ -324,7 +349,9 @@ class ProjectCliTests(unittest.TestCase):
                 "first declared artifact must be the root `spec.md`",
                 specification_guide,
             )
-            status, envelope = invoke("project", "validate", str(target / "components"))
+            status, envelope = invoke(
+                "project", "validate", str(target / "litai" / "components")
+            )
             self.assertEqual(status, 0)
             validation = envelope["result"]
             assert isinstance(validation, dict)
@@ -364,10 +391,10 @@ class ProjectCliTests(unittest.TestCase):
             status, lock_envelope = invoke("lock", str(target), "--check")
             self.assertEqual(status, 0, lock_envelope)
             self.assertTrue(lock_envelope["result"]["current"])
-            starter_guide = (target / "docs" / "user" / "getting-started.md").read_text(
-                encoding="utf-8"
-            )
-            self.assertIn("litai rebuild samples/hello-component", starter_guide)
+            starter_guide = (
+                target / "litai" / "docs" / "user" / "getting-started.md"
+            ).read_text(encoding="utf-8")
+            self.assertIn("litai rebuild litai/samples/hello-component", starter_guide)
             self.assertIn("DOC-IDENTITY", starter_guide)
             self.assertIn("What is this project?", starter_guide)
             self.assertIn("Installation", starter_guide)
@@ -383,8 +410,8 @@ class ProjectCliTests(unittest.TestCase):
                 for a in advisories
                 if a["code"] == "project.doc_identity_placeholder"
             ]
-            self.assertIn("docs/user/getting-started.md", placeholder_paths)
-            self.assertIn("docs/README.md", placeholder_paths)
+            self.assertIn("litai/docs/user/getting-started.md", placeholder_paths)
+            self.assertIn("litai/docs/README.md", placeholder_paths)
 
     def test_init_refuses_to_merge_into_a_nonempty_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -432,7 +459,8 @@ class ProjectCliTests(unittest.TestCase):
             self.assertTrue(envelope["ok"])
             self.assertEqual((target / "README.md").read_bytes(), readme)
             self.assertTrue((target / ".git").is_dir())
-            self.assertTrue((target / "literate.project.json").is_file())
+            self.assertTrue((target / "litai" / "literate.project.json").is_file())
+            self.assertFalse((target / "literate.project.json").exists())
 
     def test_skill_catalog_subroot_cannot_be_a_symlink_outside_project(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -451,7 +479,7 @@ class ProjectCliTests(unittest.TestCase):
             self.assertEqual(status, 0)
             external = root / "external-skills" / "specification-to-source"
             shutil.copytree(REPO_ROOT / "skills" / "specification-to-source", external)
-            subroot = target / "skills" / "specification-to-source"
+            subroot = target / "litai" / "skills" / "specification-to-source"
             if subroot.exists():
                 shutil.rmtree(subroot)
             skip_unless_symlinks_followable(self, root)
@@ -486,7 +514,9 @@ class ProjectCliTests(unittest.TestCase):
             )
             copy_generation_catalogs(target)
             shutil.copytree(
-                REPO_ROOT / "flavors", target / "flavors", dirs_exist_ok=True
+                REPO_ROOT / "flavors",
+                target / "litai" / "flavors",
+                dirs_exist_ok=True,
             )
             component = copy_hello_component(target)
             self.assertEqual(
