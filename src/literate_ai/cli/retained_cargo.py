@@ -6,6 +6,18 @@ import re
 from contextlib import nullcontext
 from pathlib import Path
 
+from literate_ai.adapters.authored_retained_cargo import (
+    AuthoredRetainedCargoCurrentInputs,
+    admit_authored_retained_cargo_consumer,
+    authored_retained_cargo_wrapper_context,
+    materialize_authored_retained_cargo_archive,
+    read_authored_retained_cargo_execution_inputs,
+    read_authored_retained_cargo_files,
+    read_authored_retained_cargo_retirement_authority,
+    read_authored_retained_cargo_review,
+    reserve_authored_retained_cargo_scratch,
+    verify_authored_retained_cargo_archive,
+)
 from literate_ai.adapters.builders.cargo import discover_cargo_toolchain
 from literate_ai.adapters.builders.make import discover_make_toolchain
 from literate_ai.adapters.builders.rust import discover_rust_toolchain
@@ -68,7 +80,7 @@ from literate_ai.application.generation_preparation import GenerationPreparation
 from literate_ai.contracts.blobs import BlobRef
 from literate_ai.contracts.identity import ContentIdentity
 from literate_ai.contracts.paths import canonical_relative_posix_path
-from literate_ai.projects import PinnedInputClosure
+from literate_ai.projects import PinnedInputClosure, discover_project
 from literate_ai.security.evidence.storage import EvidenceReadLimits
 
 from .errors import CliFailure
@@ -78,6 +90,7 @@ _ARCHIVE_LIMIT = 64 * 1024 * 1024
 _RECORD_LIMIT = 10000
 _V1_BINDING_SCHEMA = "literate-ai/retained-library-binding@1"
 _V2_BINDING_SCHEMA = "literate-ai/retained-cargo-binding@2"
+_AUTHORED_BINDING_SCHEMA = "literate-ai/authored-retained-cargo-binding@1"
 _V2_EXCLUSION_AUTHORITY_SCHEMA = "literate-ai/retained-cargo-exclusion-authority@2"
 
 
@@ -107,7 +120,11 @@ def _binding_schema(root: Path, binding_path: str, reference: BlobRef) -> str:
         raise ValueError("retained.cargo.binding-size-mismatch")
     document = json.loads(content, object_pairs_hook=_unique_object)
     schema = document.get("schema") if isinstance(document, dict) else None
-    if schema not in {_V1_BINDING_SCHEMA, _V2_BINDING_SCHEMA}:
+    if schema not in {
+        _V1_BINDING_SCHEMA,
+        _V2_BINDING_SCHEMA,
+        _AUTHORED_BINDING_SCHEMA,
+    }:
         raise ValueError("retained.cargo.binding-schema-unsupported")
     return schema
 
@@ -277,6 +294,18 @@ def _run(args):
         max_package_bytes=_ARCHIVE_LIMIT,
     )
     schema = _binding_schema(root, args.binding, binding_reference)
+    if schema == _AUTHORED_BINDING_SCHEMA:
+        return _run_authored(
+            args,
+            root=root,
+            provider_root=provider_root,
+            archive_path=archive_path,
+            archive_inputs=archive_inputs,
+            transport=transport,
+            binding_reference=binding_reference,
+            gate_reference=gate_reference,
+            limits=limits,
+        )
     if schema == _V2_BINDING_SCHEMA:
         return _run_v2(
             args,
@@ -336,6 +365,8 @@ def _run_v1(
     gate_reference,
     limits,
 ):
+    if getattr(args, "provider_flavor", ()):
+        raise ValueError("retained.cargo.v1-unexpected-provider-flavor")
     if args.retained_cargo_command != "admit" and any(
         getattr(args, name, None) is not None
         for name in ("tests", "reviewed_tests", "tests_size")
@@ -524,6 +555,8 @@ def _run_v2(
     gate_reference,
     limits,
 ):
+    if getattr(args, "provider_flavor", ()):
+        raise ValueError("retained.cargo.v2-unexpected-provider-flavor")
     tests_path = getattr(args, "tests", None)
     if not isinstance(tests_path, str) or not tests_path:
         raise ValueError("retained.cargo.v2-tests-required")
@@ -719,6 +752,246 @@ def _run_v2(
                     environment=environment,
                 )
                 receipt = admit_retained_cargo_consumer_v2(
+                    materialized,
+                    retirement_authority=retirement_authority,
+                    acknowledge_source_retirement=args.acknowledge_source_retirement,
+                    consumer_inputs=consumer_inputs,
+                    cargo=cargo,
+                    rustc=rustc,
+                    gate_tools=gate_tools,
+                    environment=environment,
+                    allow_host_execution=args.allow_host_execution,
+                    read_exclusion_permission=read_exclusion_permission,
+                    registry_sources=registry_sources or None,
+                    offline=args.offline,
+                    timeout_seconds=args.timeout_seconds,
+                )
+                result.update(
+                    consumer_gates_executed=True,
+                    importer_admission=True,
+                    source_retirement=True,
+                    admission_receipt=receipt.to_dict(),
+                    admission_identity=receipt.identity.uri,
+                )
+            return result
+
+
+def _run_authored(
+    args,
+    *,
+    root,
+    provider_root,
+    archive_path,
+    archive_inputs,
+    transport,
+    binding_reference,
+    gate_reference,
+    limits,
+):
+    tests_path = getattr(args, "tests", None)
+    if not isinstance(tests_path, str) or not tests_path:
+        raise ValueError("retained.cargo.authored-tests-required")
+    reviewed_tests = getattr(args, "reviewed_tests", None)
+    tests_size = getattr(args, "tests_size", None)
+    if (reviewed_tests is None) != (tests_size is None):
+        raise ValueError("retained.cargo.authored-tests-review-incomplete")
+    test_reference = (
+        _reviewed_json(reviewed_tests, tests_size)
+        if reviewed_tests is not None
+        else None
+    )
+    registry_sources = _parse_registry_sources(getattr(args, "registry_source", ()))
+    exclusion_fields = (
+        getattr(args, "exclusion_permissions", None),
+        getattr(args, "reviewed_exclusion_permissions", None),
+        getattr(args, "exclusion_permissions_size", None),
+    )
+    if any(value is not None for value in exclusion_fields) and not all(
+        value is not None for value in exclusion_fields
+    ):
+        raise ValueError("retained.cargo.authored-exclusion-authority-incomplete")
+    exclusion_reference = (
+        _reviewed_json(exclusion_fields[1], exclusion_fields[2])
+        if exclusion_fields[0] is not None
+        else None
+    )
+
+    reviewed = read_authored_retained_cargo_review(
+        root,
+        binding_path=args.binding,
+        reviewed_binding=binding_reference,
+        plan_path=args.plan,
+        gate_policy_path=args.gates,
+        test_inventory_path=tests_path,
+        maximum_file_bytes=_FILE_LIMIT,
+        maximum_total_bytes=_ARCHIVE_LIMIT,
+    )
+    reviewed_identity = ContentIdentity.parse_uri(args.reviewed_binding)
+    if reviewed.binding.identity != reviewed_identity:
+        raise ValueError("retained.cargo.authored-canonical-binding-required")
+    if (
+        reviewed.binding.gate_policy != gate_reference
+        or reviewed.policy.identity.uri != gate_reference.identity
+    ):
+        raise ValueError("retained.cargo.authored-gate-review-mismatch")
+    if test_reference is not None and (
+        reviewed.binding.test_inventory != test_reference
+        or reviewed.inventory.identity.uri != test_reference.identity
+    ):
+        raise ValueError("retained.cargo.authored-tests-review-mismatch")
+
+    provider_project = discover_project(provider_root)
+    if provider_project is None or provider_project.root != provider_root.resolve():
+        raise ValueError("retained.cargo.authored-provider-project-required")
+    provider_selection = GenerationPreparationRequest(
+        component_root=provider_root / args.provider_component,
+        target_name=args.target,
+        flavor_selectors=tuple(getattr(args, "provider_flavor", ())),
+        flavor_roots=provider_project.roots("flavor"),
+    )
+
+    def current():
+        archive_inputs.require_unchanged()
+        return AuthoredRetainedCargoCurrentInputs(
+            reviewed=reviewed,
+            reviewed_binding_identity=reviewed_identity,
+            configured_store_id=args.store_id,
+            provider_root=provider_root,
+            provider_selection=provider_selection,
+            provider_id=args.provider_id,
+            provider_profile=args.provider_profile,
+            pipeline_model=args.model,
+        )
+
+    archive = _archive_reader(
+        args,
+        archive_path=archive_path,
+        archive_inputs=archive_inputs,
+        transport=transport,
+    )
+    reference = reviewed.binding.provider_reference
+
+    if args.retained_cargo_command == "check":
+        files = read_authored_retained_cargo_files(
+            reviewed,
+            manifest_state="after",
+            package_state="provision",
+        )
+        plan, capture = verify_authored_retained_cargo_archive(
+            read_current=current,
+            read_archive=archive,
+            **limits,
+        )
+        if plan != reviewed.plan:
+            raise ValueError("retained.cargo.authored-plan-changed")
+        destinations = dict(reviewed.binding.destinations)
+        blobs = dict(capture.blobs)
+        trees = []
+        missing = 0
+        remaining_bytes, remaining_entries = _ARCHIVE_LIMIT, _RECORD_LIMIT
+        for manifest in capture.exports.graph.manifests:
+            for export in manifest.exports:
+                destination = root / destinations[export.identity]
+                if destinations[export.identity] in files.absent_paths:
+                    missing += 1
+                    continue
+                content = read_directory_export(
+                    blobs[export.blob],
+                    export.blob,
+                    max_bytes=remaining_bytes,
+                    max_entries=remaining_entries,
+                )
+                remaining_bytes -= export.blob.size
+                remaining_entries -= len(content)
+                trees.append(RetainedPackageTree.capture(destination, content))
+        files.require_unchanged()
+        for tree in trees:
+            tree.require_unchanged()
+        capture.receiving.require_unchanged()
+        archive_inputs.require_unchanged()
+        return {
+            "schema": "literate-ai/authored-retained-cargo-provisioning@1",
+            "origin": "authored",
+            "operation": "check",
+            "binding_identity": reviewed.binding.identity.uri,
+            "provider_reference_identity": reference.identity.uri,
+            "plan_identity": reviewed.plan.identity.uri,
+            "gate_policy_identity": reviewed.policy.identity.uri,
+            "test_inventory_identity": reviewed.inventory.identity.uri,
+            "qualification_identity": reference.qualification_identity.uri,
+            "products_identity": reference.products_identity.uri,
+            "selected_run_identity": reviewed.binding.selected_run_identity.uri,
+            "verified_present_packages": len(trees),
+            "missing_packages": missing,
+            "consumer_gates_executed": False,
+            "importer_admission": False,
+            "source_retirement": False,
+        }
+
+    with authored_retained_cargo_wrapper_context(reviewed) as wrapper:
+        with reserve_authored_retained_cargo_scratch(wrapper) as scratch:
+            files = read_authored_retained_cargo_files(
+                reviewed,
+                manifest_state="after",
+                package_state="absent",
+            )
+            materialized = materialize_authored_retained_cargo_archive(
+                files,
+                scratch=scratch,
+                read_current=current,
+                read_archive=archive,
+                **limits,
+            )
+            materialized.require_unchanged()
+            archive_inputs.require_unchanged()
+            result = {
+                "schema": "literate-ai/authored-retained-cargo-provisioning@1",
+                "origin": "authored",
+                "operation": args.retained_cargo_command,
+                "binding_identity": reviewed.binding.identity.uri,
+                "provider_reference_identity": reference.identity.uri,
+                "plan_identity": reviewed.plan.identity.uri,
+                "gate_policy_identity": reviewed.policy.identity.uri,
+                "test_inventory_identity": reviewed.inventory.identity.uri,
+                "qualification_identity": reference.qualification_identity.uri,
+                "products_identity": reference.products_identity.uri,
+                "selected_run_identity": reviewed.binding.selected_run_identity.uri,
+                "verified_present_packages": len(materialized.packages),
+                "missing_packages": 0,
+                "consumer_gates_executed": False,
+                "importer_admission": False,
+                "source_retirement": False,
+            }
+            if args.retained_cargo_command == "admit":
+                retirement_reference = _reviewed_json(
+                    args.reviewed_retirement, args.retirement_size
+                )
+                retirement_authority = (
+                    read_authored_retained_cargo_retirement_authority(
+                        materialized,
+                        retirement_path=args.retirement,
+                        reviewed_retirement=retirement_reference,
+                    )
+                )
+                read_exclusion_permission = (
+                    _read_exclusion_permission_reader(
+                        root,
+                        reviewed=reviewed,
+                        path=exclusion_fields[0],
+                        reference=exclusion_reference,
+                    )
+                    if exclusion_fields[0] is not None
+                    else None
+                )
+                environment = dict(os.environ)
+                cargo, rustc, gate_tools = _discover_gate_tools(
+                    reviewed.policy.commands, environment
+                )
+                consumer_inputs = read_authored_retained_cargo_execution_inputs(
+                    materialized,
+                    environment=environment,
+                )
+                receipt = admit_authored_retained_cargo_consumer(
                     materialized,
                     retirement_authority=retirement_authority,
                     acknowledge_source_retirement=args.acknowledge_source_retirement,

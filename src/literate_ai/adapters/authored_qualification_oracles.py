@@ -92,17 +92,34 @@ class CurrentAuthoredQualificationOracles:
                         "a verifier-owned oracle changed during qualification",
                     )
 
-    def require_unchanged(self) -> None:
-        with self.capture_current():
-            pass
+    def _verify_once(self) -> None:
+        self.authority.require_unchanged()
+        self._inputs.require_unchanged()
+        with ExitStack() as stack:
+            for binding in self.bindings:
+                if binding.oracle.identity != binding.oracle_identity:
+                    raise AuthoredQualificationOracleError(
+                        "qualification.authored.oracle_changed",
+                        "a verifier-owned oracle changed after selection",
+                    )
+                if type(binding.oracle) is RustLibraryAcceptance:
+                    scope = stack.enter_context(
+                        capture_loaded_rust_library_verifier_inputs(binding.oracle)
+                    )
+                    if scope.identity != binding.rust_verifier_inputs_identity:
+                        raise AuthoredQualificationOracleError(
+                            "qualification.authored.verifier_inputs_changed",
+                            "original Rust verifier input custody changed",
+                        )
 
-    @property
-    def identity(self) -> ContentIdentity:
-        self.require_unchanged()
+    def require_unchanged(self) -> None:
+        self._verify_once()
+
+    def _canonical_identity(self) -> ContentIdentity:
         return canonical_identity(
             {
                 "schema": "literate-ai/current-authored-qualification-oracles@1",
-                "origin_identity": self.authority.origin.identity.uri,
+                "origin_identity": self.authority._origin.identity.uri,
                 "profile_identity": self.profile.identity.uri,
                 "input_closure_identity": self._inputs.identity,
                 "bindings": [
@@ -122,6 +139,11 @@ class CurrentAuthoredQualificationOracles:
                 ],
             }
         )
+
+    @property
+    def identity(self) -> ContentIdentity:
+        self.require_unchanged()
+        return self._canonical_identity()
 
 
 def _unique_object(rows):

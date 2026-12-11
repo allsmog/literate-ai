@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:literate-ai:schema:v2:authored-retained-cargo-binding",
+  "title": "Reviewed authored retained-Cargo binding; never live authority",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "importer_project_id",
+    "source_store_id",
+    "provider_reference",
+    "selected_run_identity",
+    "exports",
+    "workspace_plan",
+    "gate_policy",
+    "test_inventory",
+    "destinations"
+  ],
+  "properties": {
+    "schema": {
+      "const": "literate-ai/authored-retained-cargo-binding@1"
+    },
+    "importer_project_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "source_store_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    },
+    "provider_reference": {
+      "$ref": "urn:literate-ai:schema:v2:authored-qualification-reference"
+    },
+    "selected_run_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "exports": {
+      "type": "object"
+    },
+    "workspace_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "digest", "size", "media_type"],
+      "properties": {
+        "algorithm": { "const": "sha256" },
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 1 },
+        "media_type": { "const": "application/json" }
+      }
+    },
+    "gate_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "digest", "size", "media_type"],
+      "properties": {
+        "algorithm": { "const": "sha256" },
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 1 },
+        "media_type": { "const": "application/json" }
+      }
+    },
+    "test_inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "digest", "size", "media_type"],
+      "properties": {
+        "algorithm": { "const": "sha256" },
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size": { "type": "integer", "minimum": 1 },
+        "media_type": { "const": "application/json" }
+      }
+    },
+    "destinations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["export_identity", "path"],
+        "properties": {
+          "export_identity": {
+            "$ref": "urn:literate-ai:schema:v1:content-identity"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      }
+    }
+  }
+}

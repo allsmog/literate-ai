@@ -16,6 +16,9 @@ from literate_ai.adapters.authored_qualification_execution import (
 from literate_ai.adapters.authored_qualification_planning import (
     CurrentAuthoredQualificationPlan,
 )
+from literate_ai.adapters.authored_qualification_receiving import (
+    CurrentAuthoredQualificationReceivingPlan,
+)
 from literate_ai.adapters.authored_qualification_reopening import (
     reopen_authored_qualification,
 )
@@ -40,10 +43,13 @@ from literate_ai.contracts.identity import ContentIdentity
 class CurrentAuthoredQualificationProjection:
     """Original bounded input owner; no decoder and no publication grant."""
 
-    current: CurrentAuthoredQualificationPlan
+    current: (
+        CurrentAuthoredQualificationPlan | CurrentAuthoredQualificationReceivingPlan
+    )
     _recipes: Mapping[ContentIdentity, GenerationRecipe] = field(repr=False)
     _commands: Mapping[ContentIdentity, ComponentCommandContract] = field(repr=False)
     _check: Callable[[object], None] = field(repr=False)
+    _toolchain: ProjectedStandardToolchainClosure = field(repr=False)
 
     def require_unchanged(self):
         self._check(self)
@@ -58,13 +64,25 @@ class CurrentAuthoredQualificationProjection:
         self.require_unchanged()
         return self._commands
 
+    @property
+    def toolchain(self) -> ProjectedStandardToolchainClosure:
+        self.require_unchanged()
+        return self._toolchain
+
 
 @contextmanager
 def _open_projection(current, *, native_sdk_inputs, execution):
-    if not isinstance(current, CurrentAuthoredQualificationPlan):
+    if not isinstance(
+        current,
+        (
+            CurrentAuthoredQualificationPlan,
+            CurrentAuthoredQualificationReceivingPlan,
+        ),
+    ):
         raise TypeError("original current authored plan required")
     if execution is not None and (
-        not isinstance(execution, CurrentAuthoredQualificationExecution)
+        not isinstance(current, CurrentAuthoredQualificationPlan)
+        or not isinstance(execution, CurrentAuthoredQualificationExecution)
         or not isinstance(execution.result, AuthoredQualificationResult)
         or execution._lifecycle.authored_plan is not current
         or execution.result.plan != current.plan
@@ -75,19 +93,25 @@ def _open_projection(current, *, native_sdk_inputs, execution):
     def authority():
         if not active:
             raise ValueError("qualification.authored.projection_owner_expired")
-        current.require_unchanged()
         if execution is not None:
             execution.require_unchanged()
+        else:
+            current.require_unchanged()
 
     authority()
     with current.oracles.capture_current():
         snapshot = current.oracles.authority.locked
         plan = current.plan.execution_plan
+        coding_cli_name = (
+            current.provider_id
+            if isinstance(current, CurrentAuthoredQualificationReceivingPlan)
+            else current.standard.coding_cli.name
+        )
         projector = LockedComponentNodePreparationAdapter(
             model_selector=LockedComponentModelSelectionAdapter(
                 pipeline_model=current._pipeline_model
             ),
-            coding_cli=current.standard.coding_cli.name,
+            coding_cli=coding_cli_name,
             native_sdk_inputs=native_sdk_inputs,
         )
         projector.guard(snapshot)
@@ -103,6 +127,14 @@ def _open_projection(current, *, native_sdk_inputs, execution):
         commands = {c.component_revision: c for c in closure.contracts}
         revisions = {p.component_revision for p in plan.generation_plans}
         if (
+            snapshot.authority.lock.identity
+            != current.plan.origin.component_lock_identity
+            or closure.record.component_lock_identity
+            != snapshot.authority.lock.identity
+            or closure.record.execution_plan_identity != plan.identity
+        ):
+            raise ValueError("qualification.authored.projection_changed")
+        if (
             len(commands) != len(closure.contracts)
             or set(commands) != revisions
             or set(recipes) != revisions
@@ -112,6 +144,7 @@ def _open_projection(current, *, native_sdk_inputs, execution):
             )
         ):
             raise ValueError("qualification.authored.projection_membership_mismatch")
+        closure.require_unchanged()
 
         recipe_views, command_views = (
             MappingProxyType(recipes),
@@ -146,13 +179,11 @@ def _open_projection(current, *, native_sdk_inputs, execution):
             ):
                 raise ValueError("qualification.authored.projection_changed")
             closure.require_unchanged()
-            authority()
 
         owner = CurrentAuthoredQualificationProjection(
-            current, recipe_views, command_views, check
+            current, recipe_views, command_views, check, closure
         )
         try:
-            owner.require_unchanged()
             yield owner
             owner.require_unchanged()
         finally:
@@ -203,9 +234,10 @@ def reopen_projected_authored_qualification(
         projection.current,
         reader,
         products_identity,
-        current_recipes=projection.recipes,
-        current_commands=projection.commands,
+        current_recipes=projection._recipes,
+        current_commands=projection._commands,
         max_package_bytes=max_package_bytes,
+        _verify_current=False,
     )
     projection.require_unchanged()
     return result

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:literate-ai:schema:v2:authored-retained-cargo-admission-receipt",
+  "title": "Authored retained-Cargo admission receipt; never a capability",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "binding_identity",
+    "provider_reference_identity",
+    "provider_origin_identity",
+    "qualification_identity",
+    "products_identity",
+    "selected_run_identity",
+    "workspace_plan_identity",
+    "gate_policy_identity",
+    "test_inventory_identity",
+    "source_retirement_identity",
+    "consumer_inputs_identity",
+    "input_custody_policy_identity",
+    "command_observation_identities",
+    "target_outcomes",
+    "coverage_counts"
+  ],
+  "properties": {
+    "schema": {
+      "const": "literate-ai/authored-retained-cargo-admission-receipt@1"
+    },
+    "binding_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "provider_reference_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "provider_origin_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "qualification_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "products_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "selected_run_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "workspace_plan_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "gate_policy_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "test_inventory_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "source_retirement_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "consumer_inputs_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "input_custody_policy_identity": {
+      "$ref": "urn:literate-ai:schema:v1:content-identity"
+    },
+    "command_observation_identities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "urn:literate-ai:schema:v1:content-identity"
+      }
+    },
+    "target_outcomes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4096,
+      "items": {
+        "type": "object"
+      }
+    },
+    "coverage_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "passed_cases",
+        "reviewed_ignored_cases",
+        "custom_commands",
+        "excluded_targets"
+      ],
+      "properties": {
+        "passed_cases": { "type": "integer", "minimum": 0 },
+        "reviewed_ignored_cases": { "type": "integer", "minimum": 0 },
+        "custom_commands": { "type": "integer", "minimum": 0 },
+        "excluded_targets": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

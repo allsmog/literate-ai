@@ -16,6 +16,12 @@ from literate_ai.adapters.authored_qualification_oracles import (
 from literate_ai.adapters.generation_preparation import (
     LockedComponentModelSelectionAdapter,
 )
+from literate_ai.adapters.legacy_generation_catalog import (
+    read_only_flavor_graph_observations,
+)
+from literate_ai.adapters.locked_generation_authority import (
+    read_only_component_catalog_observations,
+)
 from literate_ai.adapters.models import (
     InheritedSessionProviderConfig,
     InheritedSessionSelection,
@@ -37,7 +43,11 @@ from literate_ai.contracts.authored_qualification_plans import (
     AuthoredQualificationPlan,
     AuthoredQualificationProjectReview,
 )
-from literate_ai.projects import ProjectConfigurationStore, discover_project
+from literate_ai.projects import (
+    ProjectConfigurationStore,
+    discover_project,
+    read_only_project_configuration_parses,
+)
 
 
 def _coding_selection():
@@ -60,8 +70,9 @@ def _project_roots(oracles):
     return tuple(sorted(roots))
 
 
-def _reviews(oracles, reviewer):
-    oracles.require_unchanged()
+def _reviews(oracles, reviewer, *, bracket: bool = True):
+    if bracket:
+        oracles.require_unchanged()
     rows = set()
     for root in _project_roots(oracles):
         configuration = ProjectConfigurationStore(root).read()
@@ -71,7 +82,8 @@ def _reviews(oracles, reviewer):
         rows.add(
             AuthoredQualificationProjectReview(configuration.content_identity, review)
         )
-    oracles.require_unchanged()
+    if bracket:
+        oracles.require_unchanged()
     return tuple(
         sorted(
             rows,
@@ -107,40 +119,51 @@ class CurrentAuthoredQualificationPlan:
     _pipeline_model: str | None = field(default=None, repr=False, compare=False)
 
     def require_unchanged(self):
-        self.oracles.require_unchanged()
-        self.binding.require_unchanged()
-        self.standard.coding_cli.require_unchanged()
-        current_selection = self._coding_selector()
-        current_selection.require_unchanged()
-        current_standard = FilesystemStandardProjectPlanningAdapter(
-            coding_cli_selector=lambda: current_selection,
-            model_selector=LockedComponentModelSelectionAdapter(
-                pipeline_model=self._pipeline_model
-            ),
-        ).plan(self.oracles.authority.locked)
-        if (
-            self.oracles.authority.origin != self.plan.origin
-            or self.oracles.identity != self.plan.oracle_set_identity
-            or self.oracles.profile.identity != self.plan.profile_identity
-            or self.oracles.profile.minimum_clean_runs != self.plan.minimum_clean_runs
-            or self.standard.execution_plan != self.plan.execution_plan
-            or current_standard.execution_plan != self.plan.execution_plan
-            or ContentIdentity.parse_uri(self.standard.coding_cli.tool_binding_identity)
-            != self.plan.coding_provider_binding_identity
-            or current_selection.name != self.standard.coding_cli.name
-            or ContentIdentity.parse_uri(current_selection.tool_binding_identity)
-            != self.plan.coding_provider_binding_identity
-            or self.binding.driver.identity != self.plan.driver_identity
-            or self.binding.policy.identity != self.plan.lifecycle_policy_identity
-            or self.binding.distribution.identity
-            != self.plan.framework_distribution_identity
-            or _reviews(self.oracles, self._reviewer) != self.plan.project_reviews
+        with (
+            read_only_project_configuration_parses(isolated=True),
+            read_only_component_catalog_observations(isolated=True),
+            read_only_flavor_graph_observations(),
         ):
-            raise ValueError("qualification.authored.plan_changed")
-        _require_output_directory(
-            self.oracles.authority.project.root, self.plan.output_root
-        )
-        self.oracles.require_unchanged()
+            self._require_unchanged()
+
+    def _require_unchanged(self):
+        with self.oracles.capture_current():
+            self.binding.require_unchanged()
+            self.standard.coding_cli.require_unchanged()
+            current_selection = self._coding_selector()
+            current_selection.require_unchanged()
+            current_standard = FilesystemStandardProjectPlanningAdapter(
+                coding_cli_selector=lambda: current_selection,
+                model_selector=LockedComponentModelSelectionAdapter(
+                    pipeline_model=self._pipeline_model
+                ),
+            ).plan(self.oracles.authority.locked)
+            if (
+                self.oracles.authority._origin != self.plan.origin
+                or self.oracles._canonical_identity() != self.plan.oracle_set_identity
+                or self.oracles.profile.identity != self.plan.profile_identity
+                or self.oracles.profile.minimum_clean_runs
+                != self.plan.minimum_clean_runs
+                or self.standard.execution_plan != self.plan.execution_plan
+                or current_standard.execution_plan != self.plan.execution_plan
+                or ContentIdentity.parse_uri(
+                    self.standard.coding_cli.tool_binding_identity
+                )
+                != self.plan.coding_provider_binding_identity
+                or current_selection.name != self.standard.coding_cli.name
+                or ContentIdentity.parse_uri(current_selection.tool_binding_identity)
+                != self.plan.coding_provider_binding_identity
+                or self.binding.driver.identity != self.plan.driver_identity
+                or self.binding.policy.identity != self.plan.lifecycle_policy_identity
+                or self.binding.distribution.identity
+                != self.plan.framework_distribution_identity
+                or _reviews(self.oracles, self._reviewer, bracket=False)
+                != self.plan.project_reviews
+            ):
+                raise ValueError("qualification.authored.plan_changed")
+            _require_output_directory(
+                self.oracles.authority.project.root, self.plan.output_root
+            )
 
 
 class FilesystemAuthoredQualificationPlanner:
@@ -148,11 +171,15 @@ class FilesystemAuthoredQualificationPlanner:
         self,
         *,
         reviewer=validated_project_authority_identity,
-        binding_resolver=resolve_standard_project_lifecycle_driver,
+        binding_resolver=None,
         coding_selector=_coding_selection,
     ):
         self.reviewer = reviewer
-        self.binding_resolver = binding_resolver
+        self.binding_resolver = (
+            resolve_standard_project_lifecycle_driver
+            if binding_resolver is None
+            else binding_resolver
+        )
         self.coding_selector = coding_selector
 
     def plan(
