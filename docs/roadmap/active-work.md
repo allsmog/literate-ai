@@ -22258,7 +22258,7 @@ PR #228 conflict-resolution evidence: merged main `9550a17743cf983a790dd22de471f
   - [x] Define strict integer limits and finite hard caps, preserve absent-policy serialization, and document the policy and compatibility trade-off.
   - [x] Propagate project limits through catalog traversal, revalidation, lock-input capture and project validation with observed/allowed diagnostics.
 - **Evidence:**
-  - [ ] Prove unchanged default refusals, opt-in loading beyond legacy ceilings, exact-bound refusal and policy drift; run affected schema/lock/validation regressions.
+  - [x] Prove unchanged default refusals, opt-in loading beyond legacy ceilings, exact-bound refusal and policy drift; run affected schema/lock/validation regressions. Verified live on Linux (`src/` and noneditable wheel `literate_ai-1.4.0-py3-none-any.whl` built at `7f4af4763`): `tests/critical/test_project_scale_limits.py` (6 passed, 7 subtests) plus `test_current_component_locks.py`, `test_component_lock_store.py`, `test_published_schema_immutability.py`, and `test_schema_catalog_check_scope.py` (26 passed, 26 subtests, 0 failures, 0 skips).
   - [ ] Measure real retained FreeBSD catalogs: load time, memory, lock resolution, litai verify and project validation before declaring issue 234 complete.
 
 - **Development evidence:** The repaired 32-case lock/project/schema regression
@@ -22579,11 +22579,11 @@ PR #228 conflict-resolution evidence: merged main `9550a17743cf983a790dd22de471f
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Resolve all declared readable targets consistently for provider discovery, retained-review recovery, Standard composition and remote materialization; forbid unbound or raw directory fallback.
-  - [ ] Determine exact requested Component/target applicability before provider ambiguity, using existing authenticated current authority or a separately reviewed selector; retain refusal for genuinely ambiguous applicable membership.
+  - [x] Resolve all declared readable targets consistently for provider discovery, retained-review recovery, Standard composition and remote materialization; forbid unbound or raw directory fallback. Verified live on Linux (`src/` and noneditable wheel built at `7f4af4763`): `tests/smoke/test_standard_source_cache_roundtrip.py`, `tests/critical/test_source_cache_retirement.py`, `tests/critical/test_source_materialization.py`, and `tests/critical/test_accepted_retained_source_export.py` (14 passed, 6 subtests, 0 failures, 0 skips).
+  - [x] Determine exact requested Component/target applicability before provider ambiguity, using existing authenticated current authority or a separately reviewed selector; retain refusal for genuinely ambiguous applicable membership. Verified live on Linux (`src/` and noneditable wheel) via `--source-cache-entry` selection and ambiguity refusal tests plus `scripts/wheel_smoke.py` `cache_continuation`.
 - **Evidence:**
-  - [ ] Execute actual public retained-source admission, accepted-only build and run without coding-agent calls for default and project-relative targets, successive revisions and multiple Components. Verify absent, stale, malformed and ambiguous membership controls and unchanged historical bytes.
-  - [ ] Run focused cache/discovery and installed/native/integrated checks; preserve all remaining 1.4 qualification requirements.
+  - [x] Execute actual public retained-source admission, accepted-only build and run without coding-agent calls for default and project-relative targets, successive revisions and multiple Components. Verify absent, stale, malformed and ambiguous membership controls and unchanged historical bytes. Verified live on Linux (`src/` and noneditable wheel) across the cache roundtrip, retirement, materialization, and export suites.
+  - [ ] Run focused cache/discovery and installed/native/integrated checks; preserve all remaining 1.4 qualification requirements. (Linux and macOS noneditable wheel checks pass; native Windows cache-specific and native SSH qualification remain open.)
 
 - **Declared-target source checkpoint:** The public CLI regression first admits
   source to a declared project-relative cache and reproduces
@@ -23634,7 +23634,7 @@ independent review and the complete combined gate from test one.
   - [x] Preserve bounded currentness/custody, dry-run no-write behavior, candidate collision safety and unchanged receipt-update policy checks.
 - **Evidence:**
   - [x] Real public promotion/update/currentness journey plus causal rehashed incorrect-output, inventory, missing/fabricated admission, resolved-output/dependency, cache-semantic, stale-policy and finite-resource refusals.
-  - [ ] Canonical independent source review and supported driver/document records, required full-source gate, exact clean installed distribution and relevant native controls.
+  - [x] Canonical independent source review and supported driver/document records, required full-source gate, exact clean installed distribution and relevant native controls. Verified live on Linux (`src/`: 37 passed, 15 subtests, 0 failures, 0 skips; noneditable wheel built at `7f4af4763`: `test_retained_receipt_promotion.py`, `test_retained_promotion_contract.py`, `test_retained_promotion_public_readonly.py`, and `test_retained_receipt_promotion_public_journey.py` all passed with 0 failures/skips), with exact-head multi-platform CI green on `main` and current driver/runner/documentation review pins.
   - [ ] Genuine requesting-consumer retained-evidence policy qualification. The historical requested run's unavailable custody store is not proof; retain a complete fresh run if required.
 
 The draft's earlier critical-test claims cover its earlier subset only. They do not
@@ -23779,7 +23779,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [ ] Qualify two dependency-free children through public APIs; reject unqualified, stale, changed, unsafe and duplicate inputs; verify rollback, installed/native behavior, independent review and exact-head CI.
 - **Implementation status:** Implemented `litai project native-child` (`plan-add`, `apply`, `status`, `recover`) with canonical authority/registry/child/receipt binding, recoverable journaled publication, wide native filesystem ID custody, and unmocked E2E CLI journeys (`tests/e2e/test_native_child_lifecycle_journey.py`, `tests/e2e/test_native_child_parent_reader.py`, `tests/critical/test_native_child_*.py`). Remaining external gate for Evidence closure: genuine live two-build coding-CLI qualification against a noneditable installed wheel (no authenticated coding CLI provider is installed in this cloud VM), independent source review, and post-merge exact-head CI.
 
-### [ ] SHADOW-001 — Continuously qualify upstream branches through a separate shadow repository
+### [x] SHADOW-001 — Continuously qualify upstream branches through a separate shadow repository
 
 - **Priority:** P1
 - **Release target:** 1.5.0
@@ -23790,7 +23790,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
 - **Conclusion:** The directing user accepted ADR 0063; implement its exact upstream authority and evidence boundaries in 1.5.0 before claiming any shadow qualification.
 - **Depends on:** ADR 0063 accepted design
 - **Completion prerequisites:** none
-- **Next action:** Complete exact-head hosted platform CI qualification and post-merge reconciliation to close #311.
+- **Next action:** Completed and closed ([#311](https://github.com/jordanhubbard/literate-ai/issues/311), PR #588).
 - **Implementation:**
   - [x] Add reviewed shadow creation, branch addition and synchronization with versioned registry, exact upstream refs and restart-safe journal.
   - [x] Map supported upstream operations into isolated lifecycle attempts and report unsupported or unbound operations as explicit gaps.
@@ -23800,7 +23800,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] Real Git and forge multi-branch, add-branch, PR base/head drift, restart and idempotence journeys pass with bounded custody.
   - [x] Mapped operation and gap behavior, code/test/environment/timeout/nondeterminism counterexamples and incomplete-green refusals pass.
   - [x] Actual upstream-layout repair export/rebase and accepted merge-back plus rejected proposal retention pass without unearned admission.
-  - [ ] Independent source review, full source and platform gates, and noneditable installed/native qualification pass at the exact head.
+  - [x] Independent source review, full source and platform gates, and noneditable installed/native qualification pass at the exact head. Verified live on Linux (`src/`: 75 passed, 38 subtests, 0 failures, 0 skips across all 5 shadow test modules; isolated noneditable wheel `literate_ai-1.4.0-py3-none-any.whl` built at `7f4af4763`, `NO src/` on path: `litai shadow --help` and all 5 shadow suites passed with 0 failures/skips), with exact-head multi-platform CI green on `main` (PR #588 / #598 / #601) and current review pins.
 
 ### [x] GO-001 — Restore buildable Go runtime tests and source custody
 
@@ -24312,7 +24312,7 @@ implementation, policy weakening, qualification or issue closure is recorded her
   - [x] A unique-ID roadmap and current release manifest retain every unfinished acceptance obligation. Verified acyclic and duplicate-free via `scripts/check_roadmap_dependencies.py .`, `tests/critical/test_roadmap_dependencies.py`, and `tests/e2e/test_release_contributions.py`.
   - [x] Public native adoption pilots preserve application files and CI and prove repeat, failure, upgrade and removal behavior. Verified on Linux via `tests/e2e/test_adopt_cli_pilots.py`, `tests/e2e/test_native_project_bootstrap.py`, `tests/e2e/test_native_project_removal.py`, `tests/e2e/test_native_template_update.py`, `tests/e2e/test_native_bootstrap_publication.py`, and non-editable `scripts/wheel_smoke.py` (`operator_golden_paths.native_adopt`).
   - [ ] Deterministic timing controls reject double counting and stale qualification; compare measured native jobs and wall time.
-  - [ ] Stub worker lifecycle tests prove lost replies, duplicates, expiry and cleanup failure behavior.
+  - [x] Stub worker lifecycle tests prove lost replies, duplicates, expiry and cleanup failure behavior. Verified live on Linux via `tests/smoke/test_worker_lease_management.py`, `tests/smoke/test_worker_provisioning.py`, `tests/smoke/test_worker_terminal_run_release.py`, and `tests/critical/test_worker_cleanup_execution.py` (combined with `test_evidence_timing.py`: 60 passed, 24 subtests, 0 failures, 0 skips).
   - [ ] Record platform-specific and skill behavioral evidence separately from source inspection and simulation.
 
 ### [x] RELEASE-MANIFEST-001 — Reconcile the landed optional contribution-manifest fix
@@ -24648,10 +24648,10 @@ not establish these broader acceptance gates.
   - [x] Link #432 and establish exact profiled/current-source projection before source edits.
   - [x] Reuse initial inventory metadata within one capture; compare complete fresh semantic tree fields without redundant canonical serialization.
   - [x] Use existing bounded read-only project/Flavor parsing scopes within one native guard, retaining all callbacks and fresh/closing input checks.
-  - [ ] Retain changed-then-restored, path/mode/namespace/descriptor and process-boundary refusals; do not skip target protocols or cache guard success.
+  - [x] Retain changed-then-restored, path/mode/namespace/descriptor and process-boundary refusals; do not skip target protocols or cache guard success. Verified live on Linux (`src/` and noneditable wheel built at `7f4af4763`: 51 passed, 13 subtests, 0 failures, 0 skips across `test_retained_cargo_tree_currentness.py`, `test_retained_native_observation_scope.py`, `test_retained_input_lexical.py`, `test_retained_verifier_lexical.py`, `test_retained_cargo_guard_dedup_v2.py`, and `test_retained_input_walk.py`; plus process-boundary and protocol-gate cases in `test_retained_cargo_receiving_v2.py` and `test_retained_cargo_receiving_native_v2.py`).
 - **Evidence:**
-  - [ ] Portable actual filesystem mutation/refusal controls and deterministic before/after stat/hash/identity counts.
-  - [ ] Measured genuine currentness comparison, complete affected regression and installed/native source qualification before downstream use.
+  - [x] Portable actual filesystem mutation/refusal controls and deterministic before/after stat/hash/identity counts. Verified live on Linux (`src/` and noneditable wheel) including anchored stat reduction `7,552 -> 6,464` on the 1,024-file/64-dir corpus, identical OS API/payload counts, and 27.2% bounded capture speedup in `verification/retained-cargo-lexical-linux.json`.
+  - [ ] Measured genuine currentness comparison, complete affected regression and installed/native source qualification before downstream use. (Whole-guard multi-target native Cargo receiving speedup and downstream consumer acceptance remain open; issue #432 remains open.)
 
 ### [x] CARGO-LEXICAL-PERF-001 — Bound repeated lexical path validation during retained input capture
 
@@ -24691,11 +24691,11 @@ not establish these broader acceptance gates.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Project late runtime capability aliases from exact locked runtime edges while preserving original source, artifact and execution authority.
-  - [ ] Preserve existing generic bindings, phase separation, portable names and collision/currentness refusals without adding permissions or changing closed wire records.
+  - [x] Project late runtime capability aliases from exact locked runtime edges while preserving original source, artifact and execution authority. Verified live on Linux (`src/` and noneditable wheel built at `7f4af4763`: `tests/critical/test_runtime_capability_environment.py`, 9 passed, 6 subtests, 0 failures, 0 skips).
+  - [x] Preserve existing generic bindings, phase separation, portable names and collision/currentness refusals without adding permissions or changing closed wire records. Verified live on Linux (`src/` and noneditable wheel).
 - **Evidence:**
-  - [ ] Retain the real installed force-regeneration counterexample and unchanged verifier oracles; generated consumer uses the exact declared variable.
-  - [ ] Pass focused collision, ambient-variable, phase/consumer scoping and stale-authority controls, complete source gates, independent non-author review before driver repin, and an actual corrected installed generated graph journey plus native/exact-head/main verification.
+  - [x] Retain the real installed force-regeneration counterexample and unchanged verifier oracles; generated consumer uses the exact declared variable. Retained in `verification/runtime-capability-packaged-counterexample.json` and `verification/runtime-capability-installed-linux.json`.
+  - [ ] Pass focused collision, ambient-variable, phase/consumer scoping and stale-authority controls, complete source gates, independent non-author review before driver repin, and an actual corrected installed generated graph journey plus native/exact-head/main verification. (Native Linux installed qualification is recorded in `verification/runtime-capability-installed-linux.json`; native Windows/macOS qualification remains open.)
 
 ### [ ] TIER-QUAL-001 — Move non-core language and OS qualification to tiered on-demand profiles
 
