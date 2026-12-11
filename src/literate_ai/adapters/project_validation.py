@@ -128,6 +128,25 @@ def _documentation_catalog(project: Any) -> dict[str, object]:
             boundary=project.root,
             label="documentation:" + project.definition.agent_skill,
         )
+        from literate_ai.adapters.retained_layout import (
+            RetainedLayoutError,
+            read_retained_layout_declaration,
+        )
+
+        try:
+            root_declaration = read_retained_layout_declaration(project.root)
+        except RetainedLayoutError:
+            root_declaration = None
+        if (
+            root_declaration is not None
+            and root_declaration.implementation_directory == "."
+        ):
+            owned_doc_paths = frozenset(root_declaration.framework_owned_paths)
+            paths = [
+                path
+                for path in paths
+                if path.relative_to(project.root).as_posix() in owned_doc_paths
+            ]
         captured = {
             path.relative_to(project.root).as_posix(): closure.pin(
                 path,
@@ -1130,10 +1149,13 @@ class FilesystemProjectValidationAdapter:
         assert isinstance(review, dict)
         return ContentIdentity.parse_uri(str(review["authority_identity"]))
 
-    def documentation_review(self, selected: Path) -> dict[str, object]:
+    def documentation_review(
+        self, selected: Path, *, include_test_receipt: bool = True
+    ) -> dict[str, object]:
         result = self.validate(
             selected,
             require_authority_review=False,
+            include_test_receipt=include_test_receipt,
             synchronize_source_intelligence=False,
             source_intelligence_stage=SourceIntelligenceStage.STRUCTURAL_REVIEW,
             require_monorepo_current=False,

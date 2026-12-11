@@ -45,8 +45,8 @@ from literate_ai.adapters.retained_harness_remote import (
 )
 from literate_ai.adapters.retained_layout import (
     RetainedLayoutError,
-    resolve_legacy_implementation,
-    resolve_legacy_layout,
+    read_retained_layout_declaration,
+    resolve_qualified_retained_layout,
 )
 from literate_ai.adapters.retained_python_authority import (
     RETAINED_PYTHON_BRIDGE_FILE,
@@ -940,6 +940,18 @@ def _load_retained_documents(
         ).uri,
         "bytes": content,
     }
+    try:
+        declaration = read_retained_layout_declaration(project.root)
+    except RetainedLayoutError:
+        _error(
+            "retained_receipt.lift_shift_invalid",
+            "retained layout declaration is invalid or redirected",
+        )
+    if declaration is not None:
+        result["retained_layout"] = {
+            "value": declaration.to_dict(),
+            "identity": declaration.identity,
+        }
     return result
 
 
@@ -971,16 +983,13 @@ def _require_qualified_parity(documents: dict[str, dict[str, Any]]) -> None:
 def _implementation_root(
     project: LoadedProject, documents: dict[str, dict[str, Any]]
 ) -> Path:
-    lift_shift = documents["lift_shift"]["value"]
-    assert isinstance(lift_shift, dict)
     try:
-        _, resolved = resolve_legacy_implementation(project.root, lift_shift)
+        return resolve_qualified_retained_layout(project, documents).implementation_root
     except RetainedLayoutError:
         _error(
             "retained_receipt.lift_shift_invalid",
             "retained implementation path is unsafe, unavailable or redirected",
         )
-    return resolved
 
 
 def _platform_observation() -> dict[str, str]:
@@ -1106,10 +1115,8 @@ def _current_wrapper_lock_identity(
     """Require the converted project's own wrapper lock, not an ambient catalog lock."""
 
     selected = documents or _load_retained_documents(project)
-    lift_shift = selected["lift_shift"]["value"]
-    assert isinstance(lift_shift, dict)
     try:
-        component = resolve_legacy_layout(project.root, lift_shift).wrapper_root
+        component = resolve_qualified_retained_layout(project, selected).wrapper_root
     except (RetainedLayoutError, ProjectError, ValueError):
         _error(
             "retained_receipt.wrapper_component_missing",
@@ -1134,14 +1141,21 @@ def _retained_project_authority_observation(
 ) -> tuple[ContentIdentity, dict[str, Any]]:
     selected_documents = documents or _load_retained_documents(project)
     _require_qualified_parity(selected_documents)
-    selected_implementation = implementation or _implementation_root(
-        project, selected_documents
-    )
+    try:
+        layout = resolve_qualified_retained_layout(project, selected_documents)
+    except RetainedLayoutError:
+        _error(
+            "retained_receipt.lift_shift_invalid",
+            "retained implementation path is unsafe, unavailable or redirected",
+        )
+    selected_implementation = implementation or layout.implementation_root
     inventory = selected_documents["inventory"]["value"]
     assert isinstance(inventory, dict)
     try:
         source_tree = observe_retained_tree(
-            selected_implementation, inventory.get("source_scope")
+            selected_implementation,
+            inventory.get("source_scope"),
+            excluded_files=layout.effective_excluded_files(project),
         )["source_tree"]
     except (OSError, ValueError) as exc:
         _error(
@@ -1181,16 +1195,17 @@ def _retained_project_authority_observation(
 def _workspace_admission_identity(
     documents: dict[str, dict[str, Any]],
 ) -> ContentIdentity:
-    return canonical_identity(
-        {
-            "schema": "literate-ai/retained-harness-admission@1",
-            "inventory": documents["inventory"]["identity"],
-            "baseline": documents["baseline"]["identity"],
-            "parity": documents["parity"]["identity"],
-            "lift_shift": documents["lift_shift"]["identity"],
-            "wrapper": documents["wrapper"]["identity"],
-        }
-    )
+    payload = {
+        "schema": "literate-ai/retained-harness-admission@1",
+        "inventory": documents["inventory"]["identity"],
+        "baseline": documents["baseline"]["identity"],
+        "parity": documents["parity"]["identity"],
+        "lift_shift": documents["lift_shift"]["identity"],
+        "wrapper": documents["wrapper"]["identity"],
+    }
+    if "retained_layout" in documents:
+        payload["retained_layout"] = documents["retained_layout"]["identity"]
+    return canonical_identity(payload)
 
 
 def _external_new_path(project: LoadedProject, path: Path, label: str) -> Path:

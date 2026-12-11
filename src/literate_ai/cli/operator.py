@@ -214,6 +214,66 @@ def retained_harness_from_args(args: Namespace) -> dict[str, Any]:
         raise _translate_error(exc, message_limit=CLI_ERROR_MESSAGE_CHARS * 64) from exc
 
 
+def relocate_implementation_from_args(args: Namespace) -> dict[str, Any]:
+    from literate_ai.adapters.retained_relocation import (
+        apply_relocate_implementation,
+        plan_relocate_implementation,
+        recover_relocate_implementation,
+    )
+
+    try:
+        if getattr(args, "recover", False):
+            if getattr(args, "apply", False):
+                raise CliFailure(
+                    "relocate.invalid_arguments",
+                    "--recover and --apply cannot be combined",
+                )
+            return recover_relocate_implementation(
+                Path(args.project),
+                acknowledge=bool(getattr(args, "acknowledge", False)),
+                allow_host_execution=bool(getattr(args, "allow_host_execution", False)),
+            )
+        positional_dir = getattr(args, "new_dir", None)
+        option_dir = getattr(args, "implementation_directory", None)
+        if (
+            positional_dir is not None
+            and option_dir is not None
+            and positional_dir != option_dir
+        ):
+            raise CliFailure(
+                "relocate.invalid_arguments",
+                "positional NEW_DIR and --implementation-directory disagree",
+            )
+        implementation_directory = (
+            option_dir if option_dir is not None else positional_dir
+        )
+        wrapper_component = getattr(args, "wrapper_component", None)
+        if getattr(args, "apply", False):
+            expected_plan_identity = getattr(args, "expected_plan_identity", None)
+            if not expected_plan_identity:
+                raise CliFailure(
+                    "relocate.plan_required",
+                    "apply requires the reviewed --expected-plan-identity",
+                )
+            return apply_relocate_implementation(
+                Path(args.project),
+                expected_plan_identity=expected_plan_identity,
+                acknowledge=bool(getattr(args, "acknowledge", False)),
+                allow_host_execution=bool(getattr(args, "allow_host_execution", False)),
+                implementation_directory=implementation_directory,
+                wrapper_component=wrapper_component,
+            )
+        return plan_relocate_implementation(
+            Path(args.project),
+            implementation_directory=implementation_directory,
+            wrapper_component=wrapper_component,
+        )
+    except CliFailure:
+        raise
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise _translate_error(exc) from exc
+
+
 def _conversion_authority_from_args(args: Namespace) -> dict[str, Any]:
     try:
         project = discover_project(Path(args.project))
@@ -370,37 +430,56 @@ def _adopt_plan(args: Namespace) -> dict[str, Any]:
         apply_supported = (
             apply_supported and refinement_supported and bool(args.run_baseline)
         )
+    source_layout_effect = (
+        "quarantines existing root entries and relocates retained source "
+        "under components/legacy-project-wrapper/implementation"
+    )
     if "retained_placement" in conversion:
         placement = conversion["retained_placement"]
         if isinstance(placement, dict):
+            collisions = placement.get("source_collisions", [])
             blockers.extend(
                 {
                     "code": "retained-layout.source-collision",
                     "path": relative,
                 }
-                for relative in placement.get("source_collisions", [])
+                for relative in collisions
             )
-        blockers.append("retained-layout.initial-placement-not-yet-supported")
-        apply_supported = False
+            if collisions:
+                apply_supported = False
+            selected_impl = placement.get("implementation_directory")
+            selected_wrapper = placement.get("wrapper_component")
+            if selected_impl == ".":
+                source_layout_effect = (
+                    "retains original source at the repository root with an explicit "
+                    f"framework ownership partition and wrapper at {selected_wrapper}"
+                )
+            else:
+                source_layout_effect = (
+                    "quarantines existing root entries and places retained source "
+                    f"under {selected_impl} with wrapper at {selected_wrapper}"
+                )
+    initialization_summary: dict[str, Any] = {
+        "project_id": args.project_id or path.name,
+        "flavor_selectors": list(selectors),
+        "run_baseline": bool(args.run_baseline),
+        "allow_unready": bool(args.allow_unready),
+        "repository_from": args.repository_from,
+    }
+    if implementation_directory is not None:
+        initialization_summary["implementation_directory"] = implementation_directory
+    if wrapper_component is not None:
+        initialization_summary["wrapper_component"] = wrapper_component
     return {
         "path": str(path),
         "profile": "convert",
-        "source_layout_effect": (
-            "quarantines existing root entries and relocates retained source "
-            "under components/legacy-project-wrapper/implementation"
-        ),
+        "source_layout_effect": source_layout_effect,
         "writes": False,
         "apply_supported": apply_supported,
         "blockers": blockers,
         "host": inspect_host_preflight(flavor_selectors=selectors),
         "conversion": conversion,
-        "initialization": {
-            "project_id": args.project_id or path.name,
-            "flavor_selectors": list(selectors),
-            "run_baseline": bool(args.run_baseline),
-            "allow_unready": bool(args.allow_unready),
-            "repository_from": args.repository_from,
-        },
+        "initialization": initialization_summary,
         "landing_stage": "wrapped" if apply_supported else None,
         "next_commands": []
         if root_plan is not None
@@ -435,6 +514,8 @@ def _init_namespace(args: Namespace, *, convert: bool) -> Namespace:
         repository_from=args.repository_from,
         default_branch=getattr(args, "default_branch", None),
         root_plan=getattr(args, "root_plan", None),
+        implementation_directory=getattr(args, "implementation_directory", None),
+        wrapper_component=getattr(args, "wrapper_component", None),
         repository_fetch_total_seconds=getattr(
             args, "repository_fetch_total_seconds", None
         ),

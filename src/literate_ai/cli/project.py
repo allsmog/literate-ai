@@ -338,6 +338,15 @@ def init_project_from_args(args) -> dict[str, Any]:
             "project.convert_build_command_requires_convert",
             "--retained-build-command requires --convert",
         )
+    implementation_directory = getattr(args, "implementation_directory", None)
+    wrapper_component = getattr(args, "wrapper_component", None)
+    if (
+        implementation_directory is not None or wrapper_component is not None
+    ) and not convert:
+        raise CliFailure(
+            "project.convert_layout_requires_convert",
+            "--implementation-directory and --wrapper-component require --convert",
+        )
     allow_unready = getattr(args, "allow_unready", False)
     source_intelligence_provider = getattr(args, "source_intelligence_provider", "none")
     from literate_ai.diagnostics import debug_stage
@@ -359,6 +368,8 @@ def init_project_from_args(args) -> dict[str, Any]:
                 report = plan_convert(
                     Path(args.path),
                     default_branch=getattr(args, "default_branch", None),
+                    implementation_directory=implementation_directory,
+                    wrapper_component=wrapper_component,
                     explicit_build_command=explicit_build_command,
                 )
                 if harness_workspace_links:
@@ -440,6 +451,8 @@ def init_project_from_args(args) -> dict[str, Any]:
                     else None
                 ),
                 explicit_build_command=explicit_build_command,
+                implementation_directory=implementation_directory,
+                wrapper_component=wrapper_component,
             )
     except ProjectInitializationError as exc:
         if convert and exc.code in {

@@ -40,6 +40,31 @@ LEGACY_WRAPPER_COMPONENT = "components/legacy-project-wrapper"
 RETAINED_LAYOUT_SCHEMA = "literate-ai/retained-layout@1"
 RETAINED_LAYOUT_PATH = ".literate/retained-layout.json"
 _MAX_LAYOUT_BYTES = 16 * 1024 * 1024
+_RESERVED_IMPLEMENTATION_ROOTS = frozenset(
+    {
+        ".git",
+        ".literate",
+        ".litai-locks",
+        "literate.project.json",
+        "litai.harness.mk",
+    }
+)
+_CATALOG_ROOT_DIRECTORIES = frozenset(
+    {
+        "flavors",
+        "workflows",
+        "routing",
+        "skills",
+        "mcps",
+    }
+)
+_STRUCTURAL_LIFT_SHIFT_STATES = frozenset(
+    {
+        "passed",
+        "relocated-unqualified",
+        "placed-awaiting-evidence-renewal",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +102,11 @@ class RetainedLayoutSelection:
                     unicodedata.normalize("NFC", part.casefold())
                     for part in implementation.parts
                 )
+                if implementation_alias[0] in _RESERVED_IMPLEMENTATION_ROOTS or (
+                    len(implementation_alias) == 1
+                    and implementation_alias[0] in _CATALOG_ROOT_DIRECTORIES
+                ):
+                    raise ValueError("implementation overlaps reserved framework path")
                 if wrapper_alias[: len(implementation_alias)] == implementation_alias:
                     raise ValueError("implementation overlaps wrapper authority")
                 if (
@@ -216,6 +246,7 @@ class ResolvedRetainedLayout:
     implementation_root: Path
     framework_owned_paths: frozenset[str] = frozenset()
     layout_identity: str | None = None
+    declaration: RetainedLayoutDeclaration | None = None
 
     def is_framework_owned_file(self, project_relative_path: str) -> bool:
         """Match an exact declared file, never its ancestors or descendants.
@@ -227,6 +258,43 @@ class ResolvedRetainedLayout:
         if not isinstance(project_relative_path, str):
             raise TypeError("partition membership requires a project-relative string")
         return project_relative_path in self.framework_owned_paths
+
+    @property
+    def is_root_placement(self) -> bool:
+        return self.implementation_directory == "."
+
+    def effective_excluded_files(self, project=None) -> frozenset[str]:
+        """Exact finite root-ownership exclusion set; empty for non-root layouts."""
+        if not self.is_root_placement:
+            return frozenset()
+        excluded = set(self.framework_owned_paths)
+        if self.declaration is not None:
+            excluded.update(self.declaration.framework_owned_paths)
+        excluded.add(f"{self.wrapper_component}/component.lock.json")
+        excluded.add(f"{self.wrapper_component}/component.resolution-audit.host.json")
+        if self.wrapper_root.is_dir() and not path_is_link_or_reparse(
+            self.wrapper_root
+        ):
+            for entry in os.scandir(self.wrapper_root):
+                if (
+                    entry.name == "component.lock.json"
+                    or (
+                        entry.name.startswith("component.resolution-audit.")
+                        and entry.name.endswith(".json")
+                    )
+                    or (
+                        entry.name.startswith(".component.")
+                        and entry.name.endswith(".write.lock")
+                    )
+                ):
+                    excluded.add(f"{self.wrapper_component}/{entry.name}")
+        if project is not None:
+            receipt = getattr(
+                getattr(project, "definition", None), "test_receipt", None
+            )
+            if isinstance(receipt, str) and receipt:
+                excluded.add(receipt)
+        return frozenset(excluded)
 
 
 def _declaration_directory_ancestry(directory: Path) -> tuple:
@@ -389,19 +457,128 @@ def resolve_legacy_layout(
     )
 
 
+def _is_legacy_wrapper_component(component_file: Path, *, project_root: Path) -> bool:
+    from literate_ai.adapters.component_markdown import parse_component_markdown
+
+    if path_is_link_or_reparse(component_file) or not component_file.is_file():
+        return False
+    try:
+        authoring = parse_component_markdown(
+            component_file,
+            component_file.read_text(encoding="utf-8"),
+            project_root=project_root,
+        )
+    except (OSError, TypeError, UnicodeError, ValueError):
+        return False
+    return (
+        authoring.coordinate.namespace == "legacy-adoption"
+        and "adoption-shim" in authoring.profiles
+        and any(item.name == "legacy.pipeline" for item in authoring.provides)
+    )
+
+
+def _check_project_and_wrapper_unambiguous(
+    root: Path,
+    expected_wrapper: str,
+    *,
+    _observation=None,
+) -> None:
+    """Join wrapper choice with project roots and peer Components."""
+    from literate_ai.projects import ProjectConfigurationStore, ProjectError
+
+    wrapper_root = root.joinpath(*expected_wrapper.split("/"))
+    catalog_roots: list[Path] = []
+    try:
+        manifest = ProjectConfigurationStore.manifest_path(root)
+    except (OSError, ProjectError):
+        manifest = None
+    if (
+        manifest is not None
+        and not path_is_link_or_reparse(manifest)
+        and manifest.is_file()
+    ):
+        raw = (
+            manifest.read_bytes()
+            if _observation is None
+            else _observation.read(manifest.relative_to(root).as_posix(), optional=True)
+        )
+        if raw is not None:
+            try:
+                parsed = json.loads(raw)
+            except (UnicodeError, json.JSONDecodeError) as exc:
+                raise RetainedLayoutError("project manifest is invalid") from exc
+            if isinstance(parsed, dict) and isinstance(parsed.get("schema"), str):
+                try:
+                    snapshot = ProjectConfigurationStore(root).read()
+                except ProjectError as exc:
+                    raise RetainedLayoutError(
+                        "project configuration disagrees with retained layout"
+                    ) from exc
+                definition = snapshot.definition
+                wrapper_parent = Path(expected_wrapper).parent.as_posix()
+                if wrapper_parent not in definition.component_roots:
+                    raise RetainedLayoutError(
+                        "retained wrapper is outside declared component_roots"
+                    )
+                for configured in definition.component_roots:
+                    candidate_root = root.joinpath(*configured.split("/"))
+                    if (
+                        not path_is_link_or_reparse(candidate_root)
+                        and candidate_root.is_dir()
+                    ):
+                        catalog_roots.append(candidate_root)
+    if not catalog_roots:
+        parent = wrapper_root.parent
+        if not path_is_link_or_reparse(parent) and parent.is_dir():
+            catalog_roots.append(parent)
+    if _observation is None:
+        for catalog_root in catalog_roots:
+            try:
+                entries = list(os.scandir(catalog_root))
+            except OSError as exc:
+                raise RetainedLayoutError(
+                    "component catalog cannot be inspected for wrapper ambiguity"
+                ) from exc
+            for entry in entries:
+                candidate = Path(entry.path)
+                if (
+                    candidate == wrapper_root
+                    or path_is_link_or_reparse(candidate)
+                    or not candidate.is_dir()
+                ):
+                    continue
+                if _is_legacy_wrapper_component(
+                    candidate / "component.md", project_root=root
+                ):
+                    raise RetainedLayoutError(
+                        "ambiguous retained wrapper Components exist in project"
+                    )
+
+
 def _layout_coordinates(
-    project_root: Path, lift_shift: dict[str, Any], *, _observation=None
+    project_root: Path,
+    lift_shift: dict[str, Any],
+    *,
+    _observation=None,
 ) -> tuple[ResolvedRetainedLayout, RetainedLayoutDeclaration | None]:
     """Read coordinate and wrapper-role facts; grant no root ownership."""
 
+    state = lift_shift.get("state")
+    if state is not None and state not in _STRUCTURAL_LIFT_SHIFT_STATES:
+        raise RetainedLayoutError("lift-and-shift state cannot resolve structurally")
     declaration = read_retained_layout_declaration(
         project_root, _observation=_observation
     )
     if declaration is None:
-        return (
-            resolve_legacy_layout(project_root, lift_shift, _observation=_observation),
-            None,
+        layout = resolve_legacy_layout(
+            project_root, lift_shift, _observation=_observation
         )
+        _check_project_and_wrapper_unambiguous(
+            Path(project_root).absolute(),
+            layout.wrapper_component,
+            _observation=_observation,
+        )
+        return layout, None
     if (
         lift_shift.get("implementation_directory")
         != declaration.implementation_directory
@@ -459,6 +636,11 @@ def _layout_coordinates(
         raise RetainedLayoutError(
             "declared retained layout is unavailable or redirected"
         ) from exc
+    _check_project_and_wrapper_unambiguous(
+        root,
+        declaration.wrapper_component,
+        _observation=_observation,
+    )
     return (
         ResolvedRetainedLayout(
             wrapper_component=declaration.wrapper_component,
@@ -467,6 +649,7 @@ def _layout_coordinates(
             implementation_root=implementation_root,
             framework_owned_paths=frozenset(declaration.framework_owned_paths),
             layout_identity=declaration.identity,
+            declaration=declaration,
         ),
         declaration,
     )
@@ -507,11 +690,16 @@ def _require_declared_root_ownership(root, declaration, observation):
 
 
 def resolve_structural_layout(
-    project_root: Path, lift_shift: dict[str, Any], *, _observation=None
+    project_root: Path,
+    lift_shift: dict[str, Any],
+    *,
+    _observation=None,
 ) -> ResolvedRetainedLayout:
     """Resolve coordinates and their existing declared root ownership contract."""
     layout, declaration = _layout_coordinates(
-        project_root, lift_shift, _observation=_observation
+        project_root,
+        lift_shift,
+        _observation=_observation,
     )
     if declaration is not None and declaration.implementation_directory == ".":
         try:
@@ -530,4 +718,102 @@ def resolve_structural_layout(
             raise RetainedLayoutError(
                 "declared retained layout is unavailable or redirected"
             ) from exc
+    return layout
+
+
+def resolve_qualified_retained_layout(
+    project,
+    documents: dict[str, dict[str, Any]],
+    *,
+    _observation=None,
+    expected_conversion_project_id: str | None = None,
+) -> ResolvedRetainedLayout:
+    """Resolve one layout only when current qualification evidence has passed.
+
+    Distinct from :func:`resolve_structural_layout`: a structurally current
+    relocated layout (``relocated-unqualified``) or invalidated baseline/parity
+    always refuses here so receipt creation and lifecycle/package admission
+    require fresh renewed authority.
+    """
+    from .harness_inventory import HARNESS_PARITY_SCHEMA
+    from .harness_tree import _validated_scope
+
+    baseline = documents.get("baseline", {}).get("value")
+    parity = documents.get("parity", {}).get("value")
+    lift_shift = documents.get("lift_shift", {}).get("value")
+    inventory = documents.get("inventory", {}).get("value")
+    if not isinstance(baseline, dict) or baseline.get("state") != "passed":
+        raise RetainedLayoutError("retained harness direct baseline has not passed")
+    if (
+        not isinstance(parity, dict)
+        or parity.get("schema") != HARNESS_PARITY_SCHEMA
+        or parity.get("state") != "passed"
+    ):
+        raise RetainedLayoutError("retained wrapper parity has not passed")
+    if not isinstance(lift_shift, dict) or lift_shift.get("state") != "passed":
+        raise RetainedLayoutError(
+            "retained implementation layout requires requalification"
+        )
+    layout = resolve_structural_layout(
+        project.root,
+        lift_shift,
+        _observation=_observation,
+    )
+    if _observation is None:
+        from literate_ai.adapters.conversion_authority import (
+            CONVERSION_AUTHORITY_FILE,
+        )
+        from literate_ai.contracts import ConversionAuthorityState
+        from literate_ai.projects import ProjectConfigurationStore
+
+        context = ProjectConfigurationStore.context(project.root)
+        authority_path = context.framework_path(CONVERSION_AUTHORITY_FILE)
+        if path_is_link_or_reparse(authority_path):
+            raise RetainedLayoutError("conversion authority path is redirected")
+        if authority_path.is_file():
+            try:
+                raw_authority = authority_path.read_bytes()
+                if len(raw_authority) > _MAX_LAYOUT_BYTES:
+                    raise ValueError("conversion authority exceeds byte limit")
+                conversion = ConversionAuthorityState.from_dict(
+                    json.loads(raw_authority.decode("utf-8"))
+                )
+                if raw_authority != canonical_json_bytes(conversion.to_dict()) + b"\n":
+                    raise ValueError("conversion authority is not canonical JSON")
+            except (
+                OSError,
+                TypeError,
+                UnicodeError,
+                json.JSONDecodeError,
+                ValueError,
+            ) as exc:
+                raise RetainedLayoutError(
+                    "conversion authority is invalid for retained layout"
+                ) from exc
+            expected_authority_id = (
+                expected_conversion_project_id
+                if expected_conversion_project_id is not None
+                else project.definition.project_id
+            )
+            if conversion.project_id != expected_authority_id:
+                raise RetainedLayoutError(
+                    "conversion authority disagrees with project identity"
+                )
+    if layout.is_root_placement:
+        if not isinstance(inventory, dict):
+            raise RetainedLayoutError("retained inventory is unavailable")
+        try:
+            paths, _excluded = _validated_scope(inventory.get("source_scope"))
+        except ValueError as exc:
+            raise RetainedLayoutError("retained root source scope is invalid") from exc
+        owned = layout.effective_excluded_files(project)
+        for path in paths:
+            if (
+                path in owned
+                or path.startswith(".literate/")
+                or path.startswith(".git/")
+            ):
+                raise RetainedLayoutError(
+                    "root source scope overlaps declared framework ownership"
+                )
     return layout

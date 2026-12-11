@@ -154,7 +154,14 @@ def _parent_platform_constraints(project: LoadedProject, catalog) -> list[dict]:
 
 
 def _parent_wrapper(project: LoadedProject):
-    wrapper = project.root / "components/legacy-project-wrapper"
+    from .retained_layout import LEGACY_WRAPPER_COMPONENT, resolve_structural_layout
+
+    wrapper = project.root / LEGACY_WRAPPER_COMPONENT
+    lift_shift_path = project.context.framework_path(".literate/legacy-lift-shift.json")
+    if lift_shift_path.is_file() and not lift_shift_path.is_symlink():
+        lift_shift = json.loads(lift_shift_path.read_bytes())
+        if isinstance(lift_shift, dict):
+            wrapper = resolve_structural_layout(project.root, lift_shift).wrapper_root
     lock = current_component_lock(wrapper)
     reader = FilesystemLockedGenerationAuthorityReader()
     catalog = reader.load_catalog(wrapper, flavor_roots=project.roots("flavor"))

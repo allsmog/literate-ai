@@ -540,11 +540,13 @@ def observe_project_layout(start: Path) -> ProjectLayoutObservation:
     framework_bases = bases.scopes["framework"]
     layout_path = prefix + ".literate/legacy-lift-shift.json"
     implementation = None
+    layout_excluded: frozenset[str] = frozenset()
     if layout_path in contents:
         from literate_ai.adapters.retained_layout import resolve_structural_layout
 
         layout = resolve_structural_layout(root, _json(contents, layout_path))
         implementation = layout.implementation_directory
+        layout_excluded = layout.effective_excluded_files()
     contained = context.framework_root != root
     native = baseline.profile == "native"
     if not contained and any(
@@ -582,8 +584,21 @@ def observe_project_layout(start: Path) -> ProjectLayoutObservation:
         target = None
         renewal = None
         if path in protected_application or (
-            implementation not in {None, "."}
-            and (path == implementation or path.startswith(implementation + "/"))
+            implementation is not None
+            and (
+                (
+                    implementation == "."
+                    and path not in layout_excluded
+                    and not path.startswith(".literate/")
+                    and not path.startswith(".git/")
+                )
+                or (
+                    implementation != "."
+                    and (
+                        path == implementation or path.startswith(implementation + "/")
+                    )
+                )
+            )
         ):
             role, decision = "application", "keep"
         elif path in _SHARED:

@@ -78,8 +78,9 @@ from literate_ai.adapters.retained_harness_remote import (
 from literate_ai.adapters.retained_layout import (
     RETAINED_LAYOUT_PATH,
     ResolvedRetainedLayout,
+    RetainedLayoutDeclaration,
     RetainedLayoutError,
-    resolve_legacy_layout,
+    resolve_structural_layout,
 )
 from literate_ai.application.project_authority import AUTHORITY_REVIEW_MARKER
 from literate_ai.contracts import (
@@ -333,10 +334,10 @@ def _readmission_lifecycle_lock(root: Path):
 
 def _layout(root: Path) -> ResolvedRetainedLayout:
     lift_shift = _load_json(_safe_path(root, LIFT_SHIFT))
-    if lift_shift.get("state") != "passed":
+    if lift_shift.get("state") not in {"passed", "relocated-unqualified"}:
         _fail("lift_shift_unqualified", "retained lift-and-shift has not passed")
     try:
-        return resolve_legacy_layout(root, lift_shift)
+        return resolve_structural_layout(root, lift_shift)
     except RetainedLayoutError:
         _fail(
             "lift_shift_invalid", "retained implementation path is unsafe or redirected"
@@ -510,7 +511,8 @@ def plan_retained_harness_readmission(
     manifest_path = _safe_path(root, "literate.project.json")
     authority_path = _safe_path(root, CONVERSION_AUTHORITY_FILE)
     old_inventory = _load_json(inventory_path)
-    detected_inventory = inspect_harness(implementation)
+    excluded_files = layout.effective_excluded_files(project)
+    detected_inventory = inspect_harness(implementation, excluded_files=excluded_files)
 
     owner_binding: dict[str, Any] | None = None
     command_renewal_section: dict[str, Any] | None = None
@@ -577,7 +579,6 @@ def plan_retained_harness_readmission(
         )
         if "workspace_links" in old_inventory:
             new_inventory["workspace_links"] = old_inventory["workspace_links"]
-
     if execution_worker is not None and new_inventory.get("workspace_links"):
         _fail(
             "remote_workspace_links_unsupported",
@@ -591,9 +592,11 @@ def plan_retained_harness_readmission(
             "remote_python_bridge_unsupported",
             "remote readmission does not transport retained Python library bridges",
         )
-    source_tree = observe_retained_tree(implementation, new_inventory["source_scope"])[
-        "source_tree"
-    ]
+    source_tree = observe_retained_tree(
+        implementation,
+        new_inventory["source_scope"],
+        excluded_files=excluded_files,
+    )["source_tree"]
     wrapper = render_harness_wrapper(
         new_inventory, legacy_directory=implementation_relative
     ).encode("utf-8")
@@ -617,7 +620,9 @@ def plan_retained_harness_readmission(
     preserved_inputs = _preserved_authority_inputs(
         root, wrapper_component=layout.wrapper_component
     )
-    review = FilesystemProjectValidationAdapter().documentation_review(root)
+    review = FilesystemProjectValidationAdapter().documentation_review(
+        root, include_test_receipt=False
+    )
     preserved_inputs.require_unchanged()
     document = review.get("document")
     if review.get("state") not in {"current", "stale"} or not isinstance(document, str):
@@ -645,12 +650,19 @@ def plan_retained_harness_readmission(
     for change in shim_changes:
         old_documents[change["path"]] = change["before_identity"]
     component_root = layout.wrapper_root
+    lock_missing = False
     for path in (
         component_root / "component.lock.json",
         component_root / "component.resolution-audit.host.json",
     ):
         relative = path.relative_to(root).as_posix()
-        old_documents[relative] = _identity(_safe_path(root, relative).read_bytes())
+        resolved = _safe_path(root, relative, must_exist=False)
+        if resolved.is_file():
+            old_documents[relative] = _identity(resolved.read_bytes())
+        else:
+            old_documents[relative] = "missing"
+            lock_missing = True
+    lift_shift_state = _load_json(_safe_path(root, LIFT_SHIFT)).get("state")
 
     commands_changed = old_inventory.get("stages") != new_inventory.get("stages")
     changes_required = (
@@ -664,6 +676,8 @@ def plan_retained_harness_readmission(
         )
         or _load_json(baseline_path).get("state") != "passed"
         or _load_json(parity_path).get("state") != "passed"
+        or lift_shift_state != "passed"
+        or lock_missing
     )
 
     if has_renewal:
@@ -717,7 +731,6 @@ def plan_retained_harness_readmission(
                 "semantic_acceptance_granted": False,
             },
         }
-
     plan: dict[str, Any] = {
         "schema": PLAN_SCHEMA_V2 if has_renewal else PLAN_SCHEMA,
         "project_id": project.definition.project_id,
@@ -1052,7 +1065,7 @@ def _rollback_publication(
     *,
     paths: dict[str, Path],
     written: dict[str, bytes],
-    before: dict[str, bytes],
+    before: dict[str, bytes | None],
     history: Path,
     history_bytes: bytes,
     created_history: bool,
@@ -1067,7 +1080,11 @@ def _rollback_publication(
         target = paths[name]
         if _direct_file_matches(target, content):
             try:
-                FilesystemConversionAuthorityStore._atomic_write(target, before[name])
+                prior = before.get(name)
+                if prior is None:
+                    target.unlink()
+                else:
+                    FilesystemConversionAuthorityStore._atomic_write(target, prior)
             except OSError:
                 unresolved.append(name)
         else:
@@ -1085,7 +1102,9 @@ def _rollback_publication(
             unresolved.append(evidence_history.name)
         else:
             expected_files = {
-                PurePosixPath(relative): content for relative, content in before.items()
+                PurePosixPath(relative): content
+                for relative, content in before.items()
+                if content is not None
             }
             for relative_path, expected_bytes in expected_files.items():
                 destination = evidence_history.joinpath(*relative_path.parts)
@@ -1293,7 +1312,9 @@ def apply_retained_harness_readmission(
         if has_renewal:
             _require_renewed_executable_phases_passed(plan, baseline, parity)
         preserved_inputs.require_unchanged()
-        review = FilesystemProjectValidationAdapter().documentation_review(root)
+        review = FilesystemProjectValidationAdapter().documentation_review(
+            root, include_test_receipt=False
+        )
         if review["authority_identity"] != plan["old_authority_identity"]:
             _fail("plan_stale", "project authority changed during qualification")
         shim, _ = _readmitted_shim_authority(
@@ -1303,24 +1324,37 @@ def apply_retained_harness_readmission(
             INVENTORY: _safe_path(root, INVENTORY),
             BASELINE: _safe_path(root, BASELINE),
             PARITY: _safe_path(root, PARITY),
+            LIFT_SHIFT: _safe_path(root, LIFT_SHIFT),
             HARNESS_WRAPPER_FILENAME: _safe_path(root, HARNESS_WRAPPER_FILENAME),
             "literate.project.json": _safe_path(root, "literate.project.json"),
             plan["authority_review"]: _safe_path(root, plan["authority_review"]),
         }
+        layout_file = _safe_path(root, RETAINED_LAYOUT_PATH, must_exist=False)
+        is_root_layout = plan["implementation"] == "." and layout_file.is_file()
+        if is_root_layout:
+            paths[RETAINED_LAYOUT_PATH] = layout_file
         for relative in shim:
             paths[relative] = _safe_path(root, relative)
         wrapper_component = plan["wrapper_component"]
-        for relative in (
+        lock_paths = (
             f"{wrapper_component}/component.lock.json",
             f"{wrapper_component}/component.resolution-audit.host.json",
-        ):
-            paths[relative] = _safe_path(root, relative)
-        before = {name: path.read_bytes() for name, path in paths.items()}
-        if any(
-            _identity(content) != plan["old_documents"][name]
-            for name, content in before.items()
-        ):
-            _fail("plan_stale", "project metadata changed before publication")
+        )
+        for relative in lock_paths:
+            paths[relative] = _safe_path(root, relative, must_exist=False)
+        before: dict[str, bytes | None] = {
+            name: (path.read_bytes() if path.is_file() else None)
+            for name, path in paths.items()
+        }
+        for name, content in before.items():
+            if name not in plan["old_documents"]:
+                continue
+            expected_doc = plan["old_documents"][name]
+            if content is None:
+                if expected_doc != "missing":
+                    _fail("plan_stale", "project metadata changed before publication")
+            elif _identity(content) != expected_doc:
+                _fail("plan_stale", "project metadata changed before publication")
         if has_renewal:
             try:
                 if (
@@ -1398,9 +1432,14 @@ def apply_retained_harness_readmission(
         evidence_history, created_evidence_history = _history_evidence(
             root,
             plan_identity=plan_identity,
-            before=before,
+            before={
+                name: content
+                for name, content in before.items()
+                if content is not None and name != RETAINED_LAYOUT_PATH
+            },
         )
         written: dict[str, bytes] = {}
+        lift_shift_updated = False
         try:
             replacements = {
                 INVENTORY: canonical_json_bytes(inventory) + b"\n",
@@ -1432,10 +1471,6 @@ def apply_retained_harness_readmission(
                 _component_locks_from_args,
             )
 
-            lock_paths = (
-                f"{wrapper_component}/component.lock.json",
-                f"{wrapper_component}/component.resolution-audit.host.json",
-            )
             try:
                 lock_result, lock_status = _component_locks_from_args(
                     Namespace(
@@ -1450,15 +1485,62 @@ def apply_retained_harness_readmission(
                 )
             finally:
                 for relative in lock_paths:
-                    current = paths[relative].read_bytes()
-                    if current != before[relative]:
-                        written[relative] = current
+                    if paths[relative].is_file():
+                        current = paths[relative].read_bytes()
+                        if current != before[relative]:
+                            written[relative] = current
             if lock_status != 0:
                 _fail(
                     "lock_reconciliation_failed",
                     f"component lock reconciliation failed: {lock_result}",
                 )
-            review = FilesystemProjectValidationAdapter().documentation_review(root)
+            old_lift_shift = json.loads(before[LIFT_SHIFT])
+            updated_lift_shift = dict(old_lift_shift)
+            if updated_lift_shift.get("state") == "relocated-unqualified":
+                updated_lift_shift["state"] = "passed"
+                updated_lift_shift.pop("requalification_required", None)
+                updated_lift_shift["readmitted_parity_identity"] = _identity(parity)
+                lift_shift_updated = True
+            if is_root_layout:
+                current_decl = RetainedLayoutDeclaration.from_dict(
+                    json.loads(before[RETAINED_LAYOUT_PATH])
+                )
+                extra_owned = {
+                    history.relative_to(root).as_posix(),
+                    *(
+                        item.relative_to(root).as_posix()
+                        for item in evidence_history.rglob("*")
+                        if item.is_file()
+                    ),
+                    *(relative for relative in lock_paths if paths[relative].is_file()),
+                }
+                updated_owned = sorted(
+                    set(current_decl.framework_owned_paths) | extra_owned
+                )
+                updated_decl = RetainedLayoutDeclaration(
+                    wrapper_component=current_decl.wrapper_component,
+                    implementation_directory=current_decl.implementation_directory,
+                    framework_owned_paths=tuple(updated_owned),
+                    previous_layout_identity=current_decl.previous_layout_identity,
+                )
+                decl_bytes = canonical_json_bytes(updated_decl.to_dict()) + b"\n"
+                if decl_bytes != before[RETAINED_LAYOUT_PATH]:
+                    FilesystemConversionAuthorityStore._atomic_write(
+                        paths[RETAINED_LAYOUT_PATH], decl_bytes
+                    )
+                    written[RETAINED_LAYOUT_PATH] = decl_bytes
+                if updated_lift_shift.get("layout_identity") != updated_decl.identity:
+                    updated_lift_shift["layout_identity"] = updated_decl.identity
+                    lift_shift_updated = True
+            if lift_shift_updated:
+                lift_bytes = canonical_json_bytes(updated_lift_shift) + b"\n"
+                FilesystemConversionAuthorityStore._atomic_write(
+                    paths[LIFT_SHIFT], lift_bytes
+                )
+                written[LIFT_SHIFT] = lift_bytes
+            review = FilesystemProjectValidationAdapter().documentation_review(
+                root, include_test_receipt=False
+            )
             review_name = plan["authority_review"]
             review_content = AUTHORITY_REVIEW_MARKER.sub(
                 review["expected_marker"].encode("utf-8"),
@@ -1479,13 +1561,21 @@ def apply_retained_harness_readmission(
                     }
                 )
             )
+            refreshed_project = load_project(root)
+            refreshed_layout = _layout(root)
+            excluded_files = refreshed_layout.effective_excluded_files(
+                refreshed_project
+            )
             current_scope = capture_retained_source_scope(
                 implementation,
                 required_paths=required_paths,
+                excluded_files=excluded_files,
             )
-            current_source_tree = observe_retained_tree(implementation, current_scope)[
-                "source_tree"
-            ]
+            current_source_tree = observe_retained_tree(
+                implementation,
+                current_scope,
+                excluded_files=excluded_files,
+            )["source_tree"]
             if (
                 current_scope != inventory["source_scope"]
                 or current_source_tree != plan["source_tree"]
@@ -1522,16 +1612,26 @@ def apply_retained_harness_readmission(
                         "prior_test_receipt"
                     ],
                 )
-            for relative in (CONVERSION_AUTHORITY_FILE, LIFT_SHIFT):
-                if (
-                    _identity(_safe_path(root, relative).read_bytes())
-                    != plan["old_documents"][relative]
-                ):
-                    _fail(
-                        "historical_evidence_changed",
-                        "conversion authority or lift-and-shift evidence changed",
-                    )
-            if RETAINED_LAYOUT_PATH in plan["old_documents"]:
+            if (
+                _identity(_safe_path(root, CONVERSION_AUTHORITY_FILE).read_bytes())
+                != plan["old_documents"][CONVERSION_AUTHORITY_FILE]
+            ):
+                _fail(
+                    "historical_evidence_changed",
+                    "conversion authority or lift-and-shift evidence changed",
+                )
+            if not lift_shift_updated and (
+                _identity(_safe_path(root, LIFT_SHIFT).read_bytes())
+                != plan["old_documents"][LIFT_SHIFT]
+            ):
+                _fail(
+                    "historical_evidence_changed",
+                    "conversion authority or lift-and-shift evidence changed",
+                )
+            if (
+                RETAINED_LAYOUT_PATH in plan["old_documents"]
+                and RETAINED_LAYOUT_PATH not in written
+            ):
                 if (
                     _identity(_safe_path(root, RETAINED_LAYOUT_PATH).read_bytes())
                     != plan["old_documents"][RETAINED_LAYOUT_PATH]
