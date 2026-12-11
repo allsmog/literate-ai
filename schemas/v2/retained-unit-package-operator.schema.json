@@ -785,6 +785,9 @@
         },
         "execution_request": {
           "$ref": "urn:literate-ai:schema:v1:blob-ref"
+        },
+        "accepted_run_evidence": {
+          "$ref": "urn:literate-ai:schema:v1:blob-ref"
         }
       },
       "$id": "literate-ai/retained-unit-package-execution@1"
