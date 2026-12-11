@@ -38,6 +38,9 @@ _SKILL_FILES_BY_DIRECTORY = {
         "skills/specification-to-source/typescript-portable-application/SKILL.md",
     ),
     "lang-zig": ("skills/specification-to-source/zig-portable-application/SKILL.md",),
+    "package-node-sdk": (
+        "skills/specification-to-source/typescript-portable-application/SKILL.md",
+    ),
     "package-npm": ("skills/specification-to-source/javascript-ecosystem/SKILL.md",),
 }
 

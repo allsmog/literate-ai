@@ -184,6 +184,7 @@ lists the per-project fields and their defaults.
 - [Prefix-installed CLI self-update](decisions/0037-prefix-installed-cli-self-update.md)
 - [Continuous upstream shadow qualification](decisions/0063-continuous-upstream-shadow-qualification.md)
 - [Qualified native child revision](decisions/0066-qualified-native-child-revision.md)
+- [Accepted sealed Node SDK composition](decisions/0073-sealed-node-sdk-composition.md)
 - [Proposed tiered on-demand language and OS qualification](decisions/0084-tiered-on-demand-qualification.md)
 - [Proposed bounded release trains and patch-id reuse](decisions/0085-bounded-release-trains-and-patch-id-reuse.md)
 - [Accepted reviewed immutable source assets through promotion](decisions/0086-reviewed-source-assets.md)

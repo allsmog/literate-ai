@@ -1524,6 +1524,22 @@ _TEMPLATE_FILES = {
         "flavors/package-npm/standard-command-profile.json"
     ),
     "flavors/package-npm/openspec/spec.md": "flavors/package-npm/openspec/spec.md",
+    "flavors/package-node-sdk/flavor.md": "flavors/package-node-sdk/flavor.md",
+    "flavors/package-node-sdk/toolchain.json": (
+        "flavors/package-node-sdk/toolchain.json"
+    ),
+    "flavors/package-node-sdk/typescript-toolchain.json": (
+        "flavors/package-node-sdk/typescript-toolchain.json"
+    ),
+    "flavors/package-node-sdk/host-toolchain.cdx.json": (
+        "flavors/package-node-sdk/host-toolchain.cdx.json"
+    ),
+    "flavors/package-node-sdk/standard-command-profile.json": (
+        "flavors/package-node-sdk/standard-command-profile.json"
+    ),
+    "flavors/package-node-sdk/openspec/spec.md": (
+        "flavors/package-node-sdk/openspec/spec.md"
+    ),
     "flavors/package-conan/flavor.md": "flavors/package-conan/flavor.md",
     "flavors/package-conan/openspec/spec.md": "flavors/package-conan/openspec/spec.md",
     "flavors/package-apt/flavor.md": "flavors/package-apt/flavor.md",

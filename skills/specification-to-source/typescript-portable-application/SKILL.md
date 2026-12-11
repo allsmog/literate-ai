@@ -5,7 +5,7 @@ metadata:
   author: "Literate AI maintainers <literate-ai-maintainers@users.noreply.github.com>"
 schema: "urn:literate-ai:schema:v1:specification-to-source-skill"
 skill_id: "typescript-portable-application"
-version: "1.0.2"
+version: "1.1.0"
 title: "TypeScript portable JSON application"
 stages:
   - "generate"
@@ -46,3 +46,15 @@ only; do not weaken, replace, or bypass any later lifecycle phase.
 Import every generated sibling module through an explicit relative specifier that
 includes the file extension — `./main.ts`, `./tests/litai_test.ts` — never a bare
 specifier.
+
+## Opt-in library and Node SDK profile (`package-node-sdk`)
+
+When generating a `kind: library` Component with `package-node-sdk` selected (ADR 0073),
+do not emit an application CLI entrypoint or `process.argv[2]` JSON protocol. Export the
+declared public root and subpath modules under `source/` with explicit TypeScript types
+(never weakening public signatures to `any`). Import sealed CommonJS Component library
+providers only through their declared artifact-relative paths beneath
+`_litai_providers/<package>/.litai-provider/`; never import host-absolute paths, ambient
+`@types`, or undeclared external packages, and never copy provider source bytes into the
+consumer `source/` tree. Ordinary TypeScript applications keep the default `source/main.ts`
+contract above unchanged.

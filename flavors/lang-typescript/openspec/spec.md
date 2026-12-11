@@ -28,3 +28,20 @@ the Component specification before serialization.
   a compatible pinned Node.js runtime
 - **THEN** the application emits the same JSON value independent of host path separators
   and locale
+
+### Requirement: Opt-in TypeScript library and Node SDK profile
+
+When a `kind: library` Component selects `lang-typescript` together with
+`package-node-sdk`, no application entrypoint (`source/main.ts`) or `process.argv[2]`
+JSON protocol SHALL be imposed. Only the exact sealed CommonJS Component library
+imports admitted by the Node SDK composition plan MAY extend the builtins-only rule;
+host-absolute paths, ambient packages, and unpinned registry dependencies SHALL fail
+closed. Ordinary TypeScript applications retain their existing contract unchanged.
+
+#### Scenario: TypeScript Node SDK library composes exact sealed providers
+
+- **WHEN** a `kind: library` TypeScript Component selects `package-node-sdk` and
+  imports declared artifact-relative paths of sealed CommonJS providers
+- **THEN** the shared materializer compiles separate CJS and ESM outputs and paired
+  `.d.ts` declarations and verifies the packed tarball closure without mutating
+  provider bytes or authored source
