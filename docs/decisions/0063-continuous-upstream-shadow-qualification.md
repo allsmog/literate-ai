@@ -8,7 +8,7 @@
 - Decision owners: directing user and literate-ai maintainers
 - Release target: 1.4.0, per the included disposition on issue #311; an upstream
   repository's own release remains separate
-- Roadmap: [SHADOW-001](../roadmap/active-work.md#shadow-001-continuously-qualify-upstream-branches-through-a-separate-shadow-repository)
+- Roadmap: [SHADOW-001](../roadmap/active-work.md#x-shadow-001-continuously-qualify-upstream-branches-through-a-separate-shadow-repository)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 - GitHub issue: [#311](https://github.com/jordanhubbard/literate-ai/issues/311)
 

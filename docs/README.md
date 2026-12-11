@@ -136,6 +136,7 @@ lists the per-project fields and their defaults.
 - [User-directed work loop](architecture/user-directed-work-loop.md)
 - [Project release protocol](architecture/project-releases.md)
 - [Skill architecture](architecture/skills.md)
+- [pstack vs. Literate AI comparison and release-cycle assessment](architecture/pstack-comparison-assessment.md)
 - [Superpowers skills assessment](architecture/superpowers-skills-assessment.md)
 - [Authoring and machine-record formats](architecture/authoring-and-record-formats.md)
 - [Mission specifications, hierarchy, and readable authoring](architecture/mission-specification-composition.md)
@@ -188,6 +189,7 @@ lists the per-project fields and their defaults.
 ## Migration and roadmap
 
 - [Active work resumption queue](roadmap/active-work.md)
+- [1.5.0 release-velocity, upstream pruning, and subtraction program](roadmap/1.5-velocity-and-pruning.md)
 - [Prefix-installed CLI self-update](roadmap/prefix-cli-self-update.md)
 - [Operator adoption program](roadmap/operator-adoption.md)
 - [0.9.0 executable-authority program](roadmap/0.9.0-executable-authority.md)
@@ -212,6 +214,12 @@ lifecycle headers. Their owning queue items remain in
 - [DMN specification provider design](history/roadmap/0.6.0-dmn-provider-design.md)
 - [LOW-layer Design-by-Contract examples](history/roadmap/0.5.0-design-by-contract-examples/NOTES.md)
 - [SCXML declared-trace spike results](history/roadmap/spikes/scxml-trace-prototype/RESULTS.md)
+- [Completed roadmap evidence before the SDLC review](history/roadmap/completed-before-sdlc-review.md)
+- [Completed 1.3.1, 1.4.0, and 1.5.0 manifest roadmap evidence](history/roadmap/completed-1.3-1.4-manifest-evidence.md)
+- [Chronological progress checkpoints for open 1.4.0 and 1.5.0 goals](history/roadmap/1.4-1.5-progress-archive.md)
+- [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
+- [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
+- [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
 
 [Release gate inventory and historical findings](development/release-gates.md)
 records current framework admission boundaries and retired duplicate checks.
