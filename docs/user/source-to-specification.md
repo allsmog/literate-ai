@@ -245,6 +245,31 @@ Standard rebind can supply exact historical manifest custody for checking the or
 promotion audit. That history never makes the live audit or test receipt current. The
 revised child still needs its own verifier-owned oracle and qualification.
 
+When a newly promoted project must preserve its adopted host's repository lineage while
+selecting reviewed forward-generation authoring independently (ADR 0069), pass
+`--authoring-source framework-template` with `--plan-promotion-authoring` first to
+inspect the read-only plan (`literate-ai/promotion-authoring-plan@1`), then acknowledge
+that exact reviewed plan with `--acknowledge-promotion-authoring-plan PLAN`:
+
+```console
+litai spec accept SOURCE BUNDLE --review REVIEW --trust-key KEY \
+  --target accepted-root --integrate-project ADOPTED_ROOT \
+  --authoring-source framework-template \
+  --plan-promotion-authoring > authoring-plan.json
+litai spec accept SOURCE BUNDLE --review REVIEW --trust-key KEY \
+  --target accepted-root --integrate-project ADOPTED_ROOT \
+  --authoring-source framework-template \
+  --acknowledge-promotion-authoring-plan authoring-plan.json
+```
+
+`inherited` remains the unchanged default. `framework-template` resolves the complete
+forward-generation authoring closure (workflow, routing, base skills, selected Flavor
+skills, and their transitive dependencies) from one exact non-editable `literate-ai`
+distribution, attributes those roles to that distribution rather than the inherited
+parent, and seals both lineage and authoring provenance into the new promotion audit.
+Editable installations, stale plans, tampered lineage, missing dependencies,
+incompatible Flavor references, foreign targets, and post-audit edits fail closed.
+
 When a reviewed `local-regenerative-qualification-profile` is supplied, acceptance
 content-pins it as
 the Component's independent acceptance contract. Every case has a stable ID, a

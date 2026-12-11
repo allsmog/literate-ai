@@ -1243,6 +1243,8 @@ def _create_promoted_project(
     inverse_evidence_custody: object | None,
     parent_selection: RepositoryParentSelection | None,
     promotion_parent=None,
+    authoring_override: Any = None,
+    authoring_revalidator: Any = None,
 ) -> dict[str, object]:
     """Create one complete, disposable-source-ready project from an accepted set."""
 
@@ -1333,8 +1335,29 @@ def _create_promoted_project(
                 flavors=sorted(bootstrap_flavors),
                 empty=True,
                 parent_selection=parent_selection,
+                authoring_override=authoring_override,
             )
         )
+        if authoring_override is not None:
+            for role in authoring_override.provenance.roles:
+                role_path = staging.joinpath(*Path(role.path).parts)
+                if not role_path.is_file() or role_path.is_symlink():
+                    raise CliFailure(
+                        "promotion.authoring_role_missing",
+                        "materialized project omits selected authoring role "
+                        f"{role.path!r}",
+                    )
+                role_bytes = role_path.read_bytes()
+                if (
+                    len(role_bytes) != role.byte_count
+                    or "sha256:" + hashlib.sha256(role_bytes).hexdigest()
+                    != role.content_identity
+                ):
+                    raise CliFailure(
+                        "promotion.authoring_role_mismatch",
+                        f"materialized authoring role differs from acknowledged plan: "
+                        f"{role.path!r}",
+                    )
         # Canonical initialization includes a tutorial Component.  A promotion is
         # itself the complete application graph, so retaining that unrelated lock
         # would both pollute the graph and become stale when reviewed Flavors replace
@@ -2023,27 +2046,48 @@ def _create_promoted_project(
             )
         from literate_ai.adapters.authority import FileAuthorityProjectionStore
         from literate_ai.authority import ComponentAuthorityLifecycle
+        from literate_ai.source_to_specification.promotion_authoring import (
+            AUTHORING_SOURCE_PROMOTION_PROVENANCE_SCHEMA,
+            FRAMEWORK_DISTRIBUTION_ROOT_LABEL,
+        )
         from literate_ai.source_to_specification.promotion_materialization import (
             ASSET_SOURCE_PROMOTION_PROVENANCE_SCHEMA,
             SOURCE_PROMOTION_PROVENANCE_SCHEMA,
             PromotionInputKind,
         )
 
-        forward_paths: dict[str, PromotionInputKind] = {
-            "literate.project.json": PromotionInputKind.PROJECT_CONFIGURATION,
-            "workflows/production/staging/dev/workflow.md": (
-                PromotionInputKind.WORKFLOW
-            ),
-            "routing/production/staging/dev/routing.json": (
-                PromotionInputKind.ROUTING_POLICY
-            ),
-            (
-                "skills/specification-to-source/portable-application/SKILL.md"
-            ): PromotionInputKind.FORWARD_SKILL,
-            (
-                "skills/specification-to-source/bazel-build-system/SKILL.md"
-            ): PromotionInputKind.FORWARD_SKILL,
-        }
+        authoring_role_map = (
+            authoring_override.provenance.role_by_path()
+            if authoring_override is not None
+            else {}
+        )
+        if authoring_override is not None:
+            role_kind_map = {
+                "workflow": PromotionInputKind.WORKFLOW,
+                "routing-policy": PromotionInputKind.ROUTING_POLICY,
+                "forward-skill": PromotionInputKind.FORWARD_SKILL,
+            }
+            forward_paths: dict[str, PromotionInputKind] = {
+                "literate.project.json": PromotionInputKind.PROJECT_CONFIGURATION,
+            }
+            for role in authoring_override.provenance.roles:
+                forward_paths[role.path] = role_kind_map[role.role]
+        else:
+            forward_paths = {
+                "literate.project.json": PromotionInputKind.PROJECT_CONFIGURATION,
+                "workflows/production/staging/dev/workflow.md": (
+                    PromotionInputKind.WORKFLOW
+                ),
+                "routing/production/staging/dev/routing.json": (
+                    PromotionInputKind.ROUTING_POLICY
+                ),
+                (
+                    "skills/specification-to-source/portable-application/SKILL.md"
+                ): PromotionInputKind.FORWARD_SKILL,
+                (
+                    "skills/specification-to-source/bazel-build-system/SKILL.md"
+                ): PromotionInputKind.FORWARD_SKILL,
+            }
         for coordinate, (_node_namespace, node_name) in node_coordinates.items():
             forward_paths[f"components/{node_name}/component.md"] = (
                 PromotionInputKind.COMPONENT_INTENT
@@ -2082,11 +2126,17 @@ def _create_promoted_project(
             SourcePromotionInput(
                 kind=kind,
                 source_root=staging,
-                source_root_label="promoted-project",
+                source_root_label=(
+                    FRAMEWORK_DISTRIBUTION_ROOT_LABEL
+                    if path in authoring_role_map
+                    else "promoted-project"
+                ),
                 source_path=path,
                 target_path=path,
                 expected_content_identity=(
-                    "sha256:"
+                    authoring_role_map[path].content_identity
+                    if path in authoring_role_map
+                    else "sha256:"
                     + hashlib.sha256((staging / path).read_bytes()).hexdigest()
                 ),
             )
@@ -2129,9 +2179,11 @@ def _create_promoted_project(
                 key=lambda item: item.project_path,
             )
         )
-        promotion_record = {
+        promotion_record: dict[str, object] = {
             "schema": (
-                ASSET_SOURCE_PROMOTION_PROVENANCE_SCHEMA
+                AUTHORING_SOURCE_PROMOTION_PROVENANCE_SCHEMA
+                if authoring_override is not None
+                else ASSET_SOURCE_PROMOTION_PROVENANCE_SCHEMA
                 if asset_bindings
                 else SOURCE_PROMOTION_PROVENANCE_SCHEMA
             ),
@@ -2167,6 +2219,18 @@ def _create_promoted_project(
             promotion_record["authored_asset_bindings"] = [
                 item.to_dict() for item in asset_bindings
             ]
+        if authoring_override is not None:
+            promotion_record["repository_parent_selection_identity"] = (
+                authoring_override.provenance.repository_lineage.parent_selection_identity
+            )
+            promotion_record["repository_lineage_identity"] = (
+                authoring_override.provenance.repository_lineage.lineage_identity
+            )
+            promotion_record["authoring_provenance_reference"] = {
+                "kind": "promotion-authoring-provenance",
+                "identity": authoring_override.provenance.identity,
+                "path": "authoring-provenance.json",
+            }
         promotion_identity = canonical_identity(promotion_record)
         promotion_root = (
             staging / "provenance" / "source-promotion" / promotion_identity.digest
@@ -2176,6 +2240,12 @@ def _create_promoted_project(
         (promotion_root / "reference.json").write_text(
             _json_text(promotion_record), encoding="utf-8", newline="\n"
         )
+        if authoring_override is not None:
+            from literate_ai.contracts import canonical_json_bytes
+
+            (promotion_root / "authoring-provenance.json").write_bytes(
+                canonical_json_bytes(authoring_override.provenance.to_dict()) + b"\n"
+            )
         if translation is not None:
             (promotion_root / "source-translation.json").write_text(
                 _json_text(translation), encoding="utf-8", newline="\n"
@@ -2273,12 +2343,19 @@ def _create_promoted_project(
                     "promotion.parent_changed",
                     "parent build selection changed during promotion",
                 )
+        if authoring_revalidator is not None:
+            authoring_revalidator()
+        if project_target.exists() or project_target.is_symlink():
+            raise CliFailure(
+                "promotion.project_target_exists",
+                "promoted project target must not already exist",
+            )
         os.replace(staging, project_target)
     except BaseException:
         if staging.exists():
             shutil.rmtree(staging)
         raise
-    return {
+    promoted_summary: dict[str, object] = {
         "project_target": str(project_target),
         "component": f"components/{name}/component.md",
         "components": sorted(
@@ -2295,6 +2372,15 @@ def _create_promoted_project(
         "generation_input_audit_count": len(promotion_audits),
         "proposed_flavors": sorted(created_flavors),
     }
+    if authoring_override is not None:
+        promoted_summary["authoring_provenance"] = {
+            "mode": authoring_override.provenance.mode.value,
+            "plan_identity": authoring_override.provenance.plan_identity,
+            "provenance_identity": authoring_override.provenance.identity,
+            "closure_identity": authoring_override.provenance.closure_identity,
+            "supplier": authoring_override.provenance.supplier.to_dict(),
+        }
+    return promoted_summary
 
 
 def _diff(left: dict[str, str], right: dict[str, str]) -> dict[str, list[str]]:
@@ -3235,7 +3321,50 @@ def _spec_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             )
         return response, 0
     if command == "accept":
+        from literate_ai.adapters.promotion_authoring import (
+            plan_promotion_authoring,
+            verify_promotion_authoring_acknowledgement,
+        )
+        from literate_ai.source_to_specification.promotion_authoring import (
+            PromotionAuthoringError,
+            PromotionAuthoringMode,
+            parse_authoring_mode,
+        )
+
         root_project = getattr(args, "root_project", False)
+        raw_authoring_source = getattr(args, "authoring_source", None)
+        plan_authoring = bool(getattr(args, "plan_promotion_authoring", False))
+        acknowledge_authoring_plan = getattr(
+            args, "acknowledge_promotion_authoring_plan", None
+        )
+        if (
+            (
+                raw_authoring_source is not None
+                or plan_authoring
+                or acknowledge_authoring_plan is not None
+            )
+            and args.project_target is None
+            and args.integrate_project is None
+        ):
+            raise CliFailure(
+                "promotion.authoring_project_required",
+                "promotion authoring selection requires --project-target or "
+                "--integrate-project",
+            )
+        try:
+            authoring_mode = parse_authoring_mode(raw_authoring_source)
+        except PromotionAuthoringError as exc:
+            raise CliFailure(exc.code, exc.message) from exc
+        if (
+            authoring_mode is PromotionAuthoringMode.FRAMEWORK_TEMPLATE
+            and not plan_authoring
+            and acknowledge_authoring_plan is None
+        ):
+            raise CliFailure(
+                "promotion.authoring_plan_acknowledgement_required",
+                "applying --authoring-source framework-template requires "
+                "--acknowledge-promotion-authoring-plan",
+            )
         replacement_path = getattr(args, "replace_native_child", None)
         replacement_planning = getattr(args, "plan_native_child_replacement", False)
         replacement_requested = replacement_path is not None or replacement_planning
@@ -3547,6 +3676,203 @@ def _spec_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         replacement_plan = None
         replacement_request = None
         effective_project_id = args.project_id
+        planned_authoring = None
+        authoring_override = None
+        revalidate_authoring = None
+        authoring_flow_active = (
+            plan_authoring
+            or acknowledge_authoring_plan is not None
+            or authoring_mode is PromotionAuthoringMode.FRAMEWORK_TEMPLATE
+        )
+        if authoring_flow_active:
+            assert project_target is not None
+            from literate_ai.adapters.project_initialization import (
+                ProjectInitializationError,
+                _default_repository_parent,
+                discover_installed_initialization_origin,
+                flavor_selector_directory,
+            )
+            from literate_ai.adapters.repository_catalogs import (
+                RepositoryCatalogError,
+                plan_inherited_catalogs,
+            )
+            from literate_ai.adapters.repository_lineage import (
+                FilesystemRepositoryLineageStore,
+                GitRepositoryLineageError,
+                RepositoryLineageStoreError,
+            )
+            from literate_ai.application.repository_lineage import (
+                RepositoryLineageResolutionError,
+                resolve_repository_lineage,
+            )
+            from literate_ai.projects import load_project
+
+            from .project import _repository_fetch_provider
+
+            graph = result.component_graph_draft
+            if graph is None or any(node.kind == "unknown" for node in graph.nodes):
+                raise CliFailure(
+                    "promotion.component_semantics_unknown",
+                    "project promotion requires a reviewed Component graph with "
+                    "explicit kind, profiles, capability contracts, entrypoints, "
+                    "and build needs",
+                )
+            namespace, name = _coordinate_parts(graph.root_coordinate, target.name)
+            authoring_project_id = (
+                args.project_id
+                or (
+                    load_project(project_target).definition.project_id
+                    if replacement_requested and project_target.is_dir()
+                    else None
+                )
+                or f"{namespace}-{name}"
+            )
+            effective_project_id = authoring_project_id
+            raw_flavor_drafts = bundle.get("flavor_drafts")
+            flavor_draft_objects = tuple(
+                _object(item, "Flavor draft")
+                for item in _array(
+                    raw_flavor_drafts if isinstance(raw_flavor_drafts, list) else [],
+                    "Flavor drafts",
+                )
+            )
+            fetch_provider = _repository_fetch_provider(args)
+
+            def _compute_authoring_plan():
+                current_profile = (
+                    _read_json(args.qualification_profile)
+                    if args.qualification_profile is not None
+                    else None
+                )
+                if current_profile is not None:
+                    LocalQualificationProfile.from_dict(current_profile)
+                profile_identity = (
+                    None
+                    if current_profile is None
+                    else canonical_digest(current_profile)
+                )
+                try:
+                    if integration_project is not None:
+                        sel, host_lineage = FilesystemRepositoryLineageStore(
+                            integration_project.root
+                        ).load()
+                        resolved_lineage = resolve_repository_lineage(
+                            sel, fetch_provider
+                        )
+                        if resolved_lineage != host_lineage:
+                            raise CliFailure(
+                                "promotion.authoring_lineage_mismatch",
+                                "adopted host repository lineage differs from its "
+                                "resolved parent chain",
+                            )
+                    elif root_project:
+                        sel = RepositoryParentSelection.root()
+                        resolved_lineage = resolve_repository_lineage(
+                            sel, fetch_provider
+                        )
+                    else:
+                        origin = discover_installed_initialization_origin()
+                        sel = _default_repository_parent(origin)
+                        resolved_lineage = resolve_repository_lineage(
+                            sel, fetch_provider
+                        )
+                    inherited_cats = (
+                        plan_inherited_catalogs(resolved_lineage, fetch_provider)
+                        if authoring_mode is PromotionAuthoringMode.INHERITED
+                        and resolved_lineage.nodes
+                        else None
+                    )
+                except (
+                    GitRepositoryLineageError,
+                    ProjectInitializationError,
+                    RepositoryCatalogError,
+                    RepositoryLineageResolutionError,
+                    RepositoryLineageStoreError,
+                    ValueError,
+                ) as exc:
+                    raise CliFailure(
+                        str(
+                            getattr(exc, "code", "promotion.authoring_lineage_invalid")
+                        ),
+                        str(getattr(exc, "message", str(exc))),
+                    ) from exc
+                inherited_build, build_guard = _inherited_promotion_build(
+                    integration_project
+                )
+                inherited_selector = None
+                inherited_build_bytes: dict[str, bytes] = {}
+                if inherited_build is not None:
+                    inherited_selector = "+" + inherited_build.selection.coordinate_uri
+                    build_dir = flavor_selector_directory(inherited_selector)
+                    inherited_build_bytes[f"flavors/{build_dir}/flavor.md"] = (
+                        inherited_build.path.read_bytes()
+                    )
+                try:
+                    planned = plan_promotion_authoring(
+                        mode=authoring_mode,
+                        parent_selection=sel,
+                        repository_lineage=resolved_lineage,
+                        inherited_catalogs=inherited_cats,
+                        flavor_drafts=flavor_draft_objects,
+                        qualification_target=args.qualification_target,
+                        qualification_flavors=tuple(args.flavor),
+                        inherited_build_selector=inherited_selector,
+                        inherited_build_flavor_bytes=inherited_build_bytes,
+                        source_snapshot_identity=specification.source_snapshot_id,
+                        specification_set_identity=specification.specification_set_id,
+                        review_identity=specification.review_id,
+                        component_graph_identity=graph.identity,
+                        qualification_profile_identity=profile_identity,
+                        accepted_target=str(target),
+                        project_target=str(project_target),
+                        project_id=authoring_project_id,
+                        integrated_project=(
+                            None
+                            if integration_project is None
+                            else str(integration_project.root)
+                        ),
+                    )
+                except PromotionAuthoringError as exc:
+                    raise CliFailure(exc.code, exc.message) from exc
+                if build_guard is not None:
+                    build_guard.require_unchanged()
+                return planned, resolved_lineage
+
+            planned_authoring, planned_lineage = _compute_authoring_plan()
+            guard.require_unchanged()
+            if plan_authoring:
+                return planned_authoring.plan.to_dict(), 0
+            try:
+                verify_promotion_authoring_acknowledgement(
+                    acknowledge_authoring_plan, planned_authoring.plan
+                )
+            except PromotionAuthoringError as exc:
+                raise CliFailure(exc.code, exc.message) from exc
+            if authoring_mode is PromotionAuthoringMode.FRAMEWORK_TEMPLATE:
+                authoring_override = planned_authoring.to_override(
+                    planned_lineage.identity
+                )
+
+            def _revalidate_authoring() -> None:
+                guard.require_unchanged()
+                observed_source = (
+                    inventory_source(selected_source).identity
+                    if standalone
+                    else _source_identity(source_root)
+                )
+                if observed_source != specification.source_snapshot_id:
+                    raise CliFailure(
+                        "cli.source_drift",
+                        "reviewed source changed before promotion publication",
+                    )
+                fresh_planned, _fresh_lineage = _compute_authoring_plan()
+                if fresh_planned.plan != planned_authoring.plan:
+                    raise CliFailure(
+                        "promotion.authoring_plan_stale",
+                        "reviewed promotion authoring plan is no longer current",
+                    )
+
+            revalidate_authoring = _revalidate_authoring
         if replacement_requested:
             from literate_ai.adapters.native_child_replacement import (
                 plan_native_child_replacement,
@@ -3575,9 +3901,19 @@ def _spec_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
                 "qualification_target": args.qualification_target,
                 "flavors": list(args.flavor),
             }
+            if (
+                authoring_mode is PromotionAuthoringMode.FRAMEWORK_TEMPLATE
+                and planned_authoring is not None
+            ):
+                replacement_request["authoring_source"] = authoring_mode.value
+                replacement_request["authoring_plan_identity"] = (
+                    planned_authoring.plan.plan_identity
+                )
 
             def replacement_guard():
                 guard.require_unchanged()
+                if revalidate_authoring is not None:
+                    revalidate_authoring()
                 observed_source = (
                     inventory_source(selected_source).identity
                     if standalone
@@ -3617,6 +3953,8 @@ def _spec_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
                     "promotion.replacement_plan_stale",
                     "reviewed replacement plan is no longer current",
                 )
+        if revalidate_authoring is not None:
+            revalidate_authoring()
         parent = target.parent
         parent.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=parent))
@@ -3734,6 +4072,8 @@ def _spec_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
                         inverse_evidence_custody=inverse_evidence_custody,
                         parent_selection=parent_selection,
                         promotion_parent=integration_project,
+                        authoring_override=authoring_override,
+                        authoring_revalidator=revalidate_authoring,
                     )
 
                 if replacement_plan is not None:
@@ -4383,6 +4723,31 @@ def add_spec_parser(commands: argparse._SubParsersAction) -> None:
         help=(
             "with --project-target, explicitly create a root project without "
             "inheriting a repository parent; default inheritance is unchanged"
+        ),
+    )
+    accept.add_argument(
+        "--authoring-source",
+        help=(
+            "select forward-generation authoring source for the new promoted "
+            "project: 'inherited' (default) or 'framework-template' (ADR 0069)"
+        ),
+    )
+    authoring_plan_mode = accept.add_mutually_exclusive_group()
+    authoring_plan_mode.add_argument(
+        "--plan-promotion-authoring",
+        action="store_true",
+        help=(
+            "emit a read-only plan binding supplier, authoring closure, lineage, "
+            "intent, and qualification profile without creating targets"
+        ),
+    )
+    authoring_plan_mode.add_argument(
+        "--acknowledge-promotion-authoring-plan",
+        metavar="PLAN",
+        help=(
+            "acknowledge a reviewed promotion authoring plan JSON file or exact "
+            "sha256 plan identity; required when applying --authoring-source "
+            "framework-template"
         ),
     )
     replacement_mode = accept.add_mutually_exclusive_group()
