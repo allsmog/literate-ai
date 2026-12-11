@@ -71,6 +71,19 @@ _RUSTUP_VERSION_LINE = re.compile(r"^rustup\s+([0-9]+(?:\.[0-9]+){1,3})(?:\s|\(|
 _RUSTUP_PROBE_TIMEOUT_SECONDS = 30.0
 _RUSTUP_MAX_OUTPUT_BYTES = 16 * 1024
 _MAX_EXECUTABLE_DIGEST_BYTES = 512 * 1024 * 1024
+_RUSTUP_ENV_WRAPPER_MAX_BYTES = 4096
+_RUSTUP_ENV_WRAPPER_SHEBANGS = frozenset({"#!/bin/bash", "#!/bin/sh"})
+_RUSTUP_ENV_WRAPPER_ALLOWED_VARS = frozenset(
+    {
+        "RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS",
+        "RUSTUP_HOME",
+        "CARGO_HOME",
+    }
+)
+_RUSTUP_ENV_WRAPPER_ASSIGNMENT = re.compile(
+    r'^([A-Z_][A-Z0-9_]*)="([^"$`\\;|&<>#\n\r\x00]+)"\s+'
+)
+_RUSTUP_ENV_WRAPPER_EXEC = re.compile(r'^exec\s+"([^"$`\\;|&<>#\n\r\x00]+)"\s+"\$@"$')
 
 
 class HostInstallError(RuntimeError):
@@ -1317,6 +1330,93 @@ def _file_identity_unchanged(
     return after is not None and before == after
 
 
+def _parse_rustup_env_wrapper(
+    path: Path, identity: _FileIdentity
+) -> tuple[tuple[tuple[str, str], ...], Path] | None:
+    """Parse a strict single-exec POSIX env wrapper such as Homebrew rustup's."""
+    if identity.size == 0 or identity.size > _RUSTUP_ENV_WRAPPER_MAX_BYTES:
+        return None
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(_RUSTUP_ENV_WRAPPER_MAX_BYTES + 1)
+    except OSError:
+        return None
+    if len(raw) != identity.size or hashlib.sha256(raw).hexdigest() != identity.digest:
+        return None
+    if b"\x00" in raw:
+        return None
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        return None
+    lines = text.splitlines()
+    if len(lines) != 2 or lines[0] not in _RUSTUP_ENV_WRAPPER_SHEBANGS:
+        return None
+    remainder = lines[1]
+    assignments: list[tuple[str, str]] = []
+    seen_vars: set[str] = set()
+    while len(assignments) <= len(_RUSTUP_ENV_WRAPPER_ALLOWED_VARS):
+        match = _RUSTUP_ENV_WRAPPER_ASSIGNMENT.match(remainder)
+        if match is None:
+            break
+        var_name, var_value = match.group(1), match.group(2)
+        if var_name not in _RUSTUP_ENV_WRAPPER_ALLOWED_VARS or var_name in seen_vars:
+            return None
+        seen_vars.add(var_name)
+        assignments.append((var_name, var_value))
+        remainder = remainder[match.end() :]
+    exec_match = _RUSTUP_ENV_WRAPPER_EXEC.match(remainder)
+    if exec_match is None:
+        return None
+    target = Path(exec_match.group(1))
+    if not target.is_absolute():
+        return None
+    return tuple(assignments), target
+
+
+def _prove_paired_rustup_env_wrappers(
+    *,
+    executable: Path,
+    executable_identity: _FileIdentity,
+    manager_executable: Path,
+    manager_identity: _FileIdentity,
+    capability: str,
+    operating_system: str,
+) -> tuple[Path, _FileIdentity, Path, _FileIdentity] | None:
+    """Prove sibling env-wrapper scripts that delegate to the same rustup binary."""
+    if operating_system == "windows":
+        return None
+    if (
+        executable_identity.resolved_path.parent
+        != manager_identity.resolved_path.parent
+    ):
+        return None
+    parsed_exec = _parse_rustup_env_wrapper(executable, executable_identity)
+    parsed_mgr = _parse_rustup_env_wrapper(manager_executable, manager_identity)
+    if parsed_exec is None or parsed_mgr is None:
+        return None
+    exec_env, exec_target = parsed_exec
+    mgr_env, mgr_target = parsed_mgr
+    if exec_env != mgr_env:
+        return None
+    if not (
+        _matches_rustup_tool_name(
+            exec_target, capability, operating_system=operating_system
+        )
+        and _matches_rustup_tool_name(
+            mgr_target, "rustup", operating_system=operating_system
+        )
+    ):
+        return None
+    exec_target_identity = _observe_file_identity(exec_target)
+    mgr_target_identity = _observe_file_identity(mgr_target)
+    if exec_target_identity is None or mgr_target_identity is None:
+        return None
+    if not _same_file_identity(exec_target_identity, mgr_target_identity):
+        return None
+    return exec_target, exec_target_identity, mgr_target, mgr_target_identity
+
+
 def _verify_rustup_provenance(
     requirement: HostPackageRequirement,
     *,
@@ -1422,8 +1522,36 @@ def _verify_rustup_provenance(
     ):
         return None
 
+    wrapper_targets: tuple[tuple[Path, _FileIdentity], ...] = ()
     if _same_file_identity(executable_identity, manager_identity):
         invocation_kind = "multicall-proxy"
+    else:
+        paired = _prove_paired_rustup_env_wrappers(
+            executable=executable,
+            executable_identity=executable_identity,
+            manager_executable=manager_executable,
+            manager_identity=manager_identity,
+            capability=requirement.capability,
+            operating_system=operating_system,
+        )
+        if paired is not None:
+            exec_target, exec_target_identity, mgr_target, mgr_target_identity = paired
+            if _same_file_identity(selected_identity, mgr_target_identity):
+                return None
+            wrapper_targets = (
+                (exec_target, exec_target_identity),
+                (mgr_target, mgr_target_identity),
+            )
+            invocation_kind = "multicall-proxy"
+        elif (
+            executable_identity.resolved_path == selected_identity.resolved_path
+            and _same_file_identity(executable_identity, selected_identity)
+        ):
+            invocation_kind = "direct-toolchain"
+        else:
+            return None
+
+    if invocation_kind == "multicall-proxy":
         selected_probe = _run_bounded_command(
             (str(selected_executable), *base.probe_arguments),
             environment=environment,
@@ -1443,13 +1571,6 @@ def _verify_rustup_provenance(
             or (selected_output[:256] or None) != observed_version
         ):
             return None
-    elif (
-        executable_identity.resolved_path == selected_identity.resolved_path
-        and _same_file_identity(executable_identity, selected_identity)
-    ):
-        invocation_kind = "direct-toolchain"
-    else:
-        return None
 
     if not (
         _file_identity_unchanged(
@@ -1460,6 +1581,10 @@ def _verify_rustup_provenance(
         )
         and _file_identity_unchanged(
             selected_identity, _observe_file_identity(selected_executable)
+        )
+        and all(
+            _file_identity_unchanged(identity, _observe_file_identity(target_path))
+            for target_path, identity in wrapper_targets
         )
     ):
         return None
