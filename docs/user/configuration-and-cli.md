@@ -185,6 +185,7 @@ litai worker provisioner configure
 litai worker provisioner disable
 litai worker provisioner enable
 litai worker provisioner observe
+litai worker provisioner reconcile
 litai worker provisioner recover
 litai worker provisioner release
 litai worker provisioner remove
@@ -3189,6 +3190,8 @@ litai worker provisioner observe new-linux
 litai worker provisioner recover new-linux
 litai worker provisioner release new-linux --acknowledge
 litai worker provisioner release new-linux --expired-only --acknowledge
+litai worker provisioner reconcile
+litai worker provisioner reconcile --reap --acknowledge
 ```
 
 `observe` asks the provider about the exact saved allocation request. A ready reply
@@ -3208,6 +3211,17 @@ again under that worker ID. Lookup after a failed release preserves that release
 intent. `--expired-only` requires an observed expiry in the past before the first
 release attempt. A changed registration, unrelated static worker or changed
 provider configuration is never deleted by this operation.
+
+`reconcile` scans the managed-lease directory (or `--worker-id` selections) with
+finite file, byte and wall-clock bounds (`--max-leases`, `--timeout-seconds`),
+refusing symlinks, subdirectories and oversized records fail-closed and serializing
+each lease under its per-lease lock. Without `--reap`, it observes leases, enforces
+expiry by unregistering expired or orphaned owned registrations and reports
+reap-eligible entries without releasing provider allocations. With
+`--reap --acknowledge`, it invokes bounded idempotent provider release for expired,
+orphaned uncertain, and pending-release leases while protecting active in-flight
+leases with valid headroom, retaining draining or unverified-custody dispatches
+fail-closed, and leaving static workers untouched.
 
 Managed SSH dispatch observes the lease before each attempt and requires enough
 remaining lifetime for the full job deadline plus the actual remote runner's
