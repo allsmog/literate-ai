@@ -321,7 +321,7 @@ class RebuildCliTests(unittest.TestCase):
             .replace("__PLANNING_BEHAVIOR__", repr(planning_behavior)),
             encoding="utf-8",
         )
-        manifest_path = project / "literate.project.json"
+        manifest_path = project / "litai" / "literate.project.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         runner_identity = {
             "schema": "urn:literate-ai:schema:v1:content-identity",
@@ -416,7 +416,7 @@ class RebuildCliTests(unittest.TestCase):
         return project
 
     def _configure_standard_driver(self, project: Path) -> None:
-        manifest_path = project / "literate.project.json"
+        manifest_path = project / "litai" / "literate.project.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         manifest["lifecycle_driver"] = {
             "schema": "urn:literate-ai:schema:v2:project-lifecycle-driver",
@@ -434,7 +434,7 @@ class RebuildCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             project = self._project(Path(directory))
             self._configure_standard_driver(project)
-            component = project / "samples" / "hello-component"
+            component = project / "litai" / "samples" / "hello-component"
             with (
                 patch(
                     "literate_ai.cli.rebuild.resolve_standard_project_lifecycle_driver",
@@ -459,14 +459,15 @@ class RebuildCliTests(unittest.TestCase):
                             rebuild_one.call_args.args[3], component.resolve()
                         )
                         self.assertEqual(
-                            rebuild_one.call_args.args[4], "samples/hello-component"
+                            rebuild_one.call_args.args[4],
+                            "litai/samples/hello-component",
                         )
 
     def test_standard_invalid_file_and_symlink_entries_refuse_before_generation(self):
         with tempfile.TemporaryDirectory() as directory:
             project = self._project(Path(directory))
             self._configure_standard_driver(project)
-            component = project / "samples" / "hello-component"
+            component = project / "litai" / "samples" / "hello-component"
             other = component / "notes.txt"
             other.write_text("not Component authority", encoding="utf-8")
             link = component.parent / "indirect-component"
@@ -476,7 +477,7 @@ class RebuildCliTests(unittest.TestCase):
                     (link, "rebuild.path_unsafe"),
                     (link / "component.md", "rebuild.path_unsafe"),
                     (
-                        Path("samples/indirect-component/component.md"),
+                        Path("litai/samples/indirect-component/component.md"),
                         "rebuild.path_unsafe",
                     ),
                 )
@@ -516,7 +517,7 @@ class RebuildCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             project = self._project(Path(directory))
             self._configure_standard_driver(project)
-            component = project / "samples" / "empty-component"
+            component = project / "litai" / "samples" / "empty-component"
             component.mkdir()
             with (
                 patch(
@@ -610,12 +611,12 @@ class RebuildCliTests(unittest.TestCase):
                     lambda distribution=distribution: distribution,
                     lambda policy=policy: policy,
                 )
-                manifest_path = project_root / "literate.project.json"
+                manifest_path = project_root / "litai" / "literate.project.json"
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
                 manifest["lifecycle_driver"] = driver.to_dict()
                 manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
                 project = load_project(project_root)
-                component = project_root / "samples" / "hello-component"
+                component = project_root / "litai" / "samples" / "hello-component"
                 # Result projection consumes a completed, already accepted graph.
                 revision = canonical_identity({"product": product})
                 entrypoints = tuple(

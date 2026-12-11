@@ -174,8 +174,11 @@ class ReviewedSourceAssetBinding:
                 pin=ContentIdentity.parse_uri(self.content_identity),
             )
             validate_asset_selectors((selector,))
-            expected = f"components/{name}/assets/{self.asset_id}"
-            if self.project_path != expected:
+            expected = {
+                f"components/{name}/assets/{self.asset_id}",
+                f"litai/components/{name}/assets/{self.asset_id}",
+            }
+            if self.project_path not in expected:
                 raise ValueError("asset binding must name its owning Component copy")
             canonical_relative_posix_path(self.project_path, label="asset binding copy")
             if type(self.byte_count) is not int or self.byte_count < 0:

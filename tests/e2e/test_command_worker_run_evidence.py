@@ -245,7 +245,11 @@ class CommandWorkerRunEvidenceTests(unittest.TestCase):
     def test_command_worker_test_bare_run_and_nonzero_run_evidence(self) -> None:
         """Public TEST -> bare RUN -> nonzero RUN via command-addressed POSIX worker."""
         oracle_path = (
-            self.project / "verification" / "acceptance" / "hello-component.json"
+            self.project
+            / "litai"
+            / "verification"
+            / "acceptance"
+            / "hello-component.json"
         )
         oracle_before = oracle_path.read_bytes()
         oracle = json.loads(oracle_before.decode("utf-8"))

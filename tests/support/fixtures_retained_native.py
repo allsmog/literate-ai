@@ -18,14 +18,14 @@ from literate_ai.contracts import (
     canonical_json_bytes,
 )
 from literate_ai.contracts.model_scopes import RETAINED_SOURCE_PROVIDER
-from literate_ai.projects import discover_project
+from literate_ai.projects import configured_component_coordinate, discover_project
 
 
 def author_retained_native_fixture(
     project_root: Path, output: Path, *, component_path="samples/hello-component"
 ) -> None:
     project = discover_project(project_root)
-    component = project_root / component_path
+    component = project_root / configured_component_coordinate(project, component_path)
     prepared = FilesystemLockedGenerationApplicationAdapter().prepare(
         GenerationPreparationRequest(
             component_root=component,

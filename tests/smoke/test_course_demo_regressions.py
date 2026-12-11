@@ -19,10 +19,12 @@ class CourseDemoRegressions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "starter"
             initialize_project(root, parent_selection=RepositoryParentSelection.root())
-            spec = (root / "samples/hello-component/component.md").read_text()
+            spec = (root / "litai/samples/hello-component/component.md").read_text()
             self.assertIn("exactly `greeting` and", spec)
             oracle = json.loads(
-                (root / "verification/acceptance/hello-component.json").read_text()
+                (
+                    root / "litai/verification/acceptance/hello-component.json"
+                ).read_text()
             )
             self.assertGreaterEqual(len(oracle["cases"]), 2)
             for case in oracle["cases"]:

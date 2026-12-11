@@ -285,7 +285,8 @@ class GenerationInputAudit:
         root = _require_direct_directory(Path(project_root), label="promoted project")
         for entry in self.entries:
             migration_target = (
-                entry.target_path == "literate.project.json"
+                entry.target_path
+                in {"literate.project.json", "litai/literate.project.json"}
                 and standard_rebind_migration is not None
             )
             content = _read_regular_file(
@@ -2110,9 +2111,16 @@ def verify_source_promotion_evidence(
                 "generation input audit does not match its content identity",
             )
         audit_migration = standard_rebind_migration
-        if prior_project_configuration is not None and any(
-            entry.target_path == "literate.project.json" for entry in audit.entries
-        ):
+        manifest_target = next(
+            (
+                entry.target_path
+                for entry in audit.entries
+                if entry.target_path
+                in {"literate.project.json", "litai/literate.project.json"}
+            ),
+            None,
+        )
+        if prior_project_configuration is not None and manifest_target is not None:
             if audit_migration is not None:
                 raise SourcePromotionError(
                     "promotion.rebind_migration_ambiguous",
@@ -2120,7 +2128,7 @@ def verify_source_promotion_evidence(
                 )
             current_configuration = _read_regular_file(
                 Path(project_root),
-                PurePosixPath("literate.project.json"),
+                PurePosixPath(manifest_target),
                 max_bytes=1024 * 1024,
             )
             audit_migration = QualificationStandardRebindMigration(
@@ -2268,10 +2276,15 @@ def verify_source_promotion_evidence(
             prior_manifest = json.loads(
                 standard_rebind_migration.prior_project_configuration_bytes()
             )
+            manifest_rel = (
+                PurePosixPath("litai/literate.project.json")
+                if (Path(project_root) / "litai" / "literate.project.json").is_file()
+                else PurePosixPath("literate.project.json")
+            )
             current_manifest = json.loads(
                 _read_regular_file(
                     Path(project_root),
-                    PurePosixPath("literate.project.json"),
+                    manifest_rel,
                     max_bytes=1024 * 1024,
                 )
             )

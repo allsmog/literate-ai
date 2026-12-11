@@ -135,7 +135,12 @@ def oracle_path(
                 "component_acceptance.path_invalid",
                 f"{label} must be one safe non-empty path segment",
             )
-    root = project_root.joinpath(*ACCEPTANCE_DIRECTORY.split("/"))
+    base = (
+        project_root / "litai"
+        if (project_root / "litai" / "literate.project.json").is_file()
+        else project_root
+    )
+    root = base.joinpath(*ACCEPTANCE_DIRECTORY.split("/"))
     if entrypoint_name is None:
         return root / f"{component_name}.json"
     return root / component_name / f"{entrypoint_name}.json"

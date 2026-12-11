@@ -196,7 +196,8 @@ class ElixirCatalogTests(unittest.TestCase):
                             path.read_bytes(), (template / name).read_bytes()
                         )
                         self.assertEqual(
-                            path.read_bytes(), (target / relative / name).read_bytes()
+                            path.read_bytes(),
+                            (target / "litai" / relative / name).read_bytes(),
                         )
             component, snapshot, _ = _locked_snapshot(
                 root / "locked",
@@ -235,12 +236,12 @@ class ElixirCatalogTests(unittest.TestCase):
                     self.assertEqual(caught.exception.code, "flavor.add_conflict")
                     add_flavor_to_project(target, "elixir", set_default=False)
                 self.assertTrue(
-                    (target / "flavors/lang-elixir/toolchain.json").is_file()
+                    (target / "litai/flavors/lang-elixir/toolchain.json").is_file()
                 )
                 self.assertTrue(
                     (
                         target
-                        / "skills/specification-to-source"
+                        / "litai/skills/specification-to-source"
                         / "elixir-portable-application/SKILL.md"
                     ).is_file()
                 )

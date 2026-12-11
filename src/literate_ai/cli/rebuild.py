@@ -1213,8 +1213,18 @@ def _require_no_symlink_path(root: Path, target: Path, *, label: str) -> None:
 
 
 def _specification(project: LoadedProject, configured: str) -> tuple[Path, str]:
+    from literate_ai.projects import configured_component_coordinate
+
     source = Path(configured)
     candidate = source if source.is_absolute() else project.root / source
+    if (
+        not source.is_absolute()
+        and not candidate.exists()
+        and not candidate.is_symlink()
+    ):
+        mapped = configured_component_coordinate(project, configured)
+        if mapped != configured:
+            candidate = project.root / mapped
     try:
         # Preserve lexical links before resolve() erases them, while allowing
         # platform aliases above the project (for example macOS /var).

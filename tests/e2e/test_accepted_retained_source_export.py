@@ -122,7 +122,9 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                 # This retained executable's explicit CLI takes one JSON argument
                 # vector. It does not declare an argument-free application mode.
                 payload = {"name": "Ada"}
-                specification = self.project / "samples/hello-component/component.md"
+                specification = (
+                    self.project / "litai/samples/hello-component/component.md"
+                )
                 if "| `messages` |" in specification.read_text():
                     payload["messages"] = ["hello", "world"]
                 arguments.insert(3, json.dumps([payload]))
@@ -226,7 +228,7 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                     )
                 finally:
                     record.write_bytes(original_record)
-            receipt = (self.project / "verification/current.json").read_bytes()
+            receipt = (self.project / "litai/verification/current.json").read_bytes()
             for choices in (
                 ("sha256:" + "0" * 64,),
                 ("invalid",),
@@ -237,7 +239,7 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                     status, refused = self.build(cache_entries=choices)
                     self.assertNotEqual(status, 0, refused)
                     self.assertEqual(
-                        (self.project / "verification/current.json").read_bytes(),
+                        (self.project / "litai/verification/current.json").read_bytes(),
                         receipt,
                     )
             self.assertEqual(
@@ -271,7 +273,7 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                 if index:
                     self.project = self.root / "other-project"
                     shutil.copytree(original, self.project)
-                    component = self.project / "samples/hello-component"
+                    component = self.project / "litai/samples/hello-component"
                     spec = component / "component.md"
                     text = spec.read_text()
                     self.assertIn("namespace: example", text)
@@ -298,7 +300,8 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                         if node["revision"]["coordinate"]["name"] == "hello-component"
                     )
                     oracle = (
-                        self.project / "verification/acceptance/hello-component.json"
+                        self.project
+                        / "litai/verification/acceptance/hello-component.json"
                     )
                     cases = json.loads(oracle.read_text())
                     cases["specification_set_identity"] = (
@@ -337,14 +340,14 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                 self.project = project
                 status, result = self.build()
                 self.assertEqual(status, 0, result)
-                receipt = (project / "verification/current.json").read_bytes()
+                receipt = (project / "litai/verification/current.json").read_bytes()
                 status, refused = self.build(cache_entries=(foreign.identity.uri,))
                 self.assertNotEqual(status, 0, refused)
                 self.assertEqual(
                     refused["error"]["code"], "source-cache.selection-not-applicable"
                 )
                 self.assertEqual(
-                    (project / "verification/current.json").read_bytes(), receipt
+                    (project / "litai/verification/current.json").read_bytes(), receipt
                 )
             self.assertEqual(len(cache.verified_published_entries()), 2)
 
@@ -386,8 +389,8 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                 )
             return status, json.loads(output.getvalue())
 
-        original = self.project / "samples/hello-component"
-        other = self.project / "components/other-component"
+        original = self.project / "litai/samples/hello-component"
+        other = self.project / "litai/components/other-component"
         shutil.copytree(original, other)
         spec = other / "component.md"
         spec.write_text(
@@ -413,16 +416,18 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
             if node["revision"]["coordinate"]["name"] == "other-component"
         )
         oracle = json.loads(
-            (self.project / "verification/acceptance/hello-component.json").read_text()
+            (
+                self.project / "litai/verification/acceptance/hello-component.json"
+            ).read_text()
         )
         # Independent JSON expectations are unchanged by the new coordinate.
         oracle["component"] = "other-component"
         oracle["specification_set_identity"] = (
             f"{identity['algorithm']}:{identity['digest']}"
         )
-        (self.project / "verification/acceptance/other-component.json").write_text(
-            json.dumps(oracle, indent=2) + "\n"
-        )
+        (
+            self.project / "litai/verification/acceptance/other-component.json"
+        ).write_text(json.dumps(oracle, indent=2) + "\n")
         record_project_authority_review(self.project)
         (self.root / "tools/claude").unlink()
         self.environment["CODING_CLI"] = "no-generation-provider"
@@ -491,7 +496,7 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
             )
             self.assertEqual(status, 0, partial)
             self.assertEqual(len(partial["result"]["components"]), 2)
-            receipt = (self.project / "verification/current.json").read_bytes()
+            receipt = (self.project / "litai/verification/current.json").read_bytes()
             with patch.object(
                 LocalStandardLifecyclePorts,
                 "build",
@@ -505,7 +510,7 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                 )
             self.assertNotEqual(status, 0, refused)
             self.assertEqual(
-                (self.project / "verification/current.json").read_bytes(), receipt
+                (self.project / "litai/verification/current.json").read_bytes(), receipt
             )
             # A previously valid admission outside the currently selected lock
             # set is foreign, even though its immutable cache membership remains.
@@ -524,7 +529,8 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
                     refused["error"]["code"], "source-cache.selection-not-applicable"
                 )
                 self.assertEqual(
-                    (self.project / "verification/current.json").read_bytes(), receipt
+                    (self.project / "litai/verification/current.json").read_bytes(),
+                    receipt,
                 )
             finally:
                 retained_lock.rename(lock)
@@ -817,7 +823,7 @@ class AcceptedRetainedSourceExportTests(unittest.TestCase):
         self.assertEqual(
             Path(built["result"]["artifact"]).read_bytes(), expected.read_bytes()
         )
-        receipt = self.project / "verification/current.json"
+        receipt = self.project / "litai/verification/current.json"
         prior_receipt = receipt.read_bytes()
         prior_artifact = Path(built["result"]["artifact"]).read_bytes()
         with patch.object(

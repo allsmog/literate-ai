@@ -242,7 +242,7 @@ class CurrentEvidenceTests(unittest.TestCase):
         )
         from literate_ai.cli.evidence_verification import verify_evidence_from_args
 
-        definition_path = self.root / "literate.project.json"
+        definition_path = self.root / "litai" / "literate.project.json"
         definition_bytes = definition_path.read_bytes()
         for change in ("path", "policy"):
 
@@ -250,7 +250,7 @@ class CurrentEvidenceTests(unittest.TestCase):
                 checked = verify_evidence_from_args(selected)
                 definition = json.loads(definition_bytes)
                 if change == "path":
-                    definition["test_receipt"] = "verification/other.json"
+                    definition["test_receipt"] = "litai/verification/other.json"
                 else:
                     definition["test_receipt_policy"]["suite_version"] = "9.9.9"
                 definition_path.write_bytes(canonical_json_bytes(definition) + b"\n")

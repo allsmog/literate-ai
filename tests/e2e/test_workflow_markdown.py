@@ -32,13 +32,16 @@ class NamedWorkflowCatalogTests(unittest.TestCase):
         )
         self.assertEqual(status, 0, result)
         copy_generation_catalogs(project)
+        framework_root = project / "litai"
         for relative in (
             "workflows/production/staging/dev/workflow.md",
             "routing/production/staging/dev/routing.json",
         ):
-            shutil.copy2(REPOSITORY / relative, project / relative)
-        shutil.copytree(REPOSITORY / "flavors", project / "flavors", dirs_exist_ok=True)
-        component = project / "samples" / "model-routing"
+            shutil.copy2(REPOSITORY / relative, framework_root / relative)
+        shutil.copytree(
+            REPOSITORY / "flavors", framework_root / "flavors", dirs_exist_ok=True
+        )
+        component = framework_root / "samples" / "model-routing"
         shutil.copytree(REPOSITORY / "samples" / "model-routing", component)
         metadata, _body = parse_authoring_markdown(
             (component / "component.md").read_bytes(), source="model-routing"
@@ -84,7 +87,7 @@ class NamedWorkflowCatalogTests(unittest.TestCase):
             project = Path(directory) / "project"
             component = self._prepare_model_routing_sample(project)
             self._assert_nested_plan(component)
-            workflow = project / "workflows/production/staging/dev/workflow.md"
+            workflow = project / "litai/workflows/production/staging/dev/workflow.md"
             workflow.write_bytes(
                 workflow.read_bytes() + b"\nChanged workflow authority.\n"
             )

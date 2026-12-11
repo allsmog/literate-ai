@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from literate_ai.adapters import project_initialization as initialization
+from literate_ai.adapters.project_scaffold_placement import ScaffoldLayout
 from literate_ai.adapters.lifecycle_lock import _project_lifecycle_custody
 from literate_ai.adapters.retained_layout_action import acquire_initial_metadata_action
 from literate_ai.adapters.retained_layout_inventory import (
@@ -74,6 +75,7 @@ class ScaffoldRenderingTests(unittest.TestCase):
                 flavor_selectors=("+linux", "+python", "+make"),
                 bootstrap_tools=False,
                 parent_selection=RepositoryParentSelection.root(),
+                layout=ScaffoldLayout.LEGACY_ROOT_FIXTURE,
             )
             review = initialization.FilesystemProjectValidationAdapter().validate(
                 target, require_authority_review=True
