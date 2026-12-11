@@ -382,19 +382,31 @@ def _link_bytes(root: Path, name: str, limit: int, access=None) -> bytes:
     if not stat.S_ISLNK(before.st_mode) or before.st_size > limit:
         raise RetainedProjectInputError("Retained symlink type or size is inadmissible")
     with _parent_descriptor(path, access) as parent:
-        if _stamp(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) != _stamp(
-            before
-        ):
-            raise RetainedProjectInputError("Retained symlink changed before read")
-        data = os.readlink(path.name, dir_fd=parent).encode("utf-8")
-        if os.readlink(path.name, dir_fd=parent).encode("utf-8") != data:
-            raise RetainedProjectInputError(
-                "Retained symlink bytes changed during read"
-            )
-        if _stamp(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) != _stamp(
-            before
-        ):
-            raise RetainedProjectInputError("Retained symlink changed during read")
+        pin = None
+        pin_flag = getattr(os, "O_PATH", 0)
+        try:
+            if pin_flag:
+                pin = os.open(path.name, pin_flag | os.O_NOFOLLOW, dir_fd=parent)
+                if _stamp(os.fstat(pin)) != _stamp(before):
+                    raise RetainedProjectInputError(
+                        "Retained symlink changed before read"
+                    )
+            if _stamp(
+                os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            ) != _stamp(before):
+                raise RetainedProjectInputError("Retained symlink changed before read")
+            data = os.readlink(path.name, dir_fd=parent).encode("utf-8")
+            if os.readlink(path.name, dir_fd=parent).encode("utf-8") != data:
+                raise RetainedProjectInputError(
+                    "Retained symlink bytes changed during read"
+                )
+            if _stamp(
+                os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            ) != _stamp(before):
+                raise RetainedProjectInputError("Retained symlink changed during read")
+        finally:
+            if pin is not None:
+                os.close(pin)
     if access is None:
         require_safe_directory(path.parent)
         current = path.lstat()
