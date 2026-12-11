@@ -312,7 +312,9 @@
     "literate-ai/collaboration-run-receipt@1",
     "literate-ai/collaboration-sync-ack@1",
     "literate-ai/collaboration-mismatch-candidate@1",
-    "literate-ai/collaboration-artifact-acceptance@1"
+    "literate-ai/collaboration-artifact-acceptance@1",
+    "literate-ai/project-layout-catalog-continuation@1",
+    "literate-ai/project-layout-catalog-continuation-result@1"
   ],
   "read_paths": [
     {

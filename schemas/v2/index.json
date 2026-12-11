@@ -1306,6 +1306,20 @@
         "literate-ai/collaboration-mismatch-candidate@1",
         "literate-ai/collaboration-artifact-acceptance@1"
       ]
+    },
+    {
+      "file": "project-layout-catalog-continuation.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:project-layout-catalog-continuation",
+      "public_ids": [
+        "literate-ai/project-layout-catalog-continuation@1"
+      ]
+    },
+    {
+      "file": "project-layout-catalog-continuation-result.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:project-layout-catalog-continuation-result",
+      "public_ids": [
+        "literate-ai/project-layout-catalog-continuation-result@1"
+      ]
     }
   ]
 }

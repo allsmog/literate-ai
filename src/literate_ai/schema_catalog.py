@@ -71,6 +71,8 @@ _COMPATIBILITY_WRITE_CONTRACT_ALLOWLIST = frozenset(
         "literate-ai/collaboration-sync-ack@1",
         "literate-ai/collaboration-mismatch-candidate@1",
         "literate-ai/collaboration-artifact-acceptance@1",
+        "literate-ai/project-layout-catalog-continuation@1",
+        "literate-ai/project-layout-catalog-continuation-result@1",
         "literate-ai/public-callable-signature@1",
         "literate-ai/generated-test-coverage-authority@1",
         "urn:literate-ai:schema:v2:evidence-signer-rule",
