@@ -345,7 +345,11 @@ def _write_standard_candidate(path: Path, finalized: object) -> None:
     content = canonical_json_bytes(finalized.to_dict()) + b"\n"
     descriptor = -1
     try:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        descriptor = os.open(
+            path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
         with os.fdopen(descriptor, "wb") as stream:
             descriptor = -1
             stream.write(content)

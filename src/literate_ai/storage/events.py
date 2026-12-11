@@ -139,7 +139,7 @@ class AppendOnlyEventStore:
                 raise StorageSafetyError("event log must not be a symbolic link")
             descriptor = os.open(
                 self.path,
-                os.O_WRONLY | os.O_APPEND | os.O_CREAT,
+                os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0),
                 0o600,
             )
             try:

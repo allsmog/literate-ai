@@ -232,7 +232,7 @@ def reserve_project_worktree(
     try:
         descriptor = os.open(
             reservation,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
             0o600,
         )
     except FileExistsError as exc:

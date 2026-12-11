@@ -60,6 +60,34 @@ def is_stat_identity_value(value: object) -> bool:
         return False
 
 
+def cross_api_ctime_ns(metadata: os.stat_result) -> int:
+    """Return a ctime that pathname stat and descriptor fstat report alike.
+
+    Windows CPython 3.12 pathname stat reports creation time in ``st_ctime``
+    while fstat reports metadata-change time, so stamps mixing the two APIs
+    never agree there. Both report creation time in ``st_birthtime_ns``; 3.11
+    lacks that field but reports creation time in ``st_ctime`` from both APIs.
+    """
+
+    if os.name != "nt":
+        return metadata.st_ctime_ns
+    return getattr(metadata, "st_birthtime_ns", metadata.st_ctime_ns)
+
+
+def cross_api_mode(metadata: os.stat_result) -> int:
+    """Return an ``st_mode`` that pathname stat and descriptor fstat report alike.
+
+    Windows CPython pathname stat adds execute bits to a non-directory whose name
+    ends in an executable extension (``.exe``, ``.bat``, ``.cmd``, ``.com``);
+    descriptor fstat has no name and never reports them. Execute status there is
+    a property of the name, so callers that need it read it from pathname stat.
+    """
+
+    if os.name != "nt" or stat.S_ISDIR(metadata.st_mode):
+        return metadata.st_mode
+    return metadata.st_mode & ~0o111
+
+
 def stat_is_link_or_reparse(metadata: os.stat_result) -> bool:
     """Return whether lstat metadata names a symlink or Windows reparse point."""
 
@@ -219,6 +247,8 @@ def _ensure_safe_directory_windows(
 
 __all__ = [
     "UnsafeFilesystemPathError",
+    "cross_api_ctime_ns",
+    "cross_api_mode",
     "ensure_safe_directory",
     "is_stat_identity_value",
     "name_or_magic_is_native_or_wasm",
