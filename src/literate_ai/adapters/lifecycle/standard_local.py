@@ -8817,7 +8817,10 @@ class LocalStandardLifecyclePorts:
         acceptance_toolchain = contract.library_acceptance_toolchain_identity
         assert acceptance_toolchain is not None
         binding = self.tool_bindings[acceptance_toolchain.uri]
-        binding.require_unchanged()
+        if rust_v2:
+            binding.require_command_unchanged()
+        else:
+            binding.require_unchanged()
         environment = _child_process_environment({})
         environment.pop("PYTHONPATH", None)
         environment.pop("NODE_PATH", None)
@@ -9080,7 +9083,10 @@ class LocalStandardLifecyclePorts:
         finally:
             if not rust_v2:
                 shutil.rmtree(temporary, ignore_errors=True)
-        binding.require_unchanged()
+        if rust_v2:
+            binding.require_command_unchanged()
+        else:
+            binding.require_unchanged()
         if completed.returncode != 0:
             raise LocalStandardLifecycleError(
                 "independent library acceptance harness failed: "

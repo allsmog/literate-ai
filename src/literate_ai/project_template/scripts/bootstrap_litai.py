@@ -9,10 +9,152 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
+import stat
 import subprocess
 import sys
+import threading
+import time
+import types
+from contextlib import suppress
 from pathlib import Path
+
+_OUTPUT_LIMIT = 1024 * 1024
+_OWNER_DIGEST = "dd686e484b10169011bdb9633435332857188494074460638091cbc5acd641ec"
+
+
+def _process_owner():
+    """Load only the bundled, reviewed stdlib helper, including under Python -I."""
+    path = Path(__file__).with_name("_bootstrap_processes.py")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or opened.st_size > 65536:
+            raise ValueError("Bootstrap process helper is not a bounded regular file")
+        content = stream.read(65537)
+    if (
+        len(content) != opened.st_size
+        or hashlib.sha256(content).hexdigest() != _OWNER_DIGEST
+    ):
+        raise ValueError("Bootstrap process helper does not match its reviewed content")
+    module = types.ModuleType("_litai_bootstrap_owner")
+    name = f"_litai_bootstrap_owner_{id(module)}"
+    module.__name__ = name
+    sys.modules[name] = module
+    try:
+        exec(compile(content, str(path), "exec"), module.__dict__)
+    finally:
+        sys.modules.pop(name, None)
+    return module
+
+
+def _probe_now() -> float:
+    return time.monotonic()
+
+
+def _owned_probe_launcher(command: list[str]) -> int:
+    # Windows: do not start the selected executable until the controller has
+    # assigned this waiting launcher to its Job. Descendants then inherit it.
+    if sys.stdin.buffer.read(3) != b"go\n" or not command:
+        return 1
+    return subprocess.call(command, stdin=subprocess.DEVNULL)
+
+
+def _run_version_probe(command: list[str], *, cwd: Path, timeout: float = 30):
+    owner_module = _process_owner()
+    process = None
+    readers = []
+    buffers = [bytearray(), bytearray()]
+    errors = []
+    failed = threading.Event()
+
+    def drain(stream, buffer):
+        try:
+            while chunk := stream.read(65536):
+                if len(buffer) + len(chunk) > _OUTPUT_LIMIT:
+                    raise ValueError(
+                        "LitAI version check output exceeded its byte bound"
+                    )
+                buffer.extend(chunk)
+        except (OSError, ValueError):
+            errors.append(
+                "LitAI version check output could not be captured within its bound"
+            )
+            failed.set()
+
+    ownership = owner_module.create_process_tree_ownership()
+    try:
+        deadline = _probe_now() + timeout
+        if os.name == "nt" and ownership.job is None:
+            raise ValueError("Bootstrap process Job ownership is unavailable")
+        selected = command
+        if os.name == "nt":
+            selected = [
+                sys.executable,
+                "-I",
+                str(Path(__file__).resolve()),
+                "--_owned-probe",
+                *command,
+            ]
+        process = subprocess.Popen(
+            selected,
+            cwd=cwd,
+            stdin=subprocess.PIPE if os.name == "nt" else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+            **ownership.popen_options,
+        )
+        ownership.bind(process.pid)
+        if os.name == "nt":
+            if ownership.job is None:
+                raise ValueError("Bootstrap process Job assignment failed")
+            process.stdin.write(b"go\n")
+            process.stdin.close()
+        for stream, buffer in zip(
+            (process.stdout, process.stderr), buffers, strict=True
+        ):
+            reader = threading.Thread(target=drain, args=(stream, buffer), daemon=True)
+            reader.start()
+            readers.append(reader)
+        while True:
+            if failed.is_set():
+                raise ValueError(
+                    "LitAI version check output exceeded its capture bound"
+                )
+            if _probe_now() >= deadline:
+                raise subprocess.TimeoutExpired(command, timeout)
+            returncode = process.poll()
+            if returncode is not None:
+                break
+            failed.wait(0.01)
+    finally:
+        # Retire the original group/Job even after a successful launcher exit;
+        # otherwise closed-stdio helpers can survive an apparently ready probe.
+        try:
+            if process is not None:
+                owner_module.terminate_process_tree(process, ownership=ownership)
+                with suppress(subprocess.TimeoutExpired):
+                    process.wait(timeout=1)
+        finally:
+            ownership.release()
+            join_deadline = time.monotonic() + 1
+            for reader in readers:
+                reader.join(max(0, join_deadline - time.monotonic()))
+            if process is not None:
+                for stream in (process.stdin, process.stdout, process.stderr):
+                    if stream is not None:
+                        stream.close()
+    if any(reader.is_alive() for reader in readers):
+        raise ValueError(
+            "LitAI version check readers did not retire within their bound"
+        )
+    if errors:
+        raise ValueError(errors[0])
+    return subprocess.CompletedProcess(
+        command, returncode, buffers[0].decode("utf-8"), buffers[1].decode("utf-8")
+    )
 
 
 def check(project: Path, executable: str | None) -> dict[str, object]:
@@ -51,7 +193,7 @@ def check(project: Path, executable: str | None) -> dict[str, object]:
             "detail": "LitAI is not on PATH; follow docs/user/bootstrap.md",
         }
     try:
-        completed = subprocess.run(
+        completed = _run_version_probe(
             [
                 selected,
                 "--json",
@@ -62,14 +204,9 @@ def check(project: Path, executable: str | None) -> dict[str, object]:
                 "--require-project",
             ],
             cwd=project,
-            capture_output=True,
-            text=True,
             timeout=30,
-            check=False,
         )
         output = completed.stdout if completed.stdout.strip() else completed.stderr
-        if len(output) > 1024 * 1024:
-            raise ValueError("LitAI version check output exceeded its bound")
         envelope = json.loads(output)
         report = envelope["result"]
         project_report = report["project"]
@@ -197,4 +334,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--_owned-probe":
+        raise SystemExit(_owned_probe_launcher(sys.argv[2:]))
     raise SystemExit(main())
