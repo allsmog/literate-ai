@@ -496,6 +496,10 @@
         {
           "name": "literate-ai:host-install:base-capabilities",
           "value": "[\"rustc\",\"cargo\"]"
+        },
+        {
+          "name": "literate-ai:host-install:alternative-provider",
+          "value": "rustup"
         }
       ]
     },

@@ -9,17 +9,25 @@ import platform
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
+from literate_ai.adapters._processes import (
+    create_process_tree_ownership,
+    terminate_process_tree,
+)
 from literate_ai.adapters.user_paths import resolve_host_paths
 from literate_ai.bootstrap.host_install_requirements import (
     BASE_TOOLCHAIN_SBOM_RELATIVE_PATH,
@@ -56,6 +64,13 @@ _ENVIRONMENT_REFERENCE = re.compile(r"%([^%]+)%")
 _MAX_ARCHIVE_MEMBERS = 100_000
 _MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 _ARTIFACT_MANIFEST = ".literate-ai-artifact.json"
+_PROBE_TIMEOUT_SECONDS = 120.0
+_PROBE_MAX_OUTPUT_BYTES = 256 * 1024
+_RUSTUP_CAPABILITIES = frozenset({"rustc", "cargo"})
+_RUSTUP_VERSION_LINE = re.compile(r"^rustup\s+([0-9]+(?:\.[0-9]+){1,3})(?:\s|\(|$)")
+_RUSTUP_PROBE_TIMEOUT_SECONDS = 30.0
+_RUSTUP_MAX_OUTPUT_BYTES = 16 * 1024
+_MAX_EXECUTABLE_DIGEST_BYTES = 512 * 1024 * 1024
 
 
 class HostInstallError(RuntimeError):
@@ -75,6 +90,38 @@ class HostImageArchitecture:
 
 
 @dataclass(frozen=True, slots=True)
+class HostAlternativeProviderProvenance:
+    """Observed provenance for an explicitly declared alternative provider."""
+
+    provider: str
+    manager_executable: Path
+    manager_version: str
+    invocation_kind: str
+    selected_executable: Path
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "provider": self.provider,
+            "manager_executable": str(self.manager_executable),
+            "manager_version": self.manager_version,
+            "invocation_kind": self.invocation_kind,
+            "selected_executable": str(self.selected_executable),
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class _FileIdentity:
+    resolved_path: Path
+    link_target: str | None
+    device: int
+    inode: int
+    size: int
+    mtime_ns: int
+    ctime_ns: int
+    digest: str
+
+
+@dataclass(frozen=True, slots=True)
 class HostCapabilityObservation:
     """Observed provenance and runtime status for one composed capability."""
 
@@ -86,6 +133,18 @@ class HostCapabilityObservation:
     observed_version: str | None
     executable: Path | None
     arm64_images: tuple[HostImageArchitecture, ...] | None = None
+    provider: str | None = None
+    alternative_provider: HostAlternativeProviderProvenance | None = None
+
+    @property
+    def provenance_ready(self) -> bool:
+        if self.source_kind == "alternative-provider":
+            return (
+                self.alternative_provider is not None
+                and self.provider == self.alternative_provider.provider
+                and self.alternative_provider.provider == "rustup"
+            )
+        return self.manager_installed is not False
 
     @property
     def architecture_ready(self) -> bool:
@@ -97,15 +156,14 @@ class HostCapabilityObservation:
     @property
     def ready(self) -> bool:
         return (
-            self.probe_satisfied
-            and self.manager_installed is not False
-            and self.architecture_ready
+            self.probe_satisfied and self.provenance_ready and self.architecture_ready
         )
 
     def to_dict(self) -> dict[str, object]:
         result: dict[str, object] = {
             "capability": self.requirement.capability,
             "source_kind": self.source_kind,
+            "provider": self.provider,
             "package": self.manager_package,
             "required_version": self.requirement.version_constraint,
             "manager_installed": self.manager_installed,
@@ -114,6 +172,8 @@ class HostCapabilityObservation:
             "executable": str(self.executable) if self.executable else None,
             "reason": self.requirement.reason,
         }
+        if self.alternative_provider is not None:
+            result["alternative_provider"] = self.alternative_provider.to_dict()
         if self.arm64_images is not None:
             result["image_architecture"] = {
                 "required": "arm64",
@@ -741,6 +801,15 @@ def _observe_native_package(
                 ) from exc
             if compiler is not None:
                 command = (str(compiler),)
+    pre_probe_identity: _FileIdentity | None = None
+    if not package_present and requirement.alternative_provider == "rustup":
+        pre_probe_executable = _locate_candidate(
+            base.probe_candidates if command is None else (command[0],),
+            environment=environment,
+            locator=locator,
+        )
+        if pre_probe_executable is not None:
+            pre_probe_identity = _observe_file_identity(pre_probe_executable)
     probe = _probe_capability(
         base,
         environment=environment,
@@ -754,11 +823,51 @@ def _observe_native_package(
             else None
         ),
     )
+    if package_present:
+        return HostCapabilityObservation(
+            base,
+            "native-package",
+            requirement.manager_package,
+            True,
+            probe[0],
+            probe[1],
+            probe[2],
+            provider=sbom.package_manager.identifier,
+        )
+    if (
+        requirement.alternative_provider == "rustup"
+        and probe[0]
+        and probe[1] is not None
+        and probe[2] is not None
+    ):
+        provenance = _verify_rustup_provenance(
+            requirement,
+            base=base,
+            sbom=sbom,
+            executable=probe[2],
+            observed_version=probe[1],
+            pre_probe_identity=pre_probe_identity,
+            environment=environment,
+            runner=runner,
+            locator=locator,
+        )
+        if provenance is not None:
+            return HostCapabilityObservation(
+                base,
+                "alternative-provider",
+                None,
+                False,
+                probe[0],
+                probe[1],
+                probe[2],
+                provider=provenance.provider,
+                alternative_provider=provenance,
+            )
     return HostCapabilityObservation(
         base,
         "native-package",
         requirement.manager_package,
-        package_present,
+        False,
         probe[0],
         probe[1],
         probe[2],
@@ -777,7 +886,14 @@ def _observe_capability(
         requirement, environment=environment, runner=runner, locator=locator
     )
     return HostCapabilityObservation(
-        requirement, source_kind, None, None, satisfied, version, executable
+        requirement,
+        source_kind,
+        None,
+        None,
+        satisfied,
+        version,
+        executable,
+        provider=source_kind if satisfied else None,
     )
 
 
@@ -828,6 +944,19 @@ def _observe_windows_arm64_images(
         ]
     else:
         paths = [("executable", observation.executable)]
+    if observation.alternative_provider is not None:
+        paths.append(
+            (
+                "alternative-provider-manager",
+                observation.alternative_provider.manager_executable,
+            )
+        )
+        paths.append(
+            (
+                "selected-toolchain-executable",
+                observation.alternative_provider.selected_executable,
+            )
+        )
     if requirement.probe_kind in {"current-python", "python-module"}:
         paths.append(("python-runtime", _python_runtime_image()))
     for artifact in sbom.artifacts:
@@ -909,19 +1038,22 @@ def _probe_capability(
     )
     if executable is None:
         return False, None, None
-    completed = runner(
+    completed = _run_bounded_command(
         (
             str(executable),
             *(() if command is None else command[1:]),
             *requirement.probe_arguments,
         ),
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        env=dict(environment),
+        environment=environment,
+        runner=runner,
+        timeout_seconds=_PROBE_TIMEOUT_SECONDS,
+        max_output_bytes=_PROBE_MAX_OUTPUT_BYTES,
+        strict_utf8=False,
     )
-    output = (completed.stdout + completed.stderr).strip()
+    if completed is None:
+        return False, None, executable
+    returncode, stdout, stderr = completed
+    output = (stdout + stderr).strip()
     if target_architecture is not None:
         try:
             observed_target = selected_msvc_target(executable, output, environment)
@@ -950,10 +1082,394 @@ def _probe_capability(
             output,
         )
     return (
-        completed.returncode == 0
-        and version_satisfies(output, requirement.version_constraint),
+        returncode == 0 and version_satisfies(output, requirement.version_constraint),
         output[:256] or None,
         executable,
+    )
+
+
+def _run_bounded_subprocess(
+    argv: tuple[str, ...],
+    *,
+    environment: Mapping[str, str],
+    timeout_seconds: float,
+    max_output_bytes: int,
+) -> tuple[int, bytes, bytes] | None:
+    """Run one subprocess with finite wall-clock, byte-output, and tree bounds."""
+    ownership = create_process_tree_ownership()
+    try:
+        process = subprocess.Popen(
+            list(argv),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=dict(environment),
+            **ownership.popen_options,
+        )
+    except OSError:
+        ownership.release()
+        return None
+    try:
+        ownership.bind(process.pid)
+        assert process.stdout is not None and process.stderr is not None
+        buffers = {"stdout": bytearray(), "stderr": bytearray()}
+        overflow = threading.Event()
+        read_error = threading.Event()
+
+        def drain(name: str, stream) -> None:
+            try:
+                while True:
+                    chunk = stream.read(16384)
+                    if not chunk:
+                        break
+                    if len(buffers[name]) + len(chunk) > max_output_bytes:
+                        overflow.set()
+                        return
+                    buffers[name].extend(chunk)
+            except OSError:
+                read_error.set()
+            finally:
+                with suppress(OSError):
+                    stream.close()
+
+        threads = (
+            threading.Thread(
+                target=drain, args=("stdout", process.stdout), daemon=True
+            ),
+            threading.Thread(
+                target=drain, args=("stderr", process.stderr), daemon=True
+            ),
+        )
+        for thread in threads:
+            thread.start()
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            if overflow.is_set() or read_error.is_set():
+                terminate_process_tree(process, ownership)
+                with suppress(OSError):
+                    process.stdout.close()
+                with suppress(OSError):
+                    process.stderr.close()
+                for thread in threads:
+                    thread.join(timeout=1.0)
+                return None
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                terminate_process_tree(process, ownership)
+                with suppress(OSError):
+                    process.stdout.close()
+                with suppress(OSError):
+                    process.stderr.close()
+                for thread in threads:
+                    thread.join(timeout=1.0)
+                return None
+            try:
+                returncode = process.wait(timeout=min(0.05, remaining))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+        for thread in threads:
+            remaining = max(0.05, deadline - time.monotonic())
+            thread.join(timeout=remaining)
+            if thread.is_alive():
+                terminate_process_tree(process, ownership)
+                return None
+        if overflow.is_set() or read_error.is_set():
+            return None
+        return returncode, bytes(buffers["stdout"]), bytes(buffers["stderr"])
+    finally:
+        if process.poll() is None:
+            terminate_process_tree(process, ownership)
+        ownership.release()
+
+
+def _run_bounded_command(
+    argv: tuple[str, ...],
+    *,
+    environment: Mapping[str, str],
+    runner: CommandRunner,
+    timeout_seconds: float,
+    max_output_bytes: int,
+    strict_utf8: bool = True,
+) -> tuple[int, str, str] | None:
+    if runner is subprocess.run:
+        completed = _run_bounded_subprocess(
+            argv,
+            environment=environment,
+            timeout_seconds=timeout_seconds,
+            max_output_bytes=max_output_bytes,
+        )
+        if completed is None:
+            return None
+        returncode, raw_stdout, raw_stderr = completed
+        errors = "strict" if strict_utf8 else "replace"
+        try:
+            stdout = raw_stdout.decode("utf-8", errors=errors)
+            stderr = raw_stderr.decode("utf-8", errors=errors)
+        except UnicodeDecodeError:
+            return None
+        return returncode, stdout, stderr
+    try:
+        completed = runner(
+            argv,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+            env=dict(environment),
+        )
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        return None
+    stdout = completed.stdout
+    stderr = completed.stderr
+    if not isinstance(stdout, str) or not isinstance(stderr, str):
+        return None
+    if (
+        len(stdout.encode("utf-8")) > max_output_bytes
+        or len(stderr.encode("utf-8")) > max_output_bytes
+    ):
+        return None
+    return completed.returncode, stdout, stderr
+
+
+def _matches_rustup_tool_name(
+    path: Path, expected: str, *, operating_system: str
+) -> bool:
+    name = path.name
+    if operating_system == "windows":
+        return name.casefold() in {expected.casefold(), f"{expected}.exe".casefold()}
+    return name == expected
+
+
+def _observe_file_identity(path: Path) -> _FileIdentity | None:
+    if not path.is_absolute():
+        return None
+    try:
+        link_target = os.readlink(path) if path.is_symlink() else None
+        resolved = path.resolve(strict=True)
+        st = os.stat(path)
+    except OSError:
+        return None
+    if not stat.S_ISREG(st.st_mode) or st.st_size > _MAX_EXECUTABLE_DIGEST_BYTES:
+        return None
+    if os.name != "nt" and not os.access(path, os.X_OK):
+        return None
+    try:
+        with path.open("rb") as stream:
+            fst = os.fstat(stream.fileno())
+            if not stat.S_ISREG(fst.st_mode) or (
+                fst.st_dev,
+                fst.st_ino,
+                fst.st_size,
+                fst.st_mtime_ns,
+                fst.st_ctime_ns,
+            ) != (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns):
+                return None
+            hasher = hashlib.sha256()
+            read_bytes = 0
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                read_bytes += len(block)
+                if read_bytes > _MAX_EXECUTABLE_DIGEST_BYTES:
+                    return None
+                hasher.update(block)
+            if read_bytes != fst.st_size:
+                return None
+        post = os.stat(path)
+    except OSError:
+        return None
+    if (post.st_dev, post.st_ino, post.st_size, post.st_mtime_ns, post.st_ctime_ns) != (
+        fst.st_dev,
+        fst.st_ino,
+        fst.st_size,
+        fst.st_mtime_ns,
+        fst.st_ctime_ns,
+    ):
+        return None
+    return _FileIdentity(
+        resolved_path=resolved,
+        link_target=link_target,
+        device=fst.st_dev,
+        inode=fst.st_ino,
+        size=fst.st_size,
+        mtime_ns=fst.st_mtime_ns,
+        ctime_ns=fst.st_ctime_ns,
+        digest=hasher.hexdigest(),
+    )
+
+
+def _same_file_identity(first: _FileIdentity, second: _FileIdentity) -> bool:
+    if first.inode != 0 and second.inode != 0:
+        same_node = (first.device, first.inode) == (second.device, second.inode)
+    else:
+        same_node = first.resolved_path == second.resolved_path
+    return (
+        same_node
+        and first.size == second.size
+        and first.mtime_ns == second.mtime_ns
+        and first.ctime_ns == second.ctime_ns
+        and first.digest == second.digest
+    )
+
+
+def _file_identity_unchanged(
+    before: _FileIdentity, after: _FileIdentity | None
+) -> bool:
+    return after is not None and before == after
+
+
+def _verify_rustup_provenance(
+    requirement: HostPackageRequirement,
+    *,
+    base: UniversalCapabilityRequirement,
+    sbom: HostInstallSbom,
+    executable: Path,
+    observed_version: str,
+    pre_probe_identity: _FileIdentity | None,
+    environment: Mapping[str, str],
+    runner: CommandRunner,
+    locator: CommandLocator,
+) -> HostAlternativeProviderProvenance | None:
+    operating_system = sbom.target.operating_system
+    if (
+        requirement.alternative_provider != "rustup"
+        or requirement.capability not in _RUSTUP_CAPABILITIES
+        or base.probe_kind != "command"
+        or not _matches_rustup_tool_name(
+            executable, requirement.capability, operating_system=operating_system
+        )
+    ):
+        return None
+    executable_identity = _observe_file_identity(executable)
+    if executable_identity is None:
+        return None
+    if pre_probe_identity is not None and not _file_identity_unchanged(
+        pre_probe_identity, executable_identity
+    ):
+        return None
+    manager_candidates = (
+        ("rustup.exe", "rustup")
+        if operating_system == "windows"
+        else ("rustup", "rustup.exe")
+    )
+    manager_executable = _locate_candidate(
+        manager_candidates, environment=environment, locator=locator
+    )
+    if manager_executable is None or not _matches_rustup_tool_name(
+        manager_executable, "rustup", operating_system=operating_system
+    ):
+        return None
+    manager_identity = _observe_file_identity(manager_executable)
+    if manager_identity is None:
+        return None
+
+    version_probe = _run_bounded_command(
+        (str(manager_executable), "--version"),
+        environment=environment,
+        runner=runner,
+        timeout_seconds=_RUSTUP_PROBE_TIMEOUT_SECONDS,
+        max_output_bytes=_RUSTUP_MAX_OUTPUT_BYTES,
+        strict_utf8=True,
+    )
+    if version_probe is None:
+        return None
+    version_rc, version_stdout, version_stderr = version_probe
+    if version_rc != 0 or "\x00" in version_stdout or "\x00" in version_stderr:
+        return None
+    version_lines = version_stdout.splitlines()
+    if not version_lines:
+        return None
+    manager_version = version_lines[0].strip()
+    if _RUSTUP_VERSION_LINE.match(manager_version) is None:
+        return None
+    if not _file_identity_unchanged(
+        manager_identity, _observe_file_identity(manager_executable)
+    ):
+        return None
+
+    which_probe = _run_bounded_command(
+        (str(manager_executable), "which", requirement.capability),
+        environment=environment,
+        runner=runner,
+        timeout_seconds=_RUSTUP_PROBE_TIMEOUT_SECONDS,
+        max_output_bytes=_RUSTUP_MAX_OUTPUT_BYTES,
+        strict_utf8=True,
+    )
+    if which_probe is None:
+        return None
+    which_rc, which_stdout, which_stderr = which_probe
+    if which_rc != 0 or "\x00" in which_stdout or "\x00" in which_stderr:
+        return None
+    if not _file_identity_unchanged(
+        manager_identity, _observe_file_identity(manager_executable)
+    ):
+        return None
+    which_lines = which_stdout.splitlines()
+    if len(which_lines) != 1:
+        return None
+    selected_raw = which_lines[0]
+    if not selected_raw or selected_raw != selected_raw.strip():
+        return None
+    selected_executable = Path(selected_raw)
+    if not selected_executable.is_absolute() or not _matches_rustup_tool_name(
+        selected_executable,
+        requirement.capability,
+        operating_system=operating_system,
+    ):
+        return None
+    selected_identity = _observe_file_identity(selected_executable)
+    if selected_identity is None or _same_file_identity(
+        selected_identity, manager_identity
+    ):
+        return None
+
+    if _same_file_identity(executable_identity, manager_identity):
+        invocation_kind = "multicall-proxy"
+        selected_probe = _run_bounded_command(
+            (str(selected_executable), *base.probe_arguments),
+            environment=environment,
+            runner=runner,
+            timeout_seconds=_RUSTUP_PROBE_TIMEOUT_SECONDS,
+            max_output_bytes=_RUSTUP_MAX_OUTPUT_BYTES,
+            strict_utf8=True,
+        )
+        if selected_probe is None:
+            return None
+        selected_rc, selected_stdout, selected_stderr = selected_probe
+        if selected_rc != 0 or "\x00" in selected_stdout or "\x00" in selected_stderr:
+            return None
+        selected_output = (selected_stdout + selected_stderr).strip()
+        if (
+            not version_satisfies(selected_output, base.version_constraint)
+            or (selected_output[:256] or None) != observed_version
+        ):
+            return None
+    elif (
+        executable_identity.resolved_path == selected_identity.resolved_path
+        and _same_file_identity(executable_identity, selected_identity)
+    ):
+        invocation_kind = "direct-toolchain"
+    else:
+        return None
+
+    if not (
+        _file_identity_unchanged(
+            executable_identity, _observe_file_identity(executable)
+        )
+        and _file_identity_unchanged(
+            manager_identity, _observe_file_identity(manager_executable)
+        )
+        and _file_identity_unchanged(
+            selected_identity, _observe_file_identity(selected_executable)
+        )
+    ):
+        return None
+
+    return HostAlternativeProviderProvenance(
+        provider="rustup",
+        manager_executable=manager_executable,
+        manager_version=manager_version[:256],
+        invocation_kind=invocation_kind,
+        selected_executable=selected_executable,
     )
 
 
@@ -1687,6 +2203,7 @@ def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 __all__ = [
     "CODING_CLI_ENVIRONMENT",
+    "HostAlternativeProviderProvenance",
     "HostCapabilityObservation",
     "HostInstallError",
     "HostInstallReport",

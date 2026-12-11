@@ -1,9 +1,13 @@
 # ADR 0053: Declare rustup as an alternative Rust host-tool provider
 
-- Status: Proposed
+- Status: Accepted
+- Accepted: 2026-12-10; directing user Jordan Hubbard explicitly accepted ADR 0053 for 1.5.0.
 - Date: 2026-11-01
 - Decision owners: directing user and literate-ai maintainers
-- Roadmap: [1.4 integration issue 214](../roadmap/1.4-integration.md)
+- Release target: 1.5.0
+- Roadmap: [HOST-PROBE-ALIAS-001](../roadmap/active-work.md#host-probe-alias-001-preserve-multicall-executable-names-in-host-tool-probes) and [1.4 integration issue 214](../roadmap/1.4-integration.md)
+- Issue: [#214](https://github.com/jordanhubbard/literate-ai/issues/214)
+- Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 
 ## Context
 
@@ -21,7 +25,7 @@ Supporting a second explicitly selected provider needs its own authority and
 evidence rule. Under ADR 0006 this proposed provider extension requires acceptance
 before implementation; the independent invocation-path repair can proceed.
 
-## Proposed decision
+## Decision
 
 1. Add an optional `literate-ai:host-install:alternative-provider` property with
    the single supported value `rustup` to native-package Rust realizations.
@@ -73,5 +77,8 @@ extensions. Provider-specific evidence and both proxy/direct invocation paths ad
 tests and platform work. This does not relax tool versions, grant execution,
 install rustup, transfer source acceptance or mark release 1.4 ready.
 
-The directing user's acceptance is pending. No alternative-provider implementation
-or canonical realization change is authorized by this proposed document itself.
+This decision was accepted for 1.5.0 on 2026-12-10 by directing user Jordan
+Hubbard. Canonical OS realizations may explicitly opt in to
+`literate-ai:host-install:alternative-provider: rustup` for command-probed
+`rustc` and `cargo`, while preserving native-package provenance when absent and
+retaining native packages as the declared installation fallback.

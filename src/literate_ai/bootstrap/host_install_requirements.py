@@ -33,6 +33,8 @@ _ARCHITECTURES = {
     "x64": "x86_64",
     "x86_64": "x86_64",
 }
+_ALTERNATIVE_PROVIDERS = frozenset({"rustup"})
+_RUSTUP_ALTERNATIVE_CAPABILITIES = frozenset({"rustc", "cargo"})
 
 
 class HostInstallRequirementError(ValueError):
@@ -120,6 +122,7 @@ class HostPackageRequirement:
     reason: str
     install_arguments: tuple[str, ...] = ()
     path_entries: tuple[str, ...] = ()
+    alternative_provider: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +212,7 @@ class _NativePackage:
     probe_arguments: tuple[str, ...] = ()
     install_arguments: tuple[str, ...] = ()
     path_entries: tuple[str, ...] = ()
+    alternative_provider: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -548,6 +552,21 @@ def parse_host_install_sbom(
             + "; ".join(detail)
             + ")",
         )
+    for item in native:
+        if item.alternative_provider is None:
+            continue
+        if item.alternative_provider == "rustup":
+            for capability in item.capabilities:
+                base_requirement = capability_catalog.capability(capability)
+                if (
+                    capability not in _RUSTUP_ALTERNATIVE_CAPABILITIES
+                    or base_requirement.probe_kind != "command"
+                ):
+                    raise HostInstallRequirementError(
+                        "host-install.alternative-provider-unsupported",
+                        f"alternative provider {item.alternative_provider!r} is "
+                        f"not supported for capability {capability!r}",
+                    )
     packages = tuple(
         HostPackageRequirement(
             item.bom_ref,
@@ -565,6 +584,7 @@ def parse_host_install_sbom(
             base_requirement.reason,
             item.install_arguments,
             item.path_entries,
+            item.alternative_provider,
         )
         for item in native
         for capability in item.capabilities
@@ -728,6 +748,16 @@ def _realization(value: object) -> _NativePackage | HostManagedArtifact:
     kind = _identifier_property(properties, "realization-kind")
     capabilities = _identifier_array_property(properties, "base-capabilities")
     if kind == "native-package":
+        alternative_provider = _optional_property(properties, "alternative-provider")
+        if (
+            alternative_provider is not None
+            and alternative_provider not in _ALTERNATIVE_PROVIDERS
+        ):
+            raise HostInstallRequirementError(
+                "host-install.alternative-provider-invalid",
+                f"native realization {name!r} has unsupported alternative provider "
+                f"{alternative_provider!r}",
+            )
         native = _NativePackage(
             bom_ref,
             name,
@@ -738,6 +768,7 @@ def _realization(value: object) -> _NativePackage | HostManagedArtifact:
             _arguments_property(properties, "probe-arguments", required=False),
             _arguments_property(properties, "install-arguments", required=False),
             _native_path_entries_property(properties),
+            alternative_provider,
         )
         if native.install_arguments and "{package}" not in native.install_arguments:
             raise HostInstallRequirementError(
@@ -749,6 +780,11 @@ def _realization(value: object) -> _NativePackage | HostManagedArtifact:
         raise HostInstallRequirementError(
             "host-install.realization-kind-invalid",
             f"host realization {name!r} has unsupported kind {kind!r}",
+        )
+    if _optional_property(properties, "alternative-provider") is not None:
+        raise HostInstallRequirementError(
+            "host-install.alternative-provider-invalid",
+            f"managed artifact {name!r} cannot declare an alternative provider",
         )
     url = _required_property(properties, "artifact-url")
     parsed_url = urlsplit(url)
