@@ -390,7 +390,9 @@ def try_exclusive_lock(path: Path) -> int | None:
     """Return a lock fd when acquired; None when the lock is busy."""
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    descriptor = os.open(
+        path, os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0), 0o600
+    )
     if os.fstat(descriptor).st_size == 0:
         os.write(descriptor, b"\0")
         os.lseek(descriptor, 0, os.SEEK_SET)
