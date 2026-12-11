@@ -13,13 +13,19 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from literate_ai._cache_lock import _identity_matches
-from literate_ai._filesystem import UnsafeFilesystemPathError, require_safe_directory
+from literate_ai._filesystem import (
+    UnsafeFilesystemPathError,
+    fsync_directory,
+    require_safe_directory,
+    sync_directories_before_files,
+)
 
 from ._repository_pack_capture import RepositoryObjectPack
 from ._write_reservations import (
     WriteReservationSet,
     WriteReservationTarget,
     acquire_write_reservations,
+    combine_body_and_release_errors,
 )
 from .repository_file_custody import _node
 from .repository_orchestration import OrchestrationInventoryError
@@ -62,6 +68,7 @@ def _install_file(path, content, guard):
     )
     written = 0
     identity = None
+    unlinked = False
     try:
         try:
             named = temporary.lstat()
@@ -77,6 +84,7 @@ def _install_file(path, content, guard):
                 if count <= 0:
                     _fail("write_failed", "object write made no progress")
                 written += count
+            fsync_directory(temporary.parent)
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
@@ -93,19 +101,36 @@ def _install_file(path, content, guard):
             created = False
         _matching(path, content)
         guard()
-        return created
-    finally:
         try:
-            guard()
-            current = _matching(temporary, content[:written])
+            current = _matching(temporary, content)
             if current.signature[:2] != identity:
                 _fail("changed", "object temporary ownership changed")
             temporary.unlink()
+            unlinked = True
         except (OSError, UnsafeFilesystemPathError, OrchestrationInventoryError):
             _fail(
                 "cleanup_incomplete",
                 "changed object temporary retained for explicit recovery",
             )
+        if created:
+            sync_directories_before_files((path.parent,), (path,))
+        else:
+            fsync_directory(path.parent)
+        return created
+    finally:
+        if not unlinked:
+            try:
+                guard()
+                current = _matching(temporary, content[:written])
+                if current.signature[:2] != identity:
+                    _fail("changed", "object temporary ownership changed")
+                temporary.unlink()
+                fsync_directory(temporary.parent)
+            except (OSError, UnsafeFilesystemPathError, OrchestrationInventoryError):
+                _fail(
+                    "cleanup_incomplete",
+                    "changed object temporary retained for explicit recovery",
+                )
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +177,9 @@ def install_refresh_objects(stage):
     prepared = stage._files._owner._prepared.refresh
     observations = {observed.root: observed for observed in prepared.children}
     targets, records, guards = [], [], []
+    body_error = None
+    body_traceback = None
+    release_error = None
     try:
         for path, captured in stage._objects.packs:
             pack = stage.read_entry("objects-pack", path, captured.objects.pack_id)
@@ -175,6 +203,8 @@ def install_refresh_objects(stage):
                 directory.mkdir(mode=0o700)
             except FileExistsError:
                 require_safe_directory(directory)
+            else:
+                fsync_directory(objects)
             directory_node = _key(directory)
 
             def guard(
@@ -197,32 +227,55 @@ def install_refresh_objects(stage):
             targets.append(WriteReservationTarget(keep_path, directory, directory_node))
             records.append(InstalledObjectPack(path, directory, objects_record))
         stage.require_current()
-        with acquire_write_reservations(tuple(targets)) as keep:
-            for record, guard in zip(records, guards, strict=True):
-                stage.require_current()
-                keep.verify_all()
-                prefix = "pack-" + record.objects.pack_id
-                _install_file(
-                    record.directory / (prefix + ".pack"), record.objects.pack, guard
+        try:
+            with acquire_write_reservations(tuple(targets)) as keep:
+                for record, guard in zip(records, guards, strict=True):
+                    stage.require_current()
+                    keep.verify_all()
+                    prefix = "pack-" + record.objects.pack_id
+                    _install_file(
+                        record.directory / (prefix + ".pack"),
+                        record.objects.pack,
+                        guard,
+                    )
+                    _install_file(
+                        record.directory / (prefix + ".idx"),
+                        record.objects.index,
+                        guard,
+                    )
+                installed = InstalledRefreshObjects(
+                    stage, tuple(records), keep, tuple(guards)
                 )
-                _install_file(
-                    record.directory / (prefix + ".idx"), record.objects.index, guard
-                )
-            installed = InstalledRefreshObjects(
-                stage, tuple(records), keep, tuple(guards)
-            )
-            try:
-                installed.require_current()
-                yield installed
-                if not installed._terminal_verified:
+                try:
                     installed.require_current()
-                    installed._terminal_verified = True
-            finally:
-                installed._active = False
-        stage.require_current()
+                    try:
+                        yield installed
+                        if not installed._terminal_verified:
+                            installed.require_current()
+                            installed._terminal_verified = True
+                    except BaseException as error:
+                        body_error = error
+                        body_traceback = error.__traceback__
+                finally:
+                    installed._active = False
+        except BaseException as error:
+            if body_error is None:
+                raise
+            release_error = error
+        if body_error is None:
+            stage.require_current()
     except OrchestrationInventoryError:
         raise
     except (OSError, UnsafeFilesystemPathError):
         _fail(
             "write_failed", "object installation failed; immutable additions may remain"
         )
+    if body_error is not None and release_error is not None:
+        raise combine_body_and_release_errors(
+            "object-keep",
+            body_error,
+            body_traceback,
+            release_error,
+        )
+    if body_error is not None:
+        raise body_error.with_traceback(body_traceback)

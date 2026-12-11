@@ -16,8 +16,11 @@ from pathlib import Path, PurePosixPath
 from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    fsync_directory,
+    fsync_regular_file,
     require_safe_directory,
     stat_is_link_or_reparse,
+    sync_directories_before_files,
 )
 from literate_ai.contracts.identity import canonical_identity
 
@@ -243,14 +246,20 @@ def _state(path: Path, expected: _State | None = None) -> _State:
 
 
 def _sync_directory(path: Path) -> None:
+    fsync_directory(path)
+
+
+def _sync_moved_node(path: Path) -> None:
     if os.name == "nt":
         return
-    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    descriptor = os.open(path, flags)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
+    fsync_directory(path.parent)
+    metadata = path.lstat()
+    if stat_is_link_or_reparse(metadata):
+        return
+    if stat.S_ISREG(metadata.st_mode):
+        fsync_regular_file(path)
+    elif stat.S_ISDIR(metadata.st_mode):
+        fsync_directory(path)
 
 
 def _temporary(path: Path) -> Path:
@@ -303,6 +312,7 @@ def _require_hardlink_capability(stage) -> None:
                 0o600,
             )
             os.write(descriptor, b"literate-ai hardlink capability\n")
+            _sync_directory(directory)
             os.fsync(descriptor)
             os.close(descriptor)
             descriptor = -1
@@ -326,6 +336,7 @@ def _require_hardlink_capability(stage) -> None:
         finally:
             if descriptor >= 0:
                 os.close(descriptor)
+            removed_any = False
             for path in (linked, source):
                 try:
                     if os.path.lexists(path):
@@ -336,8 +347,11 @@ def _require_hardlink_capability(stage) -> None:
                                 "hardlink capability probe custody changed",
                             )
                         path.unlink()
+                        removed_any = True
                 except FileNotFoundError:
                     pass
+            if removed_any:
+                _sync_directory(directory)
 
 
 def _before_materialize(_path: Path, _expected: _ObservedState) -> None:
@@ -369,6 +383,7 @@ def _remove_owned(path: Path, observed: _ObservedState) -> _OwnedNode:
     custody = _temporary(path)
     _before_materialize(path, observed)
     os.rename(path, custody)
+    _sync_moved_node(custody)
     moved = _observe(custody, observed.state)
     if not _moved_matches(moved, observed):
         try:
@@ -377,6 +392,7 @@ def _remove_owned(path: Path, observed: _ObservedState) -> _OwnedNode:
             else:
                 os.link(custody, path, follow_symlinks=False)
                 custody.unlink()
+            _sync_moved_node(path)
         except OSError:
             _fail(
                 "foreign_change",
@@ -391,7 +407,10 @@ def _remove_owned(path: Path, observed: _ObservedState) -> _OwnedNode:
         descriptor = os.open(custody, flags)
         opened = os.fstat(descriptor)
         named = custody.lstat()
-        if not _identity_matches(custody, named, descriptor, opened):
+        if (
+            not _identity_matches(custody, named, descriptor, opened)
+            or _signature(opened) != moved.signature
+        ):
             os.close(descriptor)
             _fail("foreign_change", "renamed live node custody changed while opening")
     return _OwnedNode(custody, moved, descriptor)
@@ -442,6 +461,7 @@ def _discard_owned(owned: _OwnedNode) -> None:
             owned.path.unlink()
     finally:
         _close_owned(owned)
+    _sync_directory(owned.path.parent)
 
 
 def _restore_owned(owned: _OwnedNode, path: Path) -> None:
@@ -461,6 +481,7 @@ def _restore_owned(owned: _OwnedNode, path: Path) -> None:
         os.link(owned.path, path, follow_symlinks=False)
         owned.path.unlink()
     _close_owned(owned)
+    _sync_moved_node(path)
 
 
 def _publish_temporary(temporary: Path, path: Path) -> None:
@@ -513,6 +534,7 @@ def _materialize(
                 retain_custody.append(custody)
                 custody = None
         _sync_directory(path.parent)
+        _sync_directory(path)
         return
     temporary = _temporary(path)
     published = False
@@ -541,6 +563,7 @@ def _materialize(
                     written += count
                 if os.name != "nt":
                     os.fchmod(descriptor, desired.permissions or 0o644)
+                _sync_directory(temporary.parent)
                 os.fsync(descriptor)
             finally:
                 os.close(descriptor)
@@ -554,7 +577,10 @@ def _materialize(
             else:
                 retain_custody.append(custody)
                 custody = None
-        _sync_directory(path.parent)
+        if desired.kind == "file":
+            sync_directories_before_files((path.parent,), (path,))
+        else:
+            _sync_directory(path.parent)
     finally:
         if os.path.lexists(temporary):
             temporary.unlink()

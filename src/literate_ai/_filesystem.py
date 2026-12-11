@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
 
@@ -245,15 +246,93 @@ def _ensure_safe_directory_windows(
             raise UnsafeFilesystemPathError(f"directory component is unsafe: {current}")
 
 
+def fsync_directory(path: Path) -> None:
+    """Flush directory entry metadata on POSIX; no-op on Windows."""
+
+    if os.name == "nt":
+        return
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+    descriptor = os.open(path, flags)
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISDIR(metadata.st_mode):
+            raise UnsafeFilesystemPathError(
+                f"directory sync target is not a directory: {path}"
+            )
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def fsync_regular_file(path: Path) -> None:
+    """Flush regular-file inode metadata on POSIX without following links."""
+
+    if os.name == "nt":
+        return
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+    descriptor = os.open(path, flags)
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise UnsafeFilesystemPathError(
+                f"file sync target is not a regular file: {path}"
+            )
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def sync_directories_before_files(
+    directories: Iterable[Path],
+    files: Iterable[Path] = (),
+) -> None:
+    """Flush directory descriptors before regular-file descriptors on POSIX.
+
+    Soft-updates filesystems such as FreeBSD UFS can defer inode ctime updates
+    until dependent directory entry mutations flush. Flushing affected
+    directories before regular files settles metadata synchronously.
+    """
+
+    if os.name == "nt":
+        return
+    seen_directories: set[Path] = set()
+    for directory in directories:
+        resolved = Path(directory)
+        if resolved in seen_directories:
+            continue
+        seen_directories.add(resolved)
+        fsync_directory(resolved)
+    seen_files: set[Path] = set()
+    for file_path in files:
+        resolved = Path(file_path)
+        if resolved in seen_files:
+            continue
+        seen_files.add(resolved)
+        fsync_regular_file(resolved)
+
+
 __all__ = [
     "UnsafeFilesystemPathError",
     "cross_api_ctime_ns",
     "cross_api_mode",
     "ensure_safe_directory",
+    "fsync_directory",
+    "fsync_regular_file",
     "is_stat_identity_value",
     "name_or_magic_is_native_or_wasm",
     "path_is_link_or_reparse",
     "require_safe_directory",
     "stat_identity_value",
     "stat_is_link_or_reparse",
+    "sync_directories_before_files",
 ]

@@ -14,7 +14,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from literate_ai._filesystem import UnsafeFilesystemPathError, require_safe_directory
+from literate_ai._filesystem import (
+    UnsafeFilesystemPathError,
+    fsync_directory,
+    require_safe_directory,
+    sync_directories_before_files,
+)
 from literate_ai.contracts.identity import canonical_json_bytes
 from literate_ai.contracts.repository_lock import RepositoryLock
 
@@ -188,6 +193,7 @@ class RepositoryLockStore:
                 if count <= 0:
                     raise OSError("repository lock staging made no progress")
                 owned.content = content[: len(owned.content) + count]
+            fsync_directory(self.directory)
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
@@ -220,6 +226,7 @@ class RepositoryLockStore:
             return False
         owned_files: list[_OwnedFile] = []
         published = False
+        succeeded = False
         try:
             flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
             try:
@@ -233,6 +240,8 @@ class RepositoryLockStore:
             try:
                 writer = _OwnedFile(self.writer_path, _key(os.fstat(descriptor)))
                 owned_files.append(writer)
+                fsync_directory(self.directory)
+                os.fsync(descriptor)
             finally:
                 os.close(descriptor)
             self._guard()
@@ -255,14 +264,7 @@ class RepositoryLockStore:
             else:
                 os.replace(staged.path, self.path)
             published = True
-            if os.name != "nt":
-                descriptor = os.open(
-                    self.directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-                )
-                try:
-                    os.fsync(descriptor)
-                finally:
-                    os.close(descriptor)
+            sync_directories_before_files((self.directory,), (self.path,))
             self._guard()
             if not self._owned_current(_OwnedFile(self.path, staged.key, content)):
                 _fail("lock_changed", "published repository lock bytes changed")
@@ -270,6 +272,7 @@ class RepositoryLockStore:
             final = self._snapshot()
             if final.content != content or final.signature[:3] != staged.key:
                 _fail("lock_changed", "repository lock changed after publication")
+            succeeded = True
             return True
         except Exception as exc:
             if published:
@@ -295,3 +298,5 @@ class RepositoryLockStore:
                     "repository lock staging or writer marker was retained; "
                     "inspect it before retrying",
                 )
+            if succeeded:
+                sync_directories_before_files((self.directory,), (self.path,))
