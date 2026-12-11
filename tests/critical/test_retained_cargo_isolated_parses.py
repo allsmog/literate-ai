@@ -15,9 +15,12 @@ from literate_ai.adapters.component_lock_application import (
     current_project_component_locks,
 )
 from literate_ai.adapters.retained_cargo_wrapper_v2 import RetainedCargoWrapperContextV2
-from tests.critical import test_retained_cargo_receiving_v2 as receiving_fixture
 from tests.support.fixtures_current_component_locks import (
     initialize_current_component_lock_fixture,
+)
+from tests.support.fixtures_retained_cargo_receiving_v2 import (
+    initialize_retained_cargo_receiving_v2_fixture,
+    receive_retained_cargo_fixture,
 )
 
 
@@ -162,9 +165,9 @@ class IsolatedAuthorityParseFrameTests(unittest.TestCase):
 )
 class RetainedCargoIsolatedObservationTests(unittest.TestCase):
     def setUp(self):
-        fixture = receiving_fixture.RetainedCargoReceivingV2Tests()
+        fixture = unittest.TestCase()
         self.addCleanup(fixture.doCleanups)
-        fixture.setUp()
+        initialize_retained_cargo_receiving_v2_fixture(fixture)
         self.fixture = fixture
         self.callback_error = None
 
@@ -173,7 +176,9 @@ class RetainedCargoIsolatedObservationTests(unittest.TestCase):
                 raise self.callback_error
             return fixture.current
 
-        materialized = fixture.receive(read_current=read_current)
+        materialized = receive_retained_cargo_fixture(
+            fixture, read_current=read_current
+        )
         home = fixture.base / "execution-cargo-home"
         home.mkdir()
         self.environment = {"CARGO_HOME": str(home), "PATH": os.environ["PATH"]}
