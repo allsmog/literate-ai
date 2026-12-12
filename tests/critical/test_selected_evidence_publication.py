@@ -4,12 +4,14 @@ import hashlib
 import json
 import os
 import pickle
+import stat
 import subprocess
 import sys
 import unittest
 from unittest.mock import patch
 
 from literate_ai.adapters import selected_evidence_publication as publication
+from literate_ai.adapters import selected_evidence_records as records
 from literate_ai.adapters import selected_evidence_recovery as recovery
 from literate_ai.adapters.exclusive_file import file_observation_stamp
 from literate_ai.adapters.harness_inventory import HARNESS_BASELINE_SCHEMA
@@ -194,6 +196,35 @@ class SelectedEvidencePublicationTests(unittest.TestCase):
                         expected_record_identity=saved.identity,
                         direction=opposite,
                     )
+
+    def test_directory_link_counts_are_not_publication_identity(self):
+        """APFS counts all entries in a directory's st_nlink; ext4 counts subdirs."""
+        original = file_observation_stamp
+
+        def apfs_like(metadata):
+            frame = list(original(metadata))
+            if stat.S_ISDIR(metadata.st_mode):
+                frame[6] += 5
+            return tuple(frame)
+
+        case, source, expected, store, saved = self.interrupted("retained")
+        with (
+            patch.object(records, "file_observation_stamp", apfs_like),
+            patch.object(publication, "file_observation_stamp", apfs_like),
+        ):
+            self.assertEqual(observe_evidence_publication(saved)["progress"], 3)
+            plan = plan_evidence_publication_recovery(
+                case.root,
+                store,
+                expected_record_identity=saved.identity,
+                direction="finish",
+            )
+            result = recover_evidence_publication(
+                plan, expected_plan_identity=plan.identity, acknowledge=True
+            )
+        self.assertEqual(
+            result["observation"]["progress"], 2 * len(saved.to_dict()["files"])
+        )
 
     def test_directory_authority_edits_invalidate_review_even_with_restored_times(self):
         case, source, _, _ = self.fixture("retained")

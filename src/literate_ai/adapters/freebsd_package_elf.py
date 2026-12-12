@@ -17,6 +17,39 @@ _LIBRARY = re.compile(r"lib[A-Za-z0-9+_.-]{1,251}\Z")
 _PRIVATE_LIBRARY = re.compile(r"[A-Za-z0-9_][A-Za-z0-9+_.-]{0,251}\Z")
 
 
+_THIN_MACHO = {
+    b"\xfe\xed\xfa\xce",
+    b"\xce\xfa\xed\xfe",
+    b"\xfe\xed\xfa\xcf",
+    b"\xcf\xfa\xed\xfe",
+}
+_FAT_MACHO = {b"\xca\xfe\xba\xbe": 8, b"\xca\xfe\xba\xbf": 8}
+
+
+def _foreign_native_binary(stream, size, magic):
+    """Recognise Mach-O and PE images, which can never carry the FreeBSD ABI."""
+
+    def head(count):
+        stream.seek(0)
+        return stream.read(min(count, size))
+
+    if magic in _THIN_MACHO:
+        return True
+    if magic in _FAT_MACHO and size >= 8:
+        # Java class files share 0xCAFEBABE; their next field is a small minor/major
+        # version pair, whereas a fat header holds a bounded architecture count
+        # followed by that many fixed-size records inside the file.
+        count = struct.unpack_from(">I", head(8), 4)[0]
+        record = 20 if magic == b"\xca\xfe\xba\xbe" else 32
+        return 1 <= count <= 64 and 8 + count * record <= size
+    if magic[:2] == b"MZ" and size >= 64:
+        offset = struct.unpack_from("<I", head(64), 60)[0]
+        if offset <= size - 4:
+            stream.seek(offset)
+            return stream.read(4) == b"PE\0\0"
+    return False
+
+
 def inspect_freebsd_package_elf(stream, size, abi):
     """Return required/provided names; refuse unsupported ELF rather than guessing."""
 
@@ -32,7 +65,12 @@ def inspect_freebsd_package_elf(stream, size, abi):
             fail("metadata is truncated")
         return content
 
-    if size < 4 or read(0, 4) != b"\x7fELF":
+    if size < 4:
+        return (), ()
+    magic = read(0, 4)
+    if magic != b"\x7fELF":
+        if _foreign_native_binary(stream, size, magic):
+            fail("contains a foreign native binary that lacks the native FreeBSD ABI")
         return (), ()
     header = read(0, 64)
     if header[4:7] != b"\x02\x01\x01":

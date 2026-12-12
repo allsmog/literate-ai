@@ -95,3 +95,32 @@ class FreeBsdPackageElfTests(unittest.TestCase):
             PackagingError, "no independently readable sections"
         ):
             self.inspect(content)
+
+    def test_foreign_mach_o_and_pe_binaries_lack_the_native_freebsd_abi(self):
+        pe = bytearray(b"MZ" + bytes(62) + b"\0" * 64)
+        struct.pack_into("<I", pe, 60, 64)
+        pe[64:68] = b"PE\0\0"
+        fat = b"\xca\xfe\xba\xbe" + struct.pack(">I", 2) + bytes(40)
+        samples = {
+            "thin64": b"\xcf\xfa\xed\xfe" + bytes(28),
+            "thin32": b"\xfe\xed\xfa\xce" + bytes(28),
+            "fat": fat,
+            "pe": bytes(pe),
+        }
+        for name, content in samples.items():
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(PackagingError, "lacks the native FreeBSD ABI"),
+            ):
+                self.inspect(content)
+
+    def test_look_alike_resources_are_not_misclassified_as_foreign_binaries(self):
+        java_class = b"\xca\xfe\xba\xbe" + struct.pack(">HH", 0, 65) + bytes(64)
+        for name, content in {
+            "java": java_class,
+            "fat-truncated": b"\xca\xfe\xba\xbe" + struct.pack(">I", 9),
+            "dos-stub": b"MZ" + bytes(100),
+            "short-mz": b"MZ",
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.inspect(content), ((), ()))

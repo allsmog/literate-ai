@@ -29,19 +29,35 @@ class ReleasePreflightTests(unittest.TestCase):
         reviews = ("driver-review", "runner-review")
         retired = ("documentation-review", "format-check", "skills-check")
         with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
+            directory = Path(temporary).resolve()
             override = directory / "gates.mk"
             trace = directory / "trace"
+            helper = directory / "trace_gate.py"
+            # Windows lacks atomic O_APPEND semantics for concurrent appenders, so
+            # serialise them with an atomic mkdir/rmdir critical section.
+            helper.write_text(
+                "import pathlib,sys,time\n"
+                "trace=pathlib.Path(sys.argv[1]);lock=trace.with_name('trace.lock')\n"
+                "while True:\n"
+                "    try:\n"
+                "        lock.mkdir();break\n"
+                "    except FileExistsError:\n"
+                "        time.sleep(0.005)\n"
+                "try:\n"
+                "    with trace.open('a',encoding='utf-8') as stream:\n"
+                "        stream.write(sys.argv[2]+'\\n')\n"
+                "finally:\n"
+                "    lock.rmdir()\n"
+                "sys.exit(int(sys.argv[3]))\n",
+                encoding="utf-8",
+            )
             bodies = []
             for gate in dict.fromkeys((*reviews, *gates, *retired)):
                 exit_code = 7 if (gate == failing or gate in retired) else 0
-                code = (
-                    "import pathlib,sys;"
-                    f"p=pathlib.Path(bytes.fromhex('{str(trace).encode().hex()}').decode());"
-                    f"p.open('a').write('{gate}|$(LITAI_SESSION_KEY)\\n');"
-                    f"sys.exit({exit_code})"
+                bodies.append(
+                    f'{gate}:\n\t$(PYTHON_COMMAND) "{helper.as_posix()}" '
+                    f'"{trace.as_posix()}" "{gate}|$(LITAI_SESSION_KEY)" {exit_code}\n'
                 )
-                bodies.append(f'{gate}:\n\t$(PYTHON_COMMAND) -c "{code}"\n')
             override.write_text("\n".join(bodies), encoding="utf-8")
             make = shutil.which("make")
             environment = os.environ.copy()
