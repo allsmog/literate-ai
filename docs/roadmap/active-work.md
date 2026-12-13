@@ -1064,6 +1064,32 @@ release-goal manifest across release lines.
   - [ ] All five child 1.5.0 work items closed with verified empirical evidence and 7-point vetted before/after measurements.
   - [ ] Measured 1.5.0 cut achieves <=14 calendar days from branch open to qualified candidate (excluding external human review waits), >=50% reduction in ordinary PR and trunk CI runner-hours, <15m median ordinary PR CI wall time, and active-work.md compacted below 250 KB.
 
+## Active 1.6.0 release goals
+
+### [ ] PERF-TELEMETRY-001 — Longitudinal SDLC performance telemetry and scope-normalized attribution
+
+- **Release target:** 1.6.0
+- **Decision:** [ADR 0089](../decisions/0089-longitudinal-sdlc-performance-telemetry.md) (`Proposed` — awaiting explicit directing-user acceptance under [ADR 0006](../decisions/0006-significant-feature-request-governance.md) before any `src/` or `schemas/v2/` implementation)
+- **Next action:** Directing-user review and acceptance (or amendment) of Proposed ADR 0089 before beginning schema or source implementation.
+- **Priority:** P1
+- **Owner:** Framework performance telemetry (`perf.py`, `evidence_timing.py`, `perf_analysis.py`, `schemas/v2`, `cli/perf`, `html_surfaces`/`html_emitter`)
+- **Direction:** Provide build-to-build and release-to-release longitudinal SDLC performance telemetry across the full lifetime of a project, normalized against project-scope growth (LOC by language, Component/authority/DAG size, Flavors, target platform matrix, test counts, cache warmth) with clean attribution across Literate AI control-plane overhead, application/toolchain execution, and infrastructure/worker/CI bottlenecks.
+- **Conclusion:** Governed by Proposed [ADR 0089](../decisions/0089-longitudinal-sdlc-performance-telemetry.md) (awaiting explicit directing-user acceptance under ADR 0006 before any `src/` or `schemas/v2/` implementation). Extend existing diagnostic primitives (`PerformanceRecorder`, `evidence_ledger.py`, `evidence_timing.py`, read-only `production_action_dag.py` timing projection, ADR 0059 `worker_telemetry`, and `html_surfaces.py` `performance-history`) with two-tier durable storage (project-keyed `<LITAI_STATE_DIR>/projects/<project_id>/perf-ledger.ndjson` plus sanitized portable `sdlc-release-performance-snapshot@1`), versioned `schemas/v2/sdlc-performance-ledger.schema.json` contracts, mutually exclusive four-bucket attribution (`litai_control_plane`, `application_execution`, `infrastructure_transport`, `unattributed` with >10% coverage warning), deterministic scope-normalized comparison (`perf_analysis.py`) with fail-closed comparability gates, `litai perf diff|trend|explain|snapshot`, and an offline inline-SVG HTML longitudinal scorecard while preserving `ActionNodeReceiptBoundary.identity` and release admission strictly untouched. No existing open GitHub issue tracks this work.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Review and obtain explicit directing-user acceptance of Proposed [ADR 0089](../decisions/0089-longitudinal-sdlc-performance-telemetry.md) per ADR 0006 before landing any `src/` or `schemas/v2/` changes.
+  - [ ] Author and register `schemas/v2/sdlc-performance-ledger.schema.json` (`sdlc-performance-record@1`, `project-scope-snapshot@1`, `sdlc-release-performance-snapshot@1`, `sdlc-performance-diff@1`) in `schemas/v2/index.json` and `schemas/v2/compatibility.json`.
+  - [ ] Implement Tier 1 project-keyed append-only ledger (`<LITAI_STATE_DIR>/projects/<project_id>/perf-ledger.ndjson` via `UserPaths` with symlink/overlap/inode custody) and bounded scope-census collector, extending `PerformanceRecorder`, `evidence_ledger.py`, `evidence_timing.py`, read-only `production_action_dag.py` timing projection, and optional ADR 0059 `worker_telemetry` rollups without altering `ActionNodeReceiptBoundary.identity` or lock/receipt digests.
+  - [ ] Implement deterministic comparison and attribution engine (`src/literate_ai/perf_analysis.py`) enforcing mutually exclusive four-bucket attribution (`litai_control_plane`, `application_execution`, `infrastructure_transport`, `unattributed` with >10% coverage warning), fail-closed comparability gates, and scope-normalized regression classification.
+  - [ ] Expose `litai perf diff|trend|explain|snapshot` CLI commands with strict Tier 2 zero-leakage sanitization and extend `html_surfaces.py` / `html_emitter.py` with a deterministic self-contained inline-SVG longitudinal scorecard.
+- **Evidence:**
+  - [ ] Scope-proportional negative control: growing fixture LOC, Components, DAG nodes, and tests proportionally with matching wall-time increase classifies as `scope_proportional` rather than a framework regression.
+  - [ ] Injected `litai_control_plane` and `infrastructure_transport` regression controls: constant-scope synthetic delays classify into `regressed_litai_control_plane` and `regressed_infrastructure_transport` respectively without cross-bucket misattribution, and `litai perf explain` ranks the injected stage first.
+  - [ ] Cache-regime and timing-defect comparability controls: comparing `cold` vs `warm` runs fails closed (`comparable: false`) by default and flags `mixed_cache_regime` on explicit override; >10% unattributed gap sets `coverage_warning: true` and malformed/unfinished timing records fail closed.
+  - [ ] Custody, privacy, worktree-survival, and identity-isolation controls: `ActionNodeReceiptBoundary.identity`, locks, artifact digests, and release admission remain bit-for-bit identical with telemetry enabled vs disabled/read-only; symlinked or overlapping state roots refuse safely without failing commands; `OBJ_DIR` cleanup and worktree switches preserve `project_id` history; Tier 2 snapshots reject injected hostnames, absolute paths, usernames, and secret-shaped tokens.
+  - [ ] Installed-wheel and inline-SVG HTML controls: non-editable wheel executes `litai perf diff|trend|explain|snapshot` and `litai render html`, producing deterministic offline inline-SVG HTML passing closed-vocabulary and provenance staleness checks with zero external network assets.
+
 ## Completed 1.3.1 / 1.4.0 / 1.5.0 manifest goals
 
 <a id="test-cache-001-checkpointgate-skip-logic-is-not-dependency-aware-it-only-detects-a-changed-test-file-not-a-changed-dependency"></a>
