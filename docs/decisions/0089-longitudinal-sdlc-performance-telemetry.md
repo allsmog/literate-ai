@@ -1,8 +1,9 @@
 # ADR 0089: Longitudinal SDLC Performance Telemetry and Scope-Normalized Attribution
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-13
-- Decision owners: directing user and literate-ai maintainers
+- Accepted: 2026-12-13 (explicit directing-user acceptance by Jordan Hubbard for 1.6.0)
+- Decision owners: directing user (Jordan Hubbard) and literate-ai maintainers
 - Release target: 1.6.0
 - Roadmap: [PERF-TELEMETRY-001](../roadmap/active-work.md#perf-telemetry-001-longitudinal-sdlc-performance-telemetry-and-scope-normalized-attribution) in `docs/roadmap/active-work.md`
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
@@ -298,10 +299,10 @@ Every timed interval contributing to a run's wall-time accounting belongs to
 
 ### 7. Governance and cutover boundary (ADR 0006)
 
-This ADR is **`Proposed`** for `1.6.0` and awaits explicit directing-user review
-and acceptance under [ADR 0006](0006-significant-feature-request-governance.md).
-No `src/` or `schemas/v2/` implementation changes may land until this ADR is
-explicitly accepted (or amended and accepted).
+This ADR was explicitly **`Accepted`** on `2026-12-13` by directing user
+Jordan Hubbard for `1.6.0` under
+[ADR 0006](0006-significant-feature-request-governance.md), authorizing
+subsequent `schemas/v2/` and `src/` implementation for `PERF-TELEMETRY-001`.
 
 ## Consequences
 
