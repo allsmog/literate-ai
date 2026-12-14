@@ -1999,3 +1999,87 @@ the active queue.
 
 - **Depends on:** none
 - **Historical disposition:** Reconciled pre-1.4 backlog item not in active 1.4.0/1.5.0 release manifests; [preserved original entry](../history/roadmap/reconciled-pre-1.4-backlog.md#issue-resolution-001-resolve-all-open-issues-with-verified-closure).
+
+## Autonomous milestone execution queue
+
+### [ ] TASK-QUEUE-001 — Restore task queue for initialized projects
+
+- **Priority:** P0
+- **Owner:** Framework project-task adapter and public CLI acceptance
+- **Direction:** Restore the queue-first path on initialized canonical and contained projects.
+- **Conclusion:** A real task queue command hits an obsolete configuration-store call after discovery. Reuse correctly observed project authority; preserve custody refusals and the existing fallback for trees without a manifest.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Reproduce on fresh main; correct the initialized branch of ProjectTaskService.for_project and add real CLI coverage on both layouts.
+- **Evidence:**
+  - [ ] Public queue works from an initialized root and nested path; invalid authority fails closed; disposable promotion, claim/read-back and evidence completion still work.
+
+### [ ] AUTO-MILESTONE-001 — Sequence autonomous delivery milestones
+
+- **Priority:** P1
+- **Owner:** Project roadmap and verification coordination (PROJECT Goals 1, 4, 6 and 8)
+- **Direction:** Keep an evidence-backed dispatch backlog for stability, release readiness, and optional vteam/Horde Ledger pilots.
+- **Conclusion:** Use [the prioritized plan](autonomous-milestones.md) without moving release goals or treating a host check as platform qualification.
+- **Depends on:** TASK-QUEUE-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Start with TASK-QUEUE-001 and exact-head DIAMOND-REPLAY-001 triage; carry only authorized patch deltas onto the intended release line.
+- **Evidence:**
+  - [ ] Read back a trusted task queue and a qualified first dispatch; retain applicable candidate and platform evidence separately from published release evidence.
+
+### [ ] RETAINED-LINEAGE-001 — Share retained lineage data without weakening native source checks
+
+- **Priority:** P1
+- **Owner:** Retained native source custody
+- **GitHub issue:** [#512](https://github.com/jordanhubbard/literate-ai/issues/512)
+- **Direction:** Triage the issue in its current tracker milestone (1.6.0). This queue item does not change the release-goal manifest.
+- **Conclusion:** Reproduce the contract on fresh main before reviving any older subsystem. If affected, share funded immutable ancestry data, not native observations or trust decisions.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Audit the current public contract, then retain the original native traversal and resource limits while reducing redundant immutable retention where applicable.
+- **Evidence:**
+  - [ ] Preserve the original deep-prefix parallel case, native probe counts and fresh replacement refusals, with bounded cleanup and installed/native source qualification.
+
+### [ ] VTEAM-HANDOFF-001 — Pilot a vteam dispatch and evidence adapter
+
+- **Priority:** P1
+- **Owner:** vteam dispatch and Literate AI external-task boundary
+- **Direction:** Prototype a provider-neutral one-task round trip without adding a release goal.
+- **Conclusion:** Reuse the existing external-task translation bypass; keep retry correlation outside semantic identities and require separate typed execution grants.
+- **Depends on:** TASK-QUEUE-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Wire fixture-only route/toolchain preflight and an immutable result envelope; render a manifest-bound fixture artifact in vteam.
+- **Evidence:**
+  - [ ] A blocked live route does not start a provider call, model-free work still runs, the retry preserves content identities, and an artifact digest mismatch is refused.
+
+### [ ] LEDGER-HANDOFF-001 — Pilot private Horde Ledger evidence handoffs
+
+- **Priority:** P2
+- **Owner:** Horde Ledger semantic capture and Literate AI evidence boundary
+- **Direction:** Send bounded semantic checkpoints and a session handoff as an optional adapter, not an acceptance gate.
+- **Conclusion:** Record only safe evidence references on the existing run through its one supported delivery path; never promote memory to generation authority automatically.
+- **Depends on:** VTEAM-HANDOFF-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Start with synthetic refs and simulate success, failure, queued delivery, and identical retry before using a live scope.
+- **Evidence:**
+  - [ ] No raw prompts, credentials, personal data or mutable paths are exported; delivery acknowledgement is distinguishable from local queuing, and reviewed learning leaves pinned authority unchanged.
+
+## Open pull-request landing queue
+
+### [ ] DIAMOND-REPLAY-001 — Qualify the model-free diamond replay review
+
+- **Priority:** P1
+- **Owner:** Authored-diamond native qualification fixture
+- **GitHub pull request:** [#673](https://github.com/jordanhubbard/literate-ai/pull/673)
+- **Direction:** Review the open candidate rather than implementing a competing PATH fix.
+- **Conclusion:** The review reports targeted FreeBSD qualification; one successful security check does not qualify framework PR gates. Classify the separately observed Rust sysroot setup error against the exact base and candidate before attributing it.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Review the existing patch against current main, verify the scope of the Rust sysroot error, and require applicable framework and native PATH/launcher cells.
+- **Evidence:**
+  - [ ] Exact-head evidence shows required build tools remain callable, registered coding CLIs are absent from replay, the FreeBSD gmake/native custody case passes and platform-specific launcher behavior is covered.

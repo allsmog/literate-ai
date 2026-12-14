@@ -200,6 +200,7 @@ lists the per-project fields and their defaults.
 ## Migration and roadmap
 
 - [Active work resumption queue](roadmap/active-work.md)
+- [Autonomous milestone backlog](roadmap/autonomous-milestones.md)
 - [1.5.0 release-velocity, upstream pruning, and subtraction program](roadmap/1.5-velocity-and-pruning.md)
 - [Prefix-installed CLI self-update](roadmap/prefix-cli-self-update.md)
 - [Operator adoption program](roadmap/operator-adoption.md)
