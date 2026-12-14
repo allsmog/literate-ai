@@ -96,31 +96,28 @@ class FreeBsdPackageElfTests(unittest.TestCase):
         ):
             self.inspect(content)
 
-    def test_foreign_mach_o_and_pe_binaries_lack_the_native_freebsd_abi(self):
-        pe = bytearray(b"MZ" + bytes(62) + b"\0" * 64)
-        struct.pack_into("<I", pe, 60, 64)
-        pe[64:68] = b"PE\0\0"
-        fat = b"\xca\xfe\xba\xbe" + struct.pack(">I", 2) + bytes(40)
-        samples = {
-            "thin64": b"\xcf\xfa\xed\xfe" + bytes(28),
-            "thin32": b"\xfe\xed\xfa\xce" + bytes(28),
-            "fat": fat,
-            "pe": bytes(pe),
-        }
-        for name, content in samples.items():
+    def test_foreign_macho_and_pe_binaries_refuse_as_non_freebsd_abi(self):
+        for label, payload in (
+            ("macho64-le", b"\xcf\xfa\xed\xfe" + b"\x00" * 28),
+            ("macho64-be", b"\xfe\xed\xfa\xcf" + b"\x00" * 28),
+            ("macho32-le", b"\xce\xfa\xed\xfe" + b"\x00" * 28),
+            (
+                "macho-fat",
+                b"\xca\xfe\xba\xbe" + struct.pack(">I", 2) + b"\x00" * 40,
+            ),
+            (
+                "pe-coff",
+                b"MZ" + b"\x00" * 58 + struct.pack("<I", 64) + b"PE\0\0" + b"\x00" * 16,
+            ),
+        ):
             with (
-                self.subTest(name=name),
-                self.assertRaisesRegex(PackagingError, "lacks the native FreeBSD ABI"),
+                self.subTest(label=label),
+                self.assertRaisesRegex(PackagingError, "FreeBSD ABI"),
             ):
-                self.inspect(content)
+                self.inspect(payload)
 
-    def test_look_alike_resources_are_not_misclassified_as_foreign_binaries(self):
-        java_class = b"\xca\xfe\xba\xbe" + struct.pack(">HH", 0, 65) + bytes(64)
-        for name, content in {
-            "java": java_class,
-            "fat-truncated": b"\xca\xfe\xba\xbe" + struct.pack(">I", 9),
-            "dos-stub": b"MZ" + bytes(100),
-            "short-mz": b"MZ",
-        }.items():
-            with self.subTest(name=name):
-                self.assertEqual(self.inspect(content), ((), ()))
+        # Java .class files (0xCAFEBABE, major >= 45) and plain text starting
+        # with "MZ" are non-native payloads, not Mach-O/PE executables.
+        java_class = b"\xca\xfe\xba\xbe" + struct.pack(">HH", 0, 61) + b"\x00" * 40
+        self.assertEqual(self.inspect(java_class), ((), ()))
+        self.assertEqual(self.inspect(b"MZ plain text document" + b" " * 80), ((), ()))

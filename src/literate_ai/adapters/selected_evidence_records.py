@@ -42,34 +42,6 @@ DIRECTION_SCHEMA = "literate-ai/selected-evidence-recovery-direction@1"
 LIFT_PATH = ".literate/legacy-lift-shift.json"
 
 
-def directory_identity(frame):
-    """Directory node identity without ``st_nlink``.
-
-    APFS counts every entry in a directory's link count, while ext4/NTFS-style
-    filesystems count only subdirectories, so link counts are not portable change
-    detectors for directories. Device, inode, mode and owner still are.
-    """
-    return [frame[i] for i in (0, 1, 2, 7, 8)]
-
-
-def _comparable_project_state(state):
-    """Project state with directory frames reduced to portable node identity."""
-
-    def reduced(frame):
-        return directory_identity(frame) if frame is not None else None
-
-    return {
-        **state,
-        "root": reduced(state["root"]),
-        "git": (
-            directory_identity(state["git"])
-            if state["git"] is not None and stat.S_ISDIR(state["git"][2])
-            else state["git"]
-        ),
-        "directories": {k: reduced(v) for k, v in state["directories"].items()},
-    }
-
-
 def project_state(root, limits):
     """Hash the complete project twice and close native owner/link frames.
 
@@ -266,6 +238,28 @@ def read_evidence_publication(store, *, project_root, expected_identity):
     return SavedEvidencePublication(store / "publication.json", raw)
 
 
+def _directory_identity(frame):
+    """Compare directory node identity without entry-count-based st_nlink (APFS)."""
+    return tuple(frame[:3]) + tuple(frame[7:])
+
+
+def _comparable_project_state(state):
+    git_frame = state["git"]
+    return {
+        "root": _directory_identity(state["root"]),
+        "git": (
+            _directory_identity(git_frame)
+            if git_frame is not None and stat.S_ISDIR(git_frame[2])
+            else git_frame
+        ),
+        "directories": {
+            name: _directory_identity(frame)
+            for name, frame in state["directories"].items()
+        },
+        "files": state["files"],
+    }
+
+
 def _positions(root, store, document):
     rows = document["files"]
     with _directory_access(root) as project, _directory_access(store) as private:
@@ -277,9 +271,11 @@ def _positions(root, store, document):
             )
             for name in (".", "old", "new")
         }
-        if {k: directory_identity(v) for k, v in frames.items()} != {
-            k: directory_identity(v) for k, v in document["store_frames"].items()
-        }:
+        if any(
+            _directory_identity(frames[name])
+            != _directory_identity(document["store_frames"][name])
+            for name in (".", "old", "new")
+        ):
             raise ValueError("Evidence publication private directory changed")
         policy = direction_policy(document)
         actual_names = _names(private.directory(())[0], 5 + policy["maximum_records"])

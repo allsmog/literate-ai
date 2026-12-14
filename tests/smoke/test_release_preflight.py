@@ -32,31 +32,34 @@ class ReleasePreflightTests(unittest.TestCase):
             directory = Path(temporary).resolve()
             override = directory / "gates.mk"
             trace = directory / "trace"
-            helper = directory / "trace_gate.py"
-            # Windows lacks atomic O_APPEND semantics for concurrent appenders, so
-            # serialise them with an atomic mkdir/rmdir critical section.
-            helper.write_text(
-                "import pathlib,sys,time\n"
-                "trace=pathlib.Path(sys.argv[1]);lock=trace.with_name('trace.lock')\n"
+            trace_lock = directory / "trace.lock"
+            trace_helper = directory / "trace_gate.py"
+            trace_helper.write_text(
+                "import pathlib, sys, time\n"
+                "trace, lock = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])\n"
+                "gate, session_key = sys.argv[3], sys.argv[4]\n"
+                "exit_code = int(sys.argv[5])\n"
                 "while True:\n"
                 "    try:\n"
-                "        lock.mkdir();break\n"
+                "        lock.mkdir()\n"
+                "        break\n"
                 "    except FileExistsError:\n"
-                "        time.sleep(0.005)\n"
+                "        time.sleep(0.002)\n"
                 "try:\n"
-                "    with trace.open('a',encoding='utf-8') as stream:\n"
-                "        stream.write(sys.argv[2]+'\\n')\n"
+                "    with trace.open('a', encoding='utf-8') as stream:\n"
+                "        stream.write(f'{gate}|{session_key}\\n')\n"
                 "finally:\n"
                 "    lock.rmdir()\n"
-                "sys.exit(int(sys.argv[3]))\n",
+                "sys.exit(exit_code)\n",
                 encoding="utf-8",
             )
             bodies = []
             for gate in dict.fromkeys((*reviews, *gates, *retired)):
                 exit_code = 7 if (gate == failing or gate in retired) else 0
                 bodies.append(
-                    f'{gate}:\n\t$(PYTHON_COMMAND) "{helper.as_posix()}" '
-                    f'"{trace.as_posix()}" "{gate}|$(LITAI_SESSION_KEY)" {exit_code}\n'
+                    f'{gate}:\n\t$(PYTHON_COMMAND) "{trace_helper.as_posix()}" '
+                    f'"{trace.as_posix()}" "{trace_lock.as_posix()}" '
+                    f'"{gate}" "$(LITAI_SESSION_KEY)" {exit_code}\n'
                 )
             override.write_text("\n".join(bodies), encoding="utf-8")
             make = shutil.which("make")

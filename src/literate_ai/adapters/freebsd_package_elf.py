@@ -15,39 +15,22 @@ _MAX_DYNAMIC = 65536
 _MAX_STRINGS = 16 * 1024 * 1024
 _LIBRARY = re.compile(r"lib[A-Za-z0-9+_.-]{1,251}\Z")
 _PRIVATE_LIBRARY = re.compile(r"[A-Za-z0-9_][A-Za-z0-9+_.-]{0,251}\Z")
-
-
-_THIN_MACHO = {
-    b"\xfe\xed\xfa\xce",
-    b"\xce\xfa\xed\xfe",
-    b"\xfe\xed\xfa\xcf",
-    b"\xcf\xfa\xed\xfe",
-}
-_FAT_MACHO = {b"\xca\xfe\xba\xbe": 8, b"\xca\xfe\xba\xbf": 8}
-
-
-def _foreign_native_binary(stream, size, magic):
-    """Recognise Mach-O and PE images, which can never carry the FreeBSD ABI."""
-
-    def head(count):
-        stream.seek(0)
-        return stream.read(min(count, size))
-
-    if magic in _THIN_MACHO:
-        return True
-    if magic in _FAT_MACHO and size >= 8:
-        # Java class files share 0xCAFEBABE; their next field is a small minor/major
-        # version pair, whereas a fat header holds a bounded architecture count
-        # followed by that many fixed-size records inside the file.
-        count = struct.unpack_from(">I", head(8), 4)[0]
-        record = 20 if magic == b"\xca\xfe\xba\xbe" else 32
-        return 1 <= count <= 64 and 8 + count * record <= size
-    if magic[:2] == b"MZ" and size >= 64:
-        offset = struct.unpack_from("<I", head(64), 60)[0]
-        if offset <= size - 4:
-            stream.seek(offset)
-            return stream.read(4) == b"PE\0\0"
-    return False
+_THIN_MACHO_MAGIC = frozenset(
+    (
+        b"\xfe\xed\xfa\xce",
+        b"\xce\xfa\xed\xfe",
+        b"\xfe\xed\xfa\xcf",
+        b"\xcf\xfa\xed\xfe",
+    )
+)
+_FAT_MACHO_MAGIC = frozenset(
+    (
+        b"\xca\xfe\xba\xbe",
+        b"\xbe\xba\xfe\xca",
+        b"\xca\xfe\xba\xbf",
+        b"\xbf\xba\xfe\xca",
+    )
+)
 
 
 def inspect_freebsd_package_elf(stream, size, abi):
@@ -69,8 +52,21 @@ def inspect_freebsd_package_elf(stream, size, abi):
         return (), ()
     magic = read(0, 4)
     if magic != b"\x7fELF":
-        if _foreign_native_binary(stream, size, magic):
-            fail("contains a foreign native binary that lacks the native FreeBSD ABI")
+        if magic in _THIN_MACHO_MAGIC and size >= 28:
+            fail("foreign Mach-O binary lacks the native FreeBSD ABI")
+        if magic in _FAT_MACHO_MAGIC and size >= 28:
+            endian = ">" if magic[:2] == b"\xca\xfe" else "<"
+            arch_count = struct.unpack(endian + "I", read(4, 4))[0]
+            # Java .class files share 0xCAFEBABE with (minor, major>=45) in bytes 4..8.
+            entry_bytes = (
+                32 if magic in (b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca") else 20
+            )
+            if 1 <= arch_count <= 32 and 8 + arch_count * entry_bytes <= size:
+                fail("foreign Mach-O binary lacks the native FreeBSD ABI")
+        if magic[:2] == b"MZ" and size >= 64:
+            pe_offset = struct.unpack("<I", read(60, 4))[0]
+            if 64 <= pe_offset <= size - 4 and read(pe_offset, 4) == b"PE\0\0":
+                fail("foreign PE binary lacks the native FreeBSD ABI")
         return (), ()
     header = read(0, 64)
     if header[4:7] != b"\x02\x01\x01":

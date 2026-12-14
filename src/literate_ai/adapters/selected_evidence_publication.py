@@ -47,7 +47,7 @@ from .selected_evidence_records import (
     LIFT_PATH,
     PUBLICATION_SCHEMA,
     SavedEvidencePublication,
-    directory_identity,
+    _directory_identity,
     observe_evidence_publication,
     project_state,
 )
@@ -215,11 +215,11 @@ def _move_metadata_step(saved, progress, *, forward, owner):
     if not forward:
         before, after = after, before
         before_parent, after_parent = after_parent, before_parent
-    if directory_identity(file_observation_stamp(before.parent.lstat())) != (
-        directory_identity(before_parent)
-    ) or directory_identity(file_observation_stamp(after.parent.lstat())) != (
-        directory_identity(after_parent)
-    ):
+    if _directory_identity(
+        file_observation_stamp(before.parent.lstat())
+    ) != _directory_identity(before_parent) or _directory_identity(
+        file_observation_stamp(after.parent.lstat())
+    ) != _directory_identity(after_parent):
         raise ValueError("Evidence publication move parent changed")
     publish_file_between_owned_parents_exclusive(
         before,
