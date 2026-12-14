@@ -47,6 +47,9 @@ jobs:
       full_qualification: ${{ steps.select.outputs.full_qualification }}
       tier: ${{ steps.select.outputs.tier }}
       packs: ${{ steps.select.outputs.packs }}
+      exclude_packs: ${{ steps.select.outputs.exclude_packs }}
+      wheel_smoke_profile: ${{ steps.select.outputs.wheel_smoke_profile }}
+      run_installed_e2e: ${{ steps.select.outputs.run_installed_e2e }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,9 +68,10 @@ jobs:
   # Tiered qualification (ADR 0084 / TIER-QUAL-001):
   # - Scoped non-product edits (documentation, ci-policy, labs, qualification-fixtures)
   #   receive their narrow focused feedback cells.
-  # - Tier 1 (default fast core) runs sharded Linux Python 3.11 conformance
-  #   (fast-core + slow-integration) and Linux sample-composition on recognized
-  #   core PRs and main pushes.
+  # - Tier 1 (default fast core) runs 4 duration-balanced LPT Linux Python 3.11
+  #   conformance shards (excluding inactive Tier 2 ecosystem modules on PRs),
+  #   parallel wheel-smoke, and Linux sample-composition on recognized core PRs
+  #   and main pushes (main pushes run 100% of tests with full wheel smoke).
   # - Tier 2 ecosystem and non-core OS packs (C++/Bazel/Conan, all 6 Elixir/Mix
   #   cells, Rust/Cargo, macOS, Windows, FreeBSD) trigger when matching paths
   #   change or via manual dispatch. Any unrecognized/unmapped path fails closed
@@ -284,6 +288,60 @@ jobs:
           tests.critical.test_guarded_builder.GuardedCppBuilderTests
           tests.e2e.test_rebuild_source_cache_protocol
 
+      # wheel-smoke (decoupled parallel Tier 1 / Tier 3 wheel qualification)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.task == 'wheel-smoke'
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.task == 'wheel-smoke'
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.task == 'wheel-smoke'
+        with:
+          node-version: "24"
+          package-manager-cache: false
+          cache: npm
+          cache-dependency-path: |
+            tools/openspec/package-lock.json
+            tools/documentation/package-lock.json
+      - name: Install wheel smoke contributor tools
+        if: matrix.task == 'wheel-smoke'
+        run: python -m pip install -e ".[dev]"
+      - name: Verify the installed wheel outside the checkout
+        if: matrix.task == 'wheel-smoke'
+        timeout-minutes: 90
+        env:
+          WHEEL_SMOKE_PROFILE: ${{ needs.profile.outputs.wheel_smoke_profile || 'full' }}
+          ACTIVE_PACKS: ${{ needs.profile.outputs.packs || '' }}
+          SHARD_BUDGET_MINUTES: ${{ matrix.budget_minutes || 0 }}
+          MATRIX_NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          SHARD_START=$(date +%s)
+          EXTRA_ARGS=""
+          case ",$ACTIVE_PACKS," in
+            *,rust,*) EXTRA_ARGS="--include-ecosystem rust" ;;
+          esac
+          make wheel-check PYTHON=python \
+            WHEEL_SMOKE_PROFILE="$WHEEL_SMOKE_PROFILE" \
+            WHEEL_SMOKE_EXTRA_ARGS="$EXTRA_ARGS"
+          ELAPSED=$(( $(date +%s) - SHARD_START ))
+          if [ "${SHARD_BUDGET_MINUTES:-0}" -gt 0 ] && [ "$ELAPSED" -gt $(( SHARD_BUDGET_MINUTES * 60 )) ]; then
+            ELAPSED_MIN=$(( (ELAPSED + 59) / 60 ))
+            echo "::warning title=Shard duration budget exceeded::${MATRIX_NAME} took ${ELAPSED_MIN}m (${ELAPSED}s), exceeding budget_minutes=${SHARD_BUDGET_MINUTES}m"
+          fi
+      - name: Upload the smoke-tested wheel and exact manifest
+        if: matrix.task == 'wheel-smoke'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: qualified-wheel-${{ matrix.os }}-${{ matrix.python }}
+          path: _build/ci-wheels
+          if-no-files-found: error
+
       # conformance
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.task == 'conformance'
@@ -312,39 +370,72 @@ jobs:
         run: make tools-install
       - name: Run conformance gates
         if: matrix.task == 'conformance'
-        # Sharded Linux 3.11 fast-core/slow-integration partitions; Python 3.14 runs full.
+        # Duration-balanced LPT shards; inactive Tier 2 ecosystem modules are
+        # excluded on ordinary PRs and fully included on matching PRs, main, and Tier 3.
         timeout-minutes: 180
         env:
           # Inactive unless receipt evidence is enabled.
           PYTHON_TEST_RELEASE_EVIDENCE: ${{ vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
           TEST_PATTERNS: ${{ matrix.test_patterns || 'test*.py' }}
+          TEST_SHARD: ${{ matrix.shard || '' }}
           GATES: ${{ matrix.gates || 'validate' }}
+          EXCLUDE_PACKS: ${{ needs.profile.outputs.exclude_packs || '' }}
+          RUN_INSTALLED_E2E: ${{ needs.profile.outputs.run_installed_e2e || 'true' }}
           SHARD_BUDGET_MINUTES: ${{ matrix.budget_minutes || 0 }}
+          MATRIX_NAME: ${{ matrix.name }}
         run: |
           set -euo pipefail
-          read -r -a patterns <<< "$TEST_PATTERNS"
-          if [ "$GATES" = tests ]; then
-            make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[0]}"
-          else
-            make validate PYTHON=python RUFF=ruff PYTHON_TEST_PATTERN="${patterns[0]}"
+          SHARD_START=$(date +%s)
+          EXCLUDE_FILE=""
+          if [ -n "$EXCLUDE_PACKS" ]; then
+            EXCLUDE_FILE="$PWD/_build/tier2-exclude-modules.txt"
+            python scripts/select_ci_profile.py --write-exclude-modules "$EXCLUDE_FILE" --packs "$EXCLUDE_PACKS"
           fi
-          for index in "${!patterns[@]}"; do
-            [ "$index" -eq 0 ] && continue
-            make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[$index]}" \
-              PYTHON_TEST_CHECKPOINT="$PWD/_build/python-test-checkpoint-$index.json" \
-              PYTHON_TEST_REPORT="$PWD/_build/python-test-report-$index.json"
-          done
-      - name: Verify the installed wheel outside the checkout
-        if: matrix.task == 'conformance' && matrix.gates != 'tests'
-        timeout-minutes: 90
-        run: make wheel-check PYTHON=python
-      - name: Upload the smoke-tested wheel and exact manifest
-        if: matrix.task == 'conformance' && matrix.gates != 'tests'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: qualified-wheel-${{ matrix.os }}-${{ matrix.python }}
-          path: _build/ci-wheels
-          if-no-files-found: error
+          DURATIONS_FILE="$PWD/.github/ci-module-durations.json"
+          if [ -n "$TEST_SHARD" ]; then
+            if [ "$GATES" = tests ]; then
+              make python-check PYTHON=python \
+                PYTHON_TEST_SHARD="$TEST_SHARD" \
+                PYTHON_TEST_DURATIONS_PATH="$DURATIONS_FILE" \
+                PYTHON_TEST_EXCLUDE_MODULES_FILE="$EXCLUDE_FILE"
+            elif [ "$RUN_INSTALLED_E2E" = "true" ]; then
+              make validate PYTHON=python RUFF=ruff \
+                PYTHON_TEST_SHARD="$TEST_SHARD" \
+                PYTHON_TEST_DURATIONS_PATH="$DURATIONS_FILE" \
+                PYTHON_TEST_EXCLUDE_MODULES_FILE="$EXCLUDE_FILE"
+            else
+              make validate-preflight PYTHON=python RUFF=ruff
+              make python-check PYTHON=python \
+                PYTHON_TEST_SHARD="$TEST_SHARD" \
+                PYTHON_TEST_DURATIONS_PATH="$DURATIONS_FILE" \
+                PYTHON_TEST_EXCLUDE_MODULES_FILE="$EXCLUDE_FILE"
+              make driver-review runner-review PYTHON=python
+            fi
+          else
+            read -r -a patterns <<< "$TEST_PATTERNS"
+            if [ "$GATES" = tests ]; then
+              make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[0]}" \
+                PYTHON_TEST_DURATIONS_PATH="$DURATIONS_FILE" \
+                PYTHON_TEST_EXCLUDE_MODULES_FILE="$EXCLUDE_FILE"
+            else
+              make validate PYTHON=python RUFF=ruff PYTHON_TEST_PATTERN="${patterns[0]}" \
+                PYTHON_TEST_DURATIONS_PATH="$DURATIONS_FILE" \
+                PYTHON_TEST_EXCLUDE_MODULES_FILE="$EXCLUDE_FILE"
+            fi
+            for index in "${!patterns[@]}"; do
+              [ "$index" -eq 0 ] && continue
+              make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[$index]}" \
+                PYTHON_TEST_DURATIONS_PATH="$DURATIONS_FILE" \
+                PYTHON_TEST_EXCLUDE_MODULES_FILE="$EXCLUDE_FILE" \
+                PYTHON_TEST_CHECKPOINT="$PWD/_build/python-test-checkpoint-$index.json" \
+                PYTHON_TEST_REPORT="$PWD/_build/python-test-report-$index.json"
+            done
+          fi
+          ELAPSED=$(( $(date +%s) - SHARD_START ))
+          if [ "${SHARD_BUDGET_MINUTES:-0}" -gt 0 ] && [ "$ELAPSED" -gt $(( SHARD_BUDGET_MINUTES * 60 )) ]; then
+            ELAPSED_MIN=$(( (ELAPSED + 59) / 60 ))
+            echo "::warning title=Shard duration budget exceeded::${MATRIX_NAME} took ${ELAPSED_MIN}m (${ELAPSED}s), exceeding budget_minutes=${SHARD_BUDGET_MINUTES}m"
+          fi
       - name: Upload release evidence
         if: matrix.task == 'conformance' && (always())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -848,7 +939,7 @@ jobs:
         timeout-minutes: 45
         env:
           PYTHON_TEST_RELEASE_EVIDENCE: ${{ vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
-          TEST_PATTERNS: ${{ matrix.test_patterns || 'test_rust*.py test_*cargo*.py test_guarded_rust*.py test_generated_rust*.py' }}
+          TEST_PATTERNS: ${{ matrix.test_patterns || 'test_rust*.py test_*cargo*.py test_guarded_rust*.py test_generated_rust*.py test_authored_diamond_qualification_e2e.py test_native_candidate_repair.py' }}
         run: |
           set -euo pipefail
           read -r -a patterns <<< "$TEST_PATTERNS"

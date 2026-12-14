@@ -126,9 +126,9 @@ class ReleaseInventoryTests(unittest.TestCase):
         owners = sorted(step.job for step in self.steps(self.derive(), E3_WHEEL))
         expected = sorted(
             [
-                f"checks/conformance/{row['os']}/{row['python']}/g{row['group']}"
+                f"checks/wheel-smoke/{row['os']}/{row['python']}/g{row['group']}"
                 for row in self.rows
-                if row["task"] == "conformance" and row.get("gates") != "tests"
+                if row["task"] == "wheel-smoke"
             ]
             + [
                 f"checks/windows-gates/{row['os']}/{row['python']}/g{row['group']}"
