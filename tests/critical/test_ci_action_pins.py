@@ -55,7 +55,7 @@ class CiActionPinTests(unittest.TestCase):
         )["include"]
         self.assertEqual(
             [row["task"] for row in policy_and_documentation],
-            ["documentation", "ci-policy"],
+            ["documentation", "ci-policy", "wheel-smoke"],
         )
 
         elixir = selector.select_matrix(
@@ -156,7 +156,11 @@ class CiActionPinTests(unittest.TestCase):
         for event, ref in (("pull_request", "main"), ("push", "refs/heads/main")):
             with self.subTest(event=event):
                 rows = selector.select_matrix(event, ref, paths)["include"]
-                self.assertEqual([row["task"] for row in rows], ["documentation"])
+                if event == "pull_request":
+                    self.assertEqual([row["task"] for row in rows], ["documentation"])
+                else:
+                    self.assertIn("documentation", {row["task"] for row in rows})
+                    self.assertIn("conformance", {row["task"] for row in rows})
                 self.assertFalse(selector.select_full_qualification(event, ref, paths))
                 self.assertFalse(selector.select_freebsd_acl(event, ref, paths))
                 for product in (
@@ -230,7 +234,13 @@ class CiActionPinTests(unittest.TestCase):
         paths = ("labs/00-grumpy-counter/main.js", "labs/scripts/test_lab_media.cjs")
         for event, ref in (("pull_request", "main"), ("push", "refs/heads/main")):
             rows = selector.select_matrix(event, ref, paths)["include"]
-            self.assertEqual([r["task"] for r in rows], ["labs"])
+            if event == "pull_request":
+                self.assertCountEqual(
+                    [r["task"] for r in rows], ["labs", "wheel-smoke"]
+                )
+            else:
+                self.assertIn("labs", {row["task"] for row in rows})
+                self.assertIn("conformance", {row["task"] for row in rows})
             self.assertFalse(selector.select_full_qualification(event, ref, paths))
             mixed = paths + ("src/literate_ai/cli.py",)
             self.assertIn(
@@ -322,7 +332,7 @@ class CiActionPinTests(unittest.TestCase):
                 )
             )
 
-    def test_default_branch_pushes_scope_docs_but_preserve_qualification(self) -> None:
+    def test_default_branch_pushes_keep_all_shards_even_for_scoped_diffs(self) -> None:
         selector = self.selector()
         for paths, tasks in (
             (("README.md", "docs/conference/README.md"), ["documentation"]),
@@ -332,8 +342,20 @@ class CiActionPinTests(unittest.TestCase):
             ),
         ):
             with self.subTest(paths=paths):
-                selected = selector.select_matrix("push", "refs/heads/main", paths)
-                self.assertEqual([row["task"] for row in selected["include"]], tasks)
+                event, ref = "push", "refs/heads/main"
+                rows = selector.select_matrix(event, ref, paths)["include"]
+                self.assertEqual(
+                    [row["task"] for row in rows if "scoped" in row], tasks
+                )
+                self.assertCountEqual(
+                    [row["shard"] for row in rows if row["task"] == "conformance"],
+                    ["1/4", "2/4", "3/4", "4/4"],
+                )
+                self.assertIn("wheel-smoke", {row["task"] for row in rows})
+                profile = selector.classify_profile(event, ref, paths)
+                self.assertFalse(profile["exclude_packs"])
+                self.assertTrue(profile["run_installed_e2e"])
+                self.assertEqual(profile["wheel_smoke_profile"], "full")
                 self.assertFalse(
                     selector.select_freebsd_acl("push", "refs/heads/main", paths)
                 )
@@ -490,7 +512,9 @@ class CiActionPinTests(unittest.TestCase):
                         "ubuntu-latest",
                     },
                 )
-                self.assertTrue(all(r.get("scoped") for r in rows))
+                tasks = {r["task"] for r in rows}
+                self.assertIn("wheel-smoke", tasks)
+                self.assertEqual("conformance" in tasks, event == "push")
                 self.assertFalse(selector.select_full_qualification(event, ref, paths))
                 self.assertTrue(selector.select_freebsd_acl(event, ref, paths))
         for event, ref in (
@@ -516,7 +540,7 @@ class CiActionPinTests(unittest.TestCase):
         self.assertIn("conformance", {r["task"] for r in rows})
         self.assertEqual(sum(r["task"] == "qualification-fixtures" for r in rows), 3)
 
-    def test_native_sdk_harness_changes_select_policy_checks_not_product_builds(self):
+    def test_native_sdk_harness_changes_select_focused_pr_checks(self):
         selector = self.selector()
         paths = (
             ".github/workflows/native-sdk-qualification.yml",
@@ -529,13 +553,14 @@ class CiActionPinTests(unittest.TestCase):
         )
         for event, ref in (("pull_request", "main"), ("push", "refs/heads/main")):
             with self.subTest(event=event):
-                self.assertEqual(
-                    [
-                        r["task"]
-                        for r in selector.select_matrix(event, ref, paths)["include"]
-                    ],
-                    ["ci-policy"],
-                )
+                rows = selector.select_matrix(event, ref, paths)["include"]
+                if event == "pull_request":
+                    self.assertCountEqual(
+                        [r["task"] for r in rows], ["ci-policy", "wheel-smoke"]
+                    )
+                else:
+                    self.assertIn("ci-policy", {row["task"] for row in rows})
+                    self.assertIn("conformance", {row["task"] for row in rows})
                 self.assertFalse(selector.select_full_qualification(event, ref, paths))
         self.assertTrue(
             selector.select_full_qualification(
@@ -1165,3 +1190,117 @@ class CiActionPinTests(unittest.TestCase):
         self.assertIn("matrix.task == 'rust-native'", workflow_text)
         self.assertIn("matrix.task == 'wheel-smoke'", workflow_text)
         self.assertIn("::warning title=Shard duration budget exceeded::", workflow_text)
+
+    def test_ci_workflow_caches_mermaid_renders_and_enforces_tier3_full_docs(
+        self,
+    ) -> None:
+        workflow_text = (ROOT / ".github/workflows/ci.yml").read_text()
+        workflow = load_yaml_subset(workflow_text)
+        checks_steps = workflow["jobs"]["checks"]["steps"]
+        cache_steps = [
+            step
+            for step in checks_steps
+            if str(step.get("uses", "")).startswith("actions/cache@")
+        ]
+        self.assertEqual(len(cache_steps), 3)
+        for step in cache_steps:
+            self.assertRegex(
+                step["uses"].strip(),
+                r"^actions/cache@[0-9a-f]{40}$",
+            )
+            self.assertEqual(step["with"]["path"], "_build/cache/mermaid")
+            self.assertIn(
+                "hashFiles('tools/documentation/package-lock.json')",
+                step["with"]["key"],
+            )
+        cache_ifs = {step.get("if") for step in cache_steps}
+        self.assertEqual(
+            cache_ifs,
+            {
+                "matrix.task == 'documentation'",
+                "matrix.task == 'conformance' && matrix.gates != 'tests'",
+                "matrix.task == 'windows-gates'",
+            },
+        )
+        conformance_step = next(
+            step for step in checks_steps if step.get("name") == "Run conformance gates"
+        )
+        self.assertIn(
+            "needs.profile.outputs.full_qualification == 'true'",
+            conformance_step["env"]["LITAI_DOCS_CHECK_ALL"],
+        )
+
+        macos_steps = workflow["jobs"]["macos-qualification"]["steps"]
+        macos_cache = [
+            step
+            for step in macos_steps
+            if str(step.get("uses", "")).startswith("actions/cache@")
+        ]
+        self.assertEqual(len(macos_cache), 1)
+        self.assertEqual(macos_cache[0]["with"]["path"], "_build/cache/mermaid")
+        macos_run = next(
+            step
+            for step in macos_steps
+            if step.get("name") == "Run full macOS conformance partition"
+        )
+        self.assertEqual(macos_run["env"]["LITAI_DOCS_CHECK_ALL"], "1")
+
+    def test_conference_pages_pr_triggers_skip_internal_engineering_docs(self) -> None:
+        from fnmatch import fnmatch
+
+        workflow = load_yaml_subset(
+            (ROOT / ".github/workflows/conference-pages.yml").read_text()
+        )
+        pr_paths = workflow["on"]["pull_request"]["paths"]
+        push_paths = workflow["on"]["push"]["paths"]
+
+        def matches(patterns: list[str], candidate: str) -> bool:
+            for pattern in patterns:
+                if pattern.endswith("/**"):
+                    prefix = pattern[:-3]
+                    if candidate == prefix or candidate.startswith(prefix + "/"):
+                        return True
+                elif fnmatch(candidate, pattern):
+                    return True
+            return False
+
+        # Internal engineering files must NOT trigger conference website PR builds.
+        for internal_path in (
+            "docs/architecture/design-traceability.md",
+            "docs/roadmap/active-work.md",
+            "docs/roadmap/release-goals.json",
+            "docs/development/release-gates.md",
+            "CHANGELOG.md",
+            "src/literate_ai/cli.py",
+        ):
+            with self.subTest(internal_path=internal_path):
+                self.assertFalse(
+                    matches(pr_paths, internal_path),
+                    f"{internal_path} must not trigger conference-pages on PR",
+                )
+
+        # Actual conference and attendee docs MUST still trigger on PR.
+        for attendee_path in (
+            "docs/README.md",
+            "docs/conference/attendee-setup.md",
+            "docs/presentations/literate-ai-evolution-conference/index.html",
+            "docs/courses/01-greenfield-first-project/README.md",
+            "docs/user/getting-started.md",
+            "labs/00-grumpy-counter/index.html",
+            "media/courses/eight-hours-to-make-coffee/poster.png",
+            "README.md",
+            "scripts/build_conference_site.mjs",
+            "scripts/verify_conference_site.py",
+            "tools/documentation/scripts/check-mermaid.mjs",
+            ".github/workflows/conference-pages.yml",
+        ):
+            with self.subTest(attendee_path=attendee_path):
+                self.assertTrue(
+                    matches(pr_paths, attendee_path),
+                    f"{attendee_path} must trigger conference-pages on PR",
+                )
+
+        # Push to main continues to publish full site content.
+        self.assertIn("docs/**", push_paths)
+        self.assertIn("labs/**", push_paths)
+        self.assertIn("CHANGELOG.md", push_paths)

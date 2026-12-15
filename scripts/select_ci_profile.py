@@ -577,7 +577,7 @@ def _is_docs_or_tests_only_without_wheel_harness(paths: Sequence[str]) -> bool:
     if not paths:
         return False
     for path in paths:
-        if path in _DOCUMENTATION_FILES or path.startswith(_DOCUMENTATION_PREFIXES):
+        if _scope(path) == "documentation":
             continue
         if path.startswith("tests/") and not any(
             path == marker or path.startswith(marker)
@@ -727,7 +727,7 @@ def classify_profile(
     scopes = {_scope(path) for path in paths}
     fixture_changed = any(_scope(path) == "qualification-fixtures" for path in paths)
 
-    if None not in scopes and scopes <= _SCOPED_ONLY_SCOPES:
+    if event == "pull_request" and scopes <= _SCOPED_ONLY_SCOPES:
         return {
             "tier": "scoped",
             "scoped_only": True,
@@ -735,8 +735,8 @@ def classify_profile(
             "ecosystem_packs": frozenset(),
             "matrix_packs": frozenset(),
             "exclude_packs": frozenset(),
-            "wheel_smoke": False,
-            "wheel_smoke_profile": "full" if event == "push" else "pr-core",
+            "wheel_smoke": not _is_docs_or_tests_only_without_wheel_harness(paths),
+            "wheel_smoke_profile": "pr-core",
             "run_installed_e2e": False,
             "full_qualification": False,
             "freebsd_acl": any(_freebsd_acl_relevant(path) for path in paths),
@@ -834,9 +834,21 @@ def select_matrix(
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
     )
+    scopes: frozenset[str] = profile["scopes"]  # type: ignore[assignment]
+    include_wheel_smoke: bool = bool(profile["wheel_smoke"])
     if profile["scoped_only"]:
-        scopes: frozenset[str] = profile["scopes"]  # type: ignore[assignment]
-        return {"include": [row for row in rows if row.get("scoped") in scopes]}
+        return {
+            "include": [
+                row
+                for row in rows
+                if row.get("scoped") in scopes
+                or (
+                    include_wheel_smoke
+                    and row.get("tier") == 1
+                    and row.get("task") == "wheel-smoke"
+                )
+            ]
+        }
 
     if profile["full_qualification"]:
         # Full Tier 3 qualification already runs the platform-smoke modules inside
@@ -851,7 +863,15 @@ def select_matrix(
 
     matrix_packs: frozenset[str] = profile["matrix_packs"]  # type: ignore[assignment]
     fixture_changed: bool = bool(profile["fixture_changed"])
-    include_wheel_smoke: bool = bool(profile.get("wheel_smoke", True))
+    # Keep narrow feedback lanes on scoped-only pushes, but never use them
+    # instead of the main branch's complete Linux conformance selection.
+    push_scoped = (
+        scopes
+        if event == "push"
+        and not profile["fail_closed_reason"]
+        and scopes <= _SCOPED_ONLY_SCOPES
+        else frozenset()
+    )
     return {
         "include": [
             row
@@ -862,6 +882,7 @@ def select_matrix(
             )
             or (row.get("tier") == 2 and row.get("pack") in matrix_packs)
             or (fixture_changed and row.get("scoped") == "qualification-fixtures")
+            or row.get("scoped") in push_scoped
         ]
     }
 
