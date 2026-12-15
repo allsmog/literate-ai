@@ -17,7 +17,6 @@ from literate_ai.test_impact import (
     DEFAULT_MAX_IMPACT_RATIO,
     DEFAULT_PIN_CACHE_RELPATH,
     DependencyChainImpactAnalyzer,
-    TestPinCache,
     discover_changed_paths,
 )
 
@@ -220,7 +219,10 @@ def run_fast_check(
     )
     modules_to_run = plan.modules_to_run
     if max_impact_tests is not None and not plan.escalated:
-        modules_to_run = modules_to_run[:max_impact_tests]
+        baseline = set(plan.baseline_modules)
+        impact_runs = [mod for mod in modules_to_run if mod not in baseline]
+        run_now = baseline.union(impact_runs[:max_impact_tests])
+        modules_to_run = tuple(mod for mod in modules_to_run if mod in run_now)
 
     if plan.selected_modules:
         if not modules_to_run:
@@ -229,10 +231,13 @@ def run_fast_check(
                     name="contract-and-impact-tests",
                     passed=True,
                     duration_seconds=0.0,
-                    command=("pin-cache",),
+                    command=(),
                     detail=(
-                        f"pin cache hit for all {len(plan.cached_hit_modules)}/"
-                        f"{len(plan.selected_modules)} selected test module(s)"
+                        f"{len(plan.cached_hit_modules)} cached module(s); remaining "
+                        "impact modules omitted by the configured cap"
+                        if len(plan.cached_hit_modules) < len(plan.selected_modules)
+                        else f"pin cache hit for all {len(plan.selected_modules)} "
+                        "selected test module(s)"
                     ),
                 )
             )
@@ -258,8 +263,17 @@ def run_fast_check(
                     str(workers),
                     "--modules-file",
                     str(modules_file),
-                    "--no-pin-cache",
                 ]
+                if resolved_cache is None or plan.escalated:
+                    cmd.append("--no-pin-cache")
+                else:
+                    cmd.extend(
+                        [
+                            "--pin-cache-path",
+                            str(resolved_cache),
+                            "--pin-cache-write-only",
+                        ]
+                    )
                 if durations_path.is_file():
                     cmd.extend(["--durations-path", str(durations_path)])
                 test_step = _run_subprocess(
@@ -270,15 +284,6 @@ def run_fast_check(
                     timeout=1800,
                 )
                 steps.append(test_step)
-                if test_step.passed and resolved_cache is not None:
-                    per_mod = test_step.duration_seconds / max(1, len(modules_to_run))
-                    pins = analyzer.compute_pins_for_modules(modules_to_run)
-                    cache = TestPinCache.load(resolved_cache)
-                    cache.record_passes(
-                        {mod: item.pin_digest for mod, item in pins.items()},
-                        durations={mod: per_mod for mod in modules_to_run},
-                    )
-                    cache.save()
 
     total_seconds = time.monotonic() - total_start
     passed = all(step.passed for step in steps)
@@ -370,9 +375,7 @@ def test_fast_check_from_args(args: Any) -> tuple[dict[str, object], int]:
         repo,
         ruff_binary=getattr(args, "ruff", None),
         base_ref=str(getattr(args, "base_ref", "origin/main")),
-        explicit_paths=(
-            tuple(explicit_paths) if explicit_paths is not None else None
-        ),
+        explicit_paths=(tuple(explicit_paths) if explicit_paths is not None else None),
         max_impact_tests=getattr(args, "max_impact_tests", None),
         pin_cache_path=Path(raw_cache) if raw_cache is not None else None,
         no_pin_cache=bool(getattr(args, "no_pin_cache", False)),

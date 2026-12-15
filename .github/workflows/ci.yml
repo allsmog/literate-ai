@@ -372,14 +372,13 @@ jobs:
           restore-keys: |
             mermaid-v1-${{ runner.os }}-${{ hashFiles('tools/documentation/package-lock.json') }}-
       - name: Restore upstream dependency-closure test pin cache
-        if: matrix.task == 'conformance' && needs.profile.outputs.full_qualification != 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.task == 'conformance' && github.event_name == 'pull_request' && needs.profile.outputs.full_qualification != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: _build/cache/test-pins
-          key: test-pins-${{ runner.os }}-py${{ matrix.python }}-g${{ matrix.group }}-${{ github.sha }}
+          path: _build/cache/test-pins/pins.json
+          key: test-pins-main-v2-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-${{ github.event.pull_request.base.sha }}
           restore-keys: |
-            test-pins-${{ runner.os }}-py${{ matrix.python }}-g${{ matrix.group }}-
-            test-pins-${{ runner.os }}-py${{ matrix.python }}-
+            test-pins-main-v2-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-
       - name: Run conformance gates
         if: matrix.task == 'conformance'
         # Duration-balanced LPT shards; inactive Tier 2 ecosystem modules are
@@ -398,6 +397,7 @@ jobs:
           RUN_INSTALLED_E2E: ${{ needs.profile.outputs.run_installed_e2e || 'true' }}
           FULL_QUALIFICATION: ${{ needs.profile.outputs.full_qualification || 'false' }}
           CI_EVENT_NAME: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
           SHARD_BUDGET_MINUTES: ${{ matrix.budget_minutes || 0 }}
           MATRIX_NAME: ${{ matrix.name }}
           LITAI_DOCS_CHECK_ALL: ${{ needs.profile.outputs.full_qualification == 'true' && '1' || '0' }}
@@ -419,12 +419,12 @@ jobs:
             EXCLUDE_FILE="$PWD/_build/tier2-exclude-modules.txt"
             python scripts/select_ci_profile.py --write-exclude-modules "$EXCLUDE_FILE" --packs "$EXCLUDE_PACKS"
           fi
-          PIN_CACHE_ARGS=""
+          PIN_CACHE_ARGS="--no-pin-cache"
           if [ "$FULL_QUALIFICATION" != "true" ]; then
             if [ "$CI_EVENT_NAME" = "pull_request" ]; then
-              PIN_CACHE_ARGS="--pin-cache-path $PWD/_build/cache/test-pins/pins.json"
-            elif [ "$CI_EVENT_NAME" = "push" ]; then
-              PIN_CACHE_ARGS="--pin-cache-path $PWD/_build/cache/test-pins/pins.json --pin-cache-write-only"
+              PIN_CACHE_ARGS="--pin-cache-path _build/cache/test-pins/pins.json"
+            elif [ "$CI_EVENT_NAME" = "push" ] && [ "$CI_REF" = "refs/heads/main" ]; then
+              PIN_CACHE_ARGS="--pin-cache-path _build/cache/test-pins/pins.json --pin-cache-write-only"
             fi
           fi
           DURATIONS_FILE="$PWD/.github/ci-module-durations.json"
@@ -473,6 +473,12 @@ jobs:
                 PYTHON_TEST_REPORT="$PWD/_build/python-test-report-$index.json"
             done
           fi
+      - name: Save fresh main-branch test pins
+        if: success() && matrix.task == 'conformance' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.profile.outputs.full_qualification != 'true' && hashFiles('_build/cache/test-pins/pins.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/cache/test-pins/pins.json
+          key: test-pins-main-v2-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-${{ github.sha }}
       - name: Upload release evidence
         if: matrix.task == 'conformance' && (always())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

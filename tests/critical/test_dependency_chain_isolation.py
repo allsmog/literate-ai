@@ -355,7 +355,8 @@ class DependencyChainIsolationTests(unittest.TestCase):
                 sys.executable,
                 "-c",
                 (
-                    "import sys, literate_ai.adapters.standard_project; "
+                    "import sys, typing; "
+                    "from literate_ai.adapters import standard_project; "
                     "loaded = [m for m in ("
                     "'literate_ai.adapters.builders.elixir', "
                     "'literate_ai.adapters.builders.rust', "
@@ -368,7 +369,11 @@ class DependencyChainIsolationTests(unittest.TestCase):
                     "'literate_ai.adapters.lifecycle.standard_cargo', "
                     "'literate_ai.adapters.lifecycle.standard_bazel'"
                     ") if m in sys.modules]; "
-                    "assert not loaded, f'eagerly loaded: {loaded}'"
+                    "assert not loaded, f'eagerly loaded: {loaded}'; "
+                    "hints = typing.get_type_hints("
+                    "standard_project.ProjectedStandardToolchainClosure); "
+                    "assert typing.get_args(hints['bazel_targets'])[0] "
+                    "is standard_project.StandardBazelTarget"
                 ),
             ),
             env=env,

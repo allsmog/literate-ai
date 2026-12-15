@@ -349,7 +349,10 @@ _SAMPLE_COMPOSITION_FILES = frozenset(
         "scripts/install_litai.py",
         "scripts/run_samples.py",
         "scripts/uninstall_litai.py",
+        "src/literate_ai/adapters/_flavor_registry.py",
+        "src/literate_ai/adapters/javascript_syntax_driver.py",
         "tests/conformance/test_sample_ladder.py",
+        "tests/critical/test_cpp_guarded_builder.py",
         "tests/critical/test_guarded_builder.py",
         "tests/e2e/test_rebuild_source_cache_protocol.py",
     }

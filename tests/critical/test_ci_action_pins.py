@@ -1260,7 +1260,7 @@ class CiActionPinTests(unittest.TestCase):
             for step in checks_steps
             if str(step.get("uses", "")).startswith("actions/cache@")
         ]
-        self.assertEqual(len(cache_steps), 4)
+        self.assertEqual(len(cache_steps), 3)
         for step in cache_steps:
             self.assertRegex(
                 step["uses"].strip(),
@@ -1288,15 +1288,20 @@ class CiActionPinTests(unittest.TestCase):
         )
         pin_cache_steps = [
             step
-            for step in cache_steps
-            if step["with"]["path"] == "_build/cache/test-pins"
+            for step in checks_steps
+            if step.get("with", {}).get("path") == "_build/cache/test-pins/pins.json"
         ]
-        self.assertEqual(len(pin_cache_steps), 1)
-        self.assertEqual(
-            pin_cache_steps[0].get("if"),
-            "matrix.task == 'conformance' && "
-            "needs.profile.outputs.full_qualification != 'true'",
-        )
+        restore, save = pin_cache_steps
+        self.assertRegex(restore["uses"], r"^actions/cache/restore@[0-9a-f]{40}$")
+        self.assertRegex(save["uses"], r"^actions/cache/save@[0-9a-f]{40}$")
+        self.assertIn("github.event_name == 'pull_request'", restore["if"])
+        self.assertIn("github.event_name == 'push'", save["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", save["if"])
+        self.assertIn("success()", save["if"])
+        for step in pin_cache_steps:
+            self.assertIn("full_qualification != 'true'", step["if"])
+            self.assertIn("test-pins-main-v2-", step["with"]["key"])
+            self.assertIn("matrix.shard || matrix.group", step["with"]["key"])
         conformance_step = next(
             step for step in checks_steps if step.get("name") == "Run conformance gates"
         )
@@ -1404,6 +1409,9 @@ class CiActionPinTests(unittest.TestCase):
         for path in (
             "src/literate_ai/adapters/standard_project.py",
             "src/literate_ai/adapters/builders/python.py",
+            "src/literate_ai/adapters/_flavor_registry.py",
+            "src/literate_ai/adapters/javascript_syntax_driver.py",
+            "tests/critical/test_cpp_guarded_builder.py",
             "flavors/lang-python/flavor.md",
             "skills/specification-to-source/repository-layout/SKILL.md",
             "samples/hello-component/README.md",
@@ -1417,7 +1425,10 @@ class CiActionPinTests(unittest.TestCase):
                 rows = selector.select_matrix("pull_request", "main", (path,))[
                     "include"
                 ]
-                self.assertIn("sample-composition", {r["task"] for r in rows})
+                self.assertIn(
+                    ("sample-composition", "ubuntu-latest"),
+                    {(r["task"], r["os"]) for r in rows},
+                )
 
         # Main pushes, Tier 3, missing diff, and unmapped paths ALWAYS run it.
         for event, ref, paths in (
