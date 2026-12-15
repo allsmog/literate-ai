@@ -10,7 +10,7 @@ from literate_ai.authority_graph import (
     AuthorityGraphError,
     AuthorityGraphNode,
 )
-from literate_ai.contracts.component_locking import ComponentLock
+from literate_ai.contracts.component_locking import ComponentLock, ComponentLockNode
 from literate_ai.contracts.executable_components import (
     AuthoredBinaryAsset,
     ComponentActionPhase,
@@ -161,6 +161,29 @@ def _require_generation_interfaces(
                 f"generation requirement {edge.requirement_id!r} does not select one "
                 "exact provider public interface",
             )
+
+
+def _node_provider_resolution_identities(
+    lock: ComponentLock,
+    node: ComponentLockNode,
+) -> tuple[ContentIdentity, ...]:
+    """Scope provider resolutions strictly to those relevant to one node."""
+
+    declared_ids = {
+        declaration.resolution_id
+        for declaration in node.revision.definition.provider_resolutions
+    }
+    selected_flavors = {item.uri for item in node.revision.selected_flavor_revisions}
+    relevant = tuple(
+        item.identity
+        for item in lock.provider_resolutions
+        if item.request.resolution_id in declared_ids
+        or (
+            item.override_provenance_identity is not None
+            and item.override_provenance_identity.uri in selected_flavors
+        )
+    )
+    return tuple(sorted(set(relevant), key=lambda item: item.uri))
 
 
 def plan_component_execution(
@@ -321,8 +344,8 @@ def plan_component_execution(
                 )
             ),
             direct_public_interface_identities=direct_interfaces,
-            provider_resolution_identities=tuple(
-                item.identity for item in lock.provider_resolutions
+            provider_resolution_identities=_node_provider_resolution_identities(
+                lock, node
             ),
             native_sdk_input_identities=sdk_inputs.get(revision_uri, ()),
         )

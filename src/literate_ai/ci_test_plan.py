@@ -241,6 +241,8 @@ def plan_ci_tests(path: Path, *, mode: str = "compose") -> dict[str, Any]:
         selection = "shard_full_suite"
     elif mode == "shard" and shard_status in {"available", "partial"}:
         selection = "shard"
+    docs_impact = _documentation_impact_plan(root)
+    dependency_closure = _dependency_closure_plan(root)
     return {
         "schema": CI_TEST_PLAN_SCHEMA,
         "project_root": str(root),
@@ -259,6 +261,8 @@ def plan_ci_tests(path: Path, *, mode: str = "compose") -> dict[str, Any]:
         "checkpoint_jobs": _checkpoint_decision(detected),
         "frameworks": list(frameworks),
         "already_authored": authored,
+        "documentation_impact": docs_impact,
+        "upstream_dependency_closure": dependency_closure,
     }
 
 
@@ -446,6 +450,74 @@ def _checkpoint_decision(
         "reason": (
             "load_completed requires completed == tests[:len(completed)]; "
             "do not convert Linux/macOS checkpointed jobs to pytest-split"
+        ),
+    }
+
+
+def _read_project_json(root: Path) -> dict[str, Any] | None:
+    for candidate in (
+        root / "literate.project.json",
+        root / "litai" / "literate.project.json",
+    ):
+        if candidate.is_file():
+            try:
+                loaded = json.loads(candidate.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                return None
+            return loaded if isinstance(loaded, dict) else None
+    return None
+
+
+def _documentation_impact_plan(root: Path) -> dict[str, Any]:
+    project_doc = _read_project_json(root)
+    impact_setting = (
+        project_doc.get("documentation_impact")
+        if isinstance(project_doc, dict)
+        else None
+    )
+    default_candidates = (
+        root / "docs" / "impact-map.json",
+        root / "litai" / "docs" / "impact-map.json",
+    )
+    map_path: str | None = None
+    if isinstance(impact_setting, str):
+        map_path = impact_setting
+    elif isinstance(impact_setting, dict):
+        map_path = "literate.project.json#documentation_impact"
+    else:
+        for candidate in default_candidates:
+            if candidate.is_file():
+                map_path = candidate.relative_to(root).as_posix()
+                break
+    return {
+        "status": "available" if map_path is not None else "advisory",
+        "impact_map": map_path,
+        "impact_command": "litai docs impact .",
+        "check_changed_command": "litai docs check --changed .",
+        "check_all_command": "litai docs check --all .",
+    }
+
+
+def _dependency_closure_plan(root: Path) -> dict[str, Any]:
+    project_doc = _read_project_json(root)
+    policy = project_doc.get("test_impact") if isinstance(project_doc, dict) else None
+    configured = isinstance(policy, dict)
+    return {
+        "policy": "per_test_upstream_dependency_closure",
+        "configured": configured,
+        "mode": policy.get("mode", "auto") if configured else "auto",
+        "shared_core_globs": (
+            list(policy.get("shared_core_globs", ())) if configured else []
+        ),
+        "ecosystem_tiers": (
+            list(policy.get("ecosystem_tiers", ())) if configured else []
+        ),
+        "max_impact_ratio": (policy.get("max_impact_ratio") if configured else None),
+        "guidance": (
+            "Pin each impacted test to its upstream dependency closure (component "
+            "lock pin, direct interface contracts, and selected-flavor toolchains); "
+            "fall back to full suite when shared_core_globs match or impact ratio "
+            "exceeds max_impact_ratio."
         ),
     }
 

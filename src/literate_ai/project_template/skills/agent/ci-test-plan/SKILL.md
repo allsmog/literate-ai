@@ -36,5 +36,10 @@ native-partition notes, and fail-closed impact selection. Nested `shard` and
 5. Never skip tests from `.test_durations` or a smoke subset. Durations files
    only seed sharding. Release gates (`make python-check`, `RELEASE_GATES`)
    keep the full suite even when an impact map exists.
+6. Scope documentation validation alongside code impact: run
+   `litai docs impact .` and `litai docs check --changed .` on PR diffs using
+   `docs/impact-map.json` (or `literate.project.json#documentation_impact`),
+   and pin per-test upstream dependency closures via `literate.project.json#test_impact`
+   so unchanged sibling components and unrelated language toolchains stay excluded.
 
 This skill never enters a generation prompt and cannot weaken release gates.

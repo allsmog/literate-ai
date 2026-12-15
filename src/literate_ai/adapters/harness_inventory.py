@@ -2540,6 +2540,19 @@ def render_harness_wrapper(
         lines.append(f"{stage['id']}:")
         lines.append(_wrapper_recipe(stage, legacy_root=legacy_root))
         emitted.append(stage["id"])
+    for standard_target, standard_recipe in (
+        ("docs-impact", "\t$(or $(LITAI),litai) docs impact ."),
+        ("docs-check", "\t$(or $(LITAI),litai) docs check --changed ."),
+        (
+            "fast-check",
+            "\t$(or $(LITAI),litai) project validate . && "
+            "$(or $(LITAI),litai) docs check --changed .",
+        ),
+    ):
+        if standard_target not in emitted:
+            lines.append(f"{standard_target}:")
+            lines.append(standard_recipe)
+            emitted.append(standard_target)
     lines.extend(["", f".PHONY: {' '.join(emitted)}", ""])
     return "\n".join(lines)
 

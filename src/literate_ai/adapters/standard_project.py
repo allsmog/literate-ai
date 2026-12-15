@@ -198,7 +198,6 @@ from literate_ai.contracts.components import (
     LITAI_TEST_MODE_FLAG,
 )
 from literate_ai.contracts.executable_components import (
-    ComponentChangeSurface,
     ComponentCommandContract,
     ComponentCommandPhase,
     ComponentCommandToolBinding,
@@ -2357,6 +2356,7 @@ def project_locked_standard_toolchain_closure(
     command_phases: tuple[ComponentCommandPhase, ...] = tuple(ComponentCommandPhase),
     observer_identity: ContentIdentity | None = None,
     dependency_guard: Callable[[], None] | None = None,
+    active_revisions: frozenset[str] | None = None,
 ) -> ProjectedStandardToolchainClosure:
     """Derive all Standard command authority from one exact lock and its Flavors."""
 
@@ -2447,9 +2447,25 @@ def project_locked_standard_toolchain_closure(
             ContentIdentity | None,
         ],
     ] = {}
+    planned_uris = {
+        plan.component_revision.uri for plan in execution_plan.generation_plans
+    }
+    if active_revisions is not None:
+        if not active_revisions or not set(active_revisions).issubset(planned_uris):
+            raise StandardCommandProjectionError(
+                "standard_command.active_revisions_invalid",
+                "active_revisions must be a non-empty subset of planned Components",
+            )
+        active_plans = tuple(
+            plan
+            for plan in execution_plan.generation_plans
+            if plan.component_revision.uri in active_revisions
+        )
+    else:
+        active_plans = execution_plan.generation_plans
     constraints: dict[str, list[ToolchainConstraint]] = {}
     required_tool_names: set[str] = set()
-    for plan in execution_plan.generation_plans:
+    for plan in active_plans:
         node = nodes[plan.component_revision.uri]
         authoring = authorings[node.revision.authoring_identity.uri]
         if not authoring.entrypoints and authoring.resolved_kind != "library":
@@ -2811,7 +2827,7 @@ def project_locked_standard_toolchain_closure(
     python_targets = []
     language_by_revision = {}
     single_file_revisions = set()
-    for plan in execution_plan.generation_plans:
+    for plan in active_plans:
         node = nodes[plan.component_revision.uri]
         authoring = authorings[node.revision.authoring_identity.uri]
         profiles = node_profiles[plan.component_revision.uri]
@@ -2876,6 +2892,8 @@ def project_locked_standard_toolchain_closure(
         for edge in action_plan.dependency_edges
         if edge.semantics.consumed_input
         in {DependencyInputKind.ARTIFACT_EXPORT, DependencyInputKind.TOOLCHAIN}
+        and edge.consumer_revision.uri in contracts_by_revision
+        and edge.provider_revision.uri in contracts_by_revision
     }
     for edge in provider_edges.values():
         provider = contracts_by_revision[edge.provider_revision.uri]
@@ -2970,6 +2988,7 @@ def project_locked_standard_toolchain_closure(
         toolchain_authorities=_observed_tool_authorities(tools),
         command_phases=command_phases,
         dependency_guard=dependency_guard,
+        active_revisions=active_revisions,
     )
     compiler_identities = {
         item.language_compiler_identity.uri for item in cargo_targets if item.library
@@ -3035,6 +3054,7 @@ def project_standard_toolchain_closure(
     toolchain_authorities: tuple[LocalObservedToolchainAuthority, ...] = (),
     command_phases: tuple[ComponentCommandPhase, ...] = tuple(ComponentCommandPhase),
     dependency_guard: Callable[[], None] | None = None,
+    active_revisions: frozenset[str] | None = None,
 ) -> ProjectedStandardToolchainClosure:
     """Bind one exact plan to commands, targets, providers, and observed host tools."""
 
@@ -3071,7 +3091,15 @@ def project_standard_toolchain_closure(
     planned = {
         item.component_revision.uri: item for item in execution_plan.generation_plans
     }
-    if len(contract_map) != len(contracts) or set(contract_map) != set(planned):
+    expected_revisions = (
+        set(planned) if active_revisions is None else set(active_revisions)
+    )
+    if (
+        not expected_revisions
+        or not expected_revisions.issubset(planned)
+        or len(contract_map) != len(contracts)
+        or set(contract_map) != expected_revisions
+    ):
         raise ValueError(
             "command contracts must cover every and only planned Component"
         )
@@ -3179,6 +3207,8 @@ def project_standard_toolchain_closure(
         for edge in action_plan.dependency_edges
         if edge.semantics.consumed_input
         in {DependencyInputKind.ARTIFACT_EXPORT, DependencyInputKind.TOOLCHAIN}
+        and edge.consumer_revision.uri in contract_map
+        and edge.provider_revision.uri in contract_map
     }
     if set(provider_environment) != required_provider_exports:
         raise ValueError(
@@ -3202,6 +3232,7 @@ def project_standard_toolchain_closure(
             ),
         )
         for plan in execution_plan.generation_plans
+        if plan.component_revision.uri in contract_map
     )
     record = StandardToolchainClosure(
         component_lock_identity=execution_plan.component_lock_identity,
@@ -4260,6 +4291,9 @@ class FilesystemStandardSourceGenerationAdapter:
         *,
         output_root: Path,
         max_parallelism: int = 1,
+        previous_lock: ComponentLock | None = None,
+        force_regeneration: bool = False,
+        invalidation: ComponentInvalidationDecision | None = None,
     ) -> GeneratedStandardProject:
         output = output_root.resolve()
         if output_root.is_symlink() or (
@@ -4319,17 +4353,17 @@ class FilesystemStandardSourceGenerationAdapter:
                     getattr(error, "code", "runner-failed")
                 ) from error
 
-        revisions = tuple(
-            plan.component_revision for plan in planned.execution_plan.generation_plans
+        from literate_ai.application.component_invalidation import (
+            compute_invalidation_decision,
         )
-        invalidation = ComponentInvalidationDecision(
-            "litai-generate",
-            planned.execution_plan.root_revision,
-            ComponentChangeSurface.LOCAL_AUTHORITY,
-            revisions,
-            revisions,
-            revisions,
-        )
+
+        if invalidation is None:
+            invalidation = compute_invalidation_decision(
+                previous_lock,
+                snapshot.authority.lock,
+                force_regeneration=force_regeneration,
+                case_id="litai-generate",
+            )
         custody = StandardProjectApplicationService.generate_sources(
             prepared,
             invalidation=invalidation,

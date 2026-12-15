@@ -400,6 +400,7 @@ class FileSystemSourceCache:
         key: SourceDerivationCacheKey,
         *,
         component_lock_identity: ContentIdentity | None = None,
+        require_exact_lock: bool = True,
     ) -> tuple[AcceptedSourceCacheEntry | StandardSourceAdmissionCacheEntry, ...]:
         """Return structurally verified entries without asserting current acceptance."""
 
@@ -409,6 +410,8 @@ class FileSystemSourceCache:
             component_lock_identity, ContentIdentity
         ):
             raise TypeError("component_lock_identity must be a ContentIdentity")
+        if not isinstance(require_exact_lock, bool):
+            raise TypeError("require_exact_lock must be boolean")
         if not self.available:
             return ()
         if self.cas is None:  # pragma: no cover - guarded by construction
@@ -474,6 +477,10 @@ class FileSystemSourceCache:
             if (
                 component_lock_identity is not None
                 and _entry_component_lock_identity(entry) != component_lock_identity
+                and (
+                    require_exact_lock
+                    or isinstance(entry, StandardSourceAdmissionCacheEntry)
+                )
             ):
                 raise SourceCacheError(
                     "source-cache.component-lock-mismatch",
@@ -1272,6 +1279,8 @@ class LegacyFileSystemV1SourceCache(FileSystemSourceCache):
 
 def _legacy_cache_key_document(key: SourceDerivationCacheKey) -> dict[str, object]:
     document = key.to_dict()
+    document.pop("node_recipe_identity", None)
+    document.pop("node_execution_plan_identity", None)
     document["schema"] = "urn:literate-ai:schema:v1:source-derivation-cache-key"
     model = dict(document["model_binding"])
     model["schema"] = "urn:literate-ai:schema:v1:source-cache-model-binding"
@@ -1383,6 +1392,7 @@ class SourceCacheResolver:
         force_regeneration: bool = False,
         entry_identity: ContentIdentity | None = None,
         component_lock_identity: ContentIdentity | None = None,
+        require_exact_lock: bool = True,
     ) -> tuple[SourceCacheCandidate, ...]:
         if not isinstance(key, SourceDerivationCacheKey):
             raise TypeError("cache lookup requires a SourceDerivationCacheKey")
@@ -1396,8 +1406,13 @@ class SourceCacheResolver:
             component_lock_identity, ContentIdentity
         ):
             raise TypeError("component_lock_identity must be a ContentIdentity")
+        if not isinstance(require_exact_lock, bool):
+            raise TypeError("require_exact_lock must be boolean")
         if force_regeneration or not self.configuration.mode.can_read:
             return ()
+        effective_require_exact_lock = (
+            True if entry_identity is not None else require_exact_lock
+        )
         found: dict[
             str,
             tuple[AcceptedSourceCacheEntry, list[str], FileSystemSourceCache],
@@ -1405,7 +1420,9 @@ class SourceCacheResolver:
         for target in self.configuration.targets:
             store = self.stores[target.target_id]
             for entry in store.candidates(
-                key, component_lock_identity=component_lock_identity
+                key,
+                component_lock_identity=component_lock_identity,
+                require_exact_lock=effective_require_exact_lock,
             ):
                 identity = entry.identity.uri
                 existing = found.get(identity)

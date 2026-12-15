@@ -70,8 +70,6 @@ from literate_ai.cache_directories import (
 from literate_ai.contracts import (
     PROJECT_LIFECYCLE_EXTENSION_PHASES,
     STANDARD_FULL_REBUILD_EVIDENCE_KINDS,
-    ComponentChangeSurface,
-    ComponentInvalidationDecision,
     ContentIdentity,
     ProjectLifecycleDriver,
     ProjectTestReceiptFinalizedCandidate,
@@ -588,6 +586,16 @@ def _standard_rebuild_from_args(
                         write_candidate=not multiple,
                         hold_lock=False,
                         runtime_root_override=override,
+                        specification_scope=(
+                            "component"
+                            if (
+                                not multiple
+                                and not bool(getattr(args, "update_receipt", False))
+                                and getattr(args, "candidate_receipt", None) is None
+                                and component != project.root
+                            )
+                            else "project"
+                        ),
                     )
                 )
             aggregated = _aggregate_standard_rebuild_results(results)
@@ -676,6 +684,7 @@ def _standard_rebuild_one_component(
     write_candidate: bool,
     hold_lock: bool,
     runtime_root_override: Path | None = None,
+    specification_scope: str = "project",
 ) -> dict[str, object]:
     """Rebuild one locked Component through the public Standard adapter."""
 
@@ -876,21 +885,22 @@ def _standard_rebuild_one_component(
         if not write_candidate or getattr(args, "candidate_receipt", None) is None
         else _external_candidate(project, args.candidate_receipt)
     )
-    revisions = tuple(
-        item.revision.identity
-        for item in prepared.locked_authority_snapshot.authority.lock.nodes
+    from literate_ai.adapters.standard_rebuild import (
+        load_previous_component_lock,
+        save_component_lock_snapshot,
     )
-    invalidation = ComponentInvalidationDecision(
-        "litai-standard-rebuild",
-        prepared.locked_authority_snapshot.authority.lock.root_revision,
-        (
-            ComponentChangeSurface.LOCAL_AUTHORITY
-            if args.force_regeneration
-            else ComponentChangeSurface.SOURCE_REPLACEMENT
-        ),
-        revisions if args.force_regeneration else (),
-        revisions,
-        revisions,
+    from literate_ai.application.component_invalidation import (
+        compute_invalidation_decision,
+    )
+
+    current_lock = prepared.locked_authority_snapshot.authority.lock
+    checkpoint_root = directories.build_dir / "standard-checkpoints"
+    previous_lock = load_previous_component_lock(checkpoint_root, specification_label)
+    invalidation = compute_invalidation_decision(
+        previous_lock,
+        current_lock,
+        force_regeneration=bool(args.force_regeneration),
+        case_id="litai-standard-rebuild",
     )
     operation = "update-receipt" if update_receipt else "rebuild"
     lock_context = (
@@ -962,7 +972,11 @@ def _standard_rebuild_one_component(
                             else None
                         ),
                         directory_custody_identity=directories.identity,
+                        specification_scope=specification_scope,
                     )
+                )
+                save_component_lock_snapshot(
+                    checkpoint_root, specification_label, current_lock
                 )
                 if observer is not None:
                     observer(rebuilt, adapter, prepared, directories)

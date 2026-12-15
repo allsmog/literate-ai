@@ -27,6 +27,11 @@ impact wiring.
 5. If `impact.status` is `unavailable` or `unverified`, say so and leave
    selection unchanged. Do not call commercial impact products from repository
    CI.
+6. Pin each impacted test to its upstream dependency closure (component lock
+   pin, direct interface contracts, and selected-flavor toolchains); fall back
+   to the full suite whenever `test_impact.shared_core_globs` matches or the
+   impacted ratio exceeds `test_impact.max_impact_ratio`. Pair code impact with
+   `litai docs impact .` and `litai docs check --changed .`.
 
 When both impact and shard exist, author impact first, then shard the
 remaining set using the parent compose plan.

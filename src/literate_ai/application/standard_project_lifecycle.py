@@ -1916,6 +1916,9 @@ class StandardProjectLifecycleService:
                         edge.provider_revision.uri
                     )
         regenerate = {item.uri for item in invalidation.regenerate}
+        rebuild_set = {item.uri for item in invalidation.rebuild}
+        retest_set = {item.uri for item in invalidation.retest}
+        strict_invalidation = (rebuild_set < expected) or (retest_set < expected)
         generated: dict[str, SourceGenerationNodeResult] = {}
         planned: dict[str, StandardComponentBuildPlan] = {}
         results: dict[str, StandardNodeLifecycleResult] = {}
@@ -2207,6 +2210,11 @@ class StandardProjectLifecycleService:
                             if scoped_execution
                             else None,
                             partial(accepted_build_providers, uri),
+                            must_rebuild=(strict_invalidation and uri in rebuild_set),
+                            must_retest=(strict_invalidation and uri in retest_set),
+                            in_invalidation_scope=(
+                                uri in rebuild_set or uri in retest_set
+                            ),
                         )
                         advance_step(uri)
                         continue
@@ -3679,6 +3687,9 @@ class StandardProjectLifecycleService:
         | None = None,
         initial_attempts: tuple[CandidateAttempt, ...] = (),
         initial_repair_request: CandidateRepairRequest | None = None,
+        must_rebuild: bool = False,
+        must_retest: bool = False,
+        in_invalidation_scope: bool = True,
     ) -> Generator[
         _LifecycleStep,
         object,
@@ -3714,6 +3725,11 @@ class StandardProjectLifecycleService:
                 artifact_inputs,
                 execution_inputs,
                 accepted_build_providers,
+                must_rebuild=(must_rebuild if attempt_index == 0 else True),
+                must_retest=(must_retest if attempt_index == 0 else True),
+                in_invalidation_scope=(
+                    in_invalidation_scope if attempt_index == 0 else True
+                ),
             )
             if (
                 result.failure_evidence is not None
@@ -3955,6 +3971,10 @@ class StandardProjectLifecycleService:
             [], tuple[StandardComponentAcceptanceEvidence, ...]
         ]
         | None = None,
+        *,
+        must_rebuild: bool = False,
+        must_retest: bool = False,
+        in_invalidation_scope: bool = True,
     ) -> Generator[
         _LifecycleStep,
         object,
@@ -4304,8 +4324,10 @@ class StandardProjectLifecycleService:
             plan.identity,
         )
         if (
-            execution_inputs is None
-            and candidate is not None
+            candidate is not None
+            and not must_rebuild
+            and not must_retest
+            and (execution_inputs is None or not in_invalidation_scope)
             and self._resume_matches(candidate, plan)
         ):
             return generation, plan, self._reused(plan, candidate, generation, output)

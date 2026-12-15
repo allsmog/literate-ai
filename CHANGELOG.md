@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Performance, Caching & Adopting-Project Rollout (`1.5.2`)
+
+- **Multi-component incremental cache reuse & lock-diff invalidation:** Fix all five adopting-project multi-component incremental cache and invalidation leaks per ADR 0005:
+  1. Introduce lock-independent `GenerationRecipe.node_recipe_identity` and key `SourceDerivationCacheKey.accepted_source_lookup` on `node_recipe_identity` + `ComponentGenerationKey.identity` (preserving `GenerationRecipe.component_lock_identity` intact for audit/provenance custody).
+  2. Allow cross-lock accepted-source cache reuse (`require_exact_lock=False`) validated by `rebind_standard_source_cache_generation`, while preserving strict `source-cache.component-lock-mismatch` enforcement for `StandardSourceAdmissionCacheEntry` and explicit `--source-cache-entry` verification.
+  3. Implement pure lock-diff `compute_invalidation_decision(previous_lock, current_lock, *, force_regeneration=False)` and wire `invalidation.regenerate`/`rebuild`/`retest` plus active-revision toolchain closure scoping into `litai rebuild`, `litai generate`, and `StandardProjectLifecycleService` (failing closed when prior verified evidence is absent).
+  4. Scope `lock.provider_resolutions` per node inside `plan_component_execution` so unrelated sibling provider choices never perturb unchanged `ComponentGenerationKey` identities.
+  5. Bind single-component Standard rebuilds (`specification_scope == "component"`) to component-scoped authority (`component_scoped_project_authority_identity`) while retaining full `ProjectAuthorityInventory` hashing for project-wide receipts.
+- **Code/feature→documentation impact map & adopting-project rollout:** Add optional backward-compatible `documentation_impact` and `test_impact` fields to `ProjectDefinition` / `schemas/v2/projects-skills.schema.json`, register `urn:literate-ai:schema:v2:documentation-impact-map`, ship `litai docs impact` and `litai docs check [--changed | --all]`, author `docs/impact-map.json` for `literate-ai`, add starter `docs/impact-map.json` to `project_template`, expose `docs-impact`/`docs-check`/`fast-check` phony targets in `render_harness_wrapper`, and update `litai project ci-plan` and `skills/agent/ci-test-plan/` for scoped docs checks and per-test upstream dependency-closure pinning.
+
 ## 1.5.1 - 2026-12-14
 
 [README.md](https://github.com/jordanhubbard/literate-ai/blob/v1.5.1/README.md)

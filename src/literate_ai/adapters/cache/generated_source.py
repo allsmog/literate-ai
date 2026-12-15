@@ -92,10 +92,83 @@ _NON_REUSABLE_STAGE_PLAN_FIELDS = frozenset(
 )
 
 
+_NON_REUSABLE_NODE_STAGE_PLAN_FIELDS = frozenset(
+    {
+        *_NON_REUSABLE_STAGE_PLAN_FIELDS,
+        # ComponentGenerationPlan binds component_graph_identity (whole-graph
+        # ComponentLock.identity), ContextManifest segment 0 hashes the envelope
+        # carrying whole-lock custody tokens, and recipe_identity hashes
+        # component_lock_identity. Per-node accepted-source lookup binds
+        # generation_key_identity, node_recipe_identity, and the normalized
+        # bounded prompt instead so editing sibling Component A never invalidates
+        # unchanged sibling Component B.
+        "component_generation_plan_identity",
+        "context_manifest_identity",
+        "recipe_identity",
+    }
+)
+
+
+def _normalize_lock_custody_text(text: str, recipe: GenerationRecipe) -> str:
+    """Replace whole-graph lock custody tokens while preserving all node semantics."""
+
+    normalized = text.replace(recipe.identity, recipe.node_recipe_identity)
+    lock_uri = recipe.component_lock_identity.uri
+    lock_digest = recipe.component_lock_identity.digest
+    normalized = normalized.replace(lock_uri, "<component-lock-custody>")
+    normalized = normalized.replace(lock_digest, "<component-lock-custody-digest>")
+    return normalized
+
+
+def _normalize_lock_custody_bytes(content: bytes, recipe: GenerationRecipe) -> bytes:
+    """Byte-level equivalent of ``_normalize_lock_custody_text``."""
+
+    normalized = content.replace(
+        recipe.identity.encode("ascii"),
+        recipe.node_recipe_identity.encode("ascii"),
+    )
+    normalized = normalized.replace(
+        recipe.component_lock_identity.uri.encode("ascii"),
+        b"<component-lock-custody>",
+    )
+    normalized = normalized.replace(
+        recipe.component_lock_identity.digest.encode("ascii"),
+        b"<component-lock-custody-digest>",
+    )
+    return normalized
+
+
+def _node_execution_plan_identity(
+    execution_plan: GenerationExecutionPlan,
+    recipe: GenerationRecipe,
+) -> ContentIdentity:
+    """Compute a lock-independent execution-plan identity for per-node cache lookup."""
+
+    plan_dict = execution_plan.to_dict()
+    stages = plan_dict.get("model_stages")
+    if isinstance(stages, list) and len(stages) == len(execution_plan.model_stages):
+        normalized_stages = []
+        for stage, stage_dict in zip(execution_plan.model_stages, stages, strict=True):
+            normalized_instructions = _normalize_lock_custody_text(
+                stage.instructions, recipe
+            )
+            normalized_stages.append(
+                {
+                    **stage_dict,
+                    "instructions_digest": canonical_identity(
+                        normalized_instructions
+                    ).uri,
+                }
+            )
+        plan_dict["model_stages"] = normalized_stages
+    return canonical_identity(plan_dict)
+
+
 def _accepted_source_semantics_identity(
     stage_request: Mapping[str, object],
     *,
     bounded_prompt: bytes | None,
+    recipe: GenerationRecipe | None = None,
 ) -> ContentIdentity:
     """Identify source-affecting stage input without session transaction custody."""
 
@@ -113,18 +186,27 @@ def _accepted_source_semantics_identity(
             "accepted-source stage outputs must be a canonical object"
         )
     plan = prior.get("plan")
+    is_node_scoped = isinstance(plan, dict) and "generation_key_identity" in plan
     if isinstance(plan, dict):
-        prior["plan"] = {
-            key: value
-            for key, value in plan.items()
-            if key not in _NON_REUSABLE_STAGE_PLAN_FIELDS
-        }
+        stripped = (
+            _NON_REUSABLE_NODE_STAGE_PLAN_FIELDS
+            if is_node_scoped
+            else _NON_REUSABLE_STAGE_PLAN_FIELDS
+        )
+        filtered = {key: value for key, value in plan.items() if key not in stripped}
+        if is_node_scoped and recipe is not None:
+            filtered["node_recipe_identity"] = recipe.node_recipe_identity
+        prior["plan"] = filtered
     semantic_request["prior_stage_outputs"] = prior
-    prompt_identity = (
-        None
-        if bounded_prompt is None
-        else "sha256:" + hashlib.sha256(bounded_prompt).hexdigest()
-    )
+    if bounded_prompt is None:
+        prompt_identity = None
+    else:
+        normalized_prompt = (
+            _normalize_lock_custody_bytes(bounded_prompt, recipe)
+            if is_node_scoped and recipe is not None
+            else bounded_prompt
+        )
+        prompt_identity = "sha256:" + hashlib.sha256(normalized_prompt).hexdigest()
     return canonical_identity(
         {
             "schema": "literate-ai/accepted-source-request-semantics@2",
@@ -353,6 +435,11 @@ class CachedCodingCliSourceGenerator:
             source_semantics_identity=_accepted_source_semantics_identity(
                 stage_request,
                 bounded_prompt=bounded_prompt,
+                recipe=recipe,
+            ),
+            node_recipe_identity=ContentIdentity.parse_uri(recipe.node_recipe_identity),
+            node_execution_plan_identity=_node_execution_plan_identity(
+                execution_plan, recipe
             ),
         )
         return key, prompt

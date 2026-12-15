@@ -452,6 +452,12 @@ class ProjectScaffoldPlacement:
             value = json.loads(content)
             value["roadmap"] = reference(value["roadmap"])
             return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
+        if logical == "docs/impact-map.json":
+            value = json.loads(content)
+            for entry in value.get("entries", []):
+                if isinstance(entry, dict) and isinstance(entry.get("docs"), list):
+                    entry["docs"] = [reference(doc) for doc in entry["docs"]]
+            return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
         if logical.endswith((".md", ".mdc")):
             from .project_scaffold_references import project_owned_runtime_references
 

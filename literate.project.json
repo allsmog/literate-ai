@@ -68,7 +68,7 @@
     "implementation_identity": {
       "schema": "urn:literate-ai:schema:v1:content-identity",
       "algorithm": "sha256",
-      "digest": "a9cede7e834ce2eb7df47bb10aa5f4c56974fb32dedad83a001339b35e40d288"
+      "digest": "04890e8c90c8f891c8e7cd54142f7954c396ff26374fa0d94676aed85332dc4a"
     },
     "argv": [
       "{python}",
@@ -194,5 +194,6 @@
       "jordanhubbard"
     ],
     "branch_gc_minimum_age_days": 7
-  }
+  },
+  "documentation_impact": "docs/impact-map.json"
 }
