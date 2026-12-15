@@ -27,8 +27,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-PIN_SCHEMA = "literate-ai/test-module-pin@1"
-PIN_CACHE_SCHEMA = "literate-ai/test-pin-cache@1"
+PIN_SCHEMA = "literate-ai/test-module-pin@2"
+PIN_CACHE_SCHEMA = "literate-ai/test-pin-cache@2"
 IMPACT_PLAN_SCHEMA = "literate-ai/test-impact-plan@1"
 DEFAULT_PIN_CACHE_RELPATH = "_build/cache/test-pins.json"
 DEFAULT_IMPACT_MAP_RELPATH = ".literate-impact/coverage-map.sqlite"
@@ -44,11 +44,22 @@ BASELINE_CONTRACT_MODULES: tuple[str, ...] = (
     "tests.critical.test_dependency_chain_isolation",
 )
 
+_COMMON_PIN_INPUTS = (
+    "Makefile",
+    "pyproject.toml",
+    "uv.lock",
+    "scripts/run_checkpointed_unittests.py",
+    "src/literate_ai/parallel_unittests.py",
+    "src/literate_ai/parallel_unittest_worker.py",
+    "src/literate_ai/test_checkpointing.py",
+    "src/literate_ai/test_impact.py",
+)
+
 # Paths whose modification fails closed to the full test suite because they
 # underpin identity, filesystem safety, storage, CI selection, or security.
 SHARED_CORE_ESCALATION_FILES: frozenset[str] = frozenset(
     {
-        "pyproject.toml",
+        *_COMMON_PIN_INPUTS,
         "scripts/select_ci_profile.py",
         "src/literate_ai/_filesystem.py",
         "src/literate_ai/contracts/identity.py",
@@ -86,6 +97,7 @@ _TEST_ASSET_INPUT_ROOTS: dict[str, tuple[str, ...]] = {
     "tests.critical.test_ci_action_pins": (
         ".github/workflows",
         ".github/ci-matrix.json",
+        ".github/ci-module-durations.json",
         "scripts/select_ci_profile.py",
     ),
     "tests.critical.test_ci_impact_run": (
@@ -96,6 +108,10 @@ _TEST_ASSET_INPUT_ROOTS: dict[str, tuple[str, ...]] = {
     "tests.critical.test_receipt_evidence_inventory": (
         ".github/workflows/ci.yml",
         "Makefile",
+    ),
+    "tests.critical.test_dependency_chain_isolation": (
+        "src/literate_ai",
+        "scripts/run_samples.py",
     ),
     "tests.critical.test_roadmap_dependencies": ("docs/development/roadmap.md",),
 }
@@ -134,13 +150,6 @@ _ASSET_PREFIX_TO_TESTS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (".github/ci-matrix.json", ("tests.critical.test_ci_action_pins",)),
-)
-
-_HIGH_FANOUT_HUBS: frozenset[str] = frozenset(
-    {
-        "literate_ai.cli.dispatch",
-        "literate_ai.adapters.standard_project",
-    }
 )
 
 
@@ -367,7 +376,7 @@ def classify_planes(changed_paths: Sequence[str]) -> tuple[str, ...]:
 
     planes: set[str] = set()
     for raw in changed_paths:
-        path = raw.strip()
+        path = raw
         while path.startswith("./"):
             path = path[2:]
         if not path:
@@ -394,29 +403,32 @@ def classify_planes(changed_paths: Sequence[str]) -> tuple[str, ...]:
             matched_specific = True
 
         # Flavor / ecosystem planes
-        if path.startswith(
-            (
-                "flavors/lang-cpp/",
-                "flavors/build-bazel/",
-                "flavors/build-cmake/",
-                "flavors/package-conan/",
-                "samples/bazel-",
-                "samples/cmake-",
-                "samples/conan-",
-                "samples/cpp-",
-                "skills/specification-to-source/bazel-build-system/",
-                "skills/specification-to-source/cmake-build-system/",
-                "skills/specification-to-source/cpp-ecosystem/",
-                "skills/specification-to-source/cpp17-portable-json-application/",
-                "src/literate_ai/adapters/builders/bazel.py",
-                "src/literate_ai/adapters/builders/cmake.py",
-                "src/literate_ai/adapters/builders/cpp.py",
-                "src/literate_ai/adapters/conan_packaging.py",
-                "src/literate_ai/adapters/native_cpp_build.py",
-                "src/literate_ai/adapters/lifecycle/standard_bazel.py",
-                "src/literate_ai/adapters/lifecycle/cpp_acceptance.py",
+        if (
+            path.startswith(
+                (
+                    "flavors/lang-cpp/",
+                    "flavors/build-bazel/",
+                    "flavors/build-cmake/",
+                    "flavors/package-conan/",
+                    "samples/bazel-",
+                    "samples/cmake-",
+                    "samples/conan-",
+                    "samples/cpp-",
+                    "skills/specification-to-source/bazel-build-system/",
+                    "skills/specification-to-source/cmake-build-system/",
+                    "skills/specification-to-source/cpp-ecosystem/",
+                    "skills/specification-to-source/cpp17-portable-json-application/",
+                    "src/literate_ai/adapters/builders/bazel.py",
+                    "src/literate_ai/adapters/builders/cmake.py",
+                    "src/literate_ai/adapters/builders/cpp.py",
+                    "src/literate_ai/adapters/conan_packaging.py",
+                    "src/literate_ai/adapters/native_cpp_build.py",
+                    "src/literate_ai/adapters/lifecycle/standard_bazel.py",
+                    "src/literate_ai/adapters/lifecycle/cpp_acceptance.py",
+                )
             )
-        ) or path == ".bazelversion":
+            or path == ".bazelversion"
+        ):
             planes.add("flavor-cpp")
             matched_specific = True
 
@@ -671,20 +683,34 @@ def discover_changed_paths(
             if len(raw) < 4:
                 continue
             code = raw[:2].decode("utf-8", errors="replace")
-            rel = raw[3:].decode("utf-8", errors="replace")
+            rel = os.fsdecode(raw[3:])
             if rel:
                 changed.add(rel)
             if "R" in code or "C" in code:
+                if "R" in code and index < len(entries) and entries[index]:
+                    changed.add(os.fsdecode(entries[index]))
                 index += 1
 
-    # Branch diff against base_ref
+    # Disable rename folding: both the removal and addition affect selection.
     merge_base = _git_lines(repo, "merge-base", "HEAD", base_ref)
-    if merge_base:
-        for rel in _git_lines(repo, "diff", "--name-only", f"{merge_base[0]}...HEAD"):
-            changed.add(rel)
-    elif not changed:
-        for rel in _git_lines(repo, "diff", "--name-only", "HEAD~1..HEAD"):
-            changed.add(rel)
+    if merge_base or not changed:
+        diff = subprocess.run(
+            (
+                "git",
+                "-C",
+                str(repo),
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                f"{merge_base[0]}...HEAD" if merge_base else "HEAD~1..HEAD",
+            ),
+            check=False,
+            capture_output=True,
+            timeout=30,
+        )
+        if diff.returncode == 0:
+            changed.update(os.fsdecode(rel) for rel in diff.stdout.split(b"\0") if rel)
 
     return tuple(sorted(changed))
 
@@ -850,66 +876,6 @@ def _read_coverage_map_impact(
         return False, set()
 
 
-def _extract_changed_symbols(
-    repo_root: Path, rel_path: str, *, base_ref: str
-) -> set[str] | None:
-    """Return top-level function/class names changed in *rel_path* vs *base_ref*."""
-
-    current_path = repo_root / rel_path
-    if not current_path.is_file():
-        return None
-    try:
-        current_text = current_path.read_text(encoding="utf-8")
-        current_tree = ast.parse(current_text, filename=rel_path)
-    except (OSError, SyntaxError):
-        return None
-    merge_base = _git_lines(repo_root, "merge-base", "HEAD", base_ref)
-    if not merge_base:
-        return None
-    base_proc = subprocess.run(
-        ("git", "-C", str(repo_root), "show", f"{merge_base[0]}:{rel_path}"),
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=15,
-    )
-    if base_proc.returncode != 0:
-        return None
-    try:
-        base_tree = ast.parse(base_proc.stdout, filename=rel_path)
-    except SyntaxError:
-        return None
-
-    def top_defs(tree: ast.Module) -> dict[str, str]:
-        defs: dict[str, str] = {}
-        for node in tree.body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                defs[node.name] = ast.dump(node, include_attributes=False)
-        return defs
-
-    before = top_defs(base_tree)
-    after = top_defs(current_tree)
-    # If module-level non-def code changed (imports/constants/parsers), fail closed.
-    before_non_defs = [
-        ast.dump(n, include_attributes=False)
-        for n in base_tree.body
-        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-    ]
-    after_non_defs = [
-        ast.dump(n, include_attributes=False)
-        for n in current_tree.body
-        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-    ]
-    if before_non_defs != after_non_defs:
-        return None
-
-    changed: set[str] = set()
-    for name in set(before) | set(after):
-        if before.get(name) != after.get(name):
-            changed.add(name)
-    return changed
-
-
 class DependencyChainImpactAnalyzer:
     """Computes upstream dependency-closure pins and hybrid source->test impact."""
 
@@ -921,14 +887,13 @@ class DependencyChainImpactAnalyzer:
     ) -> None:
         self.repo_root = Path(repo_root).resolve(strict=True)
         self.max_impact_ratio = max_impact_ratio
-        self._python_version = f"{sys.version_info.major}.{sys.version_info.minor}"
+        self._python_version = sys.version.split()[0]
         self._file_sha_cache: dict[str, str] = {}
         self._module_to_path: dict[str, Path] = {}
         self._relpath_to_module: dict[str, str] = {}
         self._lazy_exports: dict[str, dict[str, str]] = {}
         self._forward: dict[str, set[str]] = defaultdict(set)
         self._reverse: dict[str, set[str]] = defaultdict(set)
-        self._imported_symbols: dict[tuple[str, str], set[str]] = defaultdict(set)
         self._test_modules: tuple[str, ...] = ()
         self._parse_errors: dict[str, str] = {}
         self._indexed = False
@@ -967,6 +932,15 @@ class DependencyChainImpactAnalyzer:
                 rel_posix = path.relative_to(self.repo_root).as_posix()
                 self._relpath_to_module[rel_posix] = mod
 
+        scripts_root = self.repo_root / "scripts"
+        if scripts_root.is_dir():
+            for path in sorted(scripts_root.rglob("*.py")):
+                rel = path.relative_to(self.repo_root)
+                parts = rel.with_suffix("").parts
+                mod = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+                self._module_to_path[mod] = path
+                self._relpath_to_module[rel.as_posix()] = mod
+
         self._test_modules = _discover_test_modules(self.repo_root)
         known = set(self._module_to_path)
 
@@ -996,6 +970,11 @@ class DependencyChainImpactAnalyzer:
                     return parent
             return None
 
+        def add_edge(source: str, target: str | None) -> None:
+            if target is not None and target != source:
+                self._forward[source].add(target)
+                self._reverse[target].add(source)
+
         def visit_stmts(
             stmts: Sequence[ast.stmt],
             cur_mod: str,
@@ -1004,10 +983,7 @@ class DependencyChainImpactAnalyzer:
             for node in stmts:
                 if isinstance(node, ast.Import):
                     for alias in node.names:
-                        resolved = resolve_mod(alias.name)
-                        if resolved is not None and resolved != cur_mod:
-                            self._forward[cur_mod].add(resolved)
-                            self._reverse[resolved].add(cur_mod)
+                        add_edge(cur_mod, resolve_mod(alias.name))
                 elif isinstance(node, ast.ImportFrom):
                     if node.level > 0:
                         base = cur_pkg_parts[: len(cur_pkg_parts) - (node.level - 1)]
@@ -1025,28 +1001,17 @@ class DependencyChainImpactAnalyzer:
                             if base_mod is not None
                             else None
                         )
-                        if base_mod is not None and base_mod != cur_mod:
-                            self._forward[cur_mod].add(base_mod)
-                            self._reverse[base_mod].add(cur_mod)
+                        add_edge(cur_mod, base_mod)
                         for alias in node.names:
-                            if alias.name == "*":
-                                continue
-                            if base_mod is not None:
-                                self._imported_symbols[(cur_mod, base_mod)].add(
-                                    alias.name
-                                )
-                            if lazy_map is not None and alias.name in lazy_map:
-                                target_mod = resolve_mod(lazy_map[alias.name])
-                                if target_mod is not None and target_mod != cur_mod:
-                                    self._forward[cur_mod].add(target_mod)
-                                    self._reverse[target_mod].add(cur_mod)
-                                    self._imported_symbols[(cur_mod, target_mod)].add(
-                                        alias.name
-                                    )
-                            sub = resolve_mod(f"{target_base}.{alias.name}")
-                            if sub is not None and sub != cur_mod:
-                                self._forward[cur_mod].add(sub)
-                                self._reverse[sub].add(cur_mod)
+                            if lazy_map is not None:
+                                if alias.name == "*":
+                                    for target in lazy_map.values():
+                                        add_edge(cur_mod, resolve_mod(target))
+                                elif alias.name in lazy_map:
+                                    add_edge(cur_mod, resolve_mod(lazy_map[alias.name]))
+                            add_edge(
+                                cur_mod, resolve_mod(f"{target_base}.{alias.name}")
+                            )
                 elif isinstance(node, ast.If):
                     if not _is_type_checking_guard(node):
                         visit_stmts(node.body, cur_mod, cur_pkg_parts)
@@ -1075,12 +1040,90 @@ class DependencyChainImpactAnalyzer:
                     for case in node.cases:
                         visit_stmts(case.body, cur_mod, cur_pkg_parts)
 
-        # Pass 2: build forward/reverse edges with lazy-barrel symbol resolution.
+        # Loading a dotted module also runs each containing package initializer.
+        for mod in known:
+            parent = mod.rpartition(".")[0]
+            while parent:
+                path = self._module_to_path.get(parent)
+                if path is not None and path.name == "__init__.py":
+                    add_edge(mod, parent)
+                    break
+                parent = parent.rpartition(".")[0]
+
+        # Resolve literal Flavor dispatch without importing or executing the registry.
+        flavor_targets: dict[str, str] = {}
+        registry_tree = parsed_trees.get("literate_ai.adapters._flavor_registry")
+        if registry_tree is not None:
+            for stmt in registry_tree.body:
+                if not (
+                    isinstance(stmt, ast.AnnAssign)
+                    and isinstance(stmt.target, ast.Name)
+                    and stmt.target.id == "FLAVOR_SYMBOL_REGISTRY"
+                    and isinstance(stmt.value, ast.Dict)
+                ):
+                    continue
+                for symbol, entry in zip(
+                    stmt.value.keys, stmt.value.values, strict=True
+                ):
+                    if (
+                        isinstance(symbol, ast.Constant)
+                        and isinstance(symbol.value, str)
+                        and isinstance(entry, ast.Tuple)
+                        and len(entry.elts) == 3
+                        and isinstance(target := entry.elts[1], ast.Constant)
+                        and isinstance(target.value, str)
+                    ):
+                        flavor_targets[symbol.value] = target.value
+
+        # Pass 2: resolve static imports, lazy barrels, and literal dynamic imports.
+        flavor_loaders = {"load_flavor_symbol", "is_loaded_flavor_instance", "_flavor"}
+        loaders = flavor_loaders | {
+            "import_module",
+            "load_module",
+            "load_symbol",
+            "load_symbols",
+            "load_module_symbol",
+        }
         for mod, tree in parsed_trees.items():
             path = self._module_to_path[mod]
             is_pkg = path.name == "__init__.py"
             pkg_parts = mod.split(".") if is_pkg else mod.split(".")[:-1]
             visit_stmts(tree.body, mod, pkg_parts)
+            nodes = tuple(ast.walk(tree))
+            aliases = {name: name for name in loaders}
+            aliases.update(
+                (alias.asname, alias.name)
+                for node in nodes
+                if isinstance(node, ast.ImportFrom)
+                for alias in node.names
+                if alias.name in loaders and alias.asname
+            )
+            for node in nodes:
+                if not isinstance(node, ast.Call) or not node.args:
+                    continue
+                function = node.func
+                name = (
+                    function.id
+                    if isinstance(function, ast.Name)
+                    else function.attr
+                    if isinstance(function, ast.Attribute)
+                    else None
+                )
+                if name is None or name not in aliases:
+                    continue
+                loader = aliases[name]
+                arg = 1 if loader == "is_loaded_flavor_instance" else 0
+                if arg >= len(node.args):
+                    continue
+                target = node.args[arg]
+                if isinstance(target, ast.Constant) and isinstance(target.value, str):
+                    target_mod = (
+                        flavor_targets.get(target.value)
+                        if loader in flavor_loaders
+                        else target.value
+                    )
+                    if target_mod:
+                        add_edge(mod, resolve_mod(target_mod))
 
     def _file_sha256(self, relpath: str) -> str:
         cached = self._file_sha_cache.get(relpath)
@@ -1129,7 +1172,9 @@ class DependencyChainImpactAnalyzer:
                     visited.add(dep)
                     stack.append(dep)
 
-        input_relpaths: set[str] = set()
+        input_relpaths = {
+            rel for rel in _COMMON_PIN_INPUTS if (self.repo_root / rel).is_file()
+        }
         for mod in visited:
             path = self._module_to_path[mod]
             input_relpaths.add(path.relative_to(self.repo_root).as_posix())
@@ -1142,7 +1187,7 @@ class DependencyChainImpactAnalyzer:
         sorted_inputs = tuple(sorted(input_relpaths))
         hasher = hashlib.sha256()
         hasher.update(f"{PIN_SCHEMA}\n".encode())
-        hasher.update(f"python:{self._python_version}\n".encode())
+        hasher.update(f"python:{self._python_version}:{sys.platform}\n".encode())
         hasher.update(f"module:{test_module}\n".encode())
         for rel in sorted_inputs:
             file_hash = self._file_sha256(rel)
@@ -1179,7 +1224,7 @@ class DependencyChainImpactAnalyzer:
 
         self._ensure_indexed()
         paths = (
-            tuple(sorted({p.strip().lstrip("./") for p in changed_paths if p.strip()}))
+            tuple(sorted({p.removeprefix("./") for p in changed_paths if p}))
             if changed_paths is not None
             else discover_changed_paths(self.repo_root, base_ref=base_ref)
         )
@@ -1192,7 +1237,10 @@ class DependencyChainImpactAnalyzer:
         )
 
         # Load optional pin cache (fail-closed on corruption)
-        env_no_cache = os.environ.get("LITAI_TEST_NO_CACHE") == "1"
+        env_no_cache = (
+            os.environ.get("LITAI_TEST_NO_CACHE") == "1"
+            or os.environ.get("LITAI_RELEASE_GATE") == "1"
+        )
         cache_enabled = (
             use_pin_cache and not env_no_cache and pin_cache_path is not None
         )
@@ -1203,32 +1251,25 @@ class DependencyChainImpactAnalyzer:
         )
         pin_cache_corrupt = bool(cache is not None and cache.corrupt)
 
-        # Fail-closed check 1: syntax/parse error in any changed Python file
+        # A removed Python file cannot seed the graph built at the current revision.
         for rel in paths:
+            reason = None
             if rel in self._parse_errors:
+                reason = f"parse_error:{rel}"
+            elif _is_shared_core_escalation(rel):
+                reason = f"shared_core_escalation:{rel}"
+            elif (
+                rel.endswith(".py")
+                and rel.startswith(("src/", "scripts/", "tests/"))
+                and not (self.repo_root / rel).is_file()
+            ):
+                reason = f"removed_python_input:{rel}"
+            if reason is not None:
                 return self._finalize_plan(
                     paths=paths,
                     planes=planes,
                     escalated=True,
-                    escalation_reason=f"parse_error:{rel}",
-                    all_tests=all_tests,
-                    baseline=baseline,
-                    impacted=all_tests,
-                    selected=all_tests,
-                    cache=cache,
-                    cache_enabled=cache_enabled,
-                    coverage_map_used=False,
-                    pin_cache_corrupt=pin_cache_corrupt,
-                )
-
-        # Fail-closed check 2: shared-core escalation files
-        for rel in paths:
-            if _is_shared_core_escalation(rel):
-                return self._finalize_plan(
-                    paths=paths,
-                    planes=planes,
-                    escalated=True,
-                    escalation_reason=f"shared_core_escalation:{rel}",
+                    escalation_reason=reason,
                     all_tests=all_tests,
                     baseline=baseline,
                     impacted=all_tests,
@@ -1268,29 +1309,13 @@ class DependencyChainImpactAnalyzer:
                     if stem in test_path.stem:
                         impacted.add(test_mod)
 
-        # Reverse BFS from seed modules with symbol-level filtering on high-fanout hubs.
+        # Follow module-level edges. An imported wrapper can depend on private
+        # definitions; disjoint top-level names do not establish independence.
         visited = set(seed_modules)
         queue = list(seed_modules)
-        hub_changed_symbols: dict[str, set[str] | None] = {}
         while queue:
             current = queue.pop()
-            if current in _HIGH_FANOUT_HUBS and current in seed_modules:
-                if current not in hub_changed_symbols:
-                    hub_rel = self._module_to_path[current].relative_to(
-                        self.repo_root
-                    ).as_posix()
-                    hub_changed_symbols[current] = _extract_changed_symbols(
-                        self.repo_root, hub_rel, base_ref=base_ref
-                    )
-                changed_syms = hub_changed_symbols[current]
-            else:
-                changed_syms = None
-
             for caller in self._reverse.get(current, ()):
-                if changed_syms is not None:
-                    imported = self._imported_symbols.get((caller, current), set())
-                    if imported and not (imported & changed_syms):
-                        continue
                 if caller not in visited:
                     visited.add(caller)
                     queue.append(caller)
@@ -1333,6 +1358,7 @@ class DependencyChainImpactAnalyzer:
             cache_enabled=cache_enabled,
             coverage_map_used=coverage_map_used,
             pin_cache_corrupt=pin_cache_corrupt,
+            must_run=coverage_impacted,
         )
 
     def _finalize_plan(
@@ -1350,11 +1376,17 @@ class DependencyChainImpactAnalyzer:
         cache_enabled: bool,
         coverage_map_used: bool,
         pin_cache_corrupt: bool,
+        must_run: Iterable[str] = (),
     ) -> ImpactPlan:
         cached_hits: list[str] = []
         to_run: list[str] = []
-        if cache_enabled and cache is not None and not cache.corrupt:
+        if not escalated and cache_enabled and cache is not None and not cache.corrupt:
+            # The coverage map may know dependencies that are not in the AST pin.
+            forced = set(must_run)
             for mod in selected:
+                if mod in forced:
+                    to_run.append(mod)
+                    continue
                 pin = self.compute_test_module_pin(mod)
                 if cache.is_hit(mod, pin.pin_digest):
                     cached_hits.append(mod)

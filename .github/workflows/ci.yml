@@ -66,15 +66,15 @@ jobs:
         id: select
         env:
           CI_EVENT: ${{ github.event_name }}
+          CI_QUALIFICATION_SHA: ${{ github.sha }}
           CI_BASE_REF: ${{ github.base_ref || github.ref }}
-          CI_HEAD_REF: ${{ github.head_ref || '' }}
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           CI_DISPATCH_TIER: ${{ github.event.inputs.tier || '' }}
           CI_DISPATCH_PACKS: ${{ github.event.inputs.packs || '' }}
         run: python3 scripts/select_ci_profile.py >> "$GITHUB_OUTPUT"
 
-  # 60-second preflight gate: refuses lint, layout, OpenSpec, docs, review
+  # Preflight gate (60-second warm target): refuses lint, layout, OpenSpec, docs, review
   # authority, CLI-doc, or wheel package-data failures BEFORE fanning out the
   # multi-VM checks and FreeBSD matrix.
   preflight:
@@ -101,8 +101,10 @@ jobs:
             tools/documentation/package-lock.json
       - name: Install preflight contributor and documentation tools
         run: |
+          make -j2 tools-install &
+          tool_install_pid=$!
           python -m pip install -e ".[dev]"
-          make tools-install
+          wait "$tool_install_pid"
       - name: Restore and save Mermaid render cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -119,9 +121,10 @@ jobs:
         run: |
           set -euo pipefail
           make lint PYTHON=python RUFF=ruff
-          make repository-layout-check openspec-dependencies openspec-check documentation-check PYTHON=python
-          make driver-review runner-review PYTHON=python
+          make -j6 repository-layout-check openspec-dependencies openspec-check documentation-check driver-review runner-review PYTHON=python MERMAID_SCOPE=preflight &
+          make_gates_pid=$!
           python -c "import subprocess, sys; from literate_ai.test_impact import BASELINE_CONTRACT_MODULES; raise SystemExit(subprocess.call([sys.executable, '-m', 'unittest', '-v', *BASELINE_CONTRACT_MODULES]))"
+          wait "$make_gates_pid"
 
   # Tiered qualification (ADR 0084 / TIER-QUAL-001):
   # - Scoped non-product edits (documentation, ci-policy, labs, qualification-fixtures)
@@ -150,7 +153,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/cache/ci-pack-verdicts/freebsd_acl
-          key: ci-pack-verdict-freebsd_acl-${{ runner.os }}-${{ needs.profile.outputs.freebsd_verdict_token }}
+          key: ci-pack-verdict-freebsd_acl-${{ runner.os }}-${{ needs.profile.outputs.freebsd_verdict_token }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ci-pack-verdict-freebsd_acl-${{ runner.os }}-${{ needs.profile.outputs.freebsd_verdict_token }}-
       - name: Check FreeBSD Tier-2 patch-id verdict reuse
         id: freebsd-verdict
         if: needs.profile.outputs.full_qualification != 'true' && needs.profile.outputs.freebsd_verdict_token != 'none'
@@ -220,7 +225,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/cache/ci-pack-verdicts/freebsd_acl
-          key: ci-pack-verdict-freebsd_acl-${{ runner.os }}-${{ needs.profile.outputs.freebsd_verdict_token }}
+          key: ci-pack-verdict-freebsd_acl-${{ runner.os }}-${{ needs.profile.outputs.freebsd_verdict_token }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   checks:
     # Inactive receipt evidence: the discovery job runs only when
@@ -262,7 +267,8 @@ jobs:
           python labs/scripts/verify_labs.py
           python labs/scripts/test_lab_sources.py
           for project in labs/[0-9][0-9]-*/project; do litai project validate "$project"; done
-          export LAB_PLAYWRIGHT_MODULE="$(python -c 'import pathlib,playwright;print(pathlib.Path(playwright.__file__).parent/"driver/package")')"
+          LAB_PLAYWRIGHT_MODULE="$(python -c 'import pathlib,playwright;print(pathlib.Path(playwright.__file__).parent/"driver/package")')"
+          export LAB_PLAYWRIGHT_MODULE
           node labs/scripts/test_labs_browser.cjs
           node labs/scripts/test_lab_media.cjs
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -476,16 +482,18 @@ jobs:
           key: mermaid-v1-${{ runner.os }}-${{ hashFiles('tools/documentation/package-lock.json') }}-${{ github.sha }}
           restore-keys: |
             mermaid-v1-${{ runner.os }}-${{ hashFiles('tools/documentation/package-lock.json') }}-
-      - name: Restore upstream dependency-closure test pin cache
-        if: matrix.task == 'conformance' && needs.profile.outputs.full_qualification != 'true'
+      - name: Restore dependency-closure test pins (PR first, then upstream)
+        if: matrix.task == 'conformance' && github.event_name == 'pull_request' && needs.profile.outputs.full_qualification != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: _build/cache/test-pins
-          key: test-pins-${{ runner.os }}-py${{ matrix.python }}-g${{ matrix.group }}-${{ github.sha }}
+          path: _build/cache/test-pins/pins.json
+          key: test-pins-pr-v2-${{ github.event.pull_request.number }}-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            test-pins-${{ runner.os }}-py${{ matrix.python }}-g${{ matrix.group }}-
-            test-pins-${{ runner.os }}-py${{ matrix.python }}-
+            test-pins-pr-v2-${{ github.event.pull_request.number }}-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-
+            test-pins-main-v2-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-${{ github.event.pull_request.base.sha }}-
+            test-pins-main-v2-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-
       - name: Run conformance gates
+        id: conformance
         if: matrix.task == 'conformance'
         # Duration-balanced LPT shards; inactive Tier 2 ecosystem modules are
         # excluded on ordinary PRs and fully included on matching PRs, main, and Tier 3.
@@ -503,6 +511,7 @@ jobs:
           RUN_INSTALLED_E2E: ${{ needs.profile.outputs.run_installed_e2e || 'true' }}
           FULL_QUALIFICATION: ${{ needs.profile.outputs.full_qualification || 'false' }}
           CI_EVENT_NAME: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
           SHARD_BUDGET_MINUTES: ${{ matrix.budget_minutes || 0 }}
           MATRIX_NAME: ${{ matrix.name }}
           LITAI_DOCS_CHECK_ALL: ${{ needs.profile.outputs.full_qualification == 'true' && '1' || '0' }}
@@ -518,18 +527,24 @@ jobs:
               echo "::warning title=Shard duration budget exceeded::${MATRIX_NAME} took ${ELAPSED_MIN}m (${ELAPSED}s), exceeding budget_minutes=${SHARD_BUDGET_MINUTES}m"
             fi
           }
-          trap warn_shard_budget EXIT
+          on_shard_exit() {
+            warn_shard_budget
+            if [ -s _build/cache/test-pins/pins.json ]; then
+              printf '%s\n' 'pins_ready=true' >> "$GITHUB_OUTPUT"
+            fi
+          }
+          trap on_shard_exit EXIT
           EXCLUDE_FILE=""
           if [ -n "$EXCLUDE_PACKS" ]; then
             EXCLUDE_FILE="$PWD/_build/tier2-exclude-modules.txt"
             python scripts/select_ci_profile.py --write-exclude-modules "$EXCLUDE_FILE" --packs "$EXCLUDE_PACKS"
           fi
-          PIN_CACHE_ARGS=""
+          PIN_CACHE_ARGS="--no-pin-cache"
           if [ "$FULL_QUALIFICATION" != "true" ]; then
             if [ "$CI_EVENT_NAME" = "pull_request" ]; then
-              PIN_CACHE_ARGS="--pin-cache-path $PWD/_build/cache/test-pins/pins.json"
-            elif [ "$CI_EVENT_NAME" = "push" ]; then
-              PIN_CACHE_ARGS="--pin-cache-path $PWD/_build/cache/test-pins/pins.json --pin-cache-write-only"
+              PIN_CACHE_ARGS="--pin-cache-path _build/cache/test-pins/pins.json"
+            elif [ "$CI_EVENT_NAME" = "push" ] && [ "$CI_REF" = "refs/heads/main" ]; then
+              PIN_CACHE_ARGS="--pin-cache-path _build/cache/test-pins/pins.json --pin-cache-write-only"
             fi
           fi
           DURATIONS_FILE="$PWD/.github/ci-module-durations.json"
@@ -589,13 +604,20 @@ jobs:
                 PYTHON_TEST_REPORT="$PWD/_build/python-test-report-$index.json"
             done
           fi
-      - name: Save verified passing test pin cache (including on partial shard failure)
-        if: needs.profile.outputs.full_qualification != 'true' && matrix.task == 'conformance' && (always())
+      - name: Save verified PR test pins (including on partial shard failure)
+        if: matrix.task == 'conformance' && github.event_name == 'pull_request' && needs.profile.outputs.full_qualification != 'true' && (always()) && (steps.conformance.outcome == 'success' || steps.conformance.outcome == 'failure') && steps.conformance.outputs.pins_ready == 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: _build/cache/test-pins
-          key: test-pins-${{ runner.os }}-py${{ matrix.python }}-g${{ matrix.group }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: _build/cache/test-pins/pins.json
+          key: test-pins-pr-v2-${{ github.event.pull_request.number }}-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save fresh main-branch test pins (including on partial shard failure)
+        if: matrix.task == 'conformance' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.profile.outputs.full_qualification != 'true' && (always()) && (steps.conformance.outcome == 'success' || steps.conformance.outcome == 'failure') && steps.conformance.outputs.pins_ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/cache/test-pins/pins.json
+          key: test-pins-main-v2-${{ runner.os }}-py${{ matrix.python }}-s${{ matrix.shard || matrix.group }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload release evidence
         if: matrix.task == 'conformance' && (always())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -672,6 +694,7 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Install isolated contributor tools
         if: matrix.task == 'windows-gates'
+        shell: pwsh
         run: |
           npm --prefix tools/openspec ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -852,6 +875,7 @@ jobs:
         run: python -m pip install -e ".[dev]"
       - name: Install isolated contributor tools
         if: matrix.task == 'windows-tests'
+        shell: pwsh
         run: |
           npm --prefix tools/openspec ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -993,7 +1017,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/cache/ci-pack-verdicts/cpp
-          key: ci-pack-verdict-cpp-${{ matrix.os }}-${{ needs.profile.outputs.cpp_verdict_token }}
+          key: ci-pack-verdict-cpp-${{ matrix.os }}-${{ needs.profile.outputs.cpp_verdict_token }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ci-pack-verdict-cpp-${{ matrix.os }}-${{ needs.profile.outputs.cpp_verdict_token }}-
       - name: Check C++ Tier-2 patch-id verdict reuse
         id: cpp-verdict
         if: matrix.task == 'cpp-native' && needs.profile.outputs.full_qualification != 'true' && needs.profile.outputs.cpp_verdict_token != 'none'
@@ -1125,7 +1151,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/cache/ci-pack-verdicts/cpp
-          key: ci-pack-verdict-cpp-${{ matrix.os }}-${{ needs.profile.outputs.cpp_verdict_token }}
+          key: ci-pack-verdict-cpp-${{ matrix.os }}-${{ needs.profile.outputs.cpp_verdict_token }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload native qualification evidence
         if: matrix.task == 'cpp-native' && (always()) && (needs.profile.outputs.full_qualification == 'true' || steps.cpp-verdict.outputs.reuse != 'true')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -1150,7 +1176,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/cache/ci-pack-verdicts/rust
-          key: ci-pack-verdict-rust-${{ matrix.os }}-${{ needs.profile.outputs.rust_verdict_token }}
+          key: ci-pack-verdict-rust-${{ matrix.os }}-${{ needs.profile.outputs.rust_verdict_token }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ci-pack-verdict-rust-${{ matrix.os }}-${{ needs.profile.outputs.rust_verdict_token }}-
       - name: Check Rust Tier-2 patch-id verdict reuse
         id: rust-verdict
         if: matrix.task == 'rust-native' && needs.profile.outputs.full_qualification != 'true' && needs.profile.outputs.rust_verdict_token != 'none'
@@ -1227,7 +1255,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/cache/ci-pack-verdicts/rust
-          key: ci-pack-verdict-rust-${{ matrix.os }}-${{ needs.profile.outputs.rust_verdict_token }}
+          key: ci-pack-verdict-rust-${{ matrix.os }}-${{ needs.profile.outputs.rust_verdict_token }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload Rust qualification evidence
         if: matrix.task == 'rust-native' && (always())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -1252,7 +1280,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/cache/ci-pack-verdicts/elixir
-          key: ci-pack-verdict-elixir-${{ matrix.os }}-${{ matrix.elixir }}-${{ needs.profile.outputs.elixir_verdict_token }}
+          key: ci-pack-verdict-elixir-${{ matrix.os }}-${{ matrix.elixir }}-${{ needs.profile.outputs.elixir_verdict_token }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ci-pack-verdict-elixir-${{ matrix.os }}-${{ matrix.elixir }}-${{ needs.profile.outputs.elixir_verdict_token }}-
       - name: Check Elixir Tier-2 patch-id verdict reuse
         id: elixir-verdict
         if: matrix.task == 'elixir-native' && needs.profile.outputs.full_qualification != 'true' && needs.profile.outputs.elixir_verdict_token != 'none'
@@ -1288,6 +1318,7 @@ jobs:
             ~/.hex
             ~/.mix
             _build/elixir/bazelisk
+            _build/elixir/tools
           key: elixir-mix-v1-${{ runner.os }}-otp${{ matrix.otp }}-ex${{ matrix.elixir }}-${{ hashFiles('scripts/stage_elixir_hex.py', 'scripts/stage_elixir_qualification_tools.py', '.bazelversion') }}
           restore-keys: |
             elixir-mix-v1-${{ runner.os }}-otp${{ matrix.otp }}-ex${{ matrix.elixir }}-
@@ -1380,7 +1411,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: _build/cache/ci-pack-verdicts/elixir
-          key: ci-pack-verdict-elixir-${{ matrix.os }}-${{ matrix.elixir }}-${{ needs.profile.outputs.elixir_verdict_token }}
+          key: ci-pack-verdict-elixir-${{ matrix.os }}-${{ matrix.elixir }}-${{ needs.profile.outputs.elixir_verdict_token }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Upload qualification evidence
         if: matrix.task == 'elixir-native' && (always()) && (needs.profile.outputs.full_qualification == 'true' || steps.elixir-verdict.outputs.reuse != 'true')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -1514,7 +1545,7 @@ jobs:
       - name: Run full macOS conformance partition
         timeout-minutes: 120
         env:
-          PYTHON_TEST_WORKER_TIMEOUT: ${{ matrix.worker_timeout || 3600 }}
+          PYTHON_TEST_WORKER_TIMEOUT: "3600"
           # Inactive: fresh release-evidence reports only when receipt evidence is
           # enabled (unset today), otherwise the unchanged default.
           PYTHON_TEST_RELEASE_EVIDENCE: ${{ needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}

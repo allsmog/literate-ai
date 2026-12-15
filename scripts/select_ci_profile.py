@@ -51,7 +51,7 @@ _DOCUMENTATION_FILES = frozenset(
         "verification/1.3.1-windows-qualification-exception.json",
     }
 )
-_DOCUMENTATION_PREFIXES = ("docs/", "media/")
+_DOCUMENTATION_PREFIXES = ("docs/", "media/", "preserve/")
 _CI_POLICY_FILES = frozenset(
     {
         ".github/ci-matrix.json",
@@ -369,7 +369,10 @@ _SAMPLE_COMPOSITION_FILES = frozenset(
         "scripts/install_litai.py",
         "scripts/run_samples.py",
         "scripts/uninstall_litai.py",
+        "src/literate_ai/adapters/_flavor_registry.py",
+        "src/literate_ai/adapters/javascript_syntax_driver.py",
         "tests/conformance/test_sample_ladder.py",
+        "tests/critical/test_cpp_guarded_builder.py",
         "tests/critical/test_guarded_builder.py",
         "tests/e2e/test_rebuild_source_cache_protocol.py",
     }
@@ -687,10 +690,6 @@ def _is_release_ref(base_ref: str) -> bool:
     )
 
 
-def _is_preserve_ref(ref: str) -> bool:
-    return ref.startswith("preserve/") or ref.startswith("refs/heads/preserve/")
-
-
 def _is_tiered_event(event: str, base_ref: str) -> bool:
     """Ordinary non-release PRs and pushes to ``main`` use tiered qualification."""
     if event == "pull_request":
@@ -730,7 +729,6 @@ def classify_profile(
     *,
     dispatch_tier: str = "",
     dispatch_packs: str = "",
-    head_ref: str = "",
 ) -> dict[str, object]:
     """Classify the exact qualification tier, active Tier 2 packs, and ACL flag."""
     if event == "workflow_dispatch":
@@ -776,29 +774,6 @@ def classify_profile(
             "freebsd_acl": True,
             "fixture_changed": False,
             "fail_closed_reason": "release-or-scheduled-ref",
-        }
-
-    # Archival preserve/** PRs targeting non-release branches must never starve
-    # active PRs of GitHub Actions runners; route them to minimal docs-only
-    # scoped validation.
-    if event == "pull_request" and (
-        _is_preserve_ref(head_ref) or _is_preserve_ref(base_ref)
-    ):
-        return {
-            "tier": "scoped",
-            "scoped_only": True,
-            "scopes": frozenset({"documentation"}),
-            "ecosystem_packs": frozenset(),
-            "matrix_packs": frozenset(),
-            "exclude_packs": frozenset(),
-            "wheel_smoke": False,
-            "wheel_smoke_profile": "pr-core",
-            "run_installed_e2e": False,
-            "run_sample_composition": False,
-            "full_qualification": False,
-            "freebsd_acl": False,
-            "fixture_changed": False,
-            "fail_closed_reason": None,
         }
 
     paths = None if changed_paths is None else tuple(changed_paths)
@@ -947,7 +922,6 @@ def select_matrix(
     *,
     dispatch_tier: str = "",
     dispatch_packs: str = "",
-    head_ref: str = "",
 ) -> dict:
     rows = json.loads(
         (Path(__file__).resolve().parents[1] / ".github/ci-matrix.json").read_text()
@@ -958,7 +932,6 @@ def select_matrix(
         changed_paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
-        head_ref=head_ref,
     )
     scopes: frozenset[str] = profile["scopes"]  # type: ignore[assignment]
     include_wheel_smoke: bool = bool(profile["wheel_smoke"])
@@ -1025,7 +998,6 @@ def select_full_qualification(
     *,
     dispatch_tier: str = "",
     dispatch_packs: str = "",
-    head_ref: str = "",
 ) -> bool:
     profile = classify_profile(
         event,
@@ -1033,7 +1005,6 @@ def select_full_qualification(
         changed_paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
-        head_ref=head_ref,
     )
     return bool(profile["full_qualification"])
 
@@ -1045,7 +1016,6 @@ def select_freebsd_acl(
     *,
     dispatch_tier: str = "",
     dispatch_packs: str = "",
-    head_ref: str = "",
 ) -> bool:
     """Run the privileged ACL probe only where it can qualify the change."""
     profile = classify_profile(
@@ -1054,7 +1024,6 @@ def select_freebsd_acl(
         changed_paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
-        head_ref=head_ref,
     )
     return bool(profile["freebsd_acl"])
 
@@ -1105,45 +1074,69 @@ def _only_scoped_feedback_steps_changed() -> bool:
         return False
 
 
-def pack_relevant_paths(
-    pack: str, changed_paths: Sequence[str]
-) -> tuple[str, ...]:
-    """Return sorted changed paths that can affect Tier-2 ``pack``."""
-    normalized = pack.strip().lower()
-    if normalized not in TIER2_VERDICT_PACKS:
+_NATIVE_TEST_PATTERNS = {
+    "cpp": ("test_cpp_bazel_outputs.py", "test_cpp_guarded_builder.py"),
+    "rust": (
+        "test_rust*.py",
+        "test_*cargo*.py",
+        "test_guarded_rust*.py",
+        "test_generated_rust*.py",
+        "test_authored_diamond_qualification_e2e.py",
+        "test_native_candidate_repair.py",
+    ),
+    "elixir": ("test_elixir*.py",),
+    "freebsd_acl": ("test_retained_posix_acl.py", "test_retained_project_execution.py"),
+}
+
+
+def _pack_path_relevant(pack: str, path: str) -> bool:
+    if pack == "freebsd_acl" and _freebsd_acl_relevant(path):
+        return True
+    if pack in _matched_ecosystem_packs(path):
+        return True
+    if path.startswith("tests/"):
+        name = path.rsplit("/", 1)[-1]
+        # Shared fixtures, helpers, conftest.py and other support inputs are
+        # always bound. Only unrelated stand-alone test modules can be ignored.
+        return (
+            path.startswith(("tests/support/", "tests/fixtures/"))
+            or not (name.startswith("test_") and name.endswith(".py"))
+            or any(fnmatch.fnmatchcase(name, p) for p in _NATIVE_TEST_PATTERNS[pack])
+        )
+    # Native execution installs the whole framework and can consume shared
+    # implementation, tooling and sample assets, not just the selected Flavor.
+    return not (
+        path in _DOCUMENTATION_FILES
+        or path.startswith((*_DOCUMENTATION_PREFIXES, "tools/documentation/"))
+    )
+
+
+def pack_relevant_paths(pack: str, changed_paths: Sequence[str]) -> tuple[str, ...]:
+    """Return sorted, path-scoped native verdict inputs."""
+    if pack not in TIER2_VERDICT_PACKS:
         raise ValueError(f"unsupported Tier-2 verdict pack: {pack!r}")
-    relevant: list[str] = []
-    for path in sorted(set(changed_paths)):
-        if normalized == "freebsd_acl":
-            if _freebsd_acl_relevant(path):
-                relevant.append(path)
-                continue
-        else:
-            if normalized in _matched_ecosystem_packs(path):
-                relevant.append(path)
-                continue
-        scope = _scope(path)
-        if scope in {"documentation", "labs", "qualification-fixtures"}:
-            continue
-        # Paths belonging exclusively to unrelated Tier-2 packs cannot affect
-        # this pack.
-        matched_packs = _matched_ecosystem_packs(path)
-        if matched_packs and normalized not in matched_packs:
-            continue
-        # Pure test files outside this pack's own matched tests cannot change
-        # this Tier-2 pack's runtime or build behavior.
-        if path.startswith("tests/"):
-            continue
-        relevant.append(path)
-    return tuple(relevant)
+    return tuple(
+        path for path in sorted(set(changed_paths)) if _pack_path_relevant(pack, path)
+    )
+
+
+def _pack_tree(root: Path, sha: str, pack: str) -> dict[str, str]:
+    from literate_ai.release_patch_reuse import _git_bytes
+
+    raw = _git_bytes(root, "ls-tree", "-rz", "--full-tree", sha).stdout
+    tree: dict[str, str] = {}
+    for entry in raw.decode("utf-8", errors="strict").split("\0"):
+        if entry:
+            mode_type_oid, path = entry.split("\t", 1)
+            if _pack_path_relevant(pack, path):
+                tree[path] = mode_type_oid
+    return tree
 
 
 def _pack_toolchain_identity(pack: str) -> str:
     from literate_ai.release_patch_reuse import canonical_identity
 
-    return canonical_identity(
-        {"schema": CI_PACK_VERDICT_SCHEMA, "pack": pack}
-    ).uri
+    return canonical_identity({"schema": CI_PACK_VERDICT_SCHEMA, "pack": pack}).uri
 
 
 def compute_tier2_pack_verdict_key(
@@ -1152,7 +1145,7 @@ def compute_tier2_pack_verdict_key(
     pack: str,
     base_sha: str,
     head_sha: str,
-    changed_paths: Sequence[str] | None = None,
+    qualification_sha: str = "",
 ) -> dict[str, object] | None:
     """Compute a deterministic PR patch-id + base-closure verdict key for ``pack``.
 
@@ -1176,46 +1169,50 @@ def compute_tier2_pack_verdict_key(
     try:
         resolved_base = _resolve_commit(repo_root, base_sha)
         resolved_head = _resolve_commit(repo_root, head_sha)
-        merge_base_raw = (
-            _git_bytes(repo_root, "merge-base", resolved_base, resolved_head)
-            .stdout.decode("utf-8", errors="strict")
-            .strip()
-        )
-        merge_base = _resolve_commit(repo_root, merge_base_raw)
-
-        if changed_paths is None:
-            names_raw = _git_bytes(
-                repo_root,
-                "diff",
-                "--name-only",
-                "--no-renames",
-                "-z",
-                f"{merge_base}..{resolved_head}",
-            ).stdout
-            all_paths = tuple(
-                item.decode("utf-8", errors="strict")
-                for item in names_raw.split(b"\0")
-                if item
+        candidate = _resolve_commit(repo_root, qualification_sha or head_sha)
+        if qualification_sha:
+            # Actions qualifies the synthetic merge tree, not the PR head.
+            # Require the event's exact base and head as its two parents.
+            parents = (
+                _git_bytes(repo_root, "rev-list", "--parents", "-n", "1", candidate)
+                .stdout.decode("ascii")
+                .split()
             )
+            if parents != [candidate, resolved_base, resolved_head]:
+                return None
         else:
-            all_paths = tuple(changed_paths)
-
-        relevant = pack_relevant_paths(normalized, all_paths)
+            merge_base = (
+                _git_bytes(repo_root, "merge-base", resolved_base, resolved_head)
+                .stdout.decode("ascii")
+                .strip()
+            )
+            if merge_base != resolved_base:
+                return None
+        range_arg = f"{resolved_base}..{candidate}"
+        names_raw = _git_bytes(
+            repo_root, "diff", "--name-only", "--no-renames", "-z", range_arg, "--"
+        ).stdout
+        relevant = pack_relevant_paths(
+            normalized,
+            tuple(item for item in names_raw.decode("utf-8").split("\0") if item),
+        )
         if not relevant or len(relevant) > 500:
             return None
+        pathspecs = tuple(f":(literal){path}" for path in relevant)
 
         diff_completed = _git_bytes(
             repo_root,
             "diff",
             "--binary",
             "--full-index",
+            "--no-renames",
             "--no-ext-diff",
             "--no-textconv",
             "--src-prefix=a/",
             "--dst-prefix=b/",
-            f"{merge_base}..{resolved_head}",
+            range_arg,
             "--",
-            *relevant,
+            *pathspecs,
         )
         if not diff_completed.stdout:
             return None
@@ -1242,30 +1239,25 @@ def compute_tier2_pack_verdict_key(
             repo_root,
             "diff",
             "--raw",
+            "--no-abbrev",
+            "-z",
             "--no-renames",
-            f"{merge_base}..{resolved_head}",
+            range_arg,
             "--",
-            *relevant,
+            *pathspecs,
         )
-        mode_entries: list[list[str]] = []
-        for line in raw_completed.stdout.decode("utf-8", errors="strict").splitlines():
-            if not line.startswith(":"):
-                continue
-            meta, sep, rel_path = line[1:].partition("\t")
-            if not sep:
-                continue
-            parts = meta.split()
-            if len(parts) < 5:
-                continue
-            mode_old, mode_new, _oid_old, _oid_new, status = parts[:5]
-            mode_entries.append([mode_old, mode_new, status, rel_path])
-        mode_entries.sort(key=lambda item: item[3])
-        mode_status_digest = canonical_identity(mode_entries).uri
-
+        # Stable patch-id ignores whitespace. Bind exact tree entries as well,
+        # including their mode and blob IDs, so code changes cannot alias it.
+        candidate_inputs = _pack_tree(repo_root, candidate, normalized)
+        base_inputs = _pack_tree(repo_root, resolved_base, normalized)
+        mode_status_digest = canonical_identity(raw_completed.stdout.hex()).uri
+        candidate_inputs_digest = canonical_identity(candidate_inputs).uri
         closure = capture_base_dependency_closure(
             repo_root,
-            base_revision=merge_base,
+            base_revision=resolved_base,
             touched_paths=relevant,
+            extra_dependency_paths=tuple(base_inputs),
+            dependency_path_filter=lambda path: _pack_path_relevant(normalized, path),
             toolchain_identity=_pack_toolchain_identity(normalized),
         )
         verdict_digest = canonical_identity(
@@ -1275,6 +1267,7 @@ def compute_tier2_pack_verdict_key(
                 "patch_id_digest": patch_id_digest,
                 "mode_status_digest": mode_status_digest,
                 "base_closure_digest": closure.closure_identity,
+                "candidate_inputs_digest": candidate_inputs_digest,
             }
         ).uri
         cache_token = verdict_digest.removeprefix("sha256:")[:16]
@@ -1284,6 +1277,7 @@ def compute_tier2_pack_verdict_key(
             "patch_id_digest": patch_id_digest,
             "mode_status_digest": mode_status_digest,
             "base_closure_digest": closure.closure_identity,
+            "candidate_inputs_digest": candidate_inputs_digest,
             "verdict_digest": verdict_digest,
             "cache_token": cache_token,
             "relevant_paths": list(relevant),
@@ -1317,6 +1311,7 @@ def record_tier2_pack_verdict(
     verdict_key: Mapping[str, object],
     cell: str,
     head_sha: str = "",
+    runner_image: str,
     ttl_hours: int = DEFAULT_PACK_VERDICT_TTL_HOURS,
     now: datetime | None = None,
 ) -> Path:
@@ -1335,6 +1330,8 @@ def record_tier2_pack_verdict(
         "patch_id_digest": str(verdict_key["patch_id_digest"]),
         "mode_status_digest": str(verdict_key["mode_status_digest"]),
         "base_closure_digest": str(verdict_key["base_closure_digest"]),
+        "candidate_inputs_digest": str(verdict_key["candidate_inputs_digest"]),
+        "runner_image": runner_image,
         "verdict_digest": str(verdict_key["verdict_digest"]),
         "cache_token": token,
         "head_sha": head_sha,
@@ -1364,6 +1361,7 @@ def verify_tier2_pack_verdict(
     *,
     verdict_key: Mapping[str, object] | None,
     cell: str,
+    runner_image: str,
     full_qualification: bool = False,
     event: str = "pull_request",
     now: datetime | None = None,
@@ -1405,9 +1403,13 @@ def verify_tier2_pack_verdict(
         or raw.get("patch_id_digest") != verdict_key.get("patch_id_digest")
         or raw.get("mode_status_digest") != verdict_key.get("mode_status_digest")
         or raw.get("base_closure_digest") != verdict_key.get("base_closure_digest")
+        or raw.get("candidate_inputs_digest")
+        != verdict_key.get("candidate_inputs_digest")
         or raw.get("verdict_digest") != expected_digest
     ):
         return False, "digest-mismatch"
+    if not runner_image or raw.get("runner_image") != runner_image:
+        return False, "runner-image-mismatch"
     expires_at = _parse_utc_iso(raw.get("expires_at"))
     current = (now or datetime.now(UTC)).astimezone(UTC)
     if expires_at is None or current >= expires_at:
@@ -1422,12 +1424,13 @@ def _compute_active_pack_verdicts(
     profile: Mapping[str, object],
     base_sha: str,
     head_sha: str,
-    changed_paths: Sequence[str] | None,
+    qualification_sha: str,
 ) -> dict[str, dict[str, object]]:
     if (
         event != "pull_request"
         or bool(profile.get("full_qualification"))
-        or bool(profile.get("scoped_only"))
+        or profile.get("fail_closed_reason")
+        or not qualification_sha
         or not base_sha
         or not head_sha
     ):
@@ -1447,7 +1450,7 @@ def _compute_active_pack_verdicts(
             pack=pack,
             base_sha=base_sha,
             head_sha=head_sha,
-            changed_paths=changed_paths,
+            qualification_sha=qualification_sha,
         )
         if key is not None:
             verdicts[pack] = key
@@ -1515,6 +1518,10 @@ def _main(argv: Sequence[str] | None = None) -> int:
         )
         return 0
 
+    image_fields = [
+        os.environ.get(name, "") for name in ("ImageOS", "ImageVersion", "RUNNER_ARCH")
+    ]
+    runner_image = "/".join((*image_fields, sys.version)) if all(image_fields) else ""
     if args.verify_pack_verdict is not None:
         try:
             verdicts_map = json.loads(args.verdict_key_json or "{}")
@@ -1529,6 +1536,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
             args.verify_pack_verdict,
             verdict_key=verdict_key,
             cell=args.cell,
+            runner_image=runner_image,
             full_qualification=full_qual,
             event=event_name,
         )
@@ -1548,18 +1556,18 @@ def _main(argv: Sequence[str] | None = None) -> int:
         verdict_key = (
             verdicts_map.get(args.pack) if isinstance(verdicts_map, dict) else None
         )
-        if isinstance(verdict_key, Mapping) and args.cell:
+        if isinstance(verdict_key, Mapping) and args.cell and runner_image:
             record_tier2_pack_verdict(
                 args.record_pack_verdict,
                 verdict_key=verdict_key,
                 cell=args.cell,
                 head_sha=os.environ.get("CI_HEAD_SHA", ""),
+                runner_image=runner_image,
             )
         return 0
 
     event = os.environ["CI_EVENT"]
     base_ref = os.environ.get("CI_BASE_REF", "")
-    head_ref = os.environ.get("CI_HEAD_REF", "")
     base_sha = os.environ.get("CI_BASE_SHA", "")
     head_sha = os.environ.get("CI_HEAD_SHA", "")
     dispatch_tier = os.environ.get("CI_DISPATCH_TIER", "")
@@ -1577,7 +1585,6 @@ def _main(argv: Sequence[str] | None = None) -> int:
         paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
-        head_ref=head_ref,
     )
     matrix = select_matrix(
         event,
@@ -1585,7 +1592,6 @@ def _main(argv: Sequence[str] | None = None) -> int:
         paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
-        head_ref=head_ref,
     )
     pack_verdicts = _compute_active_pack_verdicts(
         _REPO_ROOT,
@@ -1593,7 +1599,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
         profile=profile,
         base_sha=base_sha,
         head_sha=head_sha,
-        changed_paths=paths,
+        qualification_sha=os.environ.get("CI_QUALIFICATION_SHA", ""),
     )
     print("matrix=" + json.dumps(matrix, separators=(",", ":")))
     print("freebsd_acl=" + str(bool(profile["freebsd_acl"])).lower())
@@ -1606,8 +1612,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
     print("wheel_smoke_profile=" + str(profile["wheel_smoke_profile"]))
     print("run_installed_e2e=" + str(bool(profile["run_installed_e2e"])).lower())
     print(
-        "run_sample_composition="
-        + str(bool(profile["run_sample_composition"])).lower()
+        "run_sample_composition=" + str(bool(profile["run_sample_composition"])).lower()
     )
     print("pack_verdicts=" + json.dumps(pack_verdicts, separators=(",", ":")))
     print(

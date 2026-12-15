@@ -88,7 +88,6 @@ class ImpactMapTrustTests(unittest.TestCase):
                 self.assertIn("--no-testmon", decision["argv"])
                 self.assertNotIn("test_alpha.py::test_alpha", decision["argv"])
 
-
     def test_project_policy_refuses_unverified_test_reduction(self) -> None:
         cases = (
             ({"mode": "full"}, "test_impact_disabled"),

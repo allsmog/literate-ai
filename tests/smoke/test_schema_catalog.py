@@ -247,16 +247,9 @@ class CatalogStructureTests(unittest.TestCase):
         declared = sorted(
             set(_TEMPLATE_FILES.values()) | set(_STARTER_TEMPLATE_FILES.values())
         )
-        missing_on_disk = [
-            rel for rel in declared if not (template / rel).is_file()
-        ]
+        missing_on_disk = [rel for rel in declared if not (template / rel).is_file()]
         self.assertEqual(missing_on_disk, [])
-        uncovered_declared = [
-            rel
-            for rel in declared
-            if not rel.endswith(".py") and rel not in admitted
-        ]
-        self.assertEqual(uncovered_declared, [])
+        self.assertEqual(sorted(set(declared) - admitted), [])
 
 
 if __name__ == "__main__":

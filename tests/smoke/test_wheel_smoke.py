@@ -267,10 +267,10 @@ class CleanWheelSourceProjectionTests(unittest.TestCase):
         declared = sorted(
             set(_TEMPLATE_FILES.values()) | set(_STARTER_TEMPLATE_FILES.values())
         )
-        uncovered_declared = [
-            rel for rel in declared if not rel.endswith(".py") and rel not in admitted
-        ]
-        self.assertEqual(uncovered_declared, [])
+        self.assertEqual(
+            [rel for rel in declared if not (template / rel).is_file()], []
+        )
+        self.assertEqual(sorted(set(declared) - admitted), [])
 
     def test_distribution_origin_is_exact_and_rejects_credentials(self) -> None:
         document = json.loads(

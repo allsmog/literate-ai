@@ -179,9 +179,71 @@ class DependencyClosurePinningTests(unittest.TestCase):
             self.assertEqual(plan_corrupt.cached_hit_modules, ())
             self.assertEqual(plan_corrupt.modules_to_run, ("tests.test_unrelated",))
 
+    def test_changed_package_init_dotted_paths_and_removed_inputs(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo = _make_mini_repo(Path(raw) / "mini")
+            analyzer = DependencyChainImpactAnalyzer(repo)
+            before = analyzer.compute_test_module_pin("tests.test_mid")
+            init = repo / "src/demo/__init__.py"
+            init.write_text("FLAG = True\n", encoding="utf-8")
+            analyzer = DependencyChainImpactAnalyzer(repo)
+            self.assertNotEqual(
+                before.pin_digest,
+                analyzer.compute_test_module_pin("tests.test_mid").pin_digest,
+            )
+            paths = ("src/demo/__init__.py", "./.github/workflows/ci.yml")
+            plan = analyzer.plan_test_impact(paths, max_impact_ratio=1)
+            self.assertIn(".github/workflows/ci.yml", plan.changed_paths)
+            self.assertIn("tests.test_mid", plan.impacted_modules)
+            (repo / "src/demo/leaf.py").unlink()
+            after = plan_test_impact(repo, ("src/demo/leaf.py",))
+            self.assertEqual(
+                after.escalation_reason, "removed_python_input:src/demo/leaf.py"
+            )
+            self.assertIn("tests.test_mid", after.modules_to_run)
+
+    def test_literal_dynamic_and_scripts_imports_are_bound_in_pins_and_selection(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo = _make_mini_repo(Path(raw) / "mini")
+            (repo / "scripts").mkdir()
+            script = repo / "scripts/helper.py"
+            script.write_text("VALUE = 1\n", encoding="utf-8")
+            (repo / "tests/test_extra_a.py").write_text(
+                "from importlib import import_module as load\n"
+                "from scripts.helper import VALUE\n"
+                "leaf = load('demo.leaf')\n",
+                encoding="utf-8",
+            )
+            analyzer = DependencyChainImpactAnalyzer(repo)
+            pin = analyzer.compute_test_module_pin(
+                "tests.test_extra_a", include_input_paths=True
+            )
+            for path in ("src/demo/leaf.py", "scripts/helper.py"):
+                self.assertIn(path, pin.inputs)
+                self.assertIn(
+                    "tests.test_extra_a",
+                    analyzer.plan_test_impact(
+                        (path,), max_impact_ratio=1
+                    ).impacted_modules,
+                )
+
     def test_fail_closed_shared_core_escalation_and_syntax_error(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             repo = _make_mini_repo(Path(raw) / "mini")
+            analyzer = DependencyChainImpactAnalyzer(repo)
+            cache_path = repo / "pins.json"
+            cache = TestPinCache.load(cache_path)
+            cache.record_passes(
+                {
+                    m: p.pin_digest
+                    for m, p in analyzer.compute_pins_for_modules(
+                        analyzer.all_test_modules()
+                    ).items()
+                }
+            )
+            cache.save()
             for critical_path in (
                 "pyproject.toml",
                 "scripts/select_ci_profile.py",
@@ -190,9 +252,11 @@ class DependencyClosurePinningTests(unittest.TestCase):
             ):
                 with self.subTest(path=critical_path):
                     plan = plan_test_impact(
-                        repo, (critical_path,), use_pin_cache=False
+                        repo, (critical_path,), pin_cache_path=cache_path
                     )
                     self.assertTrue(plan.escalated)
+                    self.assertEqual(plan.cached_hit_modules, ())
+                    self.assertEqual(plan.modules_to_run, analyzer.all_test_modules())
                     self.assertEqual(
                         plan.escalation_reason,
                         f"shared_core_escalation:{critical_path}",
@@ -265,9 +329,7 @@ class DependencyClosurePinningTests(unittest.TestCase):
             self.assertIn("pin cache hit 4/4", r2.stdout + r2.stderr)
 
             # 3. Write-only mode (main push) runs 100% fresh without skipping.
-            r3 = run_ckpt(
-                "--pin-cache-path", str(cache_path), "--pin-cache-write-only"
-            )
+            r3 = run_ckpt("--pin-cache-path", str(cache_path), "--pin-cache-write-only")
             self.assertEqual(r3.returncode, 0, r3.stdout + r3.stderr)
             self.assertNotIn("pin cache hit", r3.stdout + r3.stderr)
 
@@ -286,9 +348,74 @@ class DependencyClosurePinningTests(unittest.TestCase):
             self.assertIn("pin cache hit 3/4", r4.stdout + r4.stderr)
             self.assertIn("running 1 module(s)", r4.stdout + r4.stderr)
 
+    def test_fresh_outcomes_only_and_release_cache_refusal(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo = _make_mini_repo(Path(raw) / "mini")
+            env = dict(os.environ)
+            env.pop("LITAI_TEST_NO_CACHE", None)
+            env.update(
+                PYTHONPATH=os.pathsep.join((str(repo / "src"), str(REPO_ROOT / "src")))
+            )
+            cache_path = repo / "cache.json"
+            state_path = repo / "state.json"
+            (repo / "tests/test_extra_a.py").write_text(
+                "import os, unittest\n"
+                "class Check(unittest.TestCase):\n"
+                "    @unittest.skipUnless(os.environ.get('PIN_CACHE_TEST_READY'), "
+                "'not ready')\n"
+                "    def test_run(self): self.fail('fresh test executed')\n",
+                encoding="utf-8",
+            )
+
+            def run(*flags: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "literate_ai.test_checkpointing",
+                        "python",
+                        "--state",
+                        str(state_path),
+                        *flags,
+                    ],
+                    cwd=repo,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+
+            cold = run("--pin-cache-path", str(cache_path))
+            self.assertEqual(cold.returncode, 0, cold.stdout + cold.stderr)
+            cache = TestPinCache.load(cache_path)
+            self.assertNotIn("tests.test_extra_a", cache.entries)
+            self.assertEqual(len(cache.entries), 3)
+            env["PIN_CACHE_TEST_READY"] = "1"
+            warm = run("--pin-cache-path", str(cache_path))
+            self.assertEqual(warm.returncode, 1, warm.stdout + warm.stderr)
+            self.assertIn("fresh test executed", warm.stderr)
+
+            # Even a pre-existing warm cache cannot qualify the release gate.
+            pin = DependencyChainImpactAnalyzer(repo).compute_test_module_pin(
+                "tests.test_extra_a"
+            )
+            cache.record_pass("tests.test_extra_a", pin.pin_digest)
+            cache.save()
+            saved = cache_path.read_bytes()
+            state_path.unlink(missing_ok=True)
+            env.update(LITAI_TEST_PIN_CACHE=str(cache_path), LITAI_RELEASE_GATE="1")
+            release_run = run()
+            self.assertEqual(
+                release_run.returncode, 1, release_run.stdout + release_run.stderr
+            )
+            self.assertNotIn("pin cache hit", release_run.stderr)
+            self.assertEqual(cache_path.read_bytes(), saved)
+
     def test_plane_classification_and_real_repo_impact_bounds(self) -> None:
         self.assertEqual(
-            classify_planes(("src/literate_ai/adapters/project_identity_migration.py",)),
+            classify_planes(
+                ("src/literate_ai/adapters/project_identity_migration.py",)
+            ),
             ("control-plane",),
         )
         self.assertEqual(
@@ -302,13 +429,20 @@ class DependencyClosurePinningTests(unittest.TestCase):
             ("src/literate_ai/adapters/project_identity_migration.py",),
             use_pin_cache=False,
         )
-        self.assertFalse(plan.escalated)
         self.assertEqual(plan.planes, ("control-plane",))
         self.assertIn(
             "tests.e2e.test_project_identity_migration",
             plan.impacted_modules,
         )
-        self.assertLessEqual(len(plan.impacted_modules), 10)
+        # Dynamic edges may widen the selection through shared runtime callers.
+        # A test-only edit still stays scoped to that test plus the baseline.
+        leaf_plan = plan_test_impact(
+            REPO_ROOT,
+            ("tests/smoke/test_test_impact.py",),
+            use_pin_cache=False,
+        )
+        self.assertFalse(leaf_plan.escalated)
+        self.assertEqual(leaf_plan.impacted_modules, ("tests.smoke.test_test_impact",))
         self.assertIn("tests.smoke.test_cli_help", BASELINE_CONTRACT_MODULES)
         self.assertIn("tests.smoke.test_schema_catalog", BASELINE_CONTRACT_MODULES)
         self.assertEqual(
@@ -321,7 +455,7 @@ class DependencyClosurePinningTests(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as raw:
             repo = _make_mini_repo(Path(raw) / "mini")
-            # Break tests/test_mid.py so the shard partially fails (3 pass, 1 fails).
+            # Fail inside the module so fail-fast leaves the final module unrun.
             broken = repo / "tests" / "test_mid.py"
             broken.write_text(
                 "import unittest\n"
@@ -335,6 +469,7 @@ class DependencyClosurePinningTests(unittest.TestCase):
             state_path = repo / "_build" / "state.json"
 
             env = dict(os.environ)
+            env.pop("LITAI_TEST_NO_CACHE", None)
             env["PYTHONPATH"] = os.pathsep.join(
                 [str(repo / "src"), str(repo), str(REPO_ROOT / "src")]
             )
@@ -363,7 +498,7 @@ class DependencyClosurePinningTests(unittest.TestCase):
                 )
 
             r_fail = run_ckpt("--pin-cache-path", str(cache_path))
-            self.assertNotEqual(r_fail.returncode, 0)
+            self.assertEqual(r_fail.returncode, 1, r_fail.stderr)
             self.assertTrue(cache_path.is_file())
             # Fail-fast stops at tests.test_mid after 2 passing modules; ONLY
             # the 2 verified passing modules are saved (never failing or unrun).
@@ -403,6 +538,24 @@ class DependencyClosurePinningTests(unittest.TestCase):
                 },
             )
 
+            # A failing teardown must invalidate the test body that already
+            # passed, even if unittest goes on to execute unrelated cases.
+            state_path.unlink(missing_ok=True)
+            broken.write_text(
+                "import unittest\n"
+                "def tearDownModule():\n"
+                "    raise RuntimeError('module teardown failed')\n"
+                "class MidTests(unittest.TestCase):\n"
+                "    def test_doubled(self): pass\n",
+                encoding="utf-8",
+            )
+            teardown = run_ckpt(
+                "--pin-cache-path", str(cache_path), "--pin-cache-write-only"
+            )
+            self.assertEqual(teardown.returncode, 1, teardown.stderr)
+            self.assertIn("module teardown failed", teardown.stderr)
+            self.assertNotIn("tests.test_mid", TestPinCache.load(cache_path).entries)
+
 
 class CliTestImpactCommandsTests(unittest.TestCase):
     def _invoke(self, *args: str) -> tuple[int, str, str]:
@@ -426,6 +579,12 @@ class CliTestImpactCommandsTests(unittest.TestCase):
         )
         self.assertIsNone(opt_first.test_command)
         self.assertEqual(opt_first.component, "hello-component")
+        abbreviated = parser.parse_args(["test", "--proj", "/tmp/p", "hello-component"])
+        self.assertEqual(abbreviated.component, "hello-component")
+        self.assertEqual(abbreviated.project, "/tmp/p")
+        escaped = parser.parse_args(["test", "--", "impact"])
+        self.assertEqual(escaped.component, "impact")
+        self.assertIsNone(escaped.test_command)
 
         impact_args = parser.parse_args(
             ["test", "impact", "--paths", "src/a.py", "--no-pin-cache"]
@@ -450,9 +609,11 @@ class CliTestImpactCommandsTests(unittest.TestCase):
             "--repository",
             str(REPO_ROOT),
             "--paths",
-            "src/literate_ai/adapters/project_identity_migration.py",
+            "tests/smoke/test_test_impact.py",
             "--no-pin-cache",
             "--include-pins",
+            "--max-impact-ratio",
+            "1",
         )
         self.assertEqual(status, 0, stderr)
         envelope = json.loads(stdout)
@@ -460,14 +621,8 @@ class CliTestImpactCommandsTests(unittest.TestCase):
         self.assertEqual(envelope["command"], "test.impact")
         result = envelope["result"]
         self.assertEqual(result["schema"], "literate-ai/test-impact-plan@1")
-        self.assertFalse(result["escalated"])
-        self.assertIn(
-            "tests.e2e.test_project_identity_migration", result["impacted_modules"]
-        )
-        self.assertIn("pins", result)
-        self.assertIn(
-            "tests.e2e.test_project_identity_migration", result["pins"]
-        )
+        self.assertIn("tests.smoke.test_test_impact", result["impacted_modules"])
+        self.assertIn("tests.smoke.test_test_impact", result["pins"])
 
         # Interactive TTY human output mode works cleanly too.
         tty_stdout = io.StringIO()
