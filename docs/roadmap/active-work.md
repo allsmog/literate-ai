@@ -2183,3 +2183,17 @@ the active queue.
   - [ ] Review the existing patch against current main, verify the scope of the Rust sysroot error, and require applicable framework and native PATH/launcher cells.
 - **Evidence:**
   - [ ] Exact-head evidence shows required build tools remain callable, registered coding CLIs are absent from replay, the FreeBSD gmake/native custody case passes and platform-specific launcher behavior is covered.
+
+### [x] CI-REGRESSION-732 — Integrate the PR #732 CI regression fixes
+
+- **Priority:** P1
+- **Owner:** Framework wheel packaging and CI profile selection
+- **GitHub pull request:** [#732](https://github.com/jordanhubbard/literate-ai/pull/732)
+- **Direction:** Restore installed-wheel project initialization and preserve FreeBSD ACL qualification when CI workflow contents are identical.
+- **Conclusion:** Integrate PR #732 without changing team CI sharding or duplicating the CLI inventory.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Integrate the package-data, bootstrap fixture, selector, and CLI reference fixes from PR #732.
+- **Evidence:**
+  - [x] Linux/Python 3.12: focused `make python-check` passed all 55 cases (CI policy, wheel smoke, bootstrap, CLI help, and all four installed-wheel layout cases). `make validate-preflight public-export-check` and `litai project validate .` passed.
