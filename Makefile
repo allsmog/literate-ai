@@ -313,7 +313,7 @@ lint: $(DEV_PREREQUISITE) ## Run strict Python lint checks.
 	$(STEP) lint -- $(RUFF) check src tests scripts $(SAMPLE_PYTHON)
 
 .PHONY: openspec-dependencies
-openspec-dependencies: $(OPENSPEC_TOOL_STAMP) ## Audit pinned OpenSpec tool dependencies.
+openspec-dependencies: python-version $(RUNTIME_PREREQUISITE) $(OPENSPEC_TOOL_STAMP) ## Audit pinned OpenSpec tool dependencies.
 	$(STEP) openspec-dependencies -- $(NPM) --prefix "$(OPENSPEC_RUNTIME_DIR)" run dependencies:check
 
 openspec-check: python-version $(RUNTIME_PREREQUISITE) openspec-dependencies ## Strictly validate all OpenSpec changes and specifications.
