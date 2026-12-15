@@ -233,6 +233,7 @@ lifecycle headers. Their owning queue items remain in
 - [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
 - [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
+- [PR #707 worktree-agent history archive](history/pr-707-worktree-agent-a8b2c144fd52651b8.md)
 - [PR #708 fcap14 history archive](history/pr-708-fcap14.md)
 - [PR #709 lapply14 history archive](history/pr-709-lapply14.md)
 - [PR #710 S4d consumer-hint 2 history archive](history/pr-710-s4d-consumer-hint-2.md)
