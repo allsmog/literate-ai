@@ -45,6 +45,8 @@ litai generate
 litai rebuild
 litai build
 litai test
+litai test impact
+litai test fast-check
 litai run
 litai package plan
 litai package build

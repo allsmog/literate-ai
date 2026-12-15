@@ -39,6 +39,7 @@ EVIDENCE_TYPES = frozenset(
 # Reviewed setup actions; any other ``uses:`` is unbound, never omitted.
 _SUPPORT_ACTIONS = frozenset(
     {
+        "actions/cache",
         "actions/checkout",
         "actions/setup-go",
         "actions/setup-node",
@@ -279,7 +280,9 @@ def _platform(row: Mapping[str, object]) -> str:
     return ""
 
 
-def _context(row: Mapping[str, object], platform: str) -> dict[str, object]:
+def _context(
+    row: Mapping[str, object], platform: str, *, full_qualification: bool = True
+) -> dict[str, object]:
     context: dict[str, object] = {
         f"matrix.{key}": value for key, value in row.items() if key != "steps"
     }
@@ -291,8 +294,12 @@ def _context(row: Mapping[str, object], platform: str) -> dict[str, object]:
     # The inventory describes a signing run, which is the run where receipt
     # evidence is enabled; the variable is unset (and these steps skipped) today.
     context["vars.LITAI_RECEIPT_EVIDENCE"] = "enabled"
-    context["needs.profile.outputs.full_qualification"] = "true"
-    context["needs.profile.outputs.wheel_smoke_profile"] = "full"
+    context["needs.profile.outputs.full_qualification"] = (
+        "true" if full_qualification else "false"
+    )
+    context["needs.profile.outputs.wheel_smoke_profile"] = (
+        "full" if full_qualification else "pr-core"
+    )
     return context
 
 
@@ -461,7 +468,7 @@ def derive_release_inventory(
         platform = _platform(row)
         if platform not in cells:
             continue
-        context = _context(row, platform)
+        context = _context(row, platform, full_qualification=full_qualification)
         job_name = _job_name(job, row)
         for step in spec.get("steps", []):
             try:
