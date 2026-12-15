@@ -188,6 +188,8 @@ litai task release
 litai task reclaim
 litai task complete
 litai document verify
+litai docs impact [PATH] [--base BASE] [--changed-file FILE]
+litai docs check [PATH] [--changed | --all] [--base BASE] [--changed-file FILE]
 litai video init
 litai video plan
 litai video build
