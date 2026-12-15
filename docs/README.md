@@ -233,6 +233,7 @@ lifecycle headers. Their owning queue items remain in
 - [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
 - [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
+- [PR #725 detached JavaScript syntax admission archive](history/pr-725-detached-javascript-admission.md)
 - [PR #726 saved working-state archive and recovery checks](history/pr-726-stash-archive.md)
 
 [Release gate inventory and historical findings](development/release-gates.md)
