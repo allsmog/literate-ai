@@ -233,6 +233,7 @@ lifecycle headers. Their owning queue items remain in
 - [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
 - [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
+- [PR #685 `design/retained-command-renewal` history archive](history/pr-685-retained-command-renewal.md)
 - [PR #686 `recovery/sparky-20261129/ar14` history archive](history/pr-686-ar14.md)
 - [PR #687 shutdown snapshot history archive](history/pr-687-shutdown-20261209.md)
 - [PR #688 `design/adr-0065-collaboration` history archive](history/pr-688-adr-0065-collaboration.md)
