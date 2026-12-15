@@ -233,6 +233,7 @@ lifecycle headers. Their owning queue items remain in
 - [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
 - [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
+- [PR #695 `design/native-root-repair` history archive](history/pr-695-native-root-repair.md)
 - [PR #696 `design/task-management-0083` history archive](history/pr-696-task-management-0083.md)
 - [PR #697 `recovery/sparky-20261129/mfollow` history archive](history/pr-697-mfollow.md)
 - [PR #698 lab entrypoint history archive](history/pr-698-lab-entrypoint-history.md)
