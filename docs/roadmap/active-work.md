@@ -986,6 +986,7 @@ release-goal manifest across release lines.
 - **Stacked 1.5.2 follow-up:** [PR #733](https://github.com/jordanhubbard/literate-ai/pull/733) keeps local test selection reusable, reduces import coupling, caches eligible per-test checks, and scopes sample composition by architectural plane without changing full qualification.
   - [x] Integrate the updated #729 stack on vteam; scoped `make python-check` passed all 72 tests, and `make validate-preflight` plus all three review authorities passed locally.
   - [ ] Complete hosted qualification before trunk landing. The expanded adoption run also reproduced a pre-existing Bug14 framework-template validation failure (`agent_skill.reference_missing`) on the starting vteam revision `a36ff8633`; keep it separate from the scoped PR result.
+- **1.5.2 preflight and reuse follow-up:** [PR #735](https://github.com/jordanhubbard/literate-ai/pull/735) gates the matrix on cheap checks, persists only fresh passing module pins after partial failures, and reuses exact Tier 2 native-cell verdicts on ordinary PRs. Local proof covers preflight gate contracts, partial shards, clean rebases, merge-input drift, and release-cache refusal. Hosted timing and full qualification remain open.
 
 ### [x] RELEASE-SCOPE-001 — Bound release cycles with scope freezes, WIP caps, and patch-id evidence reuse
 
