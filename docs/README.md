@@ -235,6 +235,7 @@ lifecycle headers. Their owning queue items remain in
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
 - [PR #682 S4d consumer-hint history archive](history/pr-682-s4d-consumer-hint.md)
 - [PR #683 d60 staged and working-tree history archive](history/pr-683-d60.md)
+- [PR #684 node-launch contract history archive](history/pr-684-node-launch-contract.md)
 - [PR #685 `design/retained-command-renewal` history archive](history/pr-685-retained-command-renewal.md)
 - [PR #686 `recovery/sparky-20261129/ar14` history archive](history/pr-686-ar14.md)
 - [PR #687 shutdown snapshot history archive](history/pr-687-shutdown-20261209.md)
@@ -277,6 +278,7 @@ lifecycle headers. Their owning queue items remain in
 - [PR #724 recovered release working-state archive](history/pr-724-release-working-state.md)
 - [PR #725 detached JavaScript syntax admission archive](history/pr-725-detached-javascript-admission.md)
 - [PR #726 saved working-state archive and recovery checks](history/pr-726-stash-archive.md)
+- [PR #731 madmax managed-workspace archive and recovery checks](history/pr-731-madmax-managed-workspaces.md)
 
 [Release gate inventory and historical findings](development/release-gates.md)
 records current framework admission boundaries and retired duplicate checks.
