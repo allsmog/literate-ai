@@ -233,6 +233,7 @@ lifecycle headers. Their owning queue items remain in
 - [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
 - [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
+- [PR #704 `fix/cuda-source-signals` history archive](history/pr-704-cuda-source-signals.md)
 - [PR #705 `recovery/sparky-20261129/rh14s` history archive](history/pr-705-rh14s.md)
 - [PR #706 `work/s4d3a` history archive](history/pr-706-s4d3a.md)
 - [PR #707 worktree-agent history archive](history/pr-707-worktree-agent-a8b2c144fd52651b8.md)
