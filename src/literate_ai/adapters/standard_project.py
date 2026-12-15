@@ -3473,6 +3473,16 @@ class FilesystemStandardProjectRuntime:
             raise TypeError("snapshot must provide locked generation authority")
         if not isinstance(request, StandardProjectExecutionRequest):
             raise TypeError("request must be a StandardProjectExecutionRequest")
+        if request.accepted_source_only and (
+            request.invalidation.regenerate
+            or request.source_generation_resume_candidates
+            or request.resume_candidates
+        ):
+            raise StandardAcceptedSourceContinuationError(
+                "source_cache.continuation_conflict",
+                "accepted-source continuation requires current verifier admission "
+                "and cannot use regeneration or prior lifecycle resume",
+            )
         cache = self.lifecycle_ports.shared_cache
         if cache is not None and cache.compiler_tool is not None:
             cache.require_unchanged()
@@ -4294,7 +4304,10 @@ class FilesystemStandardSourceGenerationAdapter:
         previous_lock: ComponentLock | None = None,
         force_regeneration: bool = False,
         invalidation: ComponentInvalidationDecision | None = None,
+        reuse_local_source: bool = True,
     ) -> GeneratedStandardProject:
+        if not isinstance(reuse_local_source, bool):
+            raise TypeError("reuse_local_source must be boolean")
         output = output_root.resolve()
         if output_root.is_symlink() or (
             output.exists() and (not output.is_dir() or any(output.iterdir()))
@@ -4336,7 +4349,12 @@ class FilesystemStandardSourceGenerationAdapter:
             budget=self.budget,
         )
         runner, cached = self.runner(
-            snapshot, prepared.execution_plan, assets=assets, cas=cas
+            snapshot,
+            prepared.execution_plan,
+            assets=assets,
+            cas=cas,
+            source_only=True,
+            force_regeneration=force_regeneration,
         )
         context_recorder = FilesystemForwardGenerationContextEvidenceRecorder(
             FilesystemForwardGenerationContextJournal(
@@ -4353,11 +4371,26 @@ class FilesystemStandardSourceGenerationAdapter:
                     getattr(error, "code", "runner-failed")
                 ) from error
 
+        def resume_node(node):
+            restored = runner.restore_source_only(node)
+            if restored is None:
+                return None
+            request = node.request.request
+            return SourceGenerationResumeCandidate(
+                restored,
+                restored.identity,
+                request.budget.identity,
+                request.complexity_decision_identity,
+            )
+
         from literate_ai.application.component_invalidation import (
             compute_invalidation_decision,
         )
+        from literate_ai.contracts.executable_components import (
+            SourceGenerationDisposition,
+        )
 
-        if invalidation is None:
+        if invalidation is None or force_regeneration:
             invalidation = compute_invalidation_decision(
                 previous_lock,
                 snapshot.authority.lock,
@@ -4370,8 +4403,23 @@ class FilesystemStandardSourceGenerationAdapter:
             runner=run_node,
             max_parallelism=max_parallelism,
             context_evidence_recorder=context_recorder,
+            resume_provider=(
+                resume_node if reuse_local_source and not force_regeneration else None
+            ),
         )
         snapshot.require_unchanged()
+        # Source-only validation is not independent model, build, test, or release
+        # acceptance. Remember these results only in the isolated candidate cache.
+        if reuse_local_source and all(
+            component.output is not None for component in custody.components
+        ):
+            for component in custody.components:
+                if (
+                    component.output is not None
+                    and component.result.disposition
+                    is SourceGenerationDisposition.GENERATED
+                ):
+                    runner.remember_validated_source(component.output.candidate)
         context_report = context_recorder.cache_report()
         context_benchmarks = context_recorder.benchmark_records
         journal_identities = context_recorder.prompt_journal_identities
@@ -4437,6 +4485,8 @@ class FilesystemStandardSourceGenerationAdapter:
         *,
         assets: tuple[AuthoredBinaryAsset, ...] = (),
         cas: FileSystemCAS | None = None,
+        source_only: bool = False,
+        force_regeneration: bool = False,
     ) -> tuple[CachedCodingCliSourceGenerationRunner, CachedCodingCliSourceGenerator]:
         """Bind the guarded coding CLI as a reusable Standard source runner."""
 
@@ -4444,6 +4494,8 @@ class FilesystemStandardSourceGenerationAdapter:
             self.generator,
             cache_root=self.cache_root,
             project_root=self.project_root,
+            source_only=source_only,
+            force_regeneration=force_regeneration,
         )
         return (
             CachedCodingCliSourceGenerationRunner(

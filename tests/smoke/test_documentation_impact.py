@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import jsonschema
 
@@ -17,6 +18,7 @@ from literate_ai.contracts.projects import ProjectDefinition
 from literate_ai.documentation_impact import (
     DOCUMENTATION_IMPACT_MAP_SCHEMA,
     DocumentationImpactError,
+    _run_optional_mermaid_check,
     check_project_documentation,
     compute_documentation_impact,
     load_documentation_impact_map,
@@ -351,13 +353,115 @@ class DocumentationImpactTests(unittest.TestCase):
         repo_check = check_project_documentation(
             REPO_ROOT,
             changed_only=True,
-            changed_files=["src/literate_ai/project_identity_migration.py"],
+            changed_files=["src/literate_ai/adapters/project_identity_migration.py"],
             run_mermaid=False,
         )
         self.assertTrue(repo_check["ok"])
         self.assertIn(
             "docs/user/repository-migration.md", repo_check["checked_documents"]
         )
+
+    def test_mermaid_uses_installed_runner_and_exact_impacted_files(self) -> None:
+        module = "literate_ai.documentation_impact"
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict("os.environ", clear=True),
+            patch(f"{module}.shutil.which", return_value="node"),
+            patch(f"{module}.subprocess.run") as run,
+        ):
+            root = Path(tmp)
+            run.return_value.configure_mock(
+                returncode=0, stdout=" scoped \n", stderr=""
+            )
+            staged_tools = root / "_build" / "tools"
+            staged_tool = staged_tools / "documentation"
+            source_tool = root / "tools" / "documentation"
+            for tool_dir in (staged_tool, source_tool):
+                validator = tool_dir / "scripts" / "check-mermaid.mjs"
+                validator.parent.mkdir(parents=True)
+                validator.touch()
+            (staged_tool / "node_modules").mkdir()
+
+            report = _run_optional_mermaid_check(root, ["docs/a.md", "docs/b space.md"])
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["stdout"], "scoped")
+            self.assertEqual(
+                run.call_args.args[0],
+                [
+                    "node",
+                    str(staged_tool / "scripts" / "check-mermaid.mjs"),
+                    str(root),
+                    "--changed",
+                    "--file=docs/a.md",
+                    "--file=docs/b space.md",
+                ],
+            )
+            self.assertEqual(run.call_args.kwargs["cwd"], root)
+            self.assertEqual(
+                run.call_args.kwargs["env"]["PUPPETEER_CACHE_DIR"],
+                str(staged_tools / "puppeteer"),
+            )
+            with patch.dict(
+                "os.environ", {"PUPPETEER_CACHE_DIR": "custom-browser-cache"}
+            ):
+                _run_optional_mermaid_check(root, ["docs/a.md"])
+                self.assertEqual(
+                    run.call_args.kwargs["env"]["PUPPETEER_CACHE_DIR"],
+                    "custom-browser-cache",
+                )
+
+            (source_tool / "node_modules").mkdir()
+            _run_optional_mermaid_check(root)
+            self.assertEqual(
+                run.call_args.args[0],
+                [
+                    "node",
+                    str(source_tool / "scripts" / "check-mermaid.mjs"),
+                    str(root),
+                    "--all",
+                ],
+            )
+
+            run.reset_mock()
+            self.assertEqual(_run_optional_mermaid_check(root, [])["status"], "skipped")
+            run.assert_not_called()
+            with patch.dict("os.environ", {"LITAI_DOCS_CHECK_ALL": "yes"}):
+                _run_optional_mermaid_check(root, [])
+                self.assertEqual(run.call_args.args[0][3:], ["--all"])
+
+    def test_changed_mermaid_scope_includes_the_impacted_entrypoint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_mini_project(root)
+            with patch(
+                "literate_ai.documentation_impact._run_optional_mermaid_check",
+                return_value={"status": "passed"},
+            ) as run_mermaid:
+                report = check_project_documentation(
+                    root, changed_only=True, changed_files=["SKILL.md"]
+                )
+            self.assertTrue(report["ok"])
+            self.assertEqual(
+                report["checked_documents"], ["SKILL.md", "docs/README.md"]
+            )
+            run_mermaid.assert_called_once_with(
+                root.resolve(), docs_to_check=["SKILL.md", "docs/README.md"]
+            )
+
+    def test_impact_reports_a_malformed_link_without_losing_the_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_mini_project(root)
+            changed = "docs/user/cli.md"
+            (root / changed).write_text("# Guide\n\n[broken][undefined]\n")
+            impact = compute_documentation_impact(root, changed_files=[changed])
+            self.assertIsNotNone(impact["documentation_graph_error"])
+            self.assertIn(changed, impact["direct_doc_edits"])
+            checked = check_project_documentation(
+                root, changed_only=True, changed_files=[changed], run_mermaid=False
+            )
+            self.assertFalse(checked["ok"])
+            self.assertTrue(checked["errors"])
 
     def test_wrapper_makefile_and_ci_plan_expose_docs_and_closure_policy(self) -> None:
         wrapper = render_harness_wrapper(

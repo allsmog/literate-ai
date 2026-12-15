@@ -1027,7 +1027,7 @@ class MultiComponentFlavorIsolationCacheTests(unittest.TestCase):
             admission_store = FileSystemSourceCache(
                 "admission", admission_cache_root, writable=True
             )
-            _publish_admission_entry_for_node(
+            old_admission = _publish_admission_entry_for_node(
                 admission_store,
                 cas,
                 lock_identity=snapshot_v1.authority.lock.identity,
@@ -1044,6 +1044,48 @@ class MultiComponentFlavorIsolationCacheTests(unittest.TestCase):
             self.assertEqual(
                 admission_mismatch.exception.code,
                 "source-cache.component-lock-mismatch",
+            )
+
+            # A stale admission must not mask a valid exact-lock sibling in
+            # the same lookup bucket, including for explicit entry selection.
+            current_lock_identity = snapshot_v2.authority.lock.identity
+            current_admission = _publish_admission_entry_for_node(
+                admission_store,
+                cas,
+                lock_identity=current_lock_identity,
+                prepared_node=elixir_node_v2,
+                cache_key=elixir_key_v2,
+                source_bytes=b"defmodule Worker do\n  def run(x), do: x\nend\n",
+            )
+            admission_resolver = SourceCacheResolver(
+                config,
+                {
+                    "local": FileSystemSourceCache(
+                        "local", admission_cache_root, writable=False
+                    )
+                },
+            )
+            for selected in (None, current_admission.identity):
+                with self.subTest(selected=selected):
+                    admitted = admission_resolver.resolve(
+                        elixir_key_v2,
+                        component_lock_identity=current_lock_identity,
+                        require_exact_lock=False,
+                        entry_identity=selected,
+                    )
+                    self.assertEqual(
+                        tuple(candidate.identity for candidate in admitted),
+                        (current_admission.identity,),
+                    )
+            with self.assertRaises(SourceCacheError) as stale_admission:
+                admission_resolver.resolve(
+                    elixir_key_v2,
+                    component_lock_identity=current_lock_identity,
+                    require_exact_lock=False,
+                    entry_identity=old_admission.identity,
+                )
+            self.assertEqual(
+                stale_admission.exception.code, "source-cache.component-lock-mismatch"
             )
 
             # --- Toolchain closure isolation ---

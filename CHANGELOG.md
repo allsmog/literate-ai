@@ -2,12 +2,21 @@
 
 ## Unreleased
 
+### Bug Fixes
+
+- **Contained `litai/` project identity-migration validation:** Resolve `project-identity-migrations/` history, manifest, and `conversion-authority.json` coordinates through `ProjectConfigurationStore.context` in `src/literate_ai/adapters/project_identity_migration.py` (and report the layout-relative conversion-authority path in `litai project convert-stage`), preserving strict fail-closed validation and root-layout compatibility so `litai status`, `litai verify`, and conversion-authority reads succeed after ADR 0071 `litai/` layout migration.
+
+### Performance & CI Hygiene (`1.5.2`)
+
+- **Content-addressed Mermaid render cache, bounded concurrency & scoped preflight:** Add deterministic SHA-256 content-addressed caching (keyed on cache schema version, `tools/documentation/package-lock.json` fingerprint, Puppeteer render options, and normalized diagram source) with atomic cache writes, bounded concurrent page rendering (`--concurrency`), and zero-Chromium launch on 100% cache hit in `tools/documentation/scripts/check-mermaid.mjs`; add `--exclude-prefix`, `--exclude-prefix-if-unchanged`, `--changed [base_ref]`, and `--all` / `LITAI_DOCS_CHECK_ALL=1` scoping across `markdown-files.mjs`, `check-mermaid.mjs`, and `Makefile` so `validate-preflight` skips untouched `labs/` while `documentation-check`, `release-check`, and Tier 3 CI continue verifying 100% of Markdown files; persist `_build/cache/mermaid` via pinned `actions/cache` in `.github/workflows/ci.yml`.
+- **Conference website PR trigger hygiene:** Narrow `pull_request.paths` in `.github/workflows/conference-pages.yml` to conference and attendee-facing documentation, labs, media, and site tooling so internal engineering updates (`docs/architecture/design-traceability.md`, `docs/roadmap/**`, `CHANGELOG.md`) no longer trigger redundant conference site builds on unrelated PRs while `push` to `main` preserves full site publication.
+
 ### Performance, Caching & Adopting-Project Rollout (`1.5.2`)
 
-- **Multi-component incremental cache reuse & lock-diff invalidation:** Fix all five adopting-project multi-component incremental cache and invalidation leaks per ADR 0005:
+- **Multi-component incremental cache reuse & lock-diff invalidation** (ADR 0005):
   1. Introduce lock-independent `GenerationRecipe.node_recipe_identity` and key `SourceDerivationCacheKey.accepted_source_lookup` on `node_recipe_identity` + `ComponentGenerationKey.identity` (preserving `GenerationRecipe.component_lock_identity` intact for audit/provenance custody).
   2. Allow cross-lock accepted-source cache reuse (`require_exact_lock=False`) validated by `rebind_standard_source_cache_generation`, while preserving strict `source-cache.component-lock-mismatch` enforcement for `StandardSourceAdmissionCacheEntry` and explicit `--source-cache-entry` verification.
-  3. Implement pure lock-diff `compute_invalidation_decision(previous_lock, current_lock, *, force_regeneration=False)` and wire `invalidation.regenerate`/`rebuild`/`retest` plus active-revision toolchain closure scoping into `litai rebuild`, `litai generate`, and `StandardProjectLifecycleService` (failing closed when prior verified evidence is absent).
+  3. Classify lock changes into generation, build, and test sets. `litai generate` may reuse unchanged source-only candidates; Standard qualification requires current build/test evidence inside the selected lock closure. Explicit single-Component rebuilds do not discover toolchains from independently locked sibling roots.
   4. Scope `lock.provider_resolutions` per node inside `plan_component_execution` so unrelated sibling provider choices never perturb unchanged `ComponentGenerationKey` identities.
   5. Bind single-component Standard rebuilds (`specification_scope == "component"`) to component-scoped authority (`component_scoped_project_authority_identity`) while retaining full `ProjectAuthorityInventory` hashing for project-wide receipts.
 - **Code/feature→documentation impact map & adopting-project rollout:** Add optional backward-compatible `documentation_impact` and `test_impact` fields to `ProjectDefinition` / `schemas/v2/projects-skills.schema.json`, register `urn:literate-ai:schema:v2:documentation-impact-map`, ship `litai docs impact` and `litai docs check [--changed | --all]`, author `docs/impact-map.json` for `literate-ai`, add starter `docs/impact-map.json` to `project_template`, expose `docs-impact`/`docs-check`/`fast-check` phony targets in `render_harness_wrapper`, and update `litai project ci-plan` and `skills/agent/ci-test-plan/` for scoped docs checks and per-test upstream dependency-closure pinning.

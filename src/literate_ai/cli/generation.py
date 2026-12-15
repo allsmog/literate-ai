@@ -790,6 +790,9 @@ def _generate_from_args_body(args) -> dict[str, Any]:
             output_root=output,
             previous_lock=previous_lock,
             force_regeneration=bool(getattr(args, "force_regeneration", False)),
+            # Independent source admission needs a fresh provider transaction;
+            # a local source candidate carries no current provider transcript.
+            reuse_local_source=not getattr(args, "admit", False),
         )
     except InheritedSessionError as exc:
         raise CliFailure(exc.code, exc.message) from exc

@@ -19,6 +19,7 @@ from literate_ai.ci_impact_run import (
     IMPACT_MAP_IDENTITY_NAME,
     IMPACT_MAP_NAME,
     inspect_impact_map,
+    inspect_test_impact_policy,
 )
 
 CI_TEST_PLAN_SCHEMA = "literate-ai/ci-test-plan@1"
@@ -217,9 +218,10 @@ def plan_ci_tests(path: Path, *, mode: str = "compose") -> dict[str, Any]:
     detected = _detect_frameworks(root)
     authored = _authored_wiring(root)
     trust = inspect_impact_map(root)
-    impact_trusted = trust.trusted
+    policy, policy_refusal = inspect_test_impact_policy(root, trust)
+    impact_allowed = trust.trusted and policy_refusal is None
     frameworks = tuple(
-        _framework_entry(framework_id, evidence, authored, impact_trusted)
+        _framework_entry(framework_id, evidence, authored, impact_allowed)
         for framework_id, evidence in detected
     )
     shard_status = _aggregate(frameworks, "shard")
@@ -234,7 +236,7 @@ def plan_ci_tests(path: Path, *, mode: str = "compose") -> dict[str, Any]:
     if (
         mode in {"impact", "compose"}
         and impact_status == "available"
-        and impact_trusted
+        and impact_allowed
     ):
         selection = "impact_then_shard" if mode == "compose" else "impact"
     elif mode == "compose" and shard_status in {"available", "partial"}:
@@ -242,7 +244,7 @@ def plan_ci_tests(path: Path, *, mode: str = "compose") -> dict[str, Any]:
     elif mode == "shard" and shard_status in {"available", "partial"}:
         selection = "shard"
     docs_impact = _documentation_impact_plan(root)
-    dependency_closure = _dependency_closure_plan(root)
+    dependency_closure = _dependency_closure_plan(policy, policy_refusal)
     return {
         "schema": CI_TEST_PLAN_SCHEMA,
         "project_root": str(root),
@@ -255,9 +257,9 @@ def plan_ci_tests(path: Path, *, mode: str = "compose") -> dict[str, Any]:
             "select the full suite, then shard if a shard mechanism exists"
         ),
         "selection": selection,
-        "impact_map_trusted": impact_trusted,
+        "impact_map_trusted": trust.trusted,
         "impact_map_reason": trust.reason,
-        "fail_closed_to_full_suite": not impact_trusted,
+        "fail_closed_to_full_suite": not impact_allowed,
         "checkpoint_jobs": _checkpoint_decision(detected),
         "frameworks": list(frameworks),
         "already_authored": authored,
@@ -495,24 +497,25 @@ def _documentation_impact_plan(root: Path) -> dict[str, Any]:
         "impact_command": "litai docs impact .",
         "check_changed_command": "litai docs check --changed .",
         "check_all_command": "litai docs check --all .",
+        "pr_impact_command": 'litai docs impact . --base "$CI_BASE_SHA"',
+        "pr_check_changed_command": (
+            'litai docs check . --changed --base "$CI_BASE_SHA"'
+        ),
     }
 
 
-def _dependency_closure_plan(root: Path) -> dict[str, Any]:
-    project_doc = _read_project_json(root)
-    policy = project_doc.get("test_impact") if isinstance(project_doc, dict) else None
-    configured = isinstance(policy, dict)
+def _dependency_closure_plan(
+    policy: dict[str, Any] | None, refusal: str | None
+) -> dict[str, Any]:
+    settings = policy or {}
     return {
         "policy": "per_test_upstream_dependency_closure",
-        "configured": configured,
-        "mode": policy.get("mode", "auto") if configured else "auto",
-        "shared_core_globs": (
-            list(policy.get("shared_core_globs", ())) if configured else []
-        ),
-        "ecosystem_tiers": (
-            list(policy.get("ecosystem_tiers", ())) if configured else []
-        ),
-        "max_impact_ratio": (policy.get("max_impact_ratio") if configured else None),
+        "configured": policy is not None,
+        "selection_refusal": refusal,
+        "mode": settings.get("mode", "auto"),
+        "shared_core_globs": list(settings.get("shared_core_globs", ())),
+        "ecosystem_tiers": list(settings.get("ecosystem_tiers", ())),
+        "max_impact_ratio": settings.get("max_impact_ratio"),
         "guidance": (
             "Pin each impacted test to its upstream dependency closure (component "
             "lock pin, direct interface contracts, and selected-flavor toolchains); "

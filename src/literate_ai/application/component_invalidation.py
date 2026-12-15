@@ -12,6 +12,8 @@ from literate_ai.contracts.executable_components.invalidation import (
     ComponentInvalidationTable,
 )
 
+from .component_execution_planning import node_provider_resolution_identities
+
 _BUILD_PROPAGATION_KINDS = frozenset(
     {
         DependencyKind.BUILD,
@@ -48,30 +50,6 @@ def _flavor_selection_signature(node: ComponentLockNode) -> tuple[object, ...]:
     )
 
 
-def _node_provider_resolution_signature(
-    lock: ComponentLock,
-    node: ComponentLockNode,
-) -> tuple[str, ...]:
-    declared_ids = {
-        declaration.resolution_id
-        for declaration in node.revision.definition.provider_resolutions
-    }
-    selected_flavors = {item.uri for item in node.revision.selected_flavor_revisions}
-    return tuple(
-        sorted(
-            {
-                item.identity.uri
-                for item in lock.provider_resolutions
-                if item.request.resolution_id in declared_ids
-                or (
-                    item.override_provenance_identity is not None
-                    and item.override_provenance_identity.uri in selected_flavors
-                )
-            }
-        )
-    )
-
-
 def _local_authority_signature(
     lock: ComponentLock,
     node: ComponentLockNode,
@@ -100,7 +78,7 @@ def _local_authority_signature(
         ),
         tuple(item.identity.uri for item in rev.repository_sources),
         tuple(item.identity.uri for item in rev.flavor_requirements),
-        _node_provider_resolution_signature(lock, node),
+        node_provider_resolution_identities(lock, node),
     )
 
 
@@ -133,7 +111,10 @@ def _classify_node_changes(
         surfaces.append(ComponentChangeSurface.LOCAL_AUTHORITY)
     if _asset_signature(previous_node) != _asset_signature(current_node):
         surfaces.append(ComponentChangeSurface.AUTHORED_ASSET)
-    if not surfaces and previous_node != current_node:
+    if not surfaces and previous_node.revision != current_node.revision:
+        # Requirement satisfactions carry exact provider revisions. Their
+        # custody can change even when a consumer's bound inputs do not.
+        # Classified edge diffs, not whole lock-node equality, own that case.
         surfaces.append(ComponentChangeSurface.LOCAL_AUTHORITY)
     return tuple(surfaces)
 
@@ -185,7 +166,11 @@ def _propagate_from_surfaces(
         for surface in surfaces:
             if surface is ComponentChangeSurface.PUBLIC_INTERFACE:
                 regenerate.add(uri)
-                regenerate.update(generation_consumers.get(uri, ()))
+                # A concrete diff already names consumers whose bound
+                # interface changed. Only hypothetical table cases lack that
+                # precision and conservatively include every direct consumer.
+                if extra_regenerate is None:
+                    regenerate.update(generation_consumers.get(uri, ()))
                 rebuild.add(uri)
                 retest.add(uri)
             elif surface in {

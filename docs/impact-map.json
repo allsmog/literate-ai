@@ -6,6 +6,7 @@
       "kind": "feature",
       "code_globs": [
         "src/literate_ai/project_identity_migration.py",
+        "src/literate_ai/adapters/project_identity_migration.py",
         "src/literate_ai/adapters/project_inheritance.py",
         "src/literate_ai/cli/project_identity*.py",
         "src/literate_ai/cli/reparent*.py",

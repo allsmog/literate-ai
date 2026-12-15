@@ -178,6 +178,7 @@ class FilesystemStandardRebuildAdapter:
         shared_cache: BoundSharedCache | None = None,
         action_workers: CommandActionWorkerPool | None = None,
         action_execution: BoundActionExecution | None = None,
+        specification_scope: str | None = None,
     ) -> None:
         if not isinstance(project, LoadedProject):
             raise TypeError("project must be a LoadedProject")
@@ -209,6 +210,7 @@ class FilesystemStandardRebuildAdapter:
         )
         self.source_cache_configuration = source_cache_configuration
         self.authority_validator = authority_validator
+        self.specification_scope = specification_scope
         self.retained_source = retained_source
         if shared_cache is not None and not isinstance(shared_cache, BoundSharedCache):
             raise TypeError("shared cache must bind private configuration")
@@ -262,6 +264,11 @@ class FilesystemStandardRebuildAdapter:
         use_component_scope = (
             request.specification_scope == "component" and not request.update_receipt
         )
+        if self.specification_scope == "component" and not use_component_scope:
+            raise FilesystemStandardRebuildError(
+                "standard_rebuild.authority_scope_mismatch",
+                "a component-scoped runtime cannot qualify project receipt authority",
+            )
         validated = (
             component_scoped_project_authority_identity(self.project.root)
             if use_component_scope
@@ -671,6 +678,7 @@ def assemble_filesystem_standard_rebuild_adapter(
     authority_validator: ProjectAuthorityValidator = (
         validated_project_authority_identity
     ),
+    specification_scope: str = "project",
 ) -> FilesystemStandardRebuildAdapter:
     """Compose every production Standard host capability behind one adapter."""
 
@@ -716,7 +724,13 @@ def assemble_filesystem_standard_rebuild_adapter(
             "supplied Standard binding differs from project authority",
         )
     selected_binding.require_unchanged()
-    project_authority_identity = authority_validator(project.root)
+    if specification_scope not in {"component", "project"}:
+        raise ValueError("specification_scope must be 'component' or 'project'")
+    project_authority_identity = (
+        component_scoped_project_authority_identity(project.root)
+        if specification_scope == "component" and retained_source is None
+        else authority_validator(project.root)
+    )
     if retained_source is not None:
         retained_source.require_authorization(retained_source_authorization)
         if (
@@ -1021,6 +1035,9 @@ def assemble_filesystem_standard_rebuild_adapter(
                 str(exc),
             ) from exc
     else:
+        # Only this Component root's exact lock closure is projected. A prior
+        # lock or accepted-source hit cannot stand in for current build and test
+        # evidence for another node inside that closure.
         closure = project_locked_standard_toolchain_closure(
             snapshot,
             planned.execution_plan,
@@ -1285,6 +1302,7 @@ def assemble_filesystem_standard_rebuild_adapter(
         shared_cache=shared_cache,
         action_workers=action_workers,
         action_execution=action_execution,
+        specification_scope=specification_scope,
     )
 
 

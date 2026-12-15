@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -33,7 +34,16 @@ from literate_ai.documentation import (
     extract_markdown_links,
     validate_documentation_graph,
 )
-from literate_ai.projects import discover_project
+from literate_ai.projects import (
+    DEFAULT_MAXIMUM_DOCUMENTATION_FILE_BYTES,
+    DEFAULT_MAXIMUM_DOCUMENTATION_FILES,
+    DEFAULT_MAXIMUM_DOCUMENTATION_TOTAL_BYTES,
+    LoadedProject,
+    PinnedInputClosure,
+    ProjectError,
+    discover_project,
+    documentation_files,
+)
 
 DOCUMENTATION_IMPACT_MAP_SCHEMA = "urn:literate-ai:schema:v2:documentation-impact-map"
 DOCUMENTATION_IMPACT_REPORT_SCHEMA = "literate-ai/documentation-impact-report@1"
@@ -58,8 +68,8 @@ class DocumentationImpactError(ValueError):
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
     """Translate a POSIX glob supporting ``**``, ``*``, and ``?`` to a regex."""
 
-    normalized = pattern.strip().replace("\\", "/").lstrip("./")
-    parts: list[str] = ["^"]
+    normalized = pattern.replace("\\", "/").removeprefix("./")
+    parts: list[str] = []
     index = 0
     length = len(normalized)
     while index < length:
@@ -89,15 +99,18 @@ def _glob_to_regex(pattern: str) -> re.Pattern[str]:
         else:
             parts.append(re.escape(char))
             index += 1
-    parts.append("$")
-    return re.compile("".join(parts))
+    try:
+        return re.compile("".join(parts), re.DOTALL)
+    except re.error as exc:
+        raise DocumentationImpactError(
+            "docs.impact_map_invalid", f"invalid glob {pattern!r}: {exc}"
+        ) from exc
 
 
 def glob_matches(path: str, pattern: str) -> bool:
     """Return True iff POSIX relative ``path`` matches glob ``pattern``."""
 
-    normalized_path = path.replace("\\", "/").lstrip("./")
-    return bool(_glob_to_regex(pattern).match(normalized_path))
+    return bool(_glob_to_regex(pattern).fullmatch(path.removeprefix("./")))
 
 
 def validate_impact_map(document: Any, *, source: str = "impact-map") -> dict[str, Any]:
@@ -195,20 +208,26 @@ def validate_impact_map(document: Any, *, source: str = "impact-map") -> dict[st
                     f"{source}.entries[{idx}].{list_field} must be a non-empty "
                     "list of unique strings",
                 )
-            if list_field == "docs":
-                for doc_path in items:
-                    normalized_doc = doc_path.replace("\\", "/")
+            for pattern in items:
+                if list_field == "docs":
+                    normalized_doc = pattern.replace("\\", "/")
                     parts = PurePosixPath(normalized_doc).parts
                     if (
                         normalized_doc.startswith("/")
                         or ".." in parts
-                        or doc_path.startswith("~")
+                        or pattern.startswith("~")
                     ):
                         raise DocumentationImpactError(
                             "docs.impact_map_invalid",
                             f"{source}.entries[{idx}].docs contains invalid path "
-                            f"{doc_path!r}",
+                            f"{pattern!r}",
                         )
+                try:
+                    _glob_to_regex(pattern)
+                except DocumentationImpactError as exc:
+                    raise DocumentationImpactError(
+                        exc.code, f"{source}.entries[{idx}].{list_field}: {exc.message}"
+                    ) from exc
         roadmap_ids = entry.get("roadmap_ids", [])
         if (
             not isinstance(roadmap_ids, list)
@@ -313,13 +332,15 @@ def load_documentation_impact_map(
 
 
 def _normalize_relative_file(raw: str, *, root: Path) -> str:
-    cleaned = raw.strip().replace("\\", "/")
-    candidate = Path(cleaned)
-    if candidate.is_absolute():
-        resolved = candidate.resolve()
-        if resolved.is_relative_to(root):
-            return resolved.relative_to(root).as_posix()
-    return PurePosixPath(cleaned.lstrip("./")).as_posix()
+    candidate = Path(raw)
+    if candidate.is_absolute() and candidate.is_relative_to(root):
+        candidate = candidate.relative_to(root)
+    if candidate.anchor or not candidate.parts or ".." in candidate.parts:
+        raise DocumentationImpactError(
+            "docs.changed_file_invalid",
+            f"changed file must be within the project: {raw!r}",
+        )
+    return candidate.as_posix()
 
 
 def discover_changed_files(
@@ -328,86 +349,133 @@ def discover_changed_files(
     base_ref: str | None = None,
     explicit_files: Sequence[str] = (),
 ) -> tuple[str, ...]:
-    """Return sorted POSIX-relative changed files from explicit args or git diff."""
+    """Return sorted project-relative paths from explicit args or Git.
+
+    An explicit base adds the committed diff from the merge base to HEAD.
+    Without a base, report local changes or fall back to HEAD's first-parent
+    diff when there are no local changes.
+    """
 
     root, _ = _resolve_project_context(project_path)
     if explicit_files:
-        return tuple(
-            sorted(
-                {
-                    _normalize_relative_file(item, root=root)
-                    for item in explicit_files
-                    if item and item.strip()
-                }
+        normalized = {
+            _normalize_relative_file(item, root=root) for item in explicit_files if item
+        }
+        return tuple(sorted(normalized))
+    git = shutil.which("git")
+    if git is None:
+        if base_ref is not None:
+            raise DocumentationImpactError(
+                "docs.git_failed", f"Git is required to evaluate base {base_ref!r}"
             )
-        )
-    if shutil.which("git") is None:
         return ()
 
-    def _run_git(*args: str) -> list[str]:
-        completed = subprocess.run(
-            ("git", *args),
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if completed.returncode != 0:
-            return []
-        return [
-            line.strip().replace("\\", "/")
-            for line in completed.stdout.splitlines()
-            if line.strip()
-        ]
+    def _run_git(
+        *args: str,
+        error_code: str = "docs.git_failed",
+        allow_failure: int | None = None,
+        allow_no_repository: bool = False,
+    ) -> bytes:
+        try:
+            completed = subprocess.run(
+                (git, *args),
+                cwd=root,
+                capture_output=True,
+                check=False,
+                env={**os.environ, "LC_ALL": "C"} if allow_no_repository else None,
+            )
+        except OSError as exc:
+            raise DocumentationImpactError(
+                error_code, f"could not run Git: {exc}"
+            ) from exc
+        if completed.returncode == allow_failure or (
+            allow_no_repository
+            and completed.returncode == 128
+            and completed.stderr.startswith(b"fatal: not a git repository")
+        ):
+            return b""
+        if completed.returncode:
+            detail = os.fsdecode(completed.stderr).strip()
+            raise DocumentationImpactError(
+                error_code,
+                f"git {' '.join(args)} failed: {detail or completed.returncode}",
+            )
+        return completed.stdout
 
+    def _git_paths(*args: str) -> set[str]:
+        return {os.fsdecode(path) for path in _run_git(*args).split(b"\0") if path}
+
+    # Source archives are valid documentation inputs for local use. Once Git
+    # discovery is active, an unsuccessful diff is not an empty diff.
+    if base_ref is None:
+        inside = _run_git(
+            "rev-parse", "--is-inside-work-tree", allow_no_repository=True
+        )
+        if inside.strip() != b"true":
+            return ()
+
+    # Disabling rename detection reports renames as deletion + addition so
+    # rules covering either the old path or the new path are considered.
+    diff = ("diff", "--no-renames", "--relative", "--name-only", "-z")
     changed: set[str] = set()
-    if base_ref:
-        diff_lines = _run_git("diff", "--name-only", f"{base_ref}...HEAD")
-        if not diff_lines:
-            diff_lines = _run_git("diff", "--name-only", base_ref)
-        changed.update(diff_lines)
-        # Also include local uncommitted changes on top of HEAD.
-        changed.update(_run_git("diff", "--name-only"))
-        changed.update(_run_git("diff", "--cached", "--name-only"))
-    else:
-        changed.update(_run_git("diff", "--name-only", "HEAD"))
-        changed.update(_run_git("diff", "--cached", "--name-only"))
-        changed.update(_run_git("ls-files", "--others", "--exclude-standard"))
-        if not changed:
-            changed.update(_run_git("diff", "--name-only", "HEAD~1..HEAD"))
-    return tuple(sorted(item.lstrip("./") for item in changed if item))
+    if base_ref is not None:
+        commit = _run_git(
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            f"{base_ref}^{{commit}}",
+            error_code="docs.git_base_invalid",
+        )
+        base = commit.decode("ascii").strip()
+        changed.update(_git_paths(*diff, f"{base}...HEAD", "--"))
+
+    changed.update(_git_paths(*diff, "--cached", "--"))
+    changed.update(_git_paths(*diff, "--"))
+    changed.update(_git_paths("ls-files", "-z", "--others", "--exclude-standard", "--"))
+    if base_ref is None and not changed:
+        # Root commits (and shallow history) may have no resolvable parent.
+        parent = _run_git("rev-parse", "--verify", "--quiet", "HEAD^", allow_failure=1)
+        if parent:
+            previous = parent.decode("ascii").strip()
+            changed.update(_git_paths(*diff, previous, "HEAD", "--"))
+    return tuple(sorted(changed))
 
 
 def _collect_project_docs(
     root: Path,
-    project: Any | None,
+    project: LoadedProject | None,
 ) -> tuple[Path, dict[str, bytes], dict[str, bytes]]:
-    """Collect declared Markdown documents and non-Markdown doc assets."""
+    """Collect bounded Markdown and assets without following documentation links."""
 
-    if project is not None:
-        agent_skill = project.agent_skill
-        doc_roots = tuple(project.roots("documentation"))
-    else:
-        agent_skill = root / "SKILL.md"
-        default_docs = root / "docs"
-        doc_roots = (default_docs,) if default_docs.is_dir() else ()
-
+    agent_skill = project.agent_skill if project is not None else root / "SKILL.md"
     documents: dict[str, bytes] = {}
     assets: dict[str, bytes] = {}
-    for doc_root in doc_roots:
-        if not doc_root.is_dir():
-            continue
-        for item in sorted(doc_root.rglob("*")):
-            if not item.is_file():
+    closure = PinnedInputClosure(
+        maximum_files=DEFAULT_MAXIMUM_DOCUMENTATION_FILES,
+        maximum_file_bytes=DEFAULT_MAXIMUM_DOCUMENTATION_FILE_BYTES,
+        maximum_total_bytes=DEFAULT_MAXIMUM_DOCUMENTATION_TOTAL_BYTES,
+    )
+    try:
+        paths = (
+            documentation_files(project)
+            if project is not None
+            else (root / "docs").rglob("*")
+        )
+        for item in paths:
+            if item.is_dir() and not item.is_symlink():
                 continue
             rel = item.relative_to(root).as_posix()
             if "__pycache__" in PurePosixPath(rel).parts:
                 continue
-            raw = item.read_bytes()
+            raw = closure.pin(item, boundary=root, label=rel)
             if item.suffix.casefold() == ".md":
                 documents[rel] = raw
             else:
                 assets[rel] = raw
+    except (OSError, ProjectError) as exc:
+        raise DocumentationImpactError(
+            "docs.documentation_unavailable", "could not read declared documentation"
+        ) from exc
     return agent_skill, documents, assets
 
 
@@ -464,8 +532,15 @@ def _build_link_graph(
             continue
     for src, text in sources.items():
         src_path = root.joinpath(*PurePosixPath(src).parts)
-        for link in extract_markdown_links(text):
-            split = urlsplit(link.destination.strip())
+        try:
+            links = extract_markdown_links(text)
+        except DocumentationError:
+            continue
+        for link in links:
+            try:
+                split = urlsplit(link.destination.strip())
+            except ValueError:
+                continue
             if split.scheme or split.netloc:
                 continue
             dest = unquote(split.path)
@@ -725,7 +800,7 @@ def _expand_doc_patterns(
                     seen.add(doc)
                     expanded.append(doc)
         else:
-            norm = pattern.replace("\\", "/").lstrip("./")
+            norm = pattern.replace("\\", "/").removeprefix("./")
             if norm not in seen:
                 seen.add(norm)
                 expanded.append(norm)
@@ -820,26 +895,40 @@ def compute_documentation_impact(
 def _run_optional_mermaid_check(
     root: Path, docs_to_check: Sequence[str] | None = None
 ) -> dict[str, Any]:
-    """Run cached Mermaid validator when Node tooling and node_modules are installed."""
+    """Run the cached Mermaid validator for all docs or an explicit impact scope."""
 
-    tool_dir = root / "tools" / "documentation"
-    validator = tool_dir / "validate-docs.mjs"
-    node_modules = tool_dir / "node_modules"
+    env = os.environ.copy()
+    force_all = env.get("LITAI_DOCS_CHECK_ALL", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    if docs_to_check is not None and not docs_to_check and not force_all:
+        return {"status": "skipped", "reason": "no impacted Markdown documents"}
+
+    staged_tools = root / "_build" / "tools"
     node_bin = shutil.which("node")
-    if not validator.is_file() or not node_modules.is_dir() or node_bin is None:
+    for tool_dir in (root / "tools" / "documentation", staged_tools / "documentation"):
+        validator = tool_dir / "scripts" / "check-mermaid.mjs"
+        if node_bin and validator.is_file() and (tool_dir / "node_modules").is_dir():
+            break
+    else:
         return {
             "status": "skipped",
-            "reason": (
-                "node documentation tooling or "
-                "tools/documentation/node_modules unavailable"
-            ),
+            "reason": "Node or installed Mermaid documentation tooling unavailable",
         }
-    cmd = [node_bin, str(validator)]
-    if docs_to_check:
-        cmd.extend(["--files", *docs_to_check])
+
+    if tool_dir.parent == staged_tools:
+        env.setdefault("PUPPETEER_CACHE_DIR", str(staged_tools / "puppeteer"))
+    cmd = [node_bin, str(validator), str(root)]
+    if docs_to_check is None or force_all:
+        cmd.append("--all")
+    else:
+        cmd.extend(["--changed", *(f"--file={doc}" for doc in docs_to_check)])
     completed = subprocess.run(
         cmd,
         cwd=root,
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -899,7 +988,13 @@ def check_project_documentation(
         errors.append({"code": exc.code, "message": exc.message})
 
     if changed_only and impact is not None:
-        checked_docs = [doc for doc in impact["affected_docs"] if doc in documents]
+        entrypoint = graph_summary["entrypoint"]
+        checked_docs = [
+            doc
+            for doc in impact["affected_docs"]
+            if doc in documents
+            or (doc == entrypoint and Path(doc).suffix.lower() in {".md", ".markdown"})
+        ]
     else:
         checked_docs = sorted(documents)
 

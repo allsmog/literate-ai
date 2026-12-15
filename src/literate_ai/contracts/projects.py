@@ -1332,7 +1332,8 @@ class ProjectDefinition:
                     "ProjectDefinition.test_impact",
                     f"unknown fields: {', '.join(sorted(unknown_keys))}",
                 )
-            if "mode" in self.test_impact and self.test_impact["mode"] not in {
+            mode = self.test_impact.get("mode", "auto")
+            if not isinstance(mode, str) or mode not in {
                 "auto",
                 "impact",
                 "full",

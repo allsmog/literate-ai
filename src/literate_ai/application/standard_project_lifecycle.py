@@ -3745,6 +3745,9 @@ class StandardProjectLifecycleService:
                 if (
                     self.candidate_repair_port is None
                     or output.provenance.retained_source_identity is not None
+                    or isinstance(
+                        source_cache_membership, StandardSourceAdmissionMembership
+                    )
                 ):
                     diagnostic = CandidateRepairDiagnostic(
                         result.component_revision,
@@ -3893,17 +3896,23 @@ class StandardProjectLifecycleService:
         generation_candidate = None
         if candidate is not None:
             generation_candidate = candidate.generation
+        elif isinstance(source_cache_membership, StandardSourceAdmissionMembership):
+            generation_candidate = rebind_standard_source_admission_generation(
+                execution_plan, prepared, source_cache_membership
+            )
+            if (
+                reusable_source_generation_output(
+                    prepared, generation_candidate, explicitly_invalid=False
+                )
+                is None
+            ):
+                raise StandardProjectLifecycleError(
+                    "standard_lifecycle.source_admission_mismatch",
+                    "verifier-admitted source cannot fall back to generation",
+                )
         elif source_cache_membership is not None:
-            generation_candidate = (
-                rebind_standard_source_admission_generation(
-                    execution_plan, prepared, source_cache_membership
-                )
-                if isinstance(
-                    source_cache_membership, StandardSourceAdmissionMembership
-                )
-                else rebind_standard_source_cache_generation(
-                    execution_plan, prepared, source_cache_membership
-                )
+            generation_candidate = rebind_standard_source_cache_generation(
+                execution_plan, prepared, source_cache_membership
             )
         elif source_generation_resume is not None:
             generation_candidate = source_generation_resume

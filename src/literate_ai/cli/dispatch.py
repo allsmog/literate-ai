@@ -3253,6 +3253,11 @@ def _parser() -> JsonArgumentParser:
     generate.add_argument("--recipe-id")
     generate.add_argument("--target", default="host")
     generate.add_argument(
+        "--force-regeneration",
+        action="store_true",
+        help="regenerate every Component instead of reusing local source candidates",
+    )
+    generate.add_argument(
         "--model",
         help="pipeline-default coding-CLI model; narrower scopes may override it",
     )
@@ -3276,8 +3281,8 @@ def _parser() -> JsonArgumentParser:
         "--admit",
         action="store_true",
         help=(
-            "independently execute source tests and publish verifier-admitted "
-            "source-only cache membership"
+            "freshly generate source, independently execute its tests, and publish "
+            "verifier-admitted source-only cache membership"
         ),
     )
     generate.add_argument(
