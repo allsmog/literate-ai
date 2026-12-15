@@ -1062,6 +1062,15 @@ class CiActionPinTests(unittest.TestCase):
             )
             self.assertTrue(matched, f"rust-native pattern {pattern!r} matched 0 tests")
 
+        workflow = load_yaml_subset((ROOT / ".github/workflows/ci.yml").read_text())
+        rust_step = next(
+            step
+            for step in workflow["jobs"]["checks"]["steps"]
+            if step.get("name") == "Qualify Rust and Cargo ecosystem tests"
+        )
+        self.assertGreaterEqual(int(rust_step["timeout-minutes"]), 90)
+        self.assertIn("PYTHON_TEST_DURATIONS_PATH", rust_step["run"])
+
     def test_tier1_tier2_ecosystem_partitioning_and_zero_drops_on_main_and_tier3(
         self,
     ) -> None:

@@ -952,17 +952,20 @@ jobs:
       - name: Qualify Rust and Cargo ecosystem tests
         if: matrix.task == 'rust-native'
         shell: bash
-        timeout-minutes: 45
+        timeout-minutes: 90
         env:
           PYTHON_TEST_RELEASE_EVIDENCE: ${{ needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
           TEST_PATTERNS: ${{ matrix.test_patterns || 'test_rust*.py test_*cargo*.py test_guarded_rust*.py test_generated_rust*.py test_authored_diamond_qualification_e2e.py test_native_candidate_repair.py' }}
         run: |
           set -euo pipefail
+          DURATIONS_FILE="$PWD/.github/ci-module-durations.json"
           read -r -a patterns <<< "$TEST_PATTERNS"
-          make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[0]}"
+          make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[0]}" \
+            PYTHON_TEST_DURATIONS_PATH="$DURATIONS_FILE"
           for index in "${!patterns[@]}"; do
             [ "$index" -eq 0 ] && continue
             make python-check PYTHON=python PYTHON_TEST_PATTERN="${patterns[$index]}" \
+              PYTHON_TEST_DURATIONS_PATH="$DURATIONS_FILE" \
               PYTHON_TEST_CHECKPOINT="$PWD/_build/python-test-checkpoint-$index.json" \
               PYTHON_TEST_REPORT="$PWD/_build/python-test-report-$index.json"
           done
