@@ -1480,6 +1480,8 @@ def select_unittest_modules(
             )
         )
 
+    if not candidates:
+        raise ValueError("unittest selection matched no test modules before sharding")
     if shard is not None:
         index, total = parse_shard_spec(shard)
         partitions = partition_modules_lpt(candidates, total, durations=durations)

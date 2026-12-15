@@ -1129,6 +1129,13 @@ class LptShardingAndModuleSelectionTests(unittest.TestCase):
         # Also test flat NDJSON, ModuleTiming event NDJSON, and pytest .test_durations.
         ndjson_path = self.root / "module-timing.ndjson"
         ndjson_path.write_text(
+            '{"module": "tests.smoke.test_m0", "duration_s": 55.5}\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            load_module_durations(ndjson_path), {"tests.smoke.test_m0": 55.5}
+        )
+        ndjson_path.write_text(
             json.dumps({"module": "tests.smoke.test_m0", "duration_s": 55.5})
             + "\n"
             + json.dumps({"module": "tests.smoke.test_m1", "elapsed_s": 12.25})
@@ -1205,6 +1212,16 @@ class LptShardingAndModuleSelectionTests(unittest.TestCase):
                 "tests.smoke.test_after_fast",
             ],
         )
+
+    def test_shard_distinguishes_empty_discovery_from_empty_bin(self) -> None:
+        for args in (("--pattern", "missing.py"), ("--start-directory", "missing")):
+            with self.subTest(args=args):
+                result = self._run_cli("--shard", "1/4", *args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("matched no test modules", result.stderr)
+        empty_bin = self._run_cli("--shard", "2/4", "--pattern", "test_alpha.py")
+        self.assertEqual(empty_bin.returncode, 0, empty_bin.stderr)
+        self.assertIn("0 assigned test module", empty_bin.stderr)
 
     def test_cli_modules_file_exclude_and_lpt_shards_execute_exact_partition(
         self,

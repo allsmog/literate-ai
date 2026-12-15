@@ -485,7 +485,7 @@ class CiActionPinTests(unittest.TestCase):
             "tests.critical.test_host_install",
             "tests.critical.test_host_self_update",
             "tests.e2e.test_cli_build_identity",
-            "tests.critical.test_guarded_builder.GuardedCppBuilderTests",
+            "tests.critical.test_cpp_guarded_builder.GuardedCppBuilderTests",
         ):
             self.assertIn(module, workflow)
         self.assertIn("tests/critical", workflow)
@@ -578,6 +578,7 @@ class CiActionPinTests(unittest.TestCase):
                 selector._changed_paths("before", "after", push=True), ("README.md",)
             )
             self.assertEqual(run.call_args.args[0][-2:], ("before", "after"))
+            self.assertIn("--no-renames", run.call_args.args[0])
             selector._changed_paths("before", "after")
             self.assertEqual(run.call_args.args[0][-1], "before...after")
             run.return_value = mock.Mock(returncode=128, stdout=b"")
@@ -1074,6 +1075,13 @@ class CiActionPinTests(unittest.TestCase):
             "tests.smoke.test_retained_cargo_receiving_native_v2", by_pack["rust"]
         )
         self.assertIn("tests.e2e.test_native_candidate_repair", by_pack["rust"])
+        self.assertIn("tests.e2e.test_cargo_onboard_baseline", by_pack["rust"])
+        self.assertIn("tests.e2e.test_rust_adopt_cli_pilot", by_pack["rust"])
+        self.assertIn(
+            "tests.smoke.test_rust_standard_command_projection", by_pack["rust"]
+        )
+        self.assertIn("tests.critical.test_cpp_guarded_builder", by_pack["cpp"])
+        self.assertNotIn("tests.critical.test_guarded_builder", by_pack["cpp"])
         self.assertIn("tests.e2e.test_cpp_bazel_outputs", by_pack["cpp"])
         self.assertIn(
             "tests.conformance.test_elixir_mix_qualification", by_pack["elixir"]
@@ -1165,6 +1173,16 @@ class CiActionPinTests(unittest.TestCase):
         )
         self.assertTrue(installer_pr["run_installed_e2e"])
         self.assertTrue(installer_pr["wheel_smoke"])
+        for launcher in ("scripts/litai-launcher", "scripts/litai-launcher.cmd"):
+            self.assertTrue(
+                selector.classify_profile("pull_request", "main", (launcher,))[
+                    "run_installed_e2e"
+                ]
+            )
+        rust_fixture = selector.classify_profile(
+            "pull_request", "main", ("tests/support/installed_rust_harness_journey.py",)
+        )
+        self.assertIn("rust", rust_fixture["ecosystem_packs"])
 
     def test_ci_workflow_exposes_tiered_dispatch_schedule_and_shard_artifacts(
         self,

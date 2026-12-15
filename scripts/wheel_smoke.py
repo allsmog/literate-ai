@@ -2617,7 +2617,10 @@ def _verify_standard_binding_and_tamper(
 
 def _main() -> int:
     global _TIMING_REPORT
-    arguments = _build_argument_parser().parse_args()
+    parser = _build_argument_parser()
+    arguments = parser.parse_args()
+    if arguments.profile != "full" and arguments.qualified_wheel_manifest is not None:
+        parser.error("--qualified-wheel-manifest requires the full profile")
     plan = wheel_smoke_plan(
         profile=arguments.profile,
         include_ecosystems=arguments.include_ecosystem,
@@ -3760,21 +3763,23 @@ def _main() -> int:
             report["retained"] = _retain_qualified_html(
                 repository, root / "golden-created", report["artifact"]
             )
-        retained_manifest = _retain_qualified_wheel(
-            repository,
-            wheel_files[0],
-            revision=git_revision,
-            version=declared_version,
-            expected_identity=tested_wheel_identity,
-        )
-        if arguments.qualified_wheel_manifest is not None:
-            export_qualified_wheel(
+        retained_manifest = None
+        if arguments.profile == "full":
+            retained_manifest = _retain_qualified_wheel(
                 repository,
-                retained_manifest,
-                arguments.qualified_wheel_manifest,
+                wheel_files[0],
                 revision=git_revision,
                 version=declared_version,
+                expected_identity=tested_wheel_identity,
             )
+            if arguments.qualified_wheel_manifest is not None:
+                export_qualified_wheel(
+                    repository,
+                    retained_manifest,
+                    arguments.qualified_wheel_manifest,
+                    revision=git_revision,
+                    version=declared_version,
+                )
         print(
             json.dumps(
                 {
@@ -3784,9 +3789,11 @@ def _main() -> int:
                     "version": probes["version"],
                     "wheel": wheel_files[0].name,
                     "wheel_identity": tested_wheel_identity,
-                    "retained_manifest": retained_manifest.relative_to(
-                        repository
-                    ).as_posix(),
+                    "retained_manifest": (
+                        retained_manifest.relative_to(repository).as_posix()
+                        if retained_manifest is not None
+                        else None
+                    ),
                     "parallel_checkpoint": refresh_tree["parallel_checkpoint"],
                     "operator_golden_paths": operator_golden_paths,
                     "retained_catalog_discovery": admission[

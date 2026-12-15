@@ -114,7 +114,6 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "bazel",
             "test_cmake",
             "test_conan",
-            "test_guarded_builder",
         ),
         "matrix_packs": frozenset({"cpp"}),
         "freebsd_acl": False,
@@ -146,6 +145,7 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             {
                 "tests/critical/test_authored_diamond_qualification_e2e.py",
                 "tests/e2e/test_native_candidate_repair.py",
+                "tests/support/installed_rust_harness_journey.py",
             }
         ),
         "prefixes": (
@@ -324,6 +324,8 @@ _INSTALLER_FILES = frozenset(
         "MANIFEST.in",
         "scripts/wheel_smoke.py",
         "scripts/find-compatible-python.cmd",
+        "scripts/litai-launcher",
+        "scripts/litai-launcher.cmd",
     }
 )
 _INSTALLER_PREFIXES = (
@@ -492,7 +494,7 @@ def _changed_paths(
     revisions = (base_sha, head_sha) if push else (f"{base_sha}...{head_sha}",)
     try:
         completed = subprocess.run(
-            ("git", "diff", "--name-only", "-z", *revisions),
+            ("git", "diff", "--name-only", "--no-renames", "-z", *revisions),
             check=False,
             capture_output=True,
             timeout=30,

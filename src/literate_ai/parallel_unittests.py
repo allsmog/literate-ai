@@ -139,7 +139,7 @@ def load_module_durations(path: Path) -> dict[str, float]:
 
     # Try single JSON document first (baseline JSON, direct map, .test_durations).
     try:
-        parsed = json.loads(stripped)
+        parsed = None if Path(path).suffix == ".ndjson" else json.loads(stripped)
     except json.JSONDecodeError:
         parsed = None
 
@@ -171,6 +171,7 @@ def load_module_durations(path: Path) -> dict[str, float]:
     # Otherwise parse NDJSON produced by ModuleTiming (module-timing.ndjson).
     module_names: dict[int, str] = {}
     starts: dict[int, int] = {}
+    failed: set[int] = set()
     ends: dict[int, tuple[int, int]] = {}  # module_id -> (priority, offset_ns)
     end_priority = {
         "exit_observed": 1,
@@ -183,7 +184,7 @@ def load_module_durations(path: Path) -> dict[str, float]:
         for mod_id, name in module_names.items():
             start_ns = starts.get(mod_id)
             end_entry = ends.get(mod_id)
-            if start_ns is None or end_entry is None:
+            if start_ns is None or end_entry is None or mod_id in failed:
                 continue
             elapsed_ns = end_entry[1] - start_ns
             if elapsed_ns >= 0:
@@ -191,6 +192,7 @@ def load_module_durations(path: Path) -> dict[str, float]:
         module_names.clear()
         starts.clear()
         ends.clear()
+        failed.clear()
 
     for line_no, line in enumerate(text.splitlines(), start=1):
         line = line.strip()
@@ -234,6 +236,8 @@ def load_module_durations(path: Path) -> dict[str, float]:
             if type(offset_ns) is int and offset_ns >= 0:
                 starts[mod_id] = offset_ns
         elif kind in end_priority:
+            if kind == "exit_observed" and record.get("returncode", 0) != 0:
+                failed.add(mod_id)
             offset_ns = record.get("offset_ns")
             if type(offset_ns) is int and offset_ns >= 0:
                 prio = end_priority[str(kind)]

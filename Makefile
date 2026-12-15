@@ -78,8 +78,9 @@ PACKAGE_SAMPLE_PATTERNS ?= --sample hello-component --sample generated-library -
 MATRIX_FLAVORS ?= --flavor=os.*
 RELEASE_GATES := repository-layout-check public-export-check python-check lint openspec-check documentation-check installed-e2e wheel-check install-check installed-project-e2e samples test-receipt-current
 RELEASE_CHECKPOINT := $(OBJ_DIR)/release-checkpoint.json
-PYTHON_TEST_CHECKPOINT := $(OBJ_DIR)/python-test-checkpoint.json
-PYTHON_TEST_REPORT ?= $(OBJ_DIR)/python-test-report.json
+PYTHON_TEST_SHARD_SUFFIX = $(if $(strip $(PYTHON_TEST_SHARD)),-shard-$(subst /,-of-,$(PYTHON_TEST_SHARD)))
+PYTHON_TEST_CHECKPOINT = $(OBJ_DIR)/python-test-checkpoint$(PYTHON_TEST_SHARD_SUFFIX).json
+PYTHON_TEST_REPORT ?= $(OBJ_DIR)/python-test-report$(PYTHON_TEST_SHARD_SUFFIX).json
 PYTHON_TEST_START_DIRECTORY ?= tests
 PYTHON_TEST_PATTERN ?= test*.py
 PYTHON_TEST_VERBOSITY ?= 1
@@ -97,6 +98,19 @@ QUALIFIED_WHEEL_MANIFEST ?=
 RELEASE_QUALIFIED_WHEEL_MANIFEST ?= $(OBJ_DIR)/release-wheels/$(shell git rev-parse --verify HEAD)/manifest.json
 RELEASE_PLAN ?=
 RELEASE_PREPARED ?= $(OBJ_DIR)/release/prepared.json
+
+# A release ladder must not inherit a PR's filtered unittest or wheel profile.
+ifeq ($(LITAI_RELEASE_GATE),1)
+override PYTHON_TEST_START_DIRECTORY := tests
+override PYTHON_TEST_PATTERN := test*.py
+override PYTHON_TEST_MODULES_FILE :=
+override PYTHON_TEST_EXCLUDE_MODULES_FILE :=
+override PYTHON_TEST_SHARD :=
+override PYTHON_TEST_DURATIONS_PATH :=
+override PYTHON_TEST_EXTRA_ARGS :=
+override WHEEL_SMOKE_PROFILE :=
+override WHEEL_SMOKE_EXTRA_ARGS :=
+endif
 
 export PATH := $(abspath $(OPENSPEC_RUNTIME_DIR)/node_modules/.bin):$(PATH)
 export PUPPETEER_CACHE_DIR := $(abspath $(PUPPETEER_CACHE_DIR))
@@ -287,7 +301,7 @@ wheel-check: python-version $(RUNTIME_PREREQUISITE) ## Build and smoke-test the 
 	$(STEP) wheel-check -- $(RUN_PYTHON_COMMAND) scripts/wheel_smoke.py $(if $(strip $(WHEEL_SMOKE_PROFILE)),--profile "$(WHEEL_SMOKE_PROFILE)",) $(if $(strip $(WHEEL_WORKER_DIRECTORY)),--worker-wheel-directory "$(WHEEL_WORKER_DIRECTORY)",) $(if $(strip $(QUALIFIED_WHEEL_MANIFEST)),--qualified-wheel-manifest "$(QUALIFIED_WHEEL_MANIFEST)",) $(WHEEL_SMOKE_EXTRA_ARGS)
 
 wheel-check-pr: python-version $(RUNTIME_PREREQUISITE) ## Fast PR-core installed wheel smoke (single build, parallel journeys, no Rust).
-	$(STEP) wheel-check -- $(RUN_PYTHON_COMMAND) scripts/wheel_smoke.py --profile pr-core $(if $(strip $(WHEEL_WORKER_DIRECTORY)),--worker-wheel-directory "$(WHEEL_WORKER_DIRECTORY)",) $(if $(strip $(QUALIFIED_WHEEL_MANIFEST)),--qualified-wheel-manifest "$(QUALIFIED_WHEEL_MANIFEST)",) $(WHEEL_SMOKE_EXTRA_ARGS)
+	$(STEP) wheel-check-pr -- $(RUN_PYTHON_COMMAND) scripts/wheel_smoke.py --profile pr-core $(WHEEL_SMOKE_EXTRA_ARGS)
 
 format: $(DEV_PREREQUISITE) ## Format Python source and tests.
 	$(RUFF) format src tests scripts $(SAMPLE_PYTHON)
@@ -360,7 +374,7 @@ release: python-version $(RUNTIME_PREREQUISITE) ## Check the exact plan in RELEA
 # Refuse stale review authority before native qualification. The ordered gate list
 # retains its later driver-review so intervening source drift still refuses.
 release-check: python-version $(RUNTIME_PREREQUISITE) driver-review runner-review ## Preflight authority, then run resumable release gates.
-	LITAI_DOCS_CHECK_ALL=1 BUILD_DIR="$(BUILD_DIR)" OBJ_DIR="$(OBJ_DIR)" QUALIFIED_WHEEL_MANIFEST="$(RELEASE_QUALIFIED_WHEEL_MANIFEST)" $(RUN_PYTHON_COMMAND) scripts/run_checkpointed_gates.py --state "$(RELEASE_CHECKPOINT)" --make "$(MAKE)" $(RELEASE_GATES)
+	LITAI_RELEASE_GATE=1 LITAI_DOCS_CHECK_ALL=1 BUILD_DIR="$(BUILD_DIR)" OBJ_DIR="$(OBJ_DIR)" QUALIFIED_WHEEL_MANIFEST="$(RELEASE_QUALIFIED_WHEEL_MANIFEST)" $(RUN_PYTHON_COMMAND) scripts/run_checkpointed_gates.py --state "$(RELEASE_CHECKPOINT)" --make "$(MAKE)" $(RELEASE_GATES)
 
 release-check-reset: python-version $(RUNTIME_PREREQUISITE) ## Discard the diagnostic release checkpoint so the next run starts at gate one.
 	$(RUN_PYTHON_COMMAND) scripts/run_checkpointed_gates.py --state "$(RELEASE_CHECKPOINT)" --reset

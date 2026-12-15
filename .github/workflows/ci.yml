@@ -293,7 +293,7 @@ jobs:
         run: >-
           python -m unittest
           tests.conformance.test_sample_ladder.NeutralSampleLadderTests.test_all_host_recipes_compose_from_specs_and_real_flavors
-          tests.critical.test_guarded_builder.GuardedCppBuilderTests
+          tests.critical.test_cpp_guarded_builder.GuardedCppBuilderTests
           tests.e2e.test_rebuild_source_cache_protocol
 
       # wheel-smoke (decoupled parallel Tier 1 / Tier 3 wheel qualification)
@@ -342,11 +342,13 @@ jobs:
           case ",$ACTIVE_PACKS," in
             *,rust,*) EXTRA_ARGS="--include-ecosystem rust" ;;
           esac
-          make wheel-check PYTHON=python \
-            WHEEL_SMOKE_PROFILE="$WHEEL_SMOKE_PROFILE" \
-            WHEEL_SMOKE_EXTRA_ARGS="$EXTRA_ARGS"
+          if [ "$WHEEL_SMOKE_PROFILE" = "pr-core" ]; then
+            make wheel-check-pr PYTHON=python WHEEL_SMOKE_EXTRA_ARGS="$EXTRA_ARGS"
+          else
+            make wheel-check PYTHON=python
+          fi
       - name: Upload the smoke-tested wheel and exact manifest
-        if: matrix.task == 'wheel-smoke'
+        if: matrix.task == 'wheel-smoke' && needs.profile.outputs.wheel_smoke_profile == 'full'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qualified-wheel-${{ matrix.os }}-${{ matrix.python }}
@@ -502,7 +504,7 @@ jobs:
           tests.e2e.test_cli_build_identity
           tests.e2e.test_native_project_bootstrap
           tests.e2e.test_native_bootstrap_publication
-          tests.critical.test_guarded_builder.GuardedCppBuilderTests
+          tests.critical.test_cpp_guarded_builder.GuardedCppBuilderTests
           tests.smoke.test_bootstrap_litai.GeneratedBootstrapTests
       - name: Upload smoke diagnostics (not release evidence)
         if: matrix.task == 'platform-smoke' && (always())
@@ -925,7 +927,7 @@ jobs:
           python -m pytest -q -rA -o junit_logging=all
           --junitxml=cpp-native-qualification.xml
           tests/e2e/test_cpp_bazel_outputs.py::CppBazelOutputTests::test_locked_cpp_library_runs_through_complete_filesystem_runtime
-          tests/critical/test_guarded_builder.py::GuardedCppBuilderTests
+          tests/critical/test_cpp_guarded_builder.py::GuardedCppBuilderTests
       - name: Reject skipped or incomplete native qualification
         if: matrix.task == 'cpp-native'
         shell: python

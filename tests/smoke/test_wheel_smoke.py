@@ -309,6 +309,26 @@ class CleanWheelSourceProjectionTests(unittest.TestCase):
                 self.assertTrue(workspace.is_dir())
             self.assertFalse((real_tmp / "literate-wheel-smoke-case").exists())
 
+    def test_pr_wheel_cannot_export_release_custody(self) -> None:
+        with (
+            mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "wheel_smoke.py",
+                    "--profile",
+                    "pr-core",
+                    "--qualified-wheel-manifest",
+                    "manifest.json",
+                ],
+            ),
+            mock.patch.object(sys, "stderr") as stderr,
+            self.assertRaises(SystemExit) as raised,
+        ):
+            wheel_smoke._main()
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("requires the full profile", str(stderr.mock_calls))
+
     def test_wheel_smoke_profiles_and_ecosystem_gates(self) -> None:
         default_args = wheel_smoke._build_argument_parser().parse_args([])
         self.assertEqual(default_args.profile, "full")
