@@ -233,6 +233,7 @@ lifecycle headers. Their owning queue items remain in
 - [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
 - [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
+- [PR #691 `recovery/sparky-20261129/qhtml14` history archive](history/pr-691-qhtml14.md)
 - [PR #692 `recovery/sparky-20261129/rl265` history archive](history/pr-692-rl265.md)
 - [PR #693 `design/adr-0064-github-issue-ownership` history archive](history/pr-693-adr-0064-github-issue-ownership.md)
 - [PR #694 `recovery/sparky-20261129/qrec14` history archive](history/pr-694-qrec14.md)
