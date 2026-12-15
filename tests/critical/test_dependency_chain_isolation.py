@@ -378,6 +378,53 @@ class DependencyChainIsolationTests(unittest.TestCase):
         )
         self.assertEqual(probe.returncode, 0, probe.stderr or probe.stdout)
 
+    def test_all_lazy_loader_calls_resolve_valid_modules_and_attributes(self) -> None:
+        """Every load_module/load_symbol/load_symbols target in src/ must resolve."""
+        known_modules = {
+            _module_name(path, SRC_ROOT)
+            for path in sorted((SRC_ROOT / "literate_ai").rglob("*.py"))
+        }
+        failures: list[str] = []
+        for path in sorted((SRC_ROOT / "literate_ai").rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id in {"load_module", "load_symbol", "load_symbols"}
+                ):
+                    args = [
+                        arg.value
+                        for arg in node.args
+                        if isinstance(arg, ast.Constant)
+                        and isinstance(arg.value, str)
+                    ]
+                    if not args:
+                        continue
+                    module_name = args[0]
+                    if module_name not in known_modules:
+                        failures.append(
+                            f"{path.relative_to(REPO_ROOT)}:{node.lineno}: "
+                            f"unknown module {module_name!r}"
+                        )
+                        continue
+                    module = importlib.import_module(module_name)
+                    if node.func.id == "load_module":
+                        continue
+                    for attr in args[1:]:
+                        if f"{module_name}.{attr}" in known_modules:
+                            failures.append(
+                                f"{path.relative_to(REPO_ROOT)}:{node.lineno}: "
+                                f"{node.func.id}({module_name!r}, {attr!r}) targets "
+                                "a submodule; use load_module() instead"
+                            )
+                        elif not hasattr(module, attr):
+                            failures.append(
+                                f"{path.relative_to(REPO_ROOT)}:{node.lineno}: "
+                                f"{module_name!r} has no attribute {attr!r}"
+                            )
+        self.assertEqual(failures, [], "\n".join(failures))
+
 
 if __name__ == "__main__":
     unittest.main()

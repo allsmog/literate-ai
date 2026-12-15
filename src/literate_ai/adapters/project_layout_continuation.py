@@ -18,7 +18,7 @@ from pathlib import Path
 
 from literate_ai._cache_lock import exclusive_cache_lock
 from literate_ai._filesystem import require_safe_directory
-from literate_ai._lazy import load_symbol
+from literate_ai._lazy import load_module, load_symbol
 from literate_ai.adapters.exclusive_directory import directory_node
 from literate_ai.adapters.project_layout_component_transition import (
     require_original_inherited_component_transition as _admit_inherited_component,
@@ -1890,8 +1890,8 @@ def _bind_catalog_recovery(query):
         if successor_plan_identity is not None:
             # Import initializes the finite original link; no late function lookup
             # from this module is used as proof or as an effect callback.
-            _successor_owner = load_symbol(
-                "literate_ai.adapters", "project_layout_catalog_successor"
+            _successor_owner = load_module(
+                "literate_ai.adapters.project_layout_catalog_successor"
             )
             from .project_layout_lease import current_layout_lease
 
