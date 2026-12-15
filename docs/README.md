@@ -233,6 +233,7 @@ lifecycle headers. Their owning queue items remain in
 - [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
 - [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
+- [PR #700 `work/trk-deck4` history archive](history/pr-700-trk-deck4.md)
 - [PR #701 `integrate/authored-native-14` history archive](history/pr-701-authored-native-14.md)
 - [PR #702 `feat/1.4-shadow-core` history archive](history/pr-702-shadow-core.md)
 - [PR #703 `work/agent-context-audit` history archive](history/pr-703-agent-context-audit.md)
