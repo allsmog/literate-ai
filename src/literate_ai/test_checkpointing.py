@@ -15,7 +15,8 @@ import tempfile
 import time
 import unittest
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -811,16 +812,32 @@ def unittest_selection(
     *,
     start_directory: str = "tests",
     pattern: str = "test*.py",
+    shard: str | None = None,
+    durations_path: Path | None = None,
 ) -> dict[str, object]:
     """Discover exactly what the runner would run, before running anything."""
 
+    from literate_ai.parallel_unittests import load_module_durations
+
     root = root.resolve()
-    start = Path(start_directory)
-    suite = unittest.defaultTestLoader.discover(
-        str(start if start.is_absolute() else root / start),
-        pattern=pattern,
-        top_level_dir=str(root),
-    )
+    if shard is None:
+        start = Path(start_directory)
+        suite = unittest.defaultTestLoader.discover(
+            str(start if start.is_absolute() else root / start),
+            pattern=pattern,
+            top_level_dir=str(root),
+        )
+    else:
+        modules = select_unittest_modules(
+            root,
+            start_directory=start_directory,
+            pattern=pattern,
+            shard=shard,
+            durations=(
+                load_module_durations(durations_path) if durations_path else None
+            ),
+        )
+        suite = _load_modules_suite(root, modules)
     tests, test_keys = _suite_selection(suite)
     framework = _try_framework_pins(root)
     authority = (
@@ -1489,21 +1506,53 @@ def select_unittest_modules(
     return candidates
 
 
-def _load_modules_suite(root: Path, modules: Sequence[str]) -> unittest.TestSuite:
+@contextmanager
+def _unittest_import_path(root: Path) -> Iterator[None]:
     resolved = str(root.resolve())
-    inserted = False
-    if resolved not in sys.path:
+    inserted = resolved not in sys.path
+    if inserted:
         sys.path.insert(0, resolved)
-        inserted = True
     try:
-        loader = unittest.TestLoader()
-        suite = unittest.TestSuite()
-        for module in modules:
-            suite.addTests(loader.loadTestsFromName(module))
-        return suite
+        yield
     finally:
         if inserted and resolved in sys.path:
             sys.path.remove(resolved)
+
+
+def _check_selected_test_origins(root: Path, module: str) -> None:
+    # loadTestsFromName can otherwise silently reuse a cached module from a
+    # different checkout (unittest.discover would reject the wrong origin).
+    parts = module.split(".")
+    for count in range(1, len(parts) + 1):
+        name = ".".join(parts[:count])
+        loaded = sys.modules.get(name)
+        if loaded is None:
+            continue
+        expected = root.joinpath(*parts[:count])
+        if getattr(loaded, "__path__", None) is not None:
+            paths = {Path(path).resolve() for path in loaded.__path__}
+            matches = paths == {expected.resolve()}
+        else:
+            file = getattr(loaded, "__file__", None)
+            matches = (
+                file is not None
+                and Path(file).resolve() == expected.with_suffix(".py").resolve()
+            )
+        if not matches:
+            raise ImportError(
+                f"selected test module {name!r} is not imported from {root}"
+            )
+
+
+def _load_modules_suite(root: Path, modules: Sequence[str]) -> unittest.TestSuite:
+    with _unittest_import_path(root):
+        loader = unittest.TestLoader()
+        suite = unittest.TestSuite()
+        for module in modules:
+            _check_selected_test_origins(root, module)
+            suite.addTests(loader.loadTestsFromName(module))
+            _check_selected_test_origins(root, module)
+        return suite
 
 
 def discover_and_run_unittests(
@@ -1543,46 +1592,48 @@ def discover_and_run_unittests(
             shard is not None,
         )
     )
-    if use_filtered_selection:
-        selected_modules = select_unittest_modules(
-            root,
-            start_directory=start_directory,
-            pattern=pattern,
-            modules_file=modules_file,
-            exclude_modules_file=exclude_modules_file,
-            exclude_patterns=exclude_patterns,
-            exclude_prefixes=exclude_prefixes,
-            shard=shard,
-            durations=module_durations,
-        )
-        if not selected_modules and shard is not None:
-            print(
-                f"checkpoint: shard {shard} has 0 assigned test module(s); skipping",
-                file=stream,
+    with _unittest_import_path(root):
+        if use_filtered_selection:
+            selected_modules = select_unittest_modules(
+                root,
+                start_directory=start_directory,
+                pattern=pattern,
+                modules_file=modules_file,
+                exclude_modules_file=exclude_modules_file,
+                exclude_patterns=exclude_patterns,
+                exclude_prefixes=exclude_prefixes,
+                shard=shard,
+                durations=module_durations,
             )
-            return 0
-        suite = _load_modules_suite(root, selected_modules)
-    else:
-        suite = unittest.defaultTestLoader.discover(
-            start_directory,
-            pattern=pattern,
-            top_level_dir=root,
+            if not selected_modules and shard is not None:
+                print(
+                    f"checkpoint: shard {shard} has 0 assigned test module(s); "
+                    "skipping",
+                    file=stream,
+                )
+                return 0
+            suite = _load_modules_suite(root, selected_modules)
+        else:
+            suite = unittest.defaultTestLoader.discover(
+                start_directory,
+                pattern=pattern,
+                top_level_dir=root,
+            )
+        return run_unittest_suite(
+            suite,
+            state_path=state_path,
+            stream=stream,
+            verbosity=verbosity,
+            pin=pin,
+            dispatch=dispatch,
+            project_root=root,
+            context_identity=context_identity,
+            release_evidence=release_evidence,
+            report_path=report_path,
+            workers=workers,
+            worker_timeout=worker_timeout,
+            module_durations=module_durations,
         )
-    return run_unittest_suite(
-        suite,
-        state_path=state_path,
-        stream=stream,
-        verbosity=verbosity,
-        pin=pin,
-        dispatch=dispatch,
-        project_root=root,
-        context_identity=context_identity,
-        release_evidence=release_evidence,
-        report_path=report_path,
-        workers=workers,
-        worker_timeout=worker_timeout,
-        module_durations=module_durations,
-    )
 
 
 def _parser() -> argparse.ArgumentParser:

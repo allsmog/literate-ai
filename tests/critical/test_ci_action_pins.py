@@ -1077,6 +1077,8 @@ class CiActionPinTests(unittest.TestCase):
         self.assertIn("tests.e2e.test_native_candidate_repair", by_pack["rust"])
         self.assertIn("tests.e2e.test_cargo_onboard_baseline", by_pack["rust"])
         self.assertIn("tests.e2e.test_rust_adopt_cli_pilot", by_pack["rust"])
+        self.assertIn("tests.e2e.test_rust_adopted_promotion_journey", by_pack["rust"])
+        self.assertIn("tests.smoke.test_provider_material_intents", by_pack["rust"])
         self.assertIn(
             "tests.smoke.test_rust_standard_command_projection", by_pack["rust"]
         )

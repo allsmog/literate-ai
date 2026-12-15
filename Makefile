@@ -298,7 +298,7 @@ test-receipt-current: python-version $(RUNTIME_PREREQUISITE) ## Require the curr
 	PYTHONPATH=src $(STEP) test-receipt-current -- $(RUN_PYTHON_COMMAND) -m literate_ai.cli project test-receipt require-current --project .
 
 wheel-check: python-version $(RUNTIME_PREREQUISITE) ## Build and smoke-test the installed wheel outside this checkout.
-	$(STEP) wheel-check -- $(RUN_PYTHON_COMMAND) scripts/wheel_smoke.py $(if $(strip $(WHEEL_SMOKE_PROFILE)),--profile "$(WHEEL_SMOKE_PROFILE)",) $(if $(strip $(WHEEL_WORKER_DIRECTORY)),--worker-wheel-directory "$(WHEEL_WORKER_DIRECTORY)",) $(if $(strip $(QUALIFIED_WHEEL_MANIFEST)),--qualified-wheel-manifest "$(QUALIFIED_WHEEL_MANIFEST)",) $(WHEEL_SMOKE_EXTRA_ARGS)
+	$(STEP) $(if $(filter pr-core,$(WHEEL_SMOKE_PROFILE)),wheel-check-pr,wheel-check) -- $(RUN_PYTHON_COMMAND) scripts/wheel_smoke.py $(if $(strip $(WHEEL_SMOKE_PROFILE)),--profile "$(WHEEL_SMOKE_PROFILE)",) $(if $(strip $(WHEEL_WORKER_DIRECTORY)),--worker-wheel-directory "$(WHEEL_WORKER_DIRECTORY)",) $(if $(strip $(QUALIFIED_WHEEL_MANIFEST)),--qualified-wheel-manifest "$(QUALIFIED_WHEEL_MANIFEST)",) $(WHEEL_SMOKE_EXTRA_ARGS)
 
 wheel-check-pr: python-version $(RUNTIME_PREREQUISITE) ## Fast PR-core installed wheel smoke (single build, parallel journeys, no Rust).
 	$(STEP) wheel-check-pr -- $(RUN_PYTHON_COMMAND) scripts/wheel_smoke.py --profile pr-core $(WHEEL_SMOKE_EXTRA_ARGS)

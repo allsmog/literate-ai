@@ -1223,6 +1223,75 @@ class LptShardingAndModuleSelectionTests(unittest.TestCase):
         self.assertEqual(empty_bin.returncode, 0, empty_bin.stderr)
         self.assertIn("0 assigned test module", empty_bin.stderr)
 
+    def test_shard_selection_matches_independent_receipt_discovery(self) -> None:
+        import sys
+
+        durations = self.root / "durations.json"
+        durations.write_text('{"tests.test_alpha": 60}', encoding="utf-8")
+        result = self._run_cli("--shard", "1/4", "--durations-path", str(durations))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads((self.root / "report.json").read_text())
+        # The actual receipt discovery job imports from a fresh interpreter.
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                """
+import json
+from pathlib import Path
+from literate_ai.test_checkpointing import unittest_selection
+selected = unittest_selection(
+    Path.cwd(), shard='1/4', durations_path=Path('durations.json')
+)
+print(json.dumps(selected))
+""",
+            ],
+            cwd=self.root,
+            env={**os.environ, "PYTHONPATH": str(SOURCE)},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        selection = json.loads(proc.stdout)
+        self.assertEqual(
+            selection["keys"], [item["test_key"] for item in report["outcomes"]]
+        )
+        self.assertEqual(selection["pin"], "sha256:" + report["pin_identity"]["digest"])
+
+    def test_filtered_suite_refuses_other_checkout_and_keeps_deferred_imports(
+        self,
+    ) -> None:
+        from literate_ai.test_checkpointing import (
+            _load_modules_suite,
+            discover_and_run_unittests,
+        )
+
+        name = f"test_{uuid.uuid4().hex}"
+        helper = name + "_helper"
+        self.addCleanup(sys.modules.pop, helper, None)
+        self.addCleanup(sys.modules.pop, name, None)
+        for checkout in (self.root / "first", self.root / "second"):
+            checkout.mkdir()
+            (checkout / f"{name}.py").write_text(
+                f"import unittest\nclass Case(unittest.TestCase):\n"
+                f"    def test_import(self):\n        import {helper}\n"
+                f"        self.assertEqual({helper}.value, 42)\n",
+                encoding="utf-8",
+            )
+            (checkout / f"{helper}.py").write_text("value = 42\n", encoding="utf-8")
+        modules = self.root / "modules.txt"
+        modules.write_text(name + "\n", encoding="utf-8")
+        stream = io.StringIO()
+        status = discover_and_run_unittests(
+            state_path=self.root / "state.json",
+            top_level_directory=self.root / "first",
+            stream=stream,
+            modules_file=modules,
+        )
+        self.assertEqual(status, 0, stream.getvalue())
+        with self.assertRaisesRegex(ImportError, "not imported from"):
+            _load_modules_suite(self.root / "second", [name])
+
     def test_cli_modules_file_exclude_and_lpt_shards_execute_exact_partition(
         self,
     ) -> None:

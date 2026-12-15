@@ -309,6 +309,19 @@ class CleanWheelSourceProjectionTests(unittest.TestCase):
                 self.assertTrue(workspace.is_dir())
             self.assertFalse((real_tmp / "literate-wheel-smoke-case").exists())
 
+    def test_overbudget_failure_still_emits_warning(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {"LITAI_WHEEL_SMOKE_BUDGET_MINUTES": "1"}),
+            mock.patch.object(wheel_smoke, "_main", side_effect=RuntimeError("failed")),
+            mock.patch.object(wheel_smoke.time, "monotonic", side_effect=(0, 61)),
+            mock.patch.object(sys, "stderr") as stderr,
+            self.assertRaisesRegex(RuntimeError, "failed"),
+        ):
+            wheel_smoke._run_with_budget()
+        self.assertIn(
+            "::warning title=Shard duration budget exceeded::", str(stderr.mock_calls)
+        )
+
     def test_pr_wheel_cannot_export_release_custody(self) -> None:
         with (
             mock.patch.object(

@@ -118,8 +118,8 @@ jobs:
 
   checks:
     # Inactive receipt evidence: the discovery job runs only when
-    # vars.LITAI_RECEIPT_EVIDENCE is 'enabled' (unset today); its result never
-    # skips these checks.
+    # full qualification is selected and vars.LITAI_RECEIPT_EVIDENCE is enabled
+    # (unset today); its result never skips these checks.
     needs: [profile, receipt-evidence-discovery]
     if: ${{ !cancelled() && needs.profile.result == 'success' }}
     permissions:
@@ -323,30 +323,11 @@ jobs:
         if: matrix.task == 'wheel-smoke'
         timeout-minutes: 90
         env:
-          WHEEL_SMOKE_PROFILE: ${{ needs.profile.outputs.wheel_smoke_profile || 'full' }}
-          ACTIVE_PACKS: ${{ needs.profile.outputs.packs || '' }}
-          SHARD_BUDGET_MINUTES: ${{ matrix.budget_minutes || 0 }}
-          MATRIX_NAME: ${{ matrix.name }}
-        run: |
-          set -euo pipefail
-          SHARD_START=$(date +%s)
-          warn_shard_budget() {
-            ELAPSED=$(( $(date +%s) - SHARD_START ))
-            if [ "${SHARD_BUDGET_MINUTES:-0}" -gt 0 ] && [ "$ELAPSED" -gt $(( SHARD_BUDGET_MINUTES * 60 )) ]; then
-              ELAPSED_MIN=$(( (ELAPSED + 59) / 60 ))
-              echo "::warning title=Shard duration budget exceeded::${MATRIX_NAME} took ${ELAPSED_MIN}m (${ELAPSED}s), exceeding budget_minutes=${SHARD_BUDGET_MINUTES}m"
-            fi
-          }
-          trap warn_shard_budget EXIT
-          EXTRA_ARGS=""
-          case ",$ACTIVE_PACKS," in
-            *,rust,*) EXTRA_ARGS="--include-ecosystem rust" ;;
-          esac
-          if [ "$WHEEL_SMOKE_PROFILE" = "pr-core" ]; then
-            make wheel-check-pr PYTHON=python WHEEL_SMOKE_EXTRA_ARGS="$EXTRA_ARGS"
-          else
-            make wheel-check PYTHON=python
-          fi
+          WHEEL_SMOKE_PROFILE: ${{ needs.profile.outputs.wheel_smoke_profile == 'pr-core' && 'pr-core' || '' }}
+          WHEEL_SMOKE_EXTRA_ARGS: ${{ needs.profile.outputs.wheel_smoke_profile == 'pr-core' && contains(format(',{0},', needs.profile.outputs.packs), ',rust,') && '--include-ecosystem rust' || '' }}
+          LITAI_WHEEL_SMOKE_BUDGET_MINUTES: ${{ matrix.budget_minutes || 0 }}
+          LITAI_WHEEL_SMOKE_MATRIX_NAME: ${{ matrix.name }}
+        run: make wheel-check PYTHON=python
       - name: Upload the smoke-tested wheel and exact manifest
         if: matrix.task == 'wheel-smoke' && needs.profile.outputs.wheel_smoke_profile == 'full'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -396,7 +377,7 @@ jobs:
         timeout-minutes: 180
         env:
           # Inactive unless receipt evidence is enabled.
-          PYTHON_TEST_RELEASE_EVIDENCE: ${{ vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
+          PYTHON_TEST_RELEASE_EVIDENCE: ${{ needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
           TEST_PATTERNS: ${{ matrix.test_patterns || 'test*.py' }}
           TEST_SHARD: ${{ matrix.shard || '' }}
           GATES: ${{ matrix.gates || 'validate' }}
@@ -922,7 +903,7 @@ jobs:
         if: matrix.task == 'cpp-native'
         env:
           # Inactive unless receipt evidence is enabled.
-          PYTHON_TEST_RELEASE_EVIDENCE: ${{ vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
+          PYTHON_TEST_RELEASE_EVIDENCE: ${{ needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
         run: >-
           python -m pytest -q -rA -o junit_logging=all
           --junitxml=cpp-native-qualification.xml
@@ -973,7 +954,7 @@ jobs:
         shell: bash
         timeout-minutes: 45
         env:
-          PYTHON_TEST_RELEASE_EVIDENCE: ${{ vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
+          PYTHON_TEST_RELEASE_EVIDENCE: ${{ needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
           TEST_PATTERNS: ${{ matrix.test_patterns || 'test_rust*.py test_*cargo*.py test_guarded_rust*.py test_generated_rust*.py test_authored_diamond_qualification_e2e.py test_native_candidate_repair.py' }}
         run: |
           set -euo pipefail
@@ -1089,24 +1070,24 @@ jobs:
             _build/elixir/native-qualification.xml
           if-no-files-found: error
       - name: Provision the receipt-evidence collector
-        if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+        if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Install the receipt-evidence collector
-        if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+        if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
         timeout-minutes: 15
         shell: bash
         run: python -m pip install -e .
       - name: Download receipt-evidence discovery
-        if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+        if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
         timeout-minutes: 10
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --name "receipt-evidence-discovery-checks-${{ strategy.job-index }}" --dir _build/receipt-evidence-discovery
       - name: Collect receipt evidence
-        if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+        if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
         timeout-minutes: 15
         shell: bash
         env:
@@ -1115,7 +1096,7 @@ jobs:
           RECEIPT_EVIDENCE_DISCOVERY: _build/receipt-evidence-discovery
         run: python scripts/receipt_evidence.py collect --job checks --row "$RECEIPT_EVIDENCE_ROW" --discovery "$RECEIPT_EVIDENCE_DISCOVERY" --obj-dir _build --out _build/receipt-evidence/job.zip
       - name: Upload receipt evidence
-        if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+        if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: receipt-evidence-checks-${{ strategy.job-index }}
@@ -1214,7 +1195,7 @@ jobs:
           PYTHON_TEST_WORKER_TIMEOUT: ${{ matrix.worker_timeout || 3600 }}
           # Inactive: fresh release-evidence reports only when receipt evidence is
           # enabled (unset today), otherwise the unchanged default.
-          PYTHON_TEST_RELEASE_EVIDENCE: ${{ vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
+          PYTHON_TEST_RELEASE_EVIDENCE: ${{ needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled' && '1' || '0' }}
           TEST_PATTERNS: ${{ matrix.test_patterns }}
           GATES: ${{ matrix.gates || 'validate' }}
           LITAI_DOCS_CHECK_ALL: "1"
@@ -1252,14 +1233,14 @@ jobs:
             _build/python-test-checkpoint.json
           if-no-files-found: warn
       - name: Download receipt-evidence discovery
-        if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+        if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
         timeout-minutes: 10
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" --name "receipt-evidence-discovery-macos-${{ matrix.python }}" --dir _build/receipt-evidence-discovery
       - name: Collect receipt evidence
-        if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+        if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
         timeout-minutes: 15
         shell: bash
         env:
@@ -1268,7 +1249,7 @@ jobs:
           RECEIPT_EVIDENCE_DISCOVERY: _build/receipt-evidence-discovery/g${{ matrix.group }}
         run: python scripts/receipt_evidence.py collect --job macos-qualification --row "$RECEIPT_EVIDENCE_ROW" --discovery "$RECEIPT_EVIDENCE_DISCOVERY" --obj-dir _build --out _build/receipt-evidence/job.zip
       - name: Upload receipt evidence
-        if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+        if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: receipt-evidence-macos-${{ matrix.python }}-${{ matrix.group }}
@@ -1279,7 +1260,7 @@ jobs:
     # Inactive. Each checks row's pre-execution selections, discovered in a job
     # separate from the executing row on the same runner image.
     needs: profile
-    if: vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
+    if: needs.profile.outputs.full_qualification == 'true' && vars.LITAI_RECEIPT_EVIDENCE == 'enabled'
     name: receipt-evidence discovery / ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

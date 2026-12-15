@@ -272,6 +272,16 @@ def _default_module_weight(module: str, fallback: float) -> float:
     return fallback
 
 
+def _module_weight(
+    name: str, durations: Mapping[str, float] | None, fallback: float = 1.0
+) -> float:
+    if durations is not None and name in durations:
+        recorded = float(durations[name])
+        if math.isfinite(recorded) and recorded > 0.0:
+            return recorded
+    return _default_module_weight(name, fallback)
+
+
 def partition_modules_lpt(
     modules: Sequence[str],
     shard_count: int,
@@ -305,11 +315,7 @@ def partition_modules_lpt(
             unique.append(module)
 
     def weight(name: str) -> float:
-        if durations is not None and name in durations:
-            recorded = float(durations[name])
-            if math.isfinite(recorded) and recorded > 0.0:
-                return recorded
-        return _default_module_weight(name, default_duration)
+        return _module_weight(name, durations, default_duration)
 
     ordered = sorted(unique, key=lambda name: (-weight(name), name))
     loads = [0.0] * shard_count
@@ -335,7 +341,7 @@ def order_groups_longest_first(
         if not segment:
             return
         segment.sort(
-            key=lambda item: (-float(durations.get(item[1].module, 0.0)), item[0])
+            key=lambda item: (-_module_weight(item[1].module, durations), item[0])
         )
         ordered.extend(group for _idx, group in segment)
         segment.clear()

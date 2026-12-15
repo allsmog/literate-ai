@@ -145,6 +145,7 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             {
                 "tests/critical/test_authored_diamond_qualification_e2e.py",
                 "tests/e2e/test_native_candidate_repair.py",
+                "tests/smoke/test_provider_material_intents.py",
                 "tests/support/installed_rust_harness_journey.py",
             }
         ),

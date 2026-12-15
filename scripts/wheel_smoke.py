@@ -3863,17 +3863,33 @@ def _main() -> int:
     return 0
 
 
+def _run_with_budget() -> int:
+    budget_minutes = int(os.environ.get("LITAI_WHEEL_SMOKE_BUDGET_MINUTES", "0"))
+    started = time.monotonic()
+    try:
+        return _main()
+    finally:
+        elapsed = time.monotonic() - started
+        if budget_minutes > 0 and elapsed > budget_minutes * 60:
+            name = os.environ.get("LITAI_WHEEL_SMOKE_MATRIX_NAME", "Wheel smoke")
+            print(
+                f"::warning title=Shard duration budget exceeded::{name} took "
+                f"{elapsed:.0f}s, exceeding budget_minutes={budget_minutes}m",
+                file=sys.stderr,
+            )
+
+
 def main() -> int:
     run = attach_run()
     if run is None:
-        return _main()
+        return _run_with_budget()
     context = run.node(
         "installed/wheel-smoke",
         operation="installed.wheel-smoke",
         parent=os.environ.get("LITAI_EVIDENCE_PARENT"),
     )
     with context as node:
-        status = _main()
+        status = _run_with_budget()
         if status and isinstance(node, EvidenceNode):
             node.fail(f"wheel smoke exited with status {status}")
         return status
