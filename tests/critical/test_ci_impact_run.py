@@ -149,6 +149,28 @@ class ReleaseGateSkipTests(unittest.TestCase):
             if "addopts" in line:
                 addopts = line
         self.assertNotIn("testmon", addopts)
+        # Tier-3 / full qualification must never skip via pin cache or Tier-2
+        # git patch-id verdict reuse.
+        self.assertIn('if [ "$FULL_QUALIFICATION" != "true" ]; then', ci)
+        self.assertIn(
+            "needs.profile.outputs.full_qualification != 'true'",
+            ci,
+        )
+        self.assertIn(
+            "needs.profile.outputs.full_qualification == 'true' || "
+            "steps.cpp-verdict.outputs.reuse != 'true'",
+            ci,
+        )
+        self.assertIn(
+            "needs.profile.outputs.full_qualification == 'true' || "
+            "steps.rust-verdict.outputs.reuse != 'true'",
+            ci,
+        )
+        self.assertIn(
+            "needs.profile.outputs.full_qualification == 'true' || "
+            "steps.elixir-verdict.outputs.reuse != 'true'",
+            ci,
+        )
 
 
 if __name__ == "__main__":

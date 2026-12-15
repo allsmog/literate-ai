@@ -22,11 +22,24 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Sequence
+import sys
+import tempfile
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_SRC_ROOT = _REPO_ROOT / "src"
+if _SRC_ROOT.is_dir() and str(_SRC_ROOT) not in sys.path:
+    sys.path.insert(0, str(_SRC_ROOT))
+
+CI_PACK_VERDICT_SCHEMA = "literate-ai/ci-pack-verdict@1"
+DEFAULT_PACK_VERDICT_TTL_HOURS = 168
+TIER2_VERDICT_PACKS: tuple[str, ...] = ("rust", "elixir", "cpp", "freebsd_acl")
 
 _DOCUMENTATION_FILES = frozenset(
     {
+        ".github/workflows/conference-pages.yml",
         "CHANGELOG.md",
         "CONTRIBUTING.md",
         "PROJECT.md",
@@ -38,11 +51,12 @@ _DOCUMENTATION_FILES = frozenset(
         "verification/1.3.1-windows-qualification-exception.json",
     }
 )
-_DOCUMENTATION_PREFIXES = ("docs/",)
+_DOCUMENTATION_PREFIXES = ("docs/", "media/")
 _CI_POLICY_FILES = frozenset(
     {
         ".github/ci-matrix.json",
         ".github/ci-module-durations.json",
+        ".github/dependabot.yml",
         ".github/workflows/ci.yml",
         "scripts/select_ci_profile.py",
         "tests/critical/test_ci_action_pins.py",
@@ -101,6 +115,7 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "skills/specification-to-source/cmake-build-system/",
             "skills/specification-to-source/cpp-ecosystem/",
             "skills/specification-to-source/cpp17-portable-json-application/",
+            "skills/source-to-specification/language-cpp/",
             "src/literate_ai/adapters/builders/bazel.py",
             "src/literate_ai/adapters/builders/cmake.py",
             "src/literate_ai/adapters/builders/cpp.py",
@@ -127,6 +142,7 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "scripts/stage_elixir_",
             "skills/specification-to-source/elixir-portable-application/",
             "skills/specification-to-source/mix-build-system/",
+            "skills/source-to-specification/language-elixir/",
             "src/literate_ai/adapters/builders/elixir.py",
             "src/literate_ai/adapters/builders/hex.py",
             "src/literate_ai/adapters/builders/mix",
@@ -158,6 +174,7 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "skills/specification-to-source/cargo-build-system/",
             "skills/specification-to-source/rust-ecosystem/",
             "skills/specification-to-source/rust-portable-json-application/",
+            "skills/source-to-specification/language-rust/",
             "src/literate_ai/adapters/builders/cargo.py",
             "src/literate_ai/adapters/builders/rust.py",
             "src/literate_ai/adapters/builders/rust_javascript.py",
@@ -236,10 +253,12 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
         "prefixes": (
             "flavors/lang-javascript/",
             "flavors/lang-typescript/",
+            "flavors/package-node-sdk/",
             "flavors/package-npm/",
             "flavors/ui-react/",
             "skills/specification-to-source/javascript-",
             "skills/specification-to-source/typescript-",
+            "skills/source-to-specification/language-javascript/",
             "src/literate_ai/adapters/builders/_javascript_syntax.py",
             "src/literate_ai/adapters/builders/javascript.py",
             "src/literate_ai/adapters/builders/rust_javascript.py",
@@ -338,6 +357,7 @@ _INSTALLER_PREFIXES = (
     "tests/critical/test_host_install",
     "tests/critical/test_host_self_update",
     "tests/support/installed_",
+    "tools/build_backend/",
 )
 
 _SAMPLE_COMPOSITION_FILES = frozenset(
@@ -383,7 +403,9 @@ _CORE_FILES = frozenset(
     {
         ".gitattributes",
         ".gitignore",
+        ".github/workflows/ci-coverage-pilot.yml",
         ".test_durations",
+        "AGENT.md",
         "AGENTS.md",
         "CLAUDE.md",
         "LICENSE",
@@ -397,10 +419,18 @@ _CORE_FILES = frozenset(
         "literate.workers.example.json",
         "pyproject.toml",
         "setup.cfg",
+        "tools/skill-evaluator.lock.json",
         "uv.lock",
     }
 )
 _CORE_PREFIXES = (
+    ".claude/",
+    ".claude-plugin/",
+    ".codegraph/",
+    ".cursor/",
+    ".github/qualifications/coverage_pilot/",
+    ".literate/",
+    ".mac/",
     "agents/",
     "components/",
     "flavors/accelerator-cpu/",
@@ -424,6 +454,7 @@ _CORE_PREFIXES = (
     "schemas/",
     "scripts/",
     "skills/agent/",
+    "skills/source-to-specification/",
     "skills/specification-to-source/backend-application/",
     "skills/specification-to-source/debug-spec-map/",
     "skills/specification-to-source/docker-container-application/",
@@ -439,6 +470,8 @@ _CORE_PREFIXES = (
     "skills/specification-to-source/repository-layout/",
     "src/literate_ai/",
     "tests/",
+    "tools/build_backend/",
+    "tools/doc-toolchain/",
     "tools/documentation/",
     "tools/npm-audit/",
     "tools/openspec/",
@@ -654,6 +687,10 @@ def _is_release_ref(base_ref: str) -> bool:
     )
 
 
+def _is_preserve_ref(ref: str) -> bool:
+    return ref.startswith("preserve/") or ref.startswith("refs/heads/preserve/")
+
+
 def _is_tiered_event(event: str, base_ref: str) -> bool:
     """Ordinary non-release PRs and pushes to ``main`` use tiered qualification."""
     if event == "pull_request":
@@ -693,6 +730,7 @@ def classify_profile(
     *,
     dispatch_tier: str = "",
     dispatch_packs: str = "",
+    head_ref: str = "",
 ) -> dict[str, object]:
     """Classify the exact qualification tier, active Tier 2 packs, and ACL flag."""
     if event == "workflow_dispatch":
@@ -738,6 +776,29 @@ def classify_profile(
             "freebsd_acl": True,
             "fixture_changed": False,
             "fail_closed_reason": "release-or-scheduled-ref",
+        }
+
+    # Archival preserve/** PRs targeting non-release branches must never starve
+    # active PRs of GitHub Actions runners; route them to minimal docs-only
+    # scoped validation.
+    if event == "pull_request" and (
+        _is_preserve_ref(head_ref) or _is_preserve_ref(base_ref)
+    ):
+        return {
+            "tier": "scoped",
+            "scoped_only": True,
+            "scopes": frozenset({"documentation"}),
+            "ecosystem_packs": frozenset(),
+            "matrix_packs": frozenset(),
+            "exclude_packs": frozenset(),
+            "wheel_smoke": False,
+            "wheel_smoke_profile": "pr-core",
+            "run_installed_e2e": False,
+            "run_sample_composition": False,
+            "full_qualification": False,
+            "freebsd_acl": False,
+            "fixture_changed": False,
+            "fail_closed_reason": None,
         }
 
     paths = None if changed_paths is None else tuple(changed_paths)
@@ -886,6 +947,7 @@ def select_matrix(
     *,
     dispatch_tier: str = "",
     dispatch_packs: str = "",
+    head_ref: str = "",
 ) -> dict:
     rows = json.loads(
         (Path(__file__).resolve().parents[1] / ".github/ci-matrix.json").read_text()
@@ -896,6 +958,7 @@ def select_matrix(
         changed_paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
+        head_ref=head_ref,
     )
     scopes: frozenset[str] = profile["scopes"]  # type: ignore[assignment]
     include_wheel_smoke: bool = bool(profile["wheel_smoke"])
@@ -962,6 +1025,7 @@ def select_full_qualification(
     *,
     dispatch_tier: str = "",
     dispatch_packs: str = "",
+    head_ref: str = "",
 ) -> bool:
     profile = classify_profile(
         event,
@@ -969,6 +1033,7 @@ def select_full_qualification(
         changed_paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
+        head_ref=head_ref,
     )
     return bool(profile["full_qualification"])
 
@@ -980,6 +1045,7 @@ def select_freebsd_acl(
     *,
     dispatch_tier: str = "",
     dispatch_packs: str = "",
+    head_ref: str = "",
 ) -> bool:
     """Run the privileged ACL probe only where it can qualify the change."""
     profile = classify_profile(
@@ -988,6 +1054,7 @@ def select_freebsd_acl(
         changed_paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
+        head_ref=head_ref,
     )
     return bool(profile["freebsd_acl"])
 
@@ -1038,6 +1105,355 @@ def _only_scoped_feedback_steps_changed() -> bool:
         return False
 
 
+def pack_relevant_paths(
+    pack: str, changed_paths: Sequence[str]
+) -> tuple[str, ...]:
+    """Return sorted changed paths that can affect Tier-2 ``pack``."""
+    normalized = pack.strip().lower()
+    if normalized not in TIER2_VERDICT_PACKS:
+        raise ValueError(f"unsupported Tier-2 verdict pack: {pack!r}")
+    relevant: list[str] = []
+    for path in sorted(set(changed_paths)):
+        if normalized == "freebsd_acl":
+            if _freebsd_acl_relevant(path):
+                relevant.append(path)
+                continue
+        else:
+            if normalized in _matched_ecosystem_packs(path):
+                relevant.append(path)
+                continue
+        scope = _scope(path)
+        if scope in {"documentation", "labs", "qualification-fixtures"}:
+            continue
+        # Paths belonging exclusively to unrelated Tier-2 packs cannot affect
+        # this pack.
+        matched_packs = _matched_ecosystem_packs(path)
+        if matched_packs and normalized not in matched_packs:
+            continue
+        # Pure test files outside this pack's own matched tests cannot change
+        # this Tier-2 pack's runtime or build behavior.
+        if path.startswith("tests/"):
+            continue
+        relevant.append(path)
+    return tuple(relevant)
+
+
+def _pack_toolchain_identity(pack: str) -> str:
+    from literate_ai.release_patch_reuse import canonical_identity
+
+    return canonical_identity(
+        {"schema": CI_PACK_VERDICT_SCHEMA, "pack": pack}
+    ).uri
+
+
+def compute_tier2_pack_verdict_key(
+    repo_root: Path,
+    *,
+    pack: str,
+    base_sha: str,
+    head_sha: str,
+    changed_paths: Sequence[str] | None = None,
+) -> dict[str, object] | None:
+    """Compute a deterministic PR patch-id + base-closure verdict key for ``pack``.
+
+    Returns ``None`` (fail-closed -> run fresh) when git metadata is incomplete,
+    ``pack`` has no relevant paths in the diff, or closure computation fails.
+    """
+    normalized = pack.strip().lower()
+    if normalized not in TIER2_VERDICT_PACKS or not base_sha or not head_sha:
+        return None
+    try:
+        from literate_ai.release_patch_reuse import (
+            PatchReuseError,
+            _git_bytes,
+            _resolve_commit,
+            canonical_identity,
+            capture_base_dependency_closure,
+        )
+    except Exception:
+        return None
+
+    try:
+        resolved_base = _resolve_commit(repo_root, base_sha)
+        resolved_head = _resolve_commit(repo_root, head_sha)
+        merge_base_raw = (
+            _git_bytes(repo_root, "merge-base", resolved_base, resolved_head)
+            .stdout.decode("utf-8", errors="strict")
+            .strip()
+        )
+        merge_base = _resolve_commit(repo_root, merge_base_raw)
+
+        if changed_paths is None:
+            names_raw = _git_bytes(
+                repo_root,
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                f"{merge_base}..{resolved_head}",
+            ).stdout
+            all_paths = tuple(
+                item.decode("utf-8", errors="strict")
+                for item in names_raw.split(b"\0")
+                if item
+            )
+        else:
+            all_paths = tuple(changed_paths)
+
+        relevant = pack_relevant_paths(normalized, all_paths)
+        if not relevant or len(relevant) > 500:
+            return None
+
+        diff_completed = _git_bytes(
+            repo_root,
+            "diff",
+            "--binary",
+            "--full-index",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            f"{merge_base}..{resolved_head}",
+            "--",
+            *relevant,
+        )
+        if not diff_completed.stdout:
+            return None
+
+        patch_id_completed = _git_bytes(
+            repo_root,
+            "patch-id",
+            "--stable",
+            stdin_bytes=diff_completed.stdout,
+        )
+        first_lines = (
+            patch_id_completed.stdout.decode("utf-8", errors="strict")
+            .strip()
+            .splitlines()
+        )
+        if not first_lines:
+            return None
+        raw_patch_id = first_lines[0].split()[0]
+        if not re.fullmatch(r"[0-9a-f]{40,64}", raw_patch_id):
+            return None
+        patch_id_digest = f"git-patch-id-stable:{raw_patch_id}"
+
+        raw_completed = _git_bytes(
+            repo_root,
+            "diff",
+            "--raw",
+            "--no-renames",
+            f"{merge_base}..{resolved_head}",
+            "--",
+            *relevant,
+        )
+        mode_entries: list[list[str]] = []
+        for line in raw_completed.stdout.decode("utf-8", errors="strict").splitlines():
+            if not line.startswith(":"):
+                continue
+            meta, sep, rel_path = line[1:].partition("\t")
+            if not sep:
+                continue
+            parts = meta.split()
+            if len(parts) < 5:
+                continue
+            mode_old, mode_new, _oid_old, _oid_new, status = parts[:5]
+            mode_entries.append([mode_old, mode_new, status, rel_path])
+        mode_entries.sort(key=lambda item: item[3])
+        mode_status_digest = canonical_identity(mode_entries).uri
+
+        closure = capture_base_dependency_closure(
+            repo_root,
+            base_revision=merge_base,
+            touched_paths=relevant,
+            toolchain_identity=_pack_toolchain_identity(normalized),
+        )
+        verdict_digest = canonical_identity(
+            {
+                "schema": CI_PACK_VERDICT_SCHEMA,
+                "pack": normalized,
+                "patch_id_digest": patch_id_digest,
+                "mode_status_digest": mode_status_digest,
+                "base_closure_digest": closure.closure_identity,
+            }
+        ).uri
+        cache_token = verdict_digest.removeprefix("sha256:")[:16]
+        return {
+            "schema": CI_PACK_VERDICT_SCHEMA,
+            "pack": normalized,
+            "patch_id_digest": patch_id_digest,
+            "mode_status_digest": mode_status_digest,
+            "base_closure_digest": closure.closure_identity,
+            "verdict_digest": verdict_digest,
+            "cache_token": cache_token,
+            "relevant_paths": list(relevant),
+        }
+    except (PatchReuseError, OSError, ValueError, UnicodeDecodeError):
+        return None
+
+
+def _pack_verdict_file(cache_dir: Path, pack: str, cell: str, token: str) -> Path:
+    safe_cell = re.sub(r"[^A-Za-z0-9._-]+", "-", cell.strip()) or "default"
+    safe_token = re.sub(r"[^0-9a-f]+", "", token.strip().lower())
+    return cache_dir / pack / f"{safe_cell}-{safe_token}.json"
+
+
+def _parse_utc_iso(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(UTC)
+
+
+def record_tier2_pack_verdict(
+    cache_dir: Path,
+    *,
+    verdict_key: Mapping[str, object],
+    cell: str,
+    head_sha: str = "",
+    ttl_hours: int = DEFAULT_PACK_VERDICT_TTL_HOURS,
+    now: datetime | None = None,
+) -> Path:
+    """Persist a verified passing Tier-2 pack verdict into ``cache_dir``."""
+    from literate_ai.release_patch_reuse import canonical_identity
+
+    pack = str(verdict_key["pack"])
+    token = str(verdict_key["cache_token"])
+    recorded_at = (now or datetime.now(UTC)).astimezone(UTC)
+    expires_at = recorded_at + timedelta(hours=max(1, int(ttl_hours)))
+    body: dict[str, object] = {
+        "schema": CI_PACK_VERDICT_SCHEMA,
+        "pack": pack,
+        "cell": cell,
+        "status": "passed",
+        "patch_id_digest": str(verdict_key["patch_id_digest"]),
+        "mode_status_digest": str(verdict_key["mode_status_digest"]),
+        "base_closure_digest": str(verdict_key["base_closure_digest"]),
+        "verdict_digest": str(verdict_key["verdict_digest"]),
+        "cache_token": token,
+        "head_sha": head_sha,
+        "recorded_at": recorded_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "expires_at": expires_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    record = dict(body)
+    record["identity"] = canonical_identity(body).uri
+    target = _pack_verdict_file(cache_dir, pack, cell, token)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        os.replace(tmp_path, target)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+    return target
+
+
+def verify_tier2_pack_verdict(
+    cache_dir: Path,
+    *,
+    verdict_key: Mapping[str, object] | None,
+    cell: str,
+    full_qualification: bool = False,
+    event: str = "pull_request",
+    now: datetime | None = None,
+) -> tuple[bool, str]:
+    """Verify whether a cached passing Tier-2 pack verdict authorizes skipping."""
+    if full_qualification:
+        return False, "full-qualification-disabled"
+    if event != "pull_request":
+        return False, f"event-{event or 'unknown'}-disabled"
+    if not isinstance(verdict_key, Mapping):
+        return False, "missing-verdict-key"
+    pack = str(verdict_key.get("pack", ""))
+    token = str(verdict_key.get("cache_token", ""))
+    expected_digest = str(verdict_key.get("verdict_digest", ""))
+    if pack not in TIER2_VERDICT_PACKS or not token or not expected_digest:
+        return False, "invalid-verdict-key"
+    target = _pack_verdict_file(cache_dir, pack, cell, token)
+    if not target.is_file():
+        return False, "cache-miss"
+    try:
+        from literate_ai.release_patch_reuse import canonical_identity
+
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False, "corrupt-verdict-record"
+    if not isinstance(raw, dict):
+        return False, "invalid-verdict-record"
+    recorded_identity = raw.get("identity")
+    body = {k: v for k, v in raw.items() if k != "identity"}
+    if not isinstance(recorded_identity, str) or (
+        canonical_identity(body).uri != recorded_identity
+    ):
+        return False, "identity-mismatch"
+    if (
+        raw.get("schema") != CI_PACK_VERDICT_SCHEMA
+        or raw.get("status") != "passed"
+        or raw.get("pack") != pack
+        or raw.get("cell") != cell
+        or raw.get("patch_id_digest") != verdict_key.get("patch_id_digest")
+        or raw.get("mode_status_digest") != verdict_key.get("mode_status_digest")
+        or raw.get("base_closure_digest") != verdict_key.get("base_closure_digest")
+        or raw.get("verdict_digest") != expected_digest
+    ):
+        return False, "digest-mismatch"
+    expires_at = _parse_utc_iso(raw.get("expires_at"))
+    current = (now or datetime.now(UTC)).astimezone(UTC)
+    if expires_at is None or current >= expires_at:
+        return False, "verdict-expired"
+    return True, f"patch-id-reuse-hit:{token}"
+
+
+def _compute_active_pack_verdicts(
+    repo_root: Path,
+    *,
+    event: str,
+    profile: Mapping[str, object],
+    base_sha: str,
+    head_sha: str,
+    changed_paths: Sequence[str] | None,
+) -> dict[str, dict[str, object]]:
+    if (
+        event != "pull_request"
+        or bool(profile.get("full_qualification"))
+        or bool(profile.get("scoped_only"))
+        or not base_sha
+        or not head_sha
+    ):
+        return {}
+    matrix_packs = profile.get("matrix_packs")
+    active: set[str] = set()
+    if isinstance(matrix_packs, (set, frozenset)):
+        for pack in ("rust", "elixir", "cpp"):
+            if pack in matrix_packs:
+                active.add(pack)
+    if bool(profile.get("freebsd_acl")):
+        active.add("freebsd_acl")
+    verdicts: dict[str, dict[str, object]] = {}
+    for pack in sorted(active):
+        key = compute_tier2_pack_verdict_key(
+            repo_root,
+            pack=pack,
+            base_sha=base_sha,
+            head_sha=head_sha,
+            changed_paths=changed_paths,
+        )
+        if key is not None:
+            verdicts[pack] = key
+    return verdicts
+
+
 def _main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1053,6 +1469,41 @@ def _main(argv: Sequence[str] | None = None) -> int:
         default="",
         help="comma-separated Tier 2 packs to export with --write-exclude-modules",
     )
+    parser.add_argument(
+        "--verify-pack-verdict",
+        type=Path,
+        help="verify cached Tier-2 patch-id verdict in this cache directory",
+    )
+    parser.add_argument(
+        "--record-pack-verdict",
+        type=Path,
+        help="record a passing Tier-2 patch-id verdict into this cache directory",
+    )
+    parser.add_argument(
+        "--pack",
+        default="",
+        help="Tier-2 pack name (rust, elixir, cpp, freebsd_acl)",
+    )
+    parser.add_argument(
+        "--cell",
+        default="",
+        help="CI cell name for pack verdict scoping",
+    )
+    parser.add_argument(
+        "--verdict-key-json",
+        default="",
+        help="JSON map of pack->verdict key emitted by profile output pack_verdicts",
+    )
+    parser.add_argument(
+        "--full-qualification",
+        default="false",
+        help="true when Tier 3 / full qualification is active (disables reuse)",
+    )
+    parser.add_argument(
+        "--event",
+        default="",
+        help="GitHub Actions event name for verdict verification",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
     if args.write_exclude_modules is not None:
         pack_list = [p.strip() for p in args.packs.split(",") if p.strip()]
@@ -1064,15 +1515,60 @@ def _main(argv: Sequence[str] | None = None) -> int:
         )
         return 0
 
+    if args.verify_pack_verdict is not None:
+        try:
+            verdicts_map = json.loads(args.verdict_key_json or "{}")
+        except ValueError:
+            verdicts_map = {}
+        verdict_key = (
+            verdicts_map.get(args.pack) if isinstance(verdicts_map, dict) else None
+        )
+        full_qual = str(args.full_qualification).strip().lower() == "true"
+        event_name = args.event or os.environ.get("CI_EVENT", "")
+        reused, reason = verify_tier2_pack_verdict(
+            args.verify_pack_verdict,
+            verdict_key=verdict_key,
+            cell=args.cell,
+            full_qualification=full_qual,
+            event=event_name,
+        )
+        print(f"reuse={'true' if reused else 'false'}")
+        print(f"reason={reason}")
+        return 0
+
+    if args.record_pack_verdict is not None:
+        full_qual = str(args.full_qualification).strip().lower() == "true"
+        event_name = args.event or os.environ.get("CI_EVENT", "")
+        if full_qual or event_name != "pull_request":
+            return 0
+        try:
+            verdicts_map = json.loads(args.verdict_key_json or "{}")
+        except ValueError:
+            return 0
+        verdict_key = (
+            verdicts_map.get(args.pack) if isinstance(verdicts_map, dict) else None
+        )
+        if isinstance(verdict_key, Mapping) and args.cell:
+            record_tier2_pack_verdict(
+                args.record_pack_verdict,
+                verdict_key=verdict_key,
+                cell=args.cell,
+                head_sha=os.environ.get("CI_HEAD_SHA", ""),
+            )
+        return 0
+
     event = os.environ["CI_EVENT"]
     base_ref = os.environ.get("CI_BASE_REF", "")
+    head_ref = os.environ.get("CI_HEAD_REF", "")
+    base_sha = os.environ.get("CI_BASE_SHA", "")
+    head_sha = os.environ.get("CI_HEAD_SHA", "")
     dispatch_tier = os.environ.get("CI_DISPATCH_TIER", "")
     dispatch_packs = os.environ.get("CI_DISPATCH_PACKS", "")
     paths = None
     if _is_tiered_event(event, base_ref):
         paths = _changed_paths(
-            os.environ.get("CI_BASE_SHA", ""),
-            os.environ.get("CI_HEAD_SHA", ""),
+            base_sha,
+            head_sha,
             push=event == "push",
         )
     profile = classify_profile(
@@ -1081,6 +1577,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
         paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
+        head_ref=head_ref,
     )
     matrix = select_matrix(
         event,
@@ -1088,6 +1585,15 @@ def _main(argv: Sequence[str] | None = None) -> int:
         paths,
         dispatch_tier=dispatch_tier,
         dispatch_packs=dispatch_packs,
+        head_ref=head_ref,
+    )
+    pack_verdicts = _compute_active_pack_verdicts(
+        _REPO_ROOT,
+        event=event,
+        profile=profile,
+        base_sha=base_sha,
+        head_sha=head_sha,
+        changed_paths=paths,
     )
     print("matrix=" + json.dumps(matrix, separators=(",", ":")))
     print("freebsd_acl=" + str(bool(profile["freebsd_acl"])).lower())
@@ -1102,6 +1608,23 @@ def _main(argv: Sequence[str] | None = None) -> int:
     print(
         "run_sample_composition="
         + str(bool(profile["run_sample_composition"])).lower()
+    )
+    print("pack_verdicts=" + json.dumps(pack_verdicts, separators=(",", ":")))
+    print(
+        "cpp_verdict_token="
+        + str(pack_verdicts.get("cpp", {}).get("cache_token", "none"))
+    )
+    print(
+        "rust_verdict_token="
+        + str(pack_verdicts.get("rust", {}).get("cache_token", "none"))
+    )
+    print(
+        "elixir_verdict_token="
+        + str(pack_verdicts.get("elixir", {}).get("cache_token", "none"))
+    )
+    print(
+        "freebsd_verdict_token="
+        + str(pack_verdicts.get("freebsd_acl", {}).get("cache_token", "none"))
     )
     return 0
 

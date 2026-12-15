@@ -1113,6 +1113,7 @@ def run_unittest_suite(
     workers: str | int = 1,
     worker_timeout: float = 3600,
     module_durations: Mapping[str, float] | None = None,
+    passed_modules_out: set[str] | None = None,
 ) -> int:
     from literate_ai.parallel_unittests import ParallelSuite, available_workers
 
@@ -1353,6 +1354,28 @@ def run_unittest_suite(
     report = make_report()
     _write_known_failure_report(report_path, report)
     markers.record_report(report)
+    if passed_modules_out is not None:
+        keys_by_module: dict[str, list[str]] = {}
+        failed_loader_keys: set[str] = set()
+        for test, key in zip(tests, test_keys, strict=True):
+            mod = type(test).__module__
+            if mod == "unittest.loader":
+                failed_loader_keys.add(key)
+                continue
+            keys_by_module.setdefault(mod, []).append(key)
+        for mod, mod_keys in keys_by_module.items():
+            if not mod_keys:
+                continue
+            if any(mod in fk for fk in failed_loader_keys):
+                continue
+            if all(
+                key in outcomes
+                and outcomes[key].status
+                in {TestOutcomeStatus.PASSED, TestOutcomeStatus.SKIPPED}
+                and key not in annotations
+                for key in mod_keys
+            ):
+                passed_modules_out.add(mod)
     if not result.wasSuccessful():
         return 1
     if annotations:
@@ -1681,6 +1704,7 @@ def discover_and_run_unittests(
                 top_level_dir=root,
             )
         started = time.monotonic()
+        verified_passed_modules: set[str] = set()
         returncode = run_unittest_suite(
             suite,
             state_path=state_path,
@@ -1695,28 +1719,54 @@ def discover_and_run_unittests(
             workers=workers,
             worker_timeout=worker_timeout,
             module_durations=module_durations,
+            passed_modules_out=verified_passed_modules,
         )
     if (
-        returncode == 0
-        and allow_pin_write
+        allow_pin_write
         and resolved_pin_cache is not None
         and executed_modules
         and computed_pins
     ):
         from literate_ai.test_impact import TestPinCache
 
-        elapsed = time.monotonic() - started
-        per_module_avg = elapsed / max(1, len(executed_modules))
-        cache = TestPinCache.load(resolved_pin_cache)
-        cache.record_passes(
-            {
-                mod: computed_pins[mod]
+        if returncode == 0:
+            modules_to_record = tuple(
+                mod for mod in executed_modules if mod in computed_pins
+            )
+        else:
+            modules_to_record = tuple(
+                mod
                 for mod in executed_modules
-                if mod in computed_pins
-            },
-            durations={mod: per_module_avg for mod in executed_modules},
-        )
-        cache.save()
+                if mod in verified_passed_modules and mod in computed_pins
+            )
+        if modules_to_record:
+            elapsed = time.monotonic() - started
+            per_module_avg = elapsed / max(1, len(modules_to_record))
+            cache = TestPinCache.load(resolved_pin_cache)
+            if returncode != 0:
+                # Never leave a stale passing pin for a module that failed or did not
+                # complete cleanly at the same digest.
+                recorded_set = set(modules_to_record)
+                for mod in executed_modules:
+                    if mod not in recorded_set:
+                        existing = cache.entries.get(mod)
+                        if (
+                            existing is not None
+                            and existing.pin_digest == computed_pins.get(mod)
+                        ):
+                            cache.entries.pop(mod, None)
+            cache.record_passes(
+                {mod: computed_pins[mod] for mod in modules_to_record},
+                durations={mod: per_module_avg for mod in modules_to_record},
+            )
+            cache.save()
+            if returncode != 0:
+                print(
+                    f"checkpoint: saved {len(modules_to_record)}/"
+                    f"{len(executed_modules)} verified passing module pin(s) "
+                    "to pin cache after partial failure",
+                    file=stream,
+                )
     return returncode
 
 

@@ -629,8 +629,12 @@ class CiActionPinTests(unittest.TestCase):
             profile["env"]["CI_HEAD_SHA"],
             "${{ github.event.pull_request.head.sha || github.sha }}",
         )
+        self.assertEqual(
+            profile["env"]["CI_HEAD_REF"],
+            "${{ github.head_ref || '' }}",
+        )
         freebsd = workflow["jobs"]["freebsd-posix-acl"]
-        self.assertEqual(freebsd["needs"], "profile")
+        self.assertEqual(freebsd["needs"], ["profile", "preflight"])
         self.assertEqual(freebsd["if"], "needs.profile.outputs.freebsd_acl == 'true'")
         macos = workflow["jobs"]["macos-qualification"]
         # Receipt discovery is an ordering dependency only. The profile output
@@ -1258,13 +1262,13 @@ class CiActionPinTests(unittest.TestCase):
         cache_steps = [
             step
             for step in checks_steps
-            if str(step.get("uses", "")).startswith("actions/cache@")
+            if str(step.get("uses", "")).startswith("actions/cache")
         ]
-        self.assertEqual(len(cache_steps), 4)
+        self.assertGreaterEqual(len(cache_steps), 10)
         for step in cache_steps:
             self.assertRegex(
                 step["uses"].strip(),
-                r"^actions/cache@[0-9a-f]{40}$",
+                r"^actions/cache(?:/(?:restore|save))?@[0-9a-f]{40}$",
             )
         mermaid_cache_steps = [
             step
@@ -1282,20 +1286,45 @@ class CiActionPinTests(unittest.TestCase):
             cache_ifs,
             {
                 "matrix.task == 'documentation'",
-                "matrix.task == 'conformance' && matrix.gates != 'tests'",
+                "matrix.task == 'conformance' && matrix.gates != 'tests' && "
+                "needs.profile.outputs.full_qualification == 'true'",
                 "matrix.task == 'windows-gates'",
             },
         )
-        pin_cache_steps = [
+        # Preflight job also caches Mermaid renders with the exact pinned SHA.
+        preflight_steps = workflow["jobs"]["preflight"]["steps"]
+        preflight_mermaid = [
+            step
+            for step in preflight_steps
+            if str(step.get("uses", "")).startswith("actions/cache@")
+            and step["with"]["path"] == "_build/cache/mermaid"
+        ]
+        self.assertEqual(len(preflight_mermaid), 1)
+        # Conformance pin cache uses separate restore + always() save steps so
+        # verified passing modules are persisted even on partial shard failure.
+        pin_restore_steps = [
             step
             for step in cache_steps
-            if step["with"]["path"] == "_build/cache/test-pins"
+            if str(step.get("uses", "")).startswith("actions/cache/restore@")
+            and step["with"]["path"] == "_build/cache/test-pins"
         ]
-        self.assertEqual(len(pin_cache_steps), 1)
+        pin_save_steps = [
+            step
+            for step in cache_steps
+            if str(step.get("uses", "")).startswith("actions/cache/save@")
+            and step["with"]["path"] == "_build/cache/test-pins"
+        ]
+        self.assertEqual(len(pin_restore_steps), 1)
+        self.assertEqual(len(pin_save_steps), 1)
         self.assertEqual(
-            pin_cache_steps[0].get("if"),
+            pin_restore_steps[0].get("if"),
             "matrix.task == 'conformance' && "
             "needs.profile.outputs.full_qualification != 'true'",
+        )
+        self.assertIn("always()", str(pin_save_steps[0].get("if", "")))
+        self.assertIn(
+            "needs.profile.outputs.full_qualification != 'true'",
+            str(pin_save_steps[0].get("if", "")),
         )
         conformance_step = next(
             step for step in checks_steps if step.get("name") == "Run conformance gates"
@@ -1303,6 +1332,41 @@ class CiActionPinTests(unittest.TestCase):
         self.assertIn(
             "needs.profile.outputs.full_qualification == 'true'",
             conformance_step["env"]["LITAI_DOCS_CHECK_ALL"],
+        )
+
+        # Tier-2 toolchain caches: Cargo on rust-native, pip + Mix/Hex on
+        # elixir-native, and push-enabled Bazel cache-save on cpp-native.
+        cargo_caches = [
+            step
+            for step in cache_steps
+            if "cargo" in str(step["with"].get("path", "")).lower()
+            and str(step.get("if", "")).startswith("matrix.task == 'rust-native'")
+        ]
+        self.assertEqual(len(cargo_caches), 1)
+        self.assertIn("~/.cargo/registry", cargo_caches[0]["with"]["path"])
+        elixir_mix_caches = [
+            step
+            for step in cache_steps
+            if "~/.mix" in str(step["with"].get("path", ""))
+            and str(step.get("if", "")).startswith("matrix.task == 'elixir-native'")
+        ]
+        self.assertEqual(len(elixir_mix_caches), 1)
+        self.assertIn("~/.hex", elixir_mix_caches[0]["with"]["path"])
+        elixir_setup_python = next(
+            step
+            for step in checks_steps
+            if str(step.get("uses", "")).startswith("actions/setup-python@")
+            and step.get("if") == "matrix.task == 'elixir-native'"
+        )
+        self.assertEqual(elixir_setup_python["with"].get("cache"), "pip")
+        setup_bazel = next(
+            step
+            for step in checks_steps
+            if str(step.get("uses", "")).startswith("bazel-contrib/setup-bazel@")
+        )
+        self.assertEqual(
+            setup_bazel["with"].get("cache-save"),
+            "${{ github.event_name == 'push' }}",
         )
 
         macos_steps = workflow["jobs"]["macos-qualification"]["steps"]
@@ -1436,3 +1500,229 @@ class CiActionPinTests(unittest.TestCase):
                 self.assertTrue(profile["run_sample_composition"])
                 rows = selector.select_matrix(event, ref, paths)["include"]
                 self.assertIn("sample-composition", {r["task"] for r in rows})
+
+    def test_preflight_gate_and_pr_fail_fast_policy(self) -> None:
+        workflow = load_yaml_subset((ROOT / ".github/workflows/ci.yml").read_text())
+        jobs = workflow["jobs"]
+        self.assertIn("preflight", jobs)
+        preflight = jobs["preflight"]
+        self.assertEqual(preflight["needs"], ["profile"])
+        self.assertEqual(preflight["runs-on"], "ubuntu-latest")
+        preflight_run = "\n".join(
+            str(step.get("run", "")) for step in preflight["steps"]
+        )
+        for gate in (
+            "make lint",
+            "repository-layout-check",
+            "openspec-dependencies",
+            "openspec-check",
+            "documentation-check",
+            "driver-review",
+            "runner-review",
+            "BASELINE_CONTRACT_MODULES",
+        ):
+            self.assertIn(gate, preflight_run)
+
+        checks = jobs["checks"]
+        self.assertEqual(
+            checks["needs"], ["profile", "preflight", "receipt-evidence-discovery"]
+        )
+        self.assertIn("needs.preflight.result == 'success'", checks["if"])
+        self.assertEqual(
+            checks["strategy"]["fail-fast"],
+            "${{ github.event_name == 'pull_request' && "
+            "needs.profile.outputs.full_qualification != 'true' }}",
+        )
+        self.assertEqual(jobs["freebsd-posix-acl"]["needs"], ["profile", "preflight"])
+
+    def test_conference_pages_and_preserve_archive_prs_do_not_fanout(self) -> None:
+        selector = self.selector()
+        # .github/workflows/conference-pages.yml and docs/history/** must scope
+        # cleanly to documentation without triggering a 21-job Tier-2 fanout.
+        for path in (
+            ".github/workflows/conference-pages.yml",
+            "docs/history/managed-workspaces/archive-note.md",
+            "media/diagram.png",
+        ):
+            with self.subTest(path=path):
+                profile = selector.classify_profile("pull_request", "main", (path,))
+                self.assertEqual(profile["tier"], "scoped")
+                self.assertIsNone(profile["fail_closed_reason"])
+                self.assertEqual(profile["scopes"], frozenset({"documentation"}))
+                self.assertFalse(profile["wheel_smoke"])
+                self.assertFalse(profile["freebsd_acl"])
+                rows = selector.select_matrix("pull_request", "main", (path,))[
+                    "include"
+                ]
+                self.assertEqual([row["task"] for row in rows], ["documentation"])
+
+        # Archival preserve/** PRs short-circuit cleanly to docs-only minimal
+        # validation on non-release branches while release/* remains Tier 3.
+        preserve_profile = selector.classify_profile(
+            "pull_request",
+            "main",
+            ("docs/history/managed-workspaces/snapshot.md", "unmapped-archive.txt"),
+            head_ref="preserve/workspace-2026-12",
+        )
+        self.assertEqual(preserve_profile["tier"], "scoped")
+        self.assertEqual(preserve_profile["scopes"], frozenset({"documentation"}))
+        self.assertFalse(preserve_profile["wheel_smoke"])
+        self.assertFalse(preserve_profile["freebsd_acl"])
+        preserve_release = selector.classify_profile(
+            "pull_request",
+            "release/1.5.x",
+            ("docs/history/managed-workspaces/snapshot.md",),
+            head_ref="preserve/workspace-2026-12",
+        )
+        self.assertTrue(preserve_release["full_qualification"])
+
+        workflow = load_yaml_subset((ROOT / ".github/workflows/ci.yml").read_text())
+        self.assertIn(
+            "preserve/**",
+            workflow["on"]["pull_request"]["branches-ignore"],
+        )
+        self.assertIn(
+            "!preserve/**",
+            workflow["on"]["push"]["branches"],
+        )
+
+    def test_tier2_patch_id_verdict_reuse_rebase_and_invalidation(
+        self,
+    ) -> None:
+        import os
+        import subprocess
+        import tempfile
+
+        selector = self.selector()
+
+        def git(repo: Path, *args: str) -> str:
+            env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "verdict-test",
+                "GIT_AUTHOR_EMAIL": "verdict-test@example.com",
+                "GIT_COMMITTER_NAME": "verdict-test",
+                "GIT_COMMITTER_EMAIL": "verdict-test@example.com",
+                "GIT_TERMINAL_PROMPT": "0",
+            }
+            return subprocess.run(
+                ("git", "-C", str(repo), *args),
+                check=True,
+                capture_output=True,
+                text=True,
+                env=env,
+            ).stdout.strip()
+
+        with tempfile.TemporaryDirectory() as raw:
+            repo = Path(raw) / "repo"
+            repo.mkdir()
+            cache_dir = Path(raw) / "verdicts"
+            git(repo, "init", "--quiet", "-b", "main")
+            (repo / "README.md").write_text("seed\n", encoding="utf-8")
+            (repo / "flavors" / "lang-rust").mkdir(parents=True)
+            (repo / "flavors" / "lang-rust" / "flavor.md").write_text(
+                "rust v1\n", encoding="utf-8"
+            )
+            (repo / "docs").mkdir()
+            (repo / "docs" / "note.md").write_text("note v1\n", encoding="utf-8")
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "base")
+            base1 = git(repo, "rev-parse", "HEAD")
+
+            # PR branch edits a Rust flavor file.
+            git(repo, "checkout", "-b", "pr-branch")
+            (repo / "flavors" / "lang-rust" / "flavor.md").write_text(
+                "rust v2\n", encoding="utf-8"
+            )
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "rust update")
+            head1 = git(repo, "rev-parse", "HEAD")
+
+            key1 = selector.compute_tier2_pack_verdict_key(
+                repo, pack="rust", base_sha=base1, head_sha=head1
+            )
+            self.assertIsNotNone(key1)
+            assert key1 is not None
+            cell = "Tier 2: Rust/Cargo (ubuntu-latest, Python 3.12)"
+
+            # Cold miss before recording.
+            hit_cold, reason_cold = selector.verify_tier2_pack_verdict(
+                cache_dir, verdict_key=key1, cell=cell
+            )
+            self.assertFalse(hit_cold)
+            self.assertEqual(reason_cold, "cache-miss")
+
+            # Record passing verdict, then verify hit.
+            selector.record_tier2_pack_verdict(
+                cache_dir, verdict_key=key1, cell=cell, head_sha=head1
+            )
+            hit_warm, reason_warm = selector.verify_tier2_pack_verdict(
+                cache_dir, verdict_key=key1, cell=cell
+            )
+            self.assertTrue(hit_warm, reason_warm)
+
+            # Follow-up doc-only commit on the PR must STILL hit for rust.
+            (repo / "docs" / "note.md").write_text("note v2\n", encoding="utf-8")
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "doc follow-up")
+            head_doc = git(repo, "rev-parse", "HEAD")
+            key_doc = selector.compute_tier2_pack_verdict_key(
+                repo, pack="rust", base_sha=base1, head_sha=head_doc
+            )
+            self.assertIsNotNone(key_doc)
+            assert key_doc is not None
+            self.assertEqual(key_doc["verdict_digest"], key1["verdict_digest"])
+            hit_doc, _ = selector.verify_tier2_pack_verdict(
+                cache_dir, verdict_key=key_doc, cell=cell
+            )
+            self.assertTrue(hit_doc)
+
+            # Clean rebase onto a newer main (unrelated README change) MUST HIT!
+            git(repo, "checkout", "main")
+            (repo / "README.md").write_text("seed main v2\n", encoding="utf-8")
+            git(repo, "add", "README.md")
+            git(repo, "commit", "-m", "unrelated main commit")
+            base2 = git(repo, "rev-parse", "HEAD")
+            git(repo, "checkout", "pr-branch")
+            git(repo, "rebase", "main")
+            head_rebased = git(repo, "rev-parse", "HEAD")
+            self.assertNotEqual(head_rebased, head_doc)
+            key_rebased = selector.compute_tier2_pack_verdict_key(
+                repo, pack="rust", base_sha=base2, head_sha=head_rebased
+            )
+            self.assertIsNotNone(key_rebased)
+            assert key_rebased is not None
+            self.assertEqual(key_rebased["verdict_digest"], key1["verdict_digest"])
+            hit_rebased, _ = selector.verify_tier2_pack_verdict(
+                cache_dir, verdict_key=key_rebased, cell=cell
+            )
+            self.assertTrue(hit_rebased)
+
+            # Modifying the Rust file MUST MISS!
+            (repo / "flavors" / "lang-rust" / "flavor.md").write_text(
+                "rust v3\n", encoding="utf-8"
+            )
+            git(repo, "add", ".")
+            git(repo, "commit", "-m", "rust v3")
+            head_changed = git(repo, "rev-parse", "HEAD")
+            key_changed = selector.compute_tier2_pack_verdict_key(
+                repo, pack="rust", base_sha=base2, head_sha=head_changed
+            )
+            self.assertIsNotNone(key_changed)
+            assert key_changed is not None
+            self.assertNotEqual(key_changed["verdict_digest"], key1["verdict_digest"])
+            hit_changed, _ = selector.verify_tier2_pack_verdict(
+                cache_dir, verdict_key=key_changed, cell=cell
+            )
+            self.assertFalse(hit_changed)
+
+            # Tier 3 (full_qualification=True) and push events MUST NEVER reuse!
+            hit_tier3, reason_tier3 = selector.verify_tier2_pack_verdict(
+                cache_dir, verdict_key=key1, cell=cell, full_qualification=True
+            )
+            self.assertFalse(hit_tier3)
+            self.assertEqual(reason_tier3, "full-qualification-disabled")
+            hit_push, reason_push = selector.verify_tier2_pack_verdict(
+                cache_dir, verdict_key=key1, cell=cell, event="push"
+            )
+            self.assertFalse(hit_push)
+            self.assertEqual(reason_push, "event-push-disabled")

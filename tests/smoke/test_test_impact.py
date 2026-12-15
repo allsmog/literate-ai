@@ -14,6 +14,7 @@ from pathlib import Path
 from literate_ai.cli.dispatch import _parser
 from literate_ai.cli.dispatch import main as cli_main
 from literate_ai.test_impact import (
+    BASELINE_CONTRACT_MODULES,
     DependencyChainImpactAnalyzer,
     TestPinCache,
     classify_planes,
@@ -308,6 +309,99 @@ class DependencyClosurePinningTests(unittest.TestCase):
             plan.impacted_modules,
         )
         self.assertLessEqual(len(plan.impacted_modules), 10)
+        self.assertIn("tests.smoke.test_cli_help", BASELINE_CONTRACT_MODULES)
+        self.assertIn("tests.smoke.test_schema_catalog", BASELINE_CONTRACT_MODULES)
+        self.assertEqual(
+            classify_planes((".github/workflows/conference-pages.yml",)),
+            ("docs",),
+        )
+
+    def test_checkpointing_partial_failure_saves_verified_passing_pins_only(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            repo = _make_mini_repo(Path(raw) / "mini")
+            # Break tests/test_mid.py so the shard partially fails (3 pass, 1 fails).
+            broken = repo / "tests" / "test_mid.py"
+            broken.write_text(
+                "import unittest\n"
+                "from demo.mid import doubled\n\n"
+                "class MidTests(unittest.TestCase):\n"
+                "    def test_doubled(self) -> None:\n"
+                "        self.assertEqual(doubled(), 999)\n",
+                encoding="utf-8",
+            )
+            cache_path = repo / "_build" / "cache" / "pins.json"
+            state_path = repo / "_build" / "state.json"
+
+            env = dict(os.environ)
+            env["PYTHONPATH"] = os.pathsep.join(
+                [str(repo / "src"), str(repo), str(REPO_ROOT / "src")]
+            )
+
+            def run_ckpt(*extra: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    (
+                        sys.executable,
+                        "-m",
+                        "literate_ai.test_checkpointing",
+                        "python",
+                        "--start-directory",
+                        "tests",
+                        "--state",
+                        str(state_path),
+                        "--workers",
+                        "1",
+                        *extra,
+                    ),
+                    cwd=str(repo),
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=60,
+                )
+
+            r_fail = run_ckpt("--pin-cache-path", str(cache_path))
+            self.assertNotEqual(r_fail.returncode, 0)
+            self.assertTrue(cache_path.is_file())
+            # Fail-fast stops at tests.test_mid after 2 passing modules; ONLY
+            # the 2 verified passing modules are saved (never failing or unrun).
+            self.assertIn(
+                "saved 2/4 verified passing module pin(s) to pin cache "
+                "after partial failure",
+                r_fail.stdout + r_fail.stderr,
+            )
+            cache = TestPinCache.load(cache_path)
+            self.assertIn("tests.test_extra_a", cache.entries)
+            self.assertIn("tests.test_extra_b", cache.entries)
+            self.assertNotIn("tests.test_mid", cache.entries)
+            self.assertNotIn("tests.test_unrelated", cache.entries)
+
+            # Fix tests/test_mid.py and re-run: the 2 previously passing modules
+            # MUST skip via pin cache while tests.test_mid + tests.test_unrelated
+            # run fresh and pass, then populate all 4 pins!
+            broken.write_text(
+                "import unittest\n"
+                "from demo.mid import doubled\n\n"
+                "class MidTests(unittest.TestCase):\n"
+                "    def test_doubled(self) -> None:\n"
+                "        self.assertEqual(doubled(), 2)\n",
+                encoding="utf-8",
+            )
+            r_pass = run_ckpt("--pin-cache-path", str(cache_path))
+            self.assertEqual(r_pass.returncode, 0, r_pass.stdout + r_pass.stderr)
+            self.assertIn("pin cache hit 2/4", r_pass.stdout + r_pass.stderr)
+            cache_after = TestPinCache.load(cache_path)
+            self.assertEqual(
+                set(cache_after.entries),
+                {
+                    "tests.test_extra_a",
+                    "tests.test_extra_b",
+                    "tests.test_mid",
+                    "tests.test_unrelated",
+                },
+            )
 
 
 class CliTestImpactCommandsTests(unittest.TestCase):
