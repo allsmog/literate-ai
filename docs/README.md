@@ -279,6 +279,7 @@ lifecycle headers. Their owning queue items remain in
 - [PR #725 detached JavaScript syntax admission archive](history/pr-725-detached-javascript-admission.md)
 - [PR #726 saved working-state archive and recovery checks](history/pr-726-stash-archive.md)
 - [PR #731 madmax managed-workspace archive and recovery checks](history/pr-731-madmax-managed-workspaces.md)
+- [PR #734 puck managed-workspace archive and recovery checks](history/pr-734-puck-managed-workspaces.md)
 
 [Release gate inventory and historical findings](development/release-gates.md)
 records current framework admission boundaries and retired duplicate checks.
