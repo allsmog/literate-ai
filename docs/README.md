@@ -233,6 +233,7 @@ lifecycle headers. Their owning queue items remain in
 - [Completed historical roadmap items (pre-1.4)](history/roadmap/completed-historical-pre-1.4.md)
 - [Reconciled pre-1.4 roadmap backlog](history/roadmap/reconciled-pre-1.4-backlog.md)
 - [Historical PROJECT.md status and CI-run log (through 1.4.0 convergence)](history/project-status-log-1.4.md)
+- [PR #717 retained-scale limits history archive](history/pr-717-retained-scale-limits.md)
 - [PR #718 S4d consumer-hint history archive](history/pr-718-s4d-consumer-hint-4.md)
 - [PR #719 d60i history archive](history/pr-719-d60i.md)
 - [PR #720 qhtmlp14 history archive](history/pr-720-qhtmlp14.md)
