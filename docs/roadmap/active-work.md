@@ -983,6 +983,9 @@ release-goal manifest across release lines.
   - [ ] Fail-closed unit and CI-policy tests prove that ecosystem edits trigger their full Tier 2 matrix, release/* refs retain Tier 3 full qualification, and no security or custody test is silently dropped.
 - **1.5.2 follow-up:** [PR #729](https://github.com/jordanhubbard/literate-ai/pull/729) filters inactive ecosystem modules from ordinary PRs, balances four Linux conformance shards, and runs the installed-wheel journeys separately. This follow-up does not close the broader tier policy or hosted CI wall-time evidence above.
   - [ ] Verify the integrated runner, CI profile coverage, and installed wheel while preserving the Mermaid and documentation-impact gates already on trunk.
+- **Stacked 1.5.2 follow-up:** [PR #733](https://github.com/jordanhubbard/literate-ai/pull/733) keeps local test selection reusable, reduces import coupling, caches eligible per-test checks, and scopes sample composition by architectural plane without changing full qualification.
+  - [x] Integrate the updated #729 stack on vteam; scoped `make python-check` passed all 72 tests, and `make validate-preflight` plus all three review authorities passed locally.
+  - [ ] Complete hosted qualification before trunk landing. The expanded adoption run also reproduced a pre-existing Bug14 framework-template validation failure (`agent_skill.reference_missing`) on the starting vteam revision `a36ff8633`; keep it separate from the scoped PR result.
 
 ### [x] RELEASE-SCOPE-001 — Bound release cycles with scope freezes, WIP caps, and patch-id evidence reuse
 
