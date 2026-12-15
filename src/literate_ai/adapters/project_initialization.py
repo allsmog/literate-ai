@@ -74,6 +74,7 @@ from literate_ai.adapters.repository_lineage import (
     GitRepositoryLineageError,
     GitRepositorySnapshotProvider,
     RepositoryLineageStoreError,
+    default_repository_lineage_cache_root,
     repository_parent_reference,
 )
 from literate_ai.adapters.retained_layout import (
@@ -1321,6 +1322,7 @@ _TEMPLATE_FILES = {
     "agents/openai.yaml": "agents/openai.yaml",
     "docs/roadmap/active-work.md": "docs/roadmap/active-work.md",
     "docs/roadmap/release-goals.json": "docs/roadmap/release-goals.json",
+    "docs/impact-map.json": "docs/impact-map.json",
     "docs/user/test-matrix.md": "docs/user/test-matrix.md",
     "literate.test.example.json": "literate.test.example.json",
     "literate.workers.example.json": "literate.workers.example.json",
@@ -2068,12 +2070,8 @@ def _default_parent_repository_url(origin: ProjectInitializationOrigin) -> str:
 
 
 def _default_release_tag_lister(repository_url: str) -> tuple[str, ...]:
-    configured = os.environ.get("OBJ_DIR")
-    object_root = (
-        Path(configured).expanduser() if configured else Path.cwd() / "_build"
-    ).resolve()
     return GitRepositorySnapshotProvider(
-        object_root / "repository-lineage"
+        default_repository_lineage_cache_root()
     ).list_remote_tags(repository_url)
 
 
@@ -2109,24 +2107,16 @@ def _default_repository_parent(
 def _default_repository_lineage_resolver(
     selection: RepositoryParentSelection,
 ) -> RepositoryLineage:
-    configured = os.environ.get("OBJ_DIR")
-    object_root = (
-        Path(configured).expanduser() if configured else Path.cwd() / "_build"
-    ).resolve()
     return resolve_repository_lineage(
         selection,
-        GitRepositorySnapshotProvider(object_root / "repository-lineage"),
+        GitRepositorySnapshotProvider(default_repository_lineage_cache_root()),
     )
 
 
 def _default_repository_catalog_planner(
     lineage: RepositoryLineage,
 ) -> InheritedCatalogPlan:
-    configured = os.environ.get("OBJ_DIR")
-    object_root = (
-        Path(configured).expanduser() if configured else Path.cwd() / "_build"
-    ).resolve()
-    provider = GitRepositorySnapshotProvider(object_root / "repository-lineage")
+    provider = GitRepositorySnapshotProvider(default_repository_lineage_cache_root())
     return plan_inherited_catalogs(lineage, provider)
 
 
