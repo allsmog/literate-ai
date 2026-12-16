@@ -5,7 +5,7 @@ linked roadmap documents. Follow `skills/agent/record-user-directed-work/SKILL.m
 before implementing substantive user direction. Check an item only when its evidence is
 recorded; Git preserves prior states.
 
-**Current development posture:** `1.5.1` is published on `release/1.5.x`, and
+**Current development posture:** `1.5.2` is published on `release/1.5.x`, and
 `main` develops `1.6.0` (with deferred post-1.5.0 backlog and platform work
 tracked below). [`release-goals.json`](release-goals.json) remains the canonical
 release-goal manifest across release lines.

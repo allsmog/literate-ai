@@ -2,7 +2,7 @@
 
 This page is the version-aware map of Literate AI's operator-visible features.
 The source tree on `main` is the **1.6.0 development line**. The latest published
-release is **1.5.1**. A feature
+release is **1.5.2**. A feature
 described as *current development* below may therefore be newer than the latest wheel.
 Use the [release page](https://github.com/jordanhubbard/literate-ai/releases/latest)
 for published artifacts and the [active queue](../roadmap/active-work.md) for unfinished
@@ -28,12 +28,14 @@ qualification.
 
 ## Current development emphasis
 
-The 1.6.0 line builds on the shipped `v1.5.0`/`v1.5.1` release train (which
+The 1.6.0 line builds on the shipped `v1.5.0`/`v1.5.1`/`v1.5.2` release train (which
 delivered `litai/` containment, production action-DAG scheduling with verified
 LAN shared caches, native-child transactions, authored graph qualification,
 tiered CI, restored Linux/macOS/Windows Tier 3 qualification, Python 3.15
-wheels, adoption/update reliability fixes, and refreshed 14-lab, short-course,
-overview, and conference collateral) rather than introducing a second
+wheels, adoption/update reliability fixes, refreshed 14-lab, short-course,
+overview, and conference collateral, SCC isolation with upstream
+dependency-closure test pin caching, documentation impact maps, and fast CI
+preflight with LPT sharding) rather than introducing a second
 orchestration system. Active 1.6.0 work includes remaining deferred platform and
 scale programs (`RETAINED-SCALE-LIMITS-001`, `RETAINED-UNIT-PACKAGE-001`,
 `HOST-WINARM-001`, `COMMAND-WORKER-001`, `WORKER-001`, `SDLC-001`, and
