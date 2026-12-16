@@ -43,14 +43,20 @@ _CI_POLICY_FILES = frozenset(
     {
         ".github/ci-matrix.json",
         ".github/ci-module-durations.json",
+        ".github/dependabot.yml",
         ".github/workflows/ci.yml",
-        "scripts/select_ci_profile.py",
-        "tests/critical/test_ci_action_pins.py",
+        ".github/workflows/ci-coverage-pilot.yml",
+        ".github/workflows/conference-pages.yml",
         ".github/workflows/native-sdk-qualification.yml",
+        ".github/qualifications/coverage_pilot/export.py",
+        ".github/qualifications/coverage_pilot/native.py",
+        ".github/qualifications/coverage_pilot/policy.json",
         ".github/qualifications/native_sdk/qualify_public_sdk.py",
         ".github/qualifications/native_sdk/source_transport.py",
         ".github/qualifications/native_sdk/run_cell.py",
         ".github/qualifications/native_sdk/collect_results.py",
+        "scripts/select_ci_profile.py",
+        "tests/critical/test_ci_action_pins.py",
         "tests/critical/test_native_sdk_qualification_harness.py",
         "verification/freebsd-native-sdk-qualification.json",
     }
@@ -1100,8 +1106,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
     print("wheel_smoke_profile=" + str(profile["wheel_smoke_profile"]))
     print("run_installed_e2e=" + str(bool(profile["run_installed_e2e"])).lower())
     print(
-        "run_sample_composition="
-        + str(bool(profile["run_sample_composition"])).lower()
+        "run_sample_composition=" + str(bool(profile["run_sample_composition"])).lower()
     )
     return 0
 
