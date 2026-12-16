@@ -197,18 +197,28 @@ from literate_ai.security import SecurityProfile
 from literate_ai.storage import FileSystemCAS
 
 if TYPE_CHECKING:
+    from literate_ai.adapters import standard_project as _flavor_types
     from literate_ai.adapters.lifecycle.standard_bazel import (
-        StandardBazelTarget,
+        StandardBazelTarget as StandardBazelTarget,
     )
     from literate_ai.adapters.lifecycle.standard_cargo import (
-        StandardCargoTarget,
-        _RustHarnessCompilerObservations,
+        StandardCargoTarget as StandardCargoTarget,
+    )
+    from literate_ai.adapters.lifecycle.standard_cargo import (
+        _RustHarnessCompilerObservations as _RustHarnessCompilerObservations,
     )
     from literate_ai.adapters.lifecycle.standard_mix import (
-        StandardMixTarget,
+        StandardMixTarget as StandardMixTarget,
     )
-    from literate_ai.adapters.lifecycle.standard_npm import StandardNpmTarget
-    from literate_ai.adapters.lifecycle.standard_python import StandardPythonTarget
+    from literate_ai.adapters.lifecycle.standard_npm import (
+        StandardNpmTarget as StandardNpmTarget,
+    )
+    from literate_ai.adapters.lifecycle.standard_python import (
+        StandardPythonTarget as StandardPythonTarget,
+    )
+else:
+    # Resolve annotations through this module's lazy exports at introspection time.
+    _flavor_types = sys.modules[__name__]
 
 _LAZY_FLAVOR_EXPORTS = frozenset(
     {
@@ -371,22 +381,22 @@ class ProjectedStandardToolchainClosure:
     contracts: tuple[ComponentCommandContract, ...]
     tool_bindings: tuple[LocalComponentToolBinding, ...]
     toolchain_authorities: tuple[LocalObservedToolchainAuthority, ...]
-    bazel_targets: tuple[StandardBazelTarget, ...]
-    cargo_targets: tuple[StandardCargoTarget, ...]
-    npm_targets: tuple[StandardNpmTarget, ...]
+    bazel_targets: tuple[_flavor_types.StandardBazelTarget, ...]
+    cargo_targets: tuple[_flavor_types.StandardCargoTarget, ...]
+    npm_targets: tuple[_flavor_types.StandardNpmTarget, ...]
     provider_environment: Mapping[str, tuple[str, str]]
     dependency_observation: HostDependencyObservation
-    python_targets: tuple[StandardPythonTarget, ...] = ()
+    python_targets: tuple[_flavor_types.StandardPythonTarget, ...] = ()
     command_phases: tuple[ComponentCommandPhase, ...] = tuple(ComponentCommandPhase)
     dependency_guard: Callable[[], None] | None = field(
         default=None, repr=False, compare=False
     )
-    mix_targets: tuple[StandardMixTarget, ...] = ()
+    mix_targets: tuple[_flavor_types.StandardMixTarget, ...] = ()
     # Original live measurements only: not a field of the serialized record or
     # an additional v1 command permission. Rust v2 needs the compiler observation
     # that already participates in this closure's current authority guards.
-    rust_harness_compilers: _RustHarnessCompilerObservations | None = field(
-        default=None, repr=False, compare=False
+    rust_harness_compilers: _flavor_types._RustHarnessCompilerObservations | None = (
+        field(default=None, repr=False, compare=False)
     )
     # Derived naming context, not a new serialized field or permission.
     execution_plan: ComponentExecutionPlan | None = field(
@@ -3083,11 +3093,11 @@ def project_standard_toolchain_closure(
     tool_bindings: tuple[LocalComponentToolBinding, ...],
     dependency_observation: HostDependencyObservation,
     observer_identity: ContentIdentity,
-    bazel_targets: tuple[StandardBazelTarget, ...] = (),
-    cargo_targets: tuple[StandardCargoTarget, ...] = (),
-    mix_targets: tuple[StandardMixTarget, ...] = (),
-    npm_targets: tuple[StandardNpmTarget, ...] = (),
-    python_targets: tuple[StandardPythonTarget, ...] = (),
+    bazel_targets: tuple[_flavor_types.StandardBazelTarget, ...] = (),
+    cargo_targets: tuple[_flavor_types.StandardCargoTarget, ...] = (),
+    mix_targets: tuple[_flavor_types.StandardMixTarget, ...] = (),
+    npm_targets: tuple[_flavor_types.StandardNpmTarget, ...] = (),
+    python_targets: tuple[_flavor_types.StandardPythonTarget, ...] = (),
     provider_environment: Mapping[str, tuple[str, str]] | None = None,
     toolchain_authorities: tuple[LocalObservedToolchainAuthority, ...] = (),
     command_phases: tuple[ComponentCommandPhase, ...] = tuple(ComponentCommandPhase),

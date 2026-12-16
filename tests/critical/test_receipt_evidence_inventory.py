@@ -291,7 +291,11 @@ class ReleaseInventoryTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "inventory.platform_uncovered")
 
     def test_conditions_are_evaluated_exactly_or_refused(self):
-        context = {"matrix.task": "conformance", "matrix.gates": "tests"}
+        context = {
+            "matrix.task": "conformance",
+            "matrix.gates": "tests",
+            "needs.profile.outputs.full_qualification": "true",
+        }
         self.assertTrue(evaluate_condition("matrix.task == 'conformance'", context))
         self.assertFalse(
             evaluate_condition(
@@ -306,14 +310,82 @@ class ReleaseInventoryTests(unittest.TestCase):
         self.assertFalse(
             evaluate_condition("matrix.task == 'conformance' && (failure())", context)
         )
+        self.assertTrue(
+            evaluate_condition(
+                "always() && (matrix.task == 'conformance' || matrix.task == 'labs')",
+                context,
+            )
+        )
+        self.assertTrue(
+            evaluate_condition(
+                "${{ !cancelled() && !(matrix.task == 'labs') }}", context
+            )
+        )
+        self.assertFalse(
+            evaluate_condition(
+                "success() && matrix.task == 'conformance' "
+                "&& github.event_name == 'push' "
+                "&& github.ref == 'refs/heads/main' "
+                "&& needs.profile.outputs.full_qualification != 'true' "
+                "&& hashFiles('_build/cache/test-pins/pins.json') != ''",
+                context,
+            )
+        )
+        self.assertFalse(
+            evaluate_condition(
+                "hashFiles('_build/cache/test-pins/pins.json') != '' "
+                "&& matrix.task == 'labs'",
+                context,
+            )
+        )
+        self.assertTrue(
+            evaluate_condition(
+                "matrix.task == 'conformance' || hashFiles('a', 'b') != ''",
+                context,
+            )
+        )
         for expression in (
             "contains(matrix.task, 'x')",
+            "matrix.task == 'labs' && contains(matrix.task, 'x')",
             "steps.x.outputs.y == 'true'",
+            "!steps.x.outputs.y",
+            "matrix.task == 'conformance' "
+            "&& hashFiles('_build/cache/test-pins/pins.json') != ''",
+            "hashFiles('_build/cache/test-pins/pins.json') != ''",
+            "hashFiles()",
+            "hashFiles('a',)",
+            "always('x')",
             "matrix.task === 'x'",
+            "",
+            "matrix.task ==",
+            "(matrix.task == 'conformance'",
         ):
             with self.subTest(expression=expression):
                 with self.assertRaises(ReceiptEvidenceInventoryError):
                     evaluate_condition(expression, context)
+
+    def test_tier3_inventory_skips_pr_only_pin_and_verdict_caches(
+        self,
+    ) -> None:
+        inventory = self.derive()
+        # PR-only pin-cache save/restore and Tier-2 patch-id verdict steps must
+        # never enter the Tier-3 full-qualification inventory.
+        step_names = {item.step for item in self.steps(inventory)}
+        self.assertFalse(
+            any("patch-id verdict" in name for name in step_names),
+            f"PR-only verdict step leaked into Tier-3 inventory: {step_names}",
+        )
+        self.assertFalse(
+            any("test pin cache" in name for name in step_names),
+            f"PR-only pin-cache step leaked into Tier-3 inventory: {step_names}",
+        )
+        # All cache actions (including Cargo, Mix/Hex, Mermaid, restore/save)
+        # classify cleanly as SUPPORT rather than UNBOUND.
+        unbound_names = {item.step for item in inventory.unbound}
+        self.assertFalse(
+            any("cache" in name.lower() for name in unbound_names),
+            f"Cache step was classified unbound: {unbound_names}",
+        )
 
 
 if __name__ == "__main__":

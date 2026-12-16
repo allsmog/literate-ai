@@ -116,6 +116,14 @@ class _TestCommandParser(JsonArgumentParser):
             if token.startswith("-") and token != "-":
                 opt = token.split("=", 1)[0]
                 action = self._option_string_actions.get(opt)
+                if action is None and self.allow_abbrev and opt.startswith("--"):
+                    matches = [
+                        candidate
+                        for name, candidate in self._option_string_actions.items()
+                        if name.startswith(opt)
+                    ]
+                    if len(matches) == 1:
+                        action = matches[0]
                 if action is not None and "=" not in token:
                     nargs = action.nargs
                     if nargs is None:
