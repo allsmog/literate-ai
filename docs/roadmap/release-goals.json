@@ -615,6 +615,9 @@
       },
       {
         "id": "PERF-TELEMETRY-001"
+      },
+      {
+        "id": "SKILL-MIXIN-001"
       }
     ]
   }
