@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help bootstrap install uninstall install-check installed-project-e2e installed-e2e installed-e2e-status dev-install tools-install documentation-tools-install skill-evaluator-install skills-check repository-layout-check public-export-check python-version python-check source-intelligence-check provider-resolution-check source-admission-check remote-evidence-check inherited-session-check target-matrix-check native-toolchain-check samples samples-packages roundtrip-host samples-platform-regression migration-baseline-refresh test-receipt-current wheel-check wheel-check-pr format format-check lint openspec-check documentation-check documentation-review documentation-review-record driver-review driver-review-record doc-toolchain-bootstrap release-contributions release-contributions-check release-collateral-regenerate release-collateral-preflight release-collateral-publish plugin-bundle validate release release-check release-check-reset clean really-clean
+.PHONY: help site bootstrap install uninstall install-check installed-project-e2e installed-e2e installed-e2e-status dev-install tools-install documentation-tools-install skill-evaluator-install skills-check repository-layout-check public-export-check python-version python-check source-intelligence-check provider-resolution-check source-admission-check remote-evidence-check inherited-session-check target-matrix-check native-toolchain-check samples samples-packages roundtrip-host samples-platform-regression migration-baseline-refresh test-receipt-current wheel-check wheel-check-pr format format-check lint openspec-check documentation-check documentation-review documentation-review-record driver-review driver-review-record doc-toolchain-bootstrap release-contributions release-contributions-check release-collateral-regenerate release-collateral-preflight release-collateral-publish plugin-bundle validate release release-check release-check-reset clean really-clean
 
 PREFIX ?=
 BUILD_DIR ?= $(CURDIR)/generated
@@ -119,6 +119,9 @@ export PYTHONPYCACHEPREFIX := $(abspath $(PYTHON_BYTECODE_DIR))
 
 help: ## Show repository validation commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target>\n\n"} /^[a-zA-Z0-9_.-]+:.*## / && !seen[$$1]++ {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+site: $(RUNTIME_PREREQUISITE) ## Render standalone real-time _build/index.html observability web application.
+	$(LITAI) render site --project .
 
 clean: python-version ## Remove generated objects and executables from OBJ_DIR.
 	BUILD_DIR="$(BUILD_DIR)" OBJ_DIR="$(OBJ_DIR)" PYTHONPATH=src $(PYTHON_COMMAND) scripts/clean_cache_directories.py --project . --preserve-python-environments

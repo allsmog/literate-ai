@@ -5,7 +5,7 @@
 - Accepted: 2026-12-19 (explicit directing-user acceptance by Jordan Hubbard via accept-as-proposed)
 - Decision owners: directing user (Jordan Hubbard) and literate-ai maintainers
 - Release target: 1.5.4 (backportable to `release/1.5.x` from `main`)
-- Roadmap: pending explicit acceptance (will allocate `OBSERVE-SITE-001` via `litai work record`)
+- Roadmap: `OBSERVE-SITE-001` in [active work](../roadmap/active-work.md)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 - Related: [ADR 0058](0058-hierarchical-retained-tree-information-cards.md), [ADR 0089](0089-longitudinal-sdlc-performance-telemetry.md), [ADR 0090](0090-tracked-skill-mixins.md)
 

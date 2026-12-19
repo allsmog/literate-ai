@@ -369,6 +369,10 @@ class TestPinCache:
             },
         }
         _atomic_write_json(self.path, payload)
+        if (self.path.resolve().parent.parent / "index.html").is_file():
+            from literate_ai.adapters.html_site import notify_live_site_cache
+
+            notify_live_site_cache(self.path)
 
 
 def classify_planes(changed_paths: Sequence[str]) -> tuple[str, ...]:
