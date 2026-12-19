@@ -93,6 +93,7 @@ litai graph
 litai graph rebalance
 litai render html
 litai render dashboard
+litai render site
 litai render tree
 litai project validate
 litai project qualify plan
@@ -1177,6 +1178,21 @@ litai render dashboard --root /work \
 The command refuses missing or edited declared artifacts and projects outside
 `--root`. The output contains exact artifact identities and relative iframe paths;
 it does not run verification, rebuild projects, or start a server.
+
+Build a standalone, zero-CDN, real-time `file://` observability web application at
+`<OBJ_DIR>/index.html` (default `_build/index.html`) covering every object plane
+(authority graph, tracked skill mixins, code modules & test-impact blast radius,
+`TestPinCache`, verification gates, `evidence_ledger` runs, performance spans, and
+continuous release-build bottlenecks) with controllable filters and 7 interactive views:
+
+```console
+litai render site --project .
+```
+
+Pass `--open` to launch the generated `file://.../_build/index.html` directly in a
+browser, or `--output DIR` to write to another directory. Once `_build/index.html` is
+initialized, subsequent `litai` operations atomically update `<OBJ_DIR>/site/data/*.js`
+in real time while open browser tabs watch for changes (disable with `LITAI_LIVE_SITE=0`).
 
 `litai render tree --root /physical/tree --declaration tree-view.json` plans a
 bounded directory metadata view without writing source, output or operator state.

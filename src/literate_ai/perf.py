@@ -210,6 +210,13 @@ class PerformanceRecorder:
                 ):
                     return
                 handle.write(json.dumps(span.to_dict(), sort_keys=True) + "\n")
+            if (
+                os.environ.get("LITAI_LIVE_SITE") != "0"
+                and (self.build_root / "index.html").is_file()
+            ):
+                from literate_ai.adapters.html_site import notify_live_site_perf
+
+                notify_live_site_perf(self.build_root, span)
         except (OSError, UserPathError, RuntimeError):
             pass
 

@@ -12,17 +12,19 @@ import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
-from literate_ai.adapters.html_surfaces import HtmlSurfaceSource
 from literate_ai.contracts.html_observability import HtmlRenderRefusal
 from literate_ai.contracts.identity import ContentIdentity, HashAlgorithm
 from literate_ai.contracts.paths import canonical_relative_posix_path
+
+if TYPE_CHECKING:
+    from literate_ai.adapters.html_surfaces import HtmlSurfaceSource
 
 MAXIMUM_SOURCE_BYTES = 2 * 1024 * 1024
 MAXIMUM_TOTAL_BYTES = 8 * 1024 * 1024
