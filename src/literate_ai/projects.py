@@ -848,7 +848,7 @@ class ProjectConfigurationStore:
         )
 
     @staticmethod
-    def _acquire_exclusive(descriptor: int, path: Path | None = None) -> None:
+    def _acquire_exclusive(descriptor: int) -> None:
         """Take an exclusive advisory lock on byte 0, blocking until acquired.
 
         POSIX uses ``flock(LOCK_EX)`` with automatic NFS fallback (``fcntl.lockf``
@@ -860,7 +860,6 @@ class ProjectConfigurationStore:
 
         acquire_descriptor_lock(
             descriptor,
-            path,
             timeout_seconds=_LOCK_TIMEOUT_SECONDS if os.name == "nt" else None,
             retry_seconds=_LOCK_RETRY_SECONDS,
         )
@@ -1038,7 +1037,10 @@ class ProjectConfigurationStore:
                 # cleanly. This must remain blocking (not timeout-bounded) on
                 # POSIX so the loser surfaces ``manifest_stale``, never
                 # ``manifest_lock``.
-                self._acquire_exclusive(descriptor, path)
+                from literate_ai._portable_lock import bind_descriptor_path
+
+                with bind_descriptor_path(descriptor, path):
+                    self._acquire_exclusive(descriptor)
                 locked = True
                 try:
                     observed = path.lstat()

@@ -64,7 +64,7 @@ def _append_lock_identity_matches(
     )
 
 
-def _acquire_exclusive(descriptor: int, path: Path | None = None) -> None:
+def _acquire_exclusive(descriptor: int) -> None:
     """Take an exclusive advisory lock on byte 0, blocking until acquired.
 
     POSIX uses ``flock(LOCK_EX)`` with automatic NFS fallback (``fcntl.lockf``
@@ -76,7 +76,6 @@ def _acquire_exclusive(descriptor: int, path: Path | None = None) -> None:
 
     acquire_descriptor_lock(
         descriptor,
-        path,
         timeout_seconds=_APPEND_LOCK_TIMEOUT_SECONDS if os.name == "nt" else None,
         retry_seconds=_APPEND_LOCK_RETRY_SECONDS,
     )
@@ -369,7 +368,10 @@ class FileAuthorityProjectionStore:
                 os.write(descriptor, b"\0")
                 os.fsync(descriptor)
                 os.lseek(descriptor, 0, os.SEEK_SET)
-            _acquire_exclusive(descriptor, path)
+            from literate_ai._portable_lock import bind_descriptor_path
+
+            with bind_descriptor_path(descriptor, path):
+                _acquire_exclusive(descriptor)
             locked = True
             yield
         except AuthorityProjectionStoreError:

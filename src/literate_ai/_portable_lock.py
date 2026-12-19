@@ -30,6 +30,8 @@ import socket
 import stat
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -83,6 +85,27 @@ class _ActiveLock:
 
 _REGISTRY_GUARD = threading.Lock()
 _ACTIVE_LOCKS: dict[int, _ActiveLock] = {}
+_BOUND_DESCRIPTOR_PATHS: dict[int, Path] = {}
+
+
+@contextmanager
+def bind_descriptor_path(descriptor: int, path: Path | None) -> Iterator[None]:
+    """Bind ``path`` to ``descriptor`` for lock helpers that accept only an fd."""
+
+    if path is None:
+        yield
+        return
+    with _REGISTRY_GUARD:
+        previous = _BOUND_DESCRIPTOR_PATHS.get(descriptor)
+        _BOUND_DESCRIPTOR_PATHS[descriptor] = path
+    try:
+        yield
+    finally:
+        with _REGISTRY_GUARD:
+            if previous is None:
+                _BOUND_DESCRIPTOR_PATHS.pop(descriptor, None)
+            else:
+                _BOUND_DESCRIPTOR_PATHS[descriptor] = previous
 
 
 def lock_strategy() -> str:
@@ -505,6 +528,10 @@ def acquire_descriptor_lock(
 
     if type(offset) is not int or not 0 <= offset < 2**63:
         raise ValueError("lock byte offset must be a bounded nonnegative integer")
+
+    if lock_path is None:
+        with _REGISTRY_GUARD:
+            lock_path = _BOUND_DESCRIPTOR_PATHS.get(descriptor)
 
     if getattr(os_module, "name", os.name) == "nt":
         _acquire_windows_lock(
