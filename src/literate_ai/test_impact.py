@@ -369,10 +369,16 @@ class TestPinCache:
             },
         }
         _atomic_write_json(self.path, payload)
-        if (self.path.resolve().parent.parent / "index.html").is_file():
-            from literate_ai.adapters.html_site import notify_live_site_cache
+        try:
+            if (
+                os.environ.get("LITAI_LIVE_SITE") != "0"
+                and (self.path.parent.parent / "index.html").is_file()
+            ):
+                from literate_ai.adapters.html_site import notify_live_site_cache
 
-            notify_live_site_cache(self.path)
+                notify_live_site_cache(self.path)
+        except (OSError, RuntimeError):
+            pass
 
 
 def classify_planes(changed_paths: Sequence[str]) -> tuple[str, ...]:

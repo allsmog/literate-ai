@@ -4724,14 +4724,19 @@ def main(
             ),
         ):
             with debug_stage(f"cli.{command}", command=command):
-                live_site_active = (
-                    args.command != "render"
-                    and (recorder.build_root / "index.html").is_file()
-                )
+                try:
+                    live_site_active = (
+                        args.command != "render"
+                        and os.environ.get("LITAI_LIVE_SITE") != "0"
+                        and (recorder.build_root / "index.html").is_file()
+                    )
+                except OSError:
+                    live_site_active = False
+                live_site_started = False
                 if live_site_active:
                     from literate_ai.adapters.html_site import notify_live_site_event
 
-                    notify_live_site_event(
+                    live_site_started = notify_live_site_event(
                         recorder.build_root,
                         kind="cli.start",
                         summary=f"Started litai {command}",
@@ -4772,7 +4777,7 @@ def main(
                             channel="runs"
                             if refresh_runs
                             else ("authority" if refresh_authority else "events"),
-                            active_delta=-1,
+                            active_delta=-int(live_site_started),
                             refresh_authority=refresh_authority,
                             refresh_runs=refresh_runs,
                             refresh_cache=args.command in {"test", "verify", "lock"},

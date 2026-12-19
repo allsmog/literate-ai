@@ -197,6 +197,16 @@ class EvidenceRun:
                 ) as handle:
                     handle.write(line)
                     handle.flush()
+            evidence = self.root.parent
+            if evidence.parent.name == "projects":
+                evidence = evidence.parent.parent
+            if (
+                evidence.name == EVIDENCE_ROOT_NAME
+                and (evidence.parent / "index.html").is_file()
+            ):
+                from .adapters.html_site import notify_live_site_run
+
+                notify_live_site_run(evidence.parent, self.run_id, record)
         except Exception:
             return
 

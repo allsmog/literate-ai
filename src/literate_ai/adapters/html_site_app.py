@@ -324,8 +324,7 @@ APP_JS = r"""
 
   const store = {
     channels: {},
-    digests: {},
-    seqs: {},
+    loadedVersions: {},
     objects: [],
     objectById: new Map(),
     edges: [],
@@ -466,7 +465,7 @@ APP_JS = r"""
           kind: n.kind,
           plane: planeForKind(n.kind),
           label: n.label || n.id,
-          path: n.path || "",
+          path: n.properties?.path || "",
           status: isShadowed ? "shadowed" : "ok",
           blastRatio: 0,
           metrics: mixinMeta
@@ -475,7 +474,7 @@ APP_JS = r"""
           props: n.properties || {},
           mixinMeta,
           excerpt: (auth.excerpts && auth.excerpts[n.id]) || null,
-          fingerprint: `${n.id}|${n.label}|${n.path}|${JSON.stringify(n.properties || {})}`,
+          fingerprint: `${n.id}|${n.label}|${JSON.stringify(n.properties || {})}`,
         });
       }
     }
@@ -696,6 +695,7 @@ APP_JS = r"""
 
   function selectObject(id) {
     ui.selectedId = id;
+    saveHash();
     renderInspector();
     if (ui.view === "graph") drawGraph();
   }
@@ -1179,7 +1179,6 @@ APP_JS = r"""
       ui.graphState.dragStartX = ev.clientX - ui.graphState.tx;
       ui.graphState.dragStartY = ev.clientY - ui.graphState.ty;
     });
-    window.addEventListener("mouseup", () => { ui.graphState.dragging = false; });
     canvas.addEventListener("mousemove", (ev) => {
       const rect = canvas.getBoundingClientRect();
       if (ui.graphState.dragging) {
@@ -1800,6 +1799,13 @@ APP_JS = r"""
     if (ui.plane !== "all") params.set("p", ui.plane);
     if (ui.status !== "all") params.set("s", ui.status);
     if (ui.search) params.set("q", ui.search);
+    if (ui.enabledKinds.size !== Object.keys(KIND_COLORS).length) {
+      params.set("k", [...ui.enabledKinds].join(","));
+    }
+    if (ui.enabledEdges.size !== Object.keys(EDGE_COLORS).length) {
+      params.set("e", [...ui.enabledEdges].join(","));
+    }
+    if (ui.selectedId) params.set("o", ui.selectedId);
     try {
       history.replaceState(null, "", `#${params.toString()}`);
     } catch (_) {}
@@ -1813,18 +1819,29 @@ APP_JS = r"""
     const plane = params.get("p") || params.get("plane");
     const status = params.get("s") || params.get("status");
     const search = params.get("q") || params.get("search");
-    if (view) ui.view = view;
+    if (document.querySelector(`[data-view="${CSS.escape(view || "")}"]`)) ui.view = view;
     if (plane) ui.plane = plane;
     if (status) ui.status = status;
     if (search) ui.search = search;
+    if (params.has("k")) {
+      ui.enabledKinds = new Set(params.get("k").split(",").filter((kind) => Object.hasOwn(KIND_COLORS, kind)));
+    }
+    if (params.has("e")) {
+      ui.enabledEdges = new Set(params.get("e").split(",").filter((kind) => Object.hasOwn(EDGE_COLORS, kind)));
+    }
+    ui.selectedId = params.get("o");
   }
 
   // ---------- ZERO-CORS FILE:// LIVE SHARD LOADER ----------
-  const inflight = new Set();
+  const inflight = new Map();
+
+  function shardVersion(entry) {
+    return entry ? `${entry.seq}:${entry.digest}` : undefined;
+  }
 
   function reloadShard(channel) {
     if (inflight.has(channel)) return;
-    inflight.add(channel);
+    inflight.set(channel, shardVersion(store.channels.state?.channels?.[channel]));
     const script = document.createElement("script");
     script.src = `site/data/${channel}.js?t=${Date.now()}`;
     script.async = true;
@@ -1851,20 +1868,21 @@ APP_JS = r"""
   window.__LITAI_SITE_PUSH__ = (channel, payload) => {
     if (!channel || !payload || typeof payload !== "object") return;
     store.channels[channel] = payload;
-    if (channel === "state" && payload.channels) {
-      for (const [name, meta] of Object.entries(payload.channels)) {
+    if (channel === "state") {
+      for (const [name, meta] of Object.entries(payload.channels || {})) {
         if (!CHANNELS.includes(name) || name === "state") continue;
-        const prevDigest = store.digests[name];
-        const prevSeq = store.seqs[name];
-        if (meta && (meta.digest !== prevDigest || meta.seq !== prevSeq)) {
-          store.digests[name] = meta.digest;
-          store.seqs[name] = meta.seq;
-          if (prevDigest !== undefined) reloadShard(name);
+        if (shardVersion(meta) !== store.loadedVersions[name] && document.readyState !== "loading") {
+          reloadShard(name);
         }
       }
+    } else {
+      store.loadedVersions[channel] = inflight.has(channel)
+        ? inflight.get(channel)
+        : shardVersion(store.channels.state?.channels?.[channel]);
     }
     if (document.readyState !== "loading") {
-      scheduleRender();
+      if (channel === "state") syncHeader();
+      else scheduleRender();
     }
   };
 
@@ -1911,10 +1929,12 @@ APP_JS = r"""
     });
     document.getElementById("btn-kinds-all").addEventListener("click", () => {
       ui.enabledKinds = new Set(Object.keys(KIND_COLORS));
+      saveHash();
       renderAll();
     });
     document.getElementById("btn-kinds-none").addEventListener("click", () => {
       ui.enabledKinds.clear();
+      saveHash();
       renderAll();
     });
     document.getElementById("btn-reset-filters").addEventListener("click", () => {
@@ -1929,11 +1949,8 @@ APP_JS = r"""
       saveHash();
       renderAll();
     });
-    document.getElementById("insp-close").addEventListener("click", () => {
-      ui.selectedId = null;
-      renderInspector();
-      if (ui.view === "graph") drawGraph();
-    });
+    document.getElementById("insp-close").addEventListener("click", () => selectObject(null));
+    window.addEventListener("mouseup", () => { ui.graphState.dragging = false; });
     document.getElementById("poll-interval").addEventListener("change", (e) => {
       ui.pollMs = Number(e.target.value) || 0;
       configurePolling();

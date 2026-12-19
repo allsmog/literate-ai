@@ -6,6 +6,8 @@ from argparse import Namespace
 from pathlib import Path
 from typing import Any
 
+from literate_ai._cache_lock import CacheLockError
+from literate_ai._filesystem import UnsafeFilesystemPathError
 from literate_ai.adapters.html_dashboard import render_dashboard
 from literate_ai.adapters.html_render import render_html
 from literate_ai.adapters.html_site import render_site
@@ -103,7 +105,14 @@ def render_site_from_args(args: Namespace) -> tuple[dict[str, Any], int]:
 
             webbrowser.open(result["file_uri"])
         return result, 0
-    except (OSError, ValueError, TypeError, ProjectError) as exc:
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        ProjectError,
+        CacheLockError,
+        UnsafeFilesystemPathError,
+    ) as exc:
         return {
             "status": "refused",
             "refusal": {

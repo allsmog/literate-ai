@@ -15,9 +15,11 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from literate_ai._cache_lock import exclusive_cache_lock
 from literate_ai._filesystem import ensure_safe_directory, path_is_link_or_reparse
 from literate_ai.adapters.html_site_app import APP_CSS, APP_JS, INDEX_HTML
 from literate_ai.adapters.html_site_data import (
@@ -33,11 +35,13 @@ from literate_ai.adapters.html_site_data import (
     resolve_project_and_obj_dir,
     utc_now,
 )
+from literate_ai.projects import ProjectContext
 
 LIVE_SITE_ENV = "LITAI_LIVE_SITE"
 _MAX_EVENTS = 500
 _META_FILE = ".site-meta.json"
 _EVENTS_FILE = ".events.json"
+_WRITE_LOCK = ".write.lock"
 
 
 def _atomic_write_bytes(target: Path, content: bytes) -> None:
@@ -68,7 +72,7 @@ def _site_data_dir(site_root: Path) -> Path:
 
 def _load_meta(data_dir: Path) -> dict[str, Any]:
     path = data_dir / _META_FILE
-    if not path.is_file():
+    if path_is_link_or_reparse(path) or not path.is_file():
         return {"seq": 0, "active_operations": 0, "channels": {}, "project_root": None}
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
@@ -88,7 +92,7 @@ def _save_meta(data_dir: Path, meta: dict[str, Any]) -> None:
 
 def _load_events(data_dir: Path) -> list[dict[str, Any]]:
     path = data_dir / _EVENTS_FILE
-    if not path.is_file():
+    if path_is_link_or_reparse(path) or not path.is_file():
         return []
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
@@ -148,9 +152,26 @@ def _write_state_manifest(
         "provenance": provenance,
         "channels": dict(meta.get("channels", {})),
     }
-    _atomic_write_bytes(data_dir / "state.js", jsonp_envelope("state", state_payload))
     _save_meta(data_dir, meta)
+    _atomic_write_bytes(data_dir / "state.js", jsonp_envelope("state", state_payload))
     return state_payload
+
+
+def _remember_cache(meta: dict[str, Any], cache: dict[str, Any]) -> None:
+    meta["verification"] = cache["verification"]
+    meta["test_pin_cache"] = {
+        key: value for key, value in cache["test_pin_cache"].items() if key != "entries"
+    }
+
+
+def _remember_runs(meta: dict[str, Any], runs: dict[str, Any]) -> None:
+    meta["recent_runs"] = [
+        {
+            key: run[key]
+            for key in ("id", "run_id", "operation", "state", "state_counts")
+        }
+        for run in runs["runs"][:10]
+    ]
 
 
 def _write_shell(site_root: Path) -> None:
@@ -175,14 +196,34 @@ def render_site(
     raw_output = Path(output_dir) if output_dir is not None else obj_dir
     if path_is_link_or_reparse(raw_output):
         raise ValueError(f"site output root cannot be a symlink: {raw_output}")
-    site_root = raw_output.resolve()
+    site_root = ensure_safe_directory(Path(os.path.abspath(raw_output)))
+    with exclusive_cache_lock(_site_data_dir(site_root) / _WRITE_LOCK):
+        return _render_site(
+            context,
+            obj_dir,
+            site_root,
+            include_modules=include_modules,
+            include_verification=include_verification,
+            include_excerpts=include_excerpts,
+        )
 
+
+def _render_site(
+    context: ProjectContext,
+    obj_dir: Path,
+    site_root: Path,
+    *,
+    include_modules: bool,
+    include_verification: bool,
+    include_excerpts: bool,
+) -> dict[str, Any]:
     _write_shell(site_root)
     data_dir = _site_data_dir(site_root)
     meta = _load_meta(data_dir)
     meta["project_root"] = str(context.root.resolve())
     meta["project_id"] = context.definition.project_id
     meta["obj_dir"] = str(obj_dir)
+    meta["include_excerpts"] = include_excerpts
 
     provenance = observe_site_provenance(context.root)
     meta["provenance"] = provenance
@@ -213,14 +254,17 @@ def render_site(
             },
         }
     )
+    meta["hotspots"] = modules["hotspots"][:5]
     _write_channel(data_dir, meta, "modules", modules)
 
     cache = collect_cache_channel(
         context, obj_dir, include_verification=include_verification
     )
+    _remember_cache(meta, cache)
     _write_channel(data_dir, meta, "cache", cache)
 
     runs = collect_runs_channel(context, obj_dir)
+    _remember_runs(meta, runs)
     _write_channel(data_dir, meta, "runs", runs)
 
     perf = collect_perf_channel(
@@ -323,71 +367,82 @@ def notify_live_site_event(
         if site_root is None:
             return False
         data_dir = _site_data_dir(site_root)
-        meta = _load_meta(data_dir)
-        project_root_str = meta.get("project_root")
-        project_id = str(meta.get("project_id") or "project")
-        provenance = meta.get("provenance") or {"mode": "editable-dev"}
+        with exclusive_cache_lock(data_dir / _WRITE_LOCK, timeout_seconds=0.05):
+            meta = _load_meta(data_dir)
+            project_root_str = meta.get("project_root")
+            project_id = str(meta.get("project_id") or "project")
+            provenance = meta.get("provenance") or {"mode": "editable-dev"}
 
-        context = None
-        if project_root_str and (
-            refresh_perf or refresh_cache or refresh_runs or refresh_authority
-        ):
-            try:
-                context, _ = resolve_project_and_obj_dir(Path(project_root_str))
-                project_id = context.definition.project_id
-            except Exception:
-                context = None
+            context = None
+            if project_root_str and (
+                refresh_perf or refresh_cache or refresh_runs or refresh_authority
+            ):
+                try:
+                    context, _ = resolve_project_and_obj_dir(Path(project_root_str))
+                    project_id = context.definition.project_id
+                except Exception:
+                    context = None
 
-        if context is not None:
-            if refresh_authority:
-                _write_channel(
-                    data_dir,
-                    meta,
-                    "authority",
-                    collect_authority_channel(context, include_excerpts=False),
-                )
-            if refresh_cache:
-                _write_channel(
-                    data_dir,
-                    meta,
-                    "cache",
-                    collect_cache_channel(
+            if context is not None:
+                if refresh_authority:
+                    _write_channel(
+                        data_dir,
+                        meta,
+                        "authority",
+                        collect_authority_channel(
+                            context, include_excerpts=meta.get("include_excerpts", True)
+                        ),
+                    )
+                if refresh_cache:
+                    cache = collect_cache_channel(
                         context, site_root, include_verification=False
-                    ),
-                )
-            if refresh_runs:
-                _write_channel(
-                    data_dir, meta, "runs", collect_runs_channel(context, site_root)
-                )
-            if refresh_perf:
-                _write_channel(
-                    data_dir, meta, "perf", collect_perf_channel(context, site_root)
-                )
+                    )
+                    verification = meta.get("verification", cache["verification"])
+                    cache["verification"] = verification
+                    cache["summary"]["verification_ok"] = verification.get("ok")
+                    cache["summary"]["verification_counts"] = verification.get(
+                        "counts", {}
+                    )
+                    _remember_cache(meta, cache)
+                    _write_channel(data_dir, meta, "cache", cache)
+                if refresh_runs:
+                    runs = collect_runs_channel(context, site_root)
+                    _remember_runs(meta, runs)
+                    _write_channel(data_dir, meta, "runs", runs)
+                if refresh_perf or refresh_cache or refresh_runs:
+                    perf = collect_perf_channel(
+                        context,
+                        site_root,
+                        modules_data={"hotspots": meta.get("hotspots", [])},
+                        cache_data={"test_pin_cache": meta.get("test_pin_cache", {})},
+                        runs_data={"runs": meta.get("recent_runs", [])},
+                    )
+                    _write_channel(data_dir, meta, "perf", perf)
 
-        events = _load_events(data_dir)
-        events.append(
-            {
-                "timestamp": utc_now(),
-                "kind": kind,
-                "status": status,
-                "channel": channel,
-                "summary": summary[:400],
+            events = _load_events(data_dir)
+            events.append(
+                {
+                    "timestamp": utc_now(),
+                    "kind": kind,
+                    "status": status,
+                    "channel": channel,
+                    "summary": summary[:400],
+                }
+            )
+            events_payload = _save_events(data_dir, events)
+            meta["seq"] = int(meta.get("seq", 0)) + 1
+            meta["channels"]["events"] = {
+                "seq": meta["seq"],
+                "digest": channel_digest(events_payload),
+                "updated_at": events_payload["generated_at"],
             }
-        )
-        events_payload = _save_events(data_dir, events)
-        meta["seq"] = int(meta.get("seq", 0)) + 1
-        meta["channels"]["events"] = {
-            "seq": meta["seq"],
-            "digest": channel_digest(events_payload),
-            "updated_at": events_payload["generated_at"],
-        }
-        meta["active_operations"] = max(
-            0, int(meta.get("active_operations", 0)) + active_delta
-        )
-        _write_state_manifest(
-            data_dir, meta, project_id=project_id, provenance=provenance
-        )
-        return True
+            meta["active_operations"] = max(
+                0, int(meta.get("active_operations", 0)) + active_delta
+            )
+            _write_state_manifest(
+                data_dir, meta, project_id=project_id, provenance=provenance
+            )
+            return True
     except Exception:
         return False
 
@@ -408,26 +463,20 @@ def notify_live_site_perf(obj_dir: Path, span: Any) -> bool:
 
 
 def notify_live_site_run(
-    project_root: Path, run_id: str, record: dict[str, Any]
+    obj_dir: Path, run_id: str, record: Mapping[str, object]
 ) -> bool:
-    """Called fail-soft when an evidence-ledger node or run index mutates."""
-    try:
-        from literate_ai.cache_directories import resolve_cache_directories
-
-        obj_dir = resolve_cache_directories(project_root).obj_dir
-        state = str(record.get("state", "updated"))
-        op = str(record.get("operation", "run"))
-        node_id = str(record.get("node_id", ""))
-        return notify_live_site_event(
-            obj_dir,
-            kind="run.step",
-            summary=f"[{run_id}] {op} {node_id}: {state}".strip(),
-            status=state,
-            channel="runs",
-            refresh_runs=True,
-        )
-    except Exception:
-        return False
+    """Called fail-soft after an evidence-ledger record is appended."""
+    state = str(record.get("state", "updated"))
+    op = str(record.get("operation", "run"))
+    node_id = str(record.get("node_id", ""))
+    return notify_live_site_event(
+        obj_dir,
+        kind="run.step",
+        summary=f"[{run_id}] {op} {node_id}: {state}".strip(),
+        status=state,
+        channel="runs",
+        refresh_runs=True,
+    )
 
 
 def notify_live_site_cache(pin_cache_path: Path) -> bool:

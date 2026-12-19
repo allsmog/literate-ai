@@ -14,6 +14,7 @@ from literate_ai.adapters.html_site import (
     notify_live_site_event,
     render_site,
 )
+from literate_ai.adapters.html_site_data import _compute_test_blast_counts
 from literate_ai.adapters.html_staleness import _OPTIONAL_METADATA_FILES
 from literate_ai.adapters.project_initialization import initialize_project
 from literate_ai.cli.dispatch import main as cli_main
@@ -82,6 +83,23 @@ def _run_cli(
                 return code, payload["result"]
             return code, payload
     return code, {"raw": raw}
+
+
+def test_blast_radius_counts_distinct_tests_through_import_cycles() -> None:
+    imports = {
+        "test_a": {"left", "right"},
+        "test_b": {"right"},
+        "left": {"right", "shared"},
+        "right": {"left", "shared"},
+        "unreachable": {"shared"},
+    }
+    assert _compute_test_blast_counts(imports, {"test_a", "test_b"}) == {
+        "test_a": 1,
+        "test_b": 1,
+        "left": 2,
+        "right": 2,
+        "shared": 2,
+    }
 
 
 def test_html_staleness_tracks_skill_mixins_manifest() -> None:
@@ -188,6 +206,7 @@ def test_render_site_all_planes_mixins_modules_cache_runs_perf_and_live_updates(
     ch_auth, auth = _parse_jsonp(data_dir / "authority.js")
     assert ch_auth == "authority"
     assert auth["summary"]["mixin_count"] == 1
+    assert auth["excerpts"]
     assert any(n["id"] == "mixin:org-skills" for n in auth["nodes"])
     assert any(e["kind"] == "mixin-provides" for e in auth["edges"])
 
@@ -228,6 +247,7 @@ def test_render_site_all_planes_mixins_modules_cache_runs_perf_and_live_updates(
     assert state_after_perf["seq"] > seq_initial
     _, perf_after = _parse_jsonp(data_dir / "perf.js")
     assert any(s["stage"] == "build.wheel" for s in perf_after["stage_stats"])
+    assert any(b["category"] == "test-impact-fanout" for b in perf_after["bottlenecks"])
 
     # 2. TestPinCache.save() triggers live cache + state bump.
     seq_before_cache = state_after_perf["seq"]
@@ -237,6 +257,15 @@ def test_render_site_all_planes_mixins_modules_cache_runs_perf_and_live_updates(
     assert state_after_cache["seq"] > seq_before_cache
     _, cache_after = _parse_jsonp(data_dir / "cache.js")
     assert cache_after["test_pin_cache"]["cached_count"] == 2
+    assert cache_after["verification"] == cache["verification"]
+
+    with ev_run.node("gate/extra", operation="pytest"):
+        _, live_runs = _parse_jsonp(data_dir / "runs.js")
+        assert any(
+            node["path"] == "gate/extra" and node["state"] == "running"
+            for run in live_runs["runs"]
+            for node in run["nodes"]
+        )
 
     # 3. Normal CLI command emits live cli.start + cli.finish mutation events!
     seq_before_cli = state_after_cache["seq"]
@@ -250,6 +279,8 @@ def test_render_site_all_planes_mixins_modules_cache_runs_perf_and_live_updates(
     assert state_after_cli["seq"] > seq_before_cli
     _, ev_after = _parse_jsonp(data_dir / "events.js")
     assert any(e["kind"] == "cli.finish" for e in ev_after["events"])
+    _, auth_after = _parse_jsonp(data_dir / "authority.js")
+    assert auth_after["excerpts"] == auth["excerpts"]
 
     # 4. LITAI_LIVE_SITE=0 disables live mutation cleanly.
     monkeypatch.setenv(LIVE_SITE_ENV, "0")

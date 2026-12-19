@@ -121,7 +121,7 @@ help: ## Show repository validation commands.
 	@awk 'BEGIN {FS = ":.*## "; printf "Usage: make <target>\n\n"} /^[a-zA-Z0-9_.-]+:.*## / && !seen[$$1]++ {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 site: $(RUNTIME_PREREQUISITE) ## Render standalone real-time _build/index.html observability web application.
-	$(LITAI) render site --project .
+	OBJ_DIR="$(OBJ_DIR)" PYTHONPATH=src $(RUN_PYTHON_COMMAND) -m literate_ai.cli render site --project .
 
 clean: python-version ## Remove generated objects and executables from OBJ_DIR.
 	BUILD_DIR="$(BUILD_DIR)" OBJ_DIR="$(OBJ_DIR)" PYTHONPATH=src $(PYTHON_COMMAND) scripts/clean_cache_directories.py --project . --preserve-python-environments

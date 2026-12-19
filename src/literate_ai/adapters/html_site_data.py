@@ -15,14 +15,20 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
-from collections import Counter, defaultdict, deque
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from literate_ai._filesystem import UnsafeFilesystemPathError
+from literate_ai.adapters.html_source_excerpts import (
+    MAXIMUM_SOURCE_BYTES,
+    _read_bound_source,
+)
 from literate_ai.adapters.project_lock_health import observe_project_locks
 from literate_ai.adapters.project_verification import observe_project_verification
 from literate_ai.cache_directories import resolve_cache_directories
+from literate_ai.contracts.identity import ContentIdentity
 from literate_ai.contracts.skill_mixins import SkillMixinsFile
 from literate_ai.evidence_ledger import evidence_root
 from literate_ai.perf import read_performance_spans
@@ -177,23 +183,20 @@ def _observe_git_state(project_root: Path) -> dict[str, Any]:
     }
 
 
-def _read_bounded_excerpt(root: Path, rel_path: str) -> dict[str, Any] | None:
+def _read_bounded_excerpt(
+    root: Path, rel_path: str, identity: str
+) -> dict[str, Any] | None:
     try:
-        candidate = (root / rel_path).resolve(strict=True)
-        if not candidate.is_relative_to(root) or not candidate.is_file():
-            return None
-        raw = candidate.read_bytes()
-        digest = "sha256:" + hashlib.sha256(raw).hexdigest()
-        truncated = len(raw) > _MAX_EXCERPT_BYTES
-        text = raw[:_MAX_EXCERPT_BYTES].decode("utf-8", errors="replace")
+        expected = ContentIdentity.parse_uri(identity)
+        raw = _read_bound_source(root, rel_path, expected, MAXIMUM_SOURCE_BYTES)
         return {
             "path": rel_path,
             "bytes": len(raw),
-            "sha256": digest,
-            "truncated": truncated,
-            "text": text,
+            "sha256": expected.uri,
+            "truncated": len(raw) > _MAX_EXCERPT_BYTES,
+            "text": raw[:_MAX_EXCERPT_BYTES].decode("utf-8", errors="replace"),
         }
-    except (OSError, ValueError):
+    except (OSError, ValueError, UnsafeFilesystemPathError):
         return None
 
 
@@ -222,10 +225,13 @@ def collect_authority_channel(
     if include_excerpts:
         budget = _MAX_TOTAL_EXCERPT_BYTES
         for node in graph_dict.get("nodes", ()):
-            path = node.get("path")
-            if not isinstance(path, str) or not path or budget <= 0:
+            if budget <= 0:
+                break
+            properties = node["properties"]
+            path, identity = properties.get("path"), properties.get("identity")
+            if not isinstance(path, str) or not isinstance(identity, str):
                 continue
-            preview = _read_bounded_excerpt(root, path)
+            preview = _read_bounded_excerpt(root, path, identity)
             if preview is not None:
                 budget -= len(preview["text"].encode("utf-8", errors="ignore"))
                 excerpts[node["id"]] = preview
@@ -263,29 +269,59 @@ def _compute_test_blast_counts(
     forward_graph: dict[str, set[str]],
     test_mod_names: set[str],
 ) -> dict[str, int]:
-    """Compute exact transitive test-module blast counts via O(E) bitset propagation.
+    """Count distinct tests reaching each imported module, including cycles.
 
-    In `forward_graph`, `caller -> target` means `caller` imports `target`, so
-    modifying `target` transitively invalidates every test that reaches `target`.
+    Collapse strongly connected modules before propagating test bitsets. The
+    graph traversal and propagation visit each reachable edge a constant
+    number of times, with an integer union proportional to the bitset width.
     """
-    if not test_mod_names:
-        return {}
-    masks: dict[str, int] = {}
-    queue: deque[str] = deque()
-    for idx, test_mod in enumerate(sorted(test_mod_names)):
-        bit = 1 << idx
-        masks[test_mod] = bit
-        queue.append(test_mod)
-    while queue:
-        caller = queue.popleft()
-        caller_mask = masks[caller]
-        for target in forward_graph.get(caller, ()):
-            prev = masks.get(target, 0)
-            merged = prev | caller_mask
-            if merged != prev:
-                masks[target] = merged
-                queue.append(target)
-    return {mod: mask.bit_count() for mod, mask in masks.items()}
+    reverse: dict[str, list[str]] = defaultdict(list)
+    finished: list[str] = []
+    visited: set[str] = set()
+    for test in test_mod_names:
+        if test in visited:
+            continue
+        visited.add(test)
+        stack = [(test, iter(forward_graph.get(test, ())))]
+        while stack:
+            caller, targets = stack[-1]
+            target = next(targets, None)
+            if target is None:
+                finished.append(caller)
+                stack.pop()
+                continue
+            reverse[target].append(caller)
+            if target not in visited:
+                visited.add(target)
+                stack.append((target, iter(forward_graph.get(target, ()))))
+
+    group_by_module: dict[str, int] = {}
+    groups: list[list[str]] = []
+    for module in reversed(finished):
+        if module in group_by_module:
+            continue
+        group = [module]
+        group_id = len(groups)
+        groups.append(group)
+        group_by_module[module] = group_id
+        for member in group:
+            for caller in reverse.get(member, ()):
+                if caller not in group_by_module:
+                    group_by_module[caller] = group_id
+                    group.append(caller)
+
+    masks = [0] * len(groups)
+    for idx, test in enumerate(test_mod_names):
+        masks[group_by_module[test]] |= 1 << idx
+    for group_id, group in enumerate(groups):
+        for caller in group:
+            for target in forward_graph.get(caller, ()):
+                target_id = group_by_module[target]
+                if target_id != group_id:
+                    masks[target_id] |= masks[group_id]
+
+    counts = [mask.bit_count() for mask in masks]
+    return {module: counts[group_id] for module, group_id in group_by_module.items()}
 
 
 def collect_modules_channel(
@@ -715,7 +751,17 @@ def collect_runs_channel(
 
 def _read_evidence_run_dir(run_dir: Path) -> dict[str, Any] | None:
     index_path = run_dir / "index.json"
-    if index_path.is_file():
+    events_path = run_dir / "ledger.ndjson"
+    if not events_path.is_file():
+        events_path = run_dir / "events.ndjson"
+    try:
+        index_current = index_path.is_file() and (
+            not events_path.is_file()
+            or index_path.stat().st_mtime_ns >= events_path.stat().st_mtime_ns
+        )
+    except OSError:
+        index_current = False
+    if index_current:
         try:
             doc = json.loads(index_path.read_text(encoding="utf-8"))
             if isinstance(doc, dict):
@@ -741,13 +787,10 @@ def _read_evidence_run_dir(run_dir: Path) -> dict[str, Any] | None:
             pass
 
     # Fallback: read append-only ledger.ndjson for live in-progress runs.
-    events_path = run_dir / "ledger.ndjson"
-    if not events_path.is_file():
-        events_path = run_dir / "events.ndjson"
     if not events_path.is_file():
         return None
     latest_by_node: dict[str, dict[str, Any]] = {}
-    operation = "unknown"
+    run_record: dict[str, Any] = {}
     run_id = run_dir.name
     try:
         for line in events_path.read_text(encoding="utf-8").splitlines():
@@ -762,22 +805,22 @@ def _read_evidence_run_dir(run_dir: Path) -> dict[str, Any] | None:
                 continue
             if rec.get("run_id"):
                 run_id = str(rec["run_id"])
-            if rec.get("operation") and operation == "unknown":
-                operation = str(rec["operation"])
             node_id = rec.get("node_id")
             if node_id:
                 latest_by_node[str(node_id)] = rec
+            elif rec.get("state"):
+                run_record.update(rec)
     except OSError:
         return None
-    if not latest_by_node:
+    if not latest_by_node and not run_record:
         return None
     nodes_list = list(latest_by_node.values())
     states = Counter(str(n.get("state", "unknown")) for n in nodes_list)
     return {
         "id": f"run:{run_id}",
         "run_id": run_id,
-        "operation": operation,
-        "state": _derive_run_state(states),
+        "operation": run_record.get("operation", "unknown"),
+        "state": run_record.get("state") or _derive_run_state(states),
         "started_at": min(
             (str(n["started_at"]) for n in nodes_list if n.get("started_at")),
             default=None,

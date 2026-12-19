@@ -5785,3 +5785,5 @@ but is not a universally hardened operating-system sandbox.
 
 - [2026-12-19T04:34:23Z] Preserve layout migration compatibility with tracked skill mixins and verify symlink rejection on Windows. (task:01a28c8a, by:Software Engineer/software_engineer)
 - [2026-12-19T05:00:38Z] Preserve inherited-project update compatibility when planning tracked skill mixins. (task:01a28c8a, by:Software Engineer/software_engineer)
+
+- [2026-12-19T17:29:08Z] Land ADR 0091 standalone observability and preserve previews, verification, and bottleneck inputs across live updates. (task:01a28f56, by:Software Engineer/software_engineer)
