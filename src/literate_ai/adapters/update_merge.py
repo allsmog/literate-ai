@@ -103,7 +103,12 @@ class UpdateBases:
         root = self.root
         self.original = content
         self.blobs: dict[str, bytes] = {}
-        self.scopes: dict[str, dict[str, str]] = {"framework": {}, "catalog": {}}
+        # Layout provenance checks depend on the legacy scope inventory for
+        # projects without tracked mixin paths.
+        self.scopes: dict[str, dict[str, str]] = {
+            "framework": {},
+            "catalog": {},
+        }
         self.sources: dict[str, str] = {}
         self.created_directories: list[Path] = []
         self.entry_count = 0
@@ -121,13 +126,19 @@ class UpdateBases:
             if len(self.original) > MAX_BYTES:
                 raise ValueError("checkpoint exceeds byte limit")
             value = json.loads(self.original)
+            required_keys = {"schema", "blobs", "framework", "catalog", "sources"}
+            allowed_keys = required_keys | {"mixin"}
             if (
                 not isinstance(value, dict)
-                or set(value) != {"schema", "blobs", "framework", "catalog", "sources"}
+                or not required_keys.issubset(value)
+                or not set(value).issubset(allowed_keys)
                 or value["schema"] != SCHEMA
             ):
                 raise ValueError("unsupported checkpoint")
-            inventories = (*self.scopes, "blobs", "sources")
+            present_scopes = tuple(self.scopes)
+            if "mixin" in value:
+                present_scopes += ("mixin",)
+            inventories = (*present_scopes, "blobs", "sources")
             if any(not isinstance(value[key], dict) for key in inventories):
                 raise ValueError("checkpoint inventories must be mappings")
             self.entry_count = sum(len(value[key]) for key in inventories)
@@ -138,13 +149,13 @@ class UpdateBases:
                 if digest(content) != key:
                     raise ValueError("base content identity mismatch")
                 self.blobs[key] = content
-            for scope in self.scopes:
+            for scope in present_scopes:
                 for relative, key in value[scope].items():
                     safe_path(root, relative)
                     if relative.startswith(self.metadata_prefix):
                         raise ValueError("update metadata cannot be a merge target")
                     ContentIdentity.parse_uri(key)
-                    self.scopes[scope][relative] = key
+                    self.scopes.setdefault(scope, {})[relative] = key
             for relative, ref in value["sources"].items():
                 safe_path(root, relative)
                 if not isinstance(ref, str) or not ref.startswith("git:"):
@@ -154,10 +165,8 @@ class UpdateBases:
             raise ProjectUpdateError("project.update_base_invalid", str(exc)) from exc
 
     def identities(self, scope: str) -> dict[str, ContentIdentity]:
-        return {
-            path: ContentIdentity.parse_uri(key)
-            for path, key in self.scopes[scope].items()
-        }
+        paths = self.scopes.get(scope, {}) if scope == "mixin" else self.scopes[scope]
+        return {path: ContentIdentity.parse_uri(key) for path, key in paths.items()}
 
     def get(self, identity: ContentIdentity | None) -> bytes | None:
         return None if identity is None else self.blobs.get(identity.uri)
@@ -175,35 +184,39 @@ class UpdateBases:
 
     def advance(self, scope: str, path: str, content: bytes | None) -> None:
         safe_path(self.root, path)
+        paths = (
+            self.scopes.setdefault(scope, {})
+            if scope == "mixin"
+            else self.scopes[scope]
+        )
         if content is None:
-            self.scopes[scope].pop(path, None)
+            paths.pop(path, None)
+            if scope == "mixin" and not paths:
+                del self.scopes[scope]
             if scope == "catalog":
                 self.sources.pop(path, None)
         else:
             self.retain(content)
-            self.scopes[scope][path] = digest(content)
+            paths[path] = digest(content)
 
     def serialized(self) -> bytes:
         ProjectUpdateError = load_symbol(
             "literate_ai.adapters.project_updates", "ProjectUpdateError"
         )
 
-        content = (
-            json.dumps(
-                {
-                    "schema": SCHEMA,
-                    **self.scopes,
-                    "sources": self.sources,
-                    "blobs": {
-                        key: base64.b64encode(blob).decode("ascii")
-                        for key, blob in sorted(self.blobs.items())
-                    },
-                },
-                sort_keys=True,
-                indent=2,
-            )
-            + "\n"
-        ).encode()
+        payload: dict[str, object] = {
+            "schema": SCHEMA,
+            "framework": self.scopes["framework"],
+            "catalog": self.scopes["catalog"],
+            "sources": self.sources,
+            "blobs": {
+                key: base64.b64encode(blob).decode("ascii")
+                for key, blob in sorted(self.blobs.items())
+            },
+        }
+        if self.scopes.get("mixin"):
+            payload["mixin"] = self.scopes["mixin"]
+        content = (json.dumps(payload, sort_keys=True, indent=2) + "\n").encode()
         if len(content) > MAX_BYTES:
             raise ProjectUpdateError(
                 "project.update_base_oversized", "update baseline exceeds byte limit"

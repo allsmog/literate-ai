@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Tracked external skill mixins and moving catalog references (`SKILL-MIXIN-001`, ADR 0090):** Add horizontal per-project skill composition without changing repository lineage (`schemas/v2/skill-mixins.schema.json`, `src/literate_ai/contracts/skill_mixins.py`, `src/literate_ai/adapters/skill_mixins.py`). Ship `litai skills mixin add|list|remove` for standalone non-Literate-AI agent-skill repositories (non-executing bare-Git discovery, agent-skill layer confinement rejecting `skill.json`, symlink/submodule rejection, fail-closed collision handling with explicit `--override TARGET[=SOURCE]`, and native-adopted `--profile native` support) plus `--track` on `litai catalog copy`; integrate moving-ref three-way merges (`UpdateBases` `"mixin"` scope) and override-path protection into `litai update`; and project tracked mixins horizontally as `mixin:<id>` nodes (`mixin-provides` / `shadowed-by`, never `repository-parent`) in `litai graph`.
+
 ## 1.5.2 - 2026-12-16
 
 [README.md](https://github.com/jordanhubbard/literate-ai/blob/v1.5.2/README.md)
@@ -5779,3 +5781,6 @@ rewriting by an arbitrary remote model, or completion of OVA's two-release migra
 observation period. Separately authorized dynamic observation has concrete fail-closed
 `sandbox-exec` and `bwrap` adapters; the Python build adapter remains authorization-gated
 but is not a universally hardened operating-system sandbox.
+
+- [2026-12-19T04:34:23Z] Preserve layout migration compatibility with tracked skill mixins and verify symlink rejection on Windows. (task:01a28c8a, by:Software Engineer/software_engineer)
+- [2026-12-19T05:00:38Z] Preserve inherited-project update compatibility when planning tracked skill mixins. (task:01a28c8a, by:Software Engineer/software_engineer)
