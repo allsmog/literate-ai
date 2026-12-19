@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Tracked external skill mixins and moving catalog references (`SKILL-MIXIN-001`, ADR 0090):** Add horizontal per-project skill composition without changing repository lineage (`schemas/v2/skill-mixins.schema.json`, `src/literate_ai/contracts/skill_mixins.py`, `src/literate_ai/adapters/skill_mixins.py`). Ship `litai skills mixin add|list|remove` for standalone non-Literate-AI agent-skill repositories (non-executing bare-Git discovery, agent-skill layer confinement rejecting `skill.json`, symlink/submodule rejection, fail-closed collision handling with explicit `--override TARGET[=SOURCE]`, and native-adopted `--profile native` support) plus `--track` on `litai catalog copy`; integrate moving-ref three-way merges (`UpdateBases` `"mixin"` scope) and override-path protection into `litai update`; and project tracked mixins horizontally as `mixin:<id>` nodes (`mixin-provides` / `shadowed-by`, never `repository-parent`) in `litai graph`.
+
+## 1.5.2 - 2026-12-16
+
+[README.md](https://github.com/jordanhubbard/literate-ai/blob/v1.5.2/README.md)
+
+### Lifecycle-Driver TCB Narrowing, Test Setup Subtraction & Structural Mistake Enforcers (`1.5.2`)
+
+- **Narrowed lifecycle-driver TCB (`literate.project.json`, `tests/critical/test_project_lifecycle_driver_adapter.py`):** Replace broad `src/literate_ai` directory hashing in `lifecycle_driver.implementation_paths` with the exact bounded runtime execution closure (`scripts/run_samples.py`, selected `adapters/*`, `application`, `artifacts`, `bootstrap`, `composition`, `contracts`, `models`, `ports`, `publication`, `registry`, `security`, `sources`, `storage`, `validation`, `workflows`, `workspace`, and core identity/receipt modules) so CLI-only, version-string, release-tooling, and impact-analysis changes (`#736`) no longer churn `lifecycle_driver.implementation_identity`.
+- **Top-10 slow test fixture subtraction & dead-helper removal (`tests/`, `#736`):** Share expensive scratch/Cargo/model-free/native-child baseline setup safely across read-only test cases without cross-test state leakage and delete 15 unreferenced legacy `tests/support/*` fixture helper modules (~1,717 lines removed).
+- **Structural recurring-mistake mining and enforcers (`src/literate_ai/recurring_mistake_correction.py`, `tests/smoke/test_recurring_mistake_correction.py`, `#736`):** Ship `litai skills mine-mistakes` and `litai skills check-enforcers` with historical pre-fix vs. HEAD proof and structural enforcers covering unregistered `schemas/v2` `$id` definitions (`schema-public-id-unregistered`), canonical `skills/agent/` vs. `project_template` drift (`agent-skill-template-drift`), canonical roadmap goal headings/anchors (`roadmap-goal-heading-and-anchor-drift`), runtime source test imports, `_TEMPLATE_FILES` wheel `package-data` coverage, CLI verb documentation parity, and `.github/workflows/*` CI policy mapping.
+
 ### CI preflight, partial-failure pins, and Tier 2 reuse (`1.5.2`)
 
 - **`preflight` gate job (60-second warm target) & PR fail-fast (`.github/workflows/ci.yml`, `src/literate_ai/test_impact.py`, `tests/smoke/test_schema_catalog.py`, `tests/smoke/test_wheel_smoke.py`):** Add a fast `preflight` job (`ubuntu-latest`, `needs: [profile]`) ahead of `jobs.checks` and `freebsd-posix-acl` running `make lint`, `repository-layout-check`, `openspec-dependencies`, `openspec-check`, cached `documentation-check`, `driver-review`, `runner-review`, and `BASELINE_CONTRACT_MODULES` (expanded with `tests.smoke.test_cli_help` and an anchored-glob `_TEMPLATE_FILES` ↔ `pyproject.toml` `[tool.setuptools.package-data]` static contract check in `tests.smoke.test_schema_catalog` and `tests.smoke.test_wheel_smoke`); avoid redundant `validate-preflight`/`tools-install` re-execution on non-Tier-3 conformance shards while preserving full `make validate` on Tier 3; and enable `fail-fast: ${{ github.event_name == 'pull_request' && needs.profile.outputs.full_qualification != 'true' }}` on `jobs.checks.strategy` so PR failures cancel sibling VMs immediately while `push`, `release/*`, schedule, and Tier 3 retain full evidence collection.
@@ -5770,3 +5782,6 @@ rewriting by an arbitrary remote model, or completion of OVA's two-release migra
 observation period. Separately authorized dynamic observation has concrete fail-closed
 `sandbox-exec` and `bwrap` adapters; the Python build adapter remains authorization-gated
 but is not a universally hardened operating-system sandbox.
+
+- [2026-12-19T04:34:23Z] Preserve layout migration compatibility with tracked skill mixins and verify symlink rejection on Windows. (task:01a28c8a, by:Software Engineer/software_engineer)
+- [2026-12-19T05:00:38Z] Preserve inherited-project update compatibility when planning tracked skill mixins. (task:01a28c8a, by:Software Engineer/software_engineer)
