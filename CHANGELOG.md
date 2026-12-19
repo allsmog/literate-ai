@@ -5785,3 +5785,4 @@ but is not a universally hardened operating-system sandbox.
 
 - [2026-12-19T04:34:23Z] Preserve layout migration compatibility with tracked skill mixins and verify symlink rejection on Windows. (task:01a28c8a, by:Software Engineer/software_engineer)
 - [2026-12-19T05:00:38Z] Preserve inherited-project update compatibility when planning tracked skill mixins. (task:01a28c8a, by:Software Engineer/software_engineer)
+- [2026-12-19T16:26:38Z] Enable Windows Git long paths for lineage fetches and allow 60 seconds for orchestration fixture Git commands. (task:01a28f1d, by:Software Engineer/software_engineer)
