@@ -701,7 +701,10 @@ class RustVerifierDependencyExecutionTests(unittest.TestCase):
             StandardProjectLifecycleDriver,
             load_current_standard_lifecycle_policy,
         )
-        from tests.support.fixtures_public_rust_harness import author_public_project
+        from tests.support.fixtures_public_rust_harness import (
+            author_public_project,
+            public_project_framework_root,
+        )
         from tests.support.fixtures_rust_harness_boundaries import (
             BOUNDARY_TEMP_PREFIX,
             author_native_boundary_graph,
@@ -898,9 +901,15 @@ class RustVerifierDependencyExecutionTests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertTrue(result["result"]["passed"], result)
         self.assertTrue(result["result"]["receipt_committed"], result)
-        self.assertTrue((project / "verification/current.json").is_file())
+        self.assertTrue(
+            (
+                public_project_framework_root(project) / "verification/current.json"
+            ).is_file()
+        )
         self.assertEqual(fixture.oracle_path.read_bytes(), oracle_bytes)
-        receipt_bytes = (project / "verification/current.json").read_bytes()
+        receipt_bytes = (
+            public_project_framework_root(project) / "verification/current.json"
+        ).read_bytes()
         for scenario, document, code, message in public_boundary_refusals(
             fixture, boundary
         ):
@@ -924,7 +933,11 @@ class RustVerifierDependencyExecutionTests(unittest.TestCase):
                 if message is not None:
                     self.assertIn(message, refused["error"]["message"])
                 self.assertEqual(
-                    (project / "verification/current.json").read_bytes(), receipt_bytes
+                    (
+                        public_project_framework_root(project)
+                        / "verification/current.json"
+                    ).read_bytes(),
+                    receipt_bytes,
                 )
         # The actual public oracle remains the source of authority. Restore its
         # bytes only after all failed invocations have retired; this grants no
@@ -951,7 +964,10 @@ class RustVerifierDependencyExecutionTests(unittest.TestCase):
         )
         self.assertFalse(missing.exists(), "missing inputs must not be fetched")
         self.assertEqual(
-            (project / "verification/current.json").read_bytes(), receipt_bytes
+            (
+                public_project_framework_root(project) / "verification/current.json"
+            ).read_bytes(),
+            receipt_bytes,
         )
         self.assertFalse(
             marker.exists(), "public rebuild selected the hostile Cargo wrapper"

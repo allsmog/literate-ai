@@ -45,7 +45,10 @@ class NativeCandidateRepairTests(unittest.TestCase):
             StandardProjectLifecycleDriver,
             load_current_standard_lifecycle_policy,
         )
-        from tests.support.fixtures_public_rust_harness import author_public_project
+        from tests.support.fixtures_public_rust_harness import (
+            author_public_project,
+            public_project_framework_root,
+        )
 
         root = Path(tempfile.mkdtemp(prefix="native candidate repair ")).resolve()
         success = [False]
@@ -229,7 +232,12 @@ class NativeCandidateRepairTests(unittest.TestCase):
             self.assertNotIn(fixture.oracle.harness_content.decode(), row["request"])
         self.assertEqual(fixture.oracle_path.read_bytes(), oracle_before)
         passed = status == 0
-        self.assertEqual((project / "verification/current.json").exists(), passed)
+        self.assertEqual(
+            (
+                public_project_framework_root(project) / "verification/current.json"
+            ).exists(),
+            passed,
+        )
         self.assertLessEqual(len(requests), 3)
         self.assertEqual(passed, modes[-1] == "correct" and mutation is None, result)
         if mutation is not None:

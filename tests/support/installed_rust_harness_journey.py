@@ -65,7 +65,10 @@ def main():
     # installed and is checked again after the actual public lifecycle completes.
     repository = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(repository))
-    from tests.support.fixtures_public_rust_harness import author_public_project
+    from tests.support.fixtures_public_rust_harness import (
+        author_public_project,
+        public_project_framework_root,
+    )
     from tests.support.fixtures_rust_harness_vendor import CRATES
     from tests.support.fixtures_rust_library_harness import prepare_seed
 
@@ -273,7 +276,9 @@ def main():
     if (
         result["result"].get("passed") is not True
         or result["result"].get("receipt_committed") is not True
-        or not (project / "verification/current.json").is_file()
+        or not (
+            public_project_framework_root(project) / "verification/current.json"
+        ).is_file()
     ):
         raise RuntimeError("actual installed acceptance and committed receipt required")
     require_installed()
@@ -283,7 +288,7 @@ def main():
         maximum_total_bytes=8 * 1024**2,
     )
     receipt_bytes = receipt_inputs.pin(
-        project / "verification/current.json",
+        public_project_framework_root(project) / "verification/current.json",
         boundary=project,
         label="actual-installed-Rust-receipt",
     )
