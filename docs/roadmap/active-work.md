@@ -2120,3 +2120,47 @@ the active queue.
 - **Evidence:**
   - [x] `pytest -n 0 tests/smoke/test_skill_mixins.py tests/smoke/test_catalog_import.py tests/smoke/test_agent_skill_catalog.py tests/smoke/test_cli_help.py tests/critical/test_schema_catalog_check_scope.py tests/critical/test_published_schema_immutability.py` passed (`41 passed in 60.65s`), covering standalone skill mixins, fail-closed collisions, explicit `--override`, parent-override protection on `litai update`, three-way moving-ref merges & conflict resolution, `litai catalog copy --track`, native-adopted projects (`--profile native`), security rejection of symlinks and `skill.json`, schema catalog validation, and horizontal `litai graph` projection
   - [x] `ruff check` (0 errors), `litai project validate .` (exit 0), and `litai skills check-enforcers` (exit 0) passed
+
+### [x] OBSERVE-SITE-001 — Standalone real-time HTML observability web application in _build/index.html
+
+- **Priority:** P1
+- **Owner:** HTML observability adapters, CLI render site, live telemetry hooks, and render-html-observability skill
+- **Direction:** Make a project build directory function as a standalone real-time file:// web application via top-level _build/index.html covering all project objects (authority, 1.5.3 mixins, code modules, build/test caches, runs, and performance/release bottlenecks) with controllable filters, multiple view types, live mutation during operations, and an upgraded super HTML observability skill (ADR 0091).
+- **Conclusion:** Implement litai render site writing _build/index.html and atomic _build/site/data/*.js JSONP-style channels (state, authority, modules, cache, runs, perf, events) so file:// browsers poll and mutate live with zero server or CDN, add fail-soft incremental update hooks in CLI/perf/evidence/pin-cache paths, include .literate/skill-mixins.json in html_staleness.py, and upgrade skills/agent/render-html-observability/SKILL.md.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Add html_site.py emitter and channel collectors (state, authority+mixins, code modules+blast radius, build/test pin cache & verification/locks, evidence ledger runs, perf spans + continuous release bottleneck analytics, live events)
+  - [x] Add zero-CDN standalone _build/index.html interactive SPA with composable filter bar, 7 switchable view types (Overview, Interactive Graph, Modules & Tree, Build & Test Cache, Performance & Bottlenecks, Live Activity, Catalog Table), and file:// live-watch auto-refresh
+  - [x] Add litai render site CLI command, fail-soft real-time mutation hooks (CLI/perf/evidence/TestPinCache), and .literate/skill-mixins.json staleness tracking
+  - [x] Upgrade super HTML observability skill (skills/agent/render-html-observability/SKILL.md + project_template mirror) and user CLI docs
+- **Evidence:**
+  - [x] Unit and integration tests verify all 7 data channels, tracked skill mixins (1.5.3), code module blast-radius metrics, TestPinCache + evidence runs + performance bottlenecks, atomic file writes, fail-soft live hooks, and staleness detection (`tests/smoke/test_html_site.py`, `tests/smoke/test_cli_help.py`, `tests/smoke/test_test_impact.py`, `tests/smoke/test_recurring_mistake_correction.py`)
+  - [x] End-to-end rendering of this repository into `_build/index.html` verified cleanly (`node --check` on `site/app.js` and all 7 `site/data/*.js` shards, headless Chrome `file://` verification across 5 views with zero JS errors, live `seq` + `events.js` mutation on CLI runs, `ruff check`, `litai project validate .`, `litai project documentation-review .` = `current`, and `litai skills check-enforcers` = 7/7 passed)
+
+### [ ] LOCK-NFS-001 — Filesystem-portable locking strategy for NFS and lock-restricted mounts
+
+- **Priority:** P1
+- **Owner:** Cache and lifecycle locking primitives (_cache_lock.py, projects.py, project_tasks.py)
+- **Direction:** litai currently relies on hard OS file locks (fcntl.flock) which fail on NFS filesystems; adopt a portable locking strategy that works reliably across local POSIX, Windows, and NFS mounts.
+- **Conclusion:** Design and implement a tiered portable locking strategy: preserve fast flock/msvcrt on local filesystems, detect ENOLCK/EOPNOTSUPP/ENOSYS/ENOTSUP on NFS and lock-restricted mounts, and fall back to POSIX fcntl.lockf or an atomic O_CREAT|O_EXCL / mkdir lease lock with owner metadata (host, pid, nonce, heartbeat) and bounded stale-owner recovery across _cache_lock.py, projects.py, and project_tasks.py.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Draft locking strategy ADR/design covering flock -> fcntl.lockf -> atomic O_CREAT|O_EXCL lease fallback with owner heartbeat and stale-PID/TTL fencing without weakening local TOCTOU/symlink custody
+  - [ ] Implement portable fallback in src/literate_ai/_cache_lock.py, src/literate_ai/projects.py, and src/literate_ai/adapters/project_tasks.py
+- **Evidence:**
+  - [ ] Unit and concurrency tests simulate ENOLCK/EOPNOTSUPP/ENOSYS NFS flock failures and verify mutual exclusion, contention timeout, clean unlock, and stale-lease recovery without regressions on local POSIX/Windows lock tests
+
+### [ ] ADOPT-GREEN-GUARD-001 — Pre-adoption green-tree guard for litai adopt (build, tests, and in-scope user-facing products)
+
+- **Priority:** P1
+- **Owner:** core
+- **Direction:** Empirical observation for next literate-ai release: litai adopt almost always fails on a red tree; whatever build, test, and packaging/container elements exist in scope must succeed before adoption, with a structured failure breakdown and early exit so an agent can make the tree green first
+- **Conclusion:** Add a pre-adoption green-tree qualification guard to litai adopt without requiring SDLC elements a repo does not have; fail fast with a full breakdown of failing checks before mutating or converting the tree
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Detect in-scope build, test, and user-facing product generation actions in the candidate repository, run them prior to adoption mutations, emit a structured per-check failure breakdown and remediation summary on any failure, and exit early with a clear refusal code
+- **Evidence:**
+  - [ ] Unit and end-to-end tests cover red build, red test, red packaging/container generation, partial-SDLC green repos (e.g. build-only or tests-only), and full-SDLC green repos; failing trees leave the repository unmodified with structured breakdown output

@@ -461,6 +461,10 @@ def _handle(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             from .render_tree import plan_tree_from_args
 
             return plan_tree_from_args(args)
+        if args.render_command == "site":
+            from .render import render_site_from_args
+
+            return render_site_from_args(args)
         from .render import render_dashboard_from_args, render_html_from_args
 
         return (
@@ -2132,6 +2136,43 @@ def _parser() -> JsonArgumentParser:
     )
     render_dashboard.add_argument(
         "--output", default="dashboard.html", help="root-relative .html destination"
+    )
+    render_site = render_commands.add_parser(
+        "site",
+        help="render the standalone real-time _build/index.html web application",
+        description=(
+            "Build a standalone, zero-CDN, file://-compatible observability web "
+            "application under <OBJ_DIR>/index.html covering all project objects "
+            "(authority graph, tracked skill mixins, code modules, build/test "
+            "caches, live runs, and performance/release bottlenecks) with live "
+            "real-time shard mutation as operations run."
+        ),
+    )
+    render_site.add_argument("--project", default=".", help="project to observe")
+    render_site.add_argument(
+        "--output",
+        default=None,
+        help="site output directory (default: project OBJ_DIR / _build)",
+    )
+    render_site.add_argument(
+        "--no-modules",
+        action="store_true",
+        help="skip code-module and test-impact blast-radius indexing",
+    )
+    render_site.add_argument(
+        "--no-verification",
+        action="store_true",
+        help="skip live verification gate observation",
+    )
+    render_site.add_argument(
+        "--no-excerpts",
+        action="store_true",
+        help="omit bounded verified source previews from authority.js",
+    )
+    render_site.add_argument(
+        "--open",
+        action="store_true",
+        help="open the generated file://.../_build/index.html in the default browser",
     )
 
     build = commands.add_parser(
@@ -4694,7 +4735,64 @@ def main(
             ),
         ):
             with debug_stage(f"cli.{command}", command=command):
-                result, status = _handle(args)
+                try:
+                    live_site_active = (
+                        args.command != "render"
+                        and os.environ.get("LITAI_LIVE_SITE") != "0"
+                        and (recorder.build_root / "index.html").is_file()
+                    )
+                except OSError:
+                    live_site_active = False
+                live_site_started = False
+                if live_site_active:
+                    from literate_ai.adapters.html_site import notify_live_site_event
+
+                    live_site_started = notify_live_site_event(
+                        recorder.build_root,
+                        kind="cli.start",
+                        summary=f"Started litai {command}",
+                        status="running",
+                        channel="events",
+                        active_delta=1,
+                    )
+                status = 1
+                try:
+                    result, status = _handle(args)
+                finally:
+                    if live_site_active:
+                        from literate_ai.adapters.html_site import (
+                            notify_live_site_event,
+                        )
+
+                        refresh_authority = args.command in {
+                            "skills",
+                            "update",
+                            "catalog",
+                            "onboard",
+                            "lock",
+                            "reparent",
+                            "work",
+                        }
+                        refresh_runs = args.command in {
+                            "build",
+                            "test",
+                            "rebuild",
+                            "verify",
+                            "release",
+                        }
+                        notify_live_site_event(
+                            recorder.build_root,
+                            kind="cli.finish",
+                            summary=f"Finished litai {command} (exit {status})",
+                            status="ok" if status == 0 else "failed",
+                            channel="runs"
+                            if refresh_runs
+                            else ("authority" if refresh_authority else "events"),
+                            active_delta=-int(live_site_started),
+                            refresh_authority=refresh_authority,
+                            refresh_runs=refresh_runs,
+                            refresh_cache=args.command in {"test", "verify", "lock"},
+                        )
             if isinstance(result, dict) and result.get("coding_cli") is not None:
                 perf_outcome["coding_cli"] = result["coding_cli"]
         renderer = _HUMAN_RENDERERS.get(command)
