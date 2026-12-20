@@ -5790,3 +5790,4 @@ but is not a universally hardened operating-system sandbox.
 
 - [2026-12-19T17:29:08Z] Land ADR 0091 standalone observability and preserve previews, verification, and bottleneck inputs across live updates. (task:01a28f56, by:Software Engineer/software_engineer)
 - [2026-12-20T04:12:52Z] Reconcile ADR 0091 observability with main's portable locking and adoption guard. (task:01a28f56, by:Software Engineer/software_engineer)
+- [2026-12-20T13:25:00Z] Embed exact distribution provenance without checkout mutations and gate the macOS Python 3.14 smoke cell on preflight. (task:01a291a5, by:Software Engineer/software_engineer)
