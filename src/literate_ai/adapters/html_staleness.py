@@ -76,6 +76,7 @@ _OPTIONAL_METADATA_FILES = (
     ".literate/repository-lineage.json",
     ".literate/initialization-baseline.json",
     ".literate/catalog-imports.json",
+    ".literate/skill-mixins.json",
 )
 
 

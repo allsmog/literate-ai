@@ -6,8 +6,11 @@ from argparse import Namespace
 from pathlib import Path
 from typing import Any
 
+from literate_ai._cache_lock import CacheLockError
+from literate_ai._filesystem import UnsafeFilesystemPathError
 from literate_ai.adapters.html_dashboard import render_dashboard
 from literate_ai.adapters.html_render import render_html
+from literate_ai.adapters.html_site import render_site
 from literate_ai.adapters.html_surfaces import html_surfaces
 from literate_ai.contracts.html_observability import (
     HtmlRenderRefusal,
@@ -85,3 +88,35 @@ def render_html_from_args(args: Namespace) -> tuple[dict[str, Any], int]:
         )
     result = render_html(Path(args.project), request)
     return result.to_dict(), 1 if result.status == "refused" else 0
+
+
+def render_site_from_args(args: Namespace) -> tuple[dict[str, Any], int]:
+    try:
+        output_dir = Path(args.output) if getattr(args, "output", None) else None
+        result = render_site(
+            Path(args.project),
+            output_dir=output_dir,
+            include_modules=not bool(getattr(args, "no_modules", False)),
+            include_verification=not bool(getattr(args, "no_verification", False)),
+            include_excerpts=not bool(getattr(args, "no_excerpts", False)),
+        )
+        if getattr(args, "open", False):
+            import webbrowser
+
+            webbrowser.open(result["file_uri"])
+        return result, 0
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        ProjectError,
+        CacheLockError,
+        UnsafeFilesystemPathError,
+    ) as exc:
+        return {
+            "status": "refused",
+            "refusal": {
+                "code": "render.site_unavailable",
+                "message": str(exc),
+            },
+        }, 1
