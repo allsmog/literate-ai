@@ -2265,3 +2265,16 @@ the active queue.
   - [x] Integrate the package-data, bootstrap fixture, selector, and CLI reference fixes from PR #732.
 - **Evidence:**
   - [x] Linux/Python 3.12: focused `make python-check` passed all 55 cases (CI policy, wheel smoke, bootstrap, CLI help, and all four installed-wheel layout cases). `make validate-preflight public-export-check` and `litai project validate .` passed.
+
+### [ ] CI-ORIGIN-746 — Qualify and integrate PR #746 archive provenance and macOS smoke
+
+- **Priority:** P0
+- **Owner:** Build backend and CI
+- **Direction:** Integrate PR #746 and verify exact artifact provenance without checkout mutations.
+- **Conclusion:** Embed provenance in built archives, keep setuptools staging under _build, and gate macOS smoke on preflight.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Integrate the PR and correct any remaining archive staging races.
+- **Evidence:**
+  - [ ] Run focused Python and repository checks and verify concurrent wheels plus an sdist-to-wheel round trip.
