@@ -2266,7 +2266,7 @@ the active queue.
 - **Evidence:**
   - [x] Linux/Python 3.12: focused `make python-check` passed all 55 cases (CI policy, wheel smoke, bootstrap, CLI help, and all four installed-wheel layout cases). `make validate-preflight public-export-check` and `litai project validate .` passed.
 
-### [ ] CI-ORIGIN-746 — Qualify and integrate PR #746 archive provenance and macOS smoke
+### [x] CI-ORIGIN-746 — Qualify and integrate PR #746 archive provenance and macOS smoke
 
 - **Priority:** P0
 - **Owner:** Build backend and CI
@@ -2275,6 +2275,6 @@ the active queue.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Integrate the PR and correct any remaining archive staging races.
+  - [x] Integrated archive staging and macOS smoke fixes. [PR #746](https://github.com/jordanhubbard/literate-ai/pull/746) merged as `b9aa8670f`.
 - **Evidence:**
-  - [ ] Run focused Python and repository checks and verify concurrent wheels plus an sdist-to-wheel round trip.
+  - [x] Passed 62 focused tests, 270 subtests, five concurrent replay and installed-wheel tests, and six Make gates. Two wheel stress runs observed 92 unchanged snapshots. Verified all 1,760 RECORD rows per wheel and exact provenance through an sdist round trip. [Hosted CI passed](https://github.com/jordanhubbard/literate-ai/actions/runs/50631118312).
