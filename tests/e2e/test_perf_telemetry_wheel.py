@@ -10,13 +10,62 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import unittest
+import venv
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _sanitized_env(extra: dict[str, str] | None = None) -> dict[str, str]:
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key
+        not in {
+            "PYTHONPATH",
+            "PYTHONHOME",
+            "VIRTUAL_ENV",
+            "PYTHONPYCACHEPREFIX",
+            "__PYVENV_LAUNCHER__",
+            "PYTHONUSERBASE",
+            "PIP_TARGET",
+            "PIP_PREFIX",
+            "PIP_USER",
+        }
+        and key.casefold()
+        not in {"makeflags", "mflags", "makeoverrides", "gnumakeflags"}
+    }
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    if extra:
+        env.update(extra)
+    return env
+
+
+def _stage_package_source(destination: Path) -> None:
+    destination.mkdir(parents=True, exist_ok=True)
+    for filename in (
+        "pyproject.toml",
+        "LICENSE",
+        "README.md",
+        "MANIFEST.in",
+        "setup.cfg",
+    ):
+        source = REPO_ROOT / filename
+        if source.is_file():
+            shutil.copy2(source, destination / filename)
+    ignore = shutil.ignore_patterns(
+        "__pycache__", "*.pyc", "*.pyo", "_distribution_origin.json"
+    )
+    for dirname in ("src", "schemas"):
+        shutil.copytree(REPO_ROOT / dirname, destination / dirname, ignore=ignore)
+    backend_dst = destination / "tools" / "build_backend"
+    shutil.copytree(REPO_ROOT / "tools" / "build_backend", backend_dst, ignore=ignore)
 
 
 def _run(
@@ -60,14 +109,19 @@ class InstalledWheelPerfTelemetryTests(unittest.TestCase):
     def test_non_editable_wheel_perf_cli_and_longitudinal_html(self) -> None:
         with tempfile.TemporaryDirectory(prefix="litai-perf-wheel-") as tmp:
             work = Path(tmp).resolve()
+            source_dir = work / "source"
             wheel_dir = work / "wheels"
             wheel_dir.mkdir()
+            _stage_package_source(source_dir)
 
-            build_env = {
-                **os.environ,
-                "LITAI_BUILD_REPOSITORY_URL": "https://github.com/jordanhubbard/literate-ai",
-                "LITAI_BUILD_GIT_REVISION": _git_head(),
-            }
+            build_env = _sanitized_env(
+                {
+                    "LITAI_BUILD_REPOSITORY_URL": (
+                        "https://github.com/jordanhubbard/literate-ai"
+                    ),
+                    "LITAI_BUILD_GIT_REVISION": _git_head(),
+                }
+            )
             _run(
                 sys.executable,
                 "-m",
@@ -77,53 +131,70 @@ class InstalledWheelPerfTelemetryTests(unittest.TestCase):
                 "--no-deps",
                 "--wheel-dir",
                 str(wheel_dir),
-                str(REPO_ROOT),
+                str(source_dir),
                 cwd=work,
                 env=build_env,
             )
             wheels = list(wheel_dir.glob("literate_ai-*.whl"))
             self.assertEqual(len(wheels), 1, wheels)
 
-            venv = work / "venv"
-            _run(sys.executable, "-m", "venv", str(venv), cwd=work)
-            scripts = venv / ("Scripts" if os.name == "nt" else "bin")
+            venv_dir = work / "venv"
+            venv.EnvBuilder(
+                with_pip=False, symlinks=(os.name != "nt")
+            ).create(venv_dir)
+            scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
             venv_python = scripts / ("python.exe" if os.name == "nt" else "python")
             litai = scripts / ("litai.exe" if os.name == "nt" else "litai")
 
             _run(
-                str(venv_python),
+                sys.executable,
                 "-m",
                 "pip",
                 "--disable-pip-version-check",
+                "--python",
+                str(venv_python),
                 "install",
                 "--no-deps",
                 "--no-index",
+                "--force-reinstall",
                 str(wheels[0]),
                 cwd=work,
+                env=_sanitized_env(),
             )
 
             # Inherit ONLY third-party runtime dependencies (never editable literate_ai)
-            host_site = next(
-                Path(p)
-                for p in sys.path
-                if p and Path(p).is_dir() and "site-packages" in Path(p).parts
-            )
             deps_dir = work / "third-party-deps"
             deps_dir.mkdir()
-            for entry in host_site.iterdir():
-                lower = entry.name.lower()
-                if "literate_ai" in lower or "literate-ai" in lower:
-                    continue
-                if entry.suffix == ".pth":
-                    continue
-                try:
-                    (deps_dir / entry.name).symlink_to(entry)
-                except OSError:
-                    continue
-            if os.name == "nt":
-                venv_site = venv / "Lib" / "site-packages"
-            else:
-                venv_site = next((venv / "lib").glob("python*/site-packages"))
+            host_site_dirs: list[Path] = []
+            for key in ("purelib", "platlib"):
+                raw = sysconfig.get_path(key)
+                if raw:
+                    resolved = Path(raw).resolve()
+                    if resolved.is_dir() and resolved not in host_site_dirs:
+                        host_site_dirs.append(resolved)
+            for host_site in host_site_dirs:
+                for entry in host_site.iterdir():
+                    lower = entry.name.lower()
+                    if "literate_ai" in lower or "literate-ai" in lower:
+                        continue
+                    if entry.suffix == ".pth":
+                        continue
+                    target = deps_dir / entry.name
+                    if target.exists() or target.is_symlink():
+                        continue
+                    try:
+                        target.symlink_to(entry)
+                    except OSError:
+                        continue
+            venv_site = Path(
+                _run(
+                    str(venv_python),
+                    "-c",
+                    "import sysconfig; print(sysconfig.get_path('purelib'))",
+                    cwd=work,
+                    env=_sanitized_env(),
+                ).stdout.strip()
+            ).resolve()
             (venv_site / "zzz_host_deps.pth").write_text(
                 f"{deps_dir}\n", encoding="utf-8"
             )
@@ -131,16 +202,18 @@ class InstalledWheelPerfTelemetryTests(unittest.TestCase):
             # Confirm non-editable wheel origin (outside REPO_ROOT)
             origin_check = _run(
                 str(venv_python),
+                "-I",
+                "-B",
                 "-c",
                 (
                     "import literate_ai, pathlib; "
                     "print(pathlib.Path(literate_ai.__file__).resolve())"
                 ),
                 cwd=work,
-                env={"PATH": os.environ.get("PATH", "")},
+                env=_sanitized_env(),
             )
             installed_origin = Path(origin_check.stdout.strip()).resolve()
-            self.assertTrue(installed_origin.is_relative_to(venv))
+            self.assertTrue(installed_origin.is_relative_to(venv_dir))
             self.assertFalse(installed_origin.is_relative_to(REPO_ROOT))
 
             # Create an isolated canonical project & state dir outside checkout
@@ -180,11 +253,12 @@ class InstalledWheelPerfTelemetryTests(unittest.TestCase):
             (project / "app.py").write_text("x = 1\n", encoding="utf-8")
 
             state_dir = work / "state"
-            run_env = {
-                "PATH": os.environ.get("PATH", ""),
-                "HOME": str(work / "home"),
-                "LITAI_STATE_DIR": str(state_dir),
-            }
+            run_env = _sanitized_env(
+                {
+                    "HOME": str(work / "home"),
+                    "LITAI_STATE_DIR": str(state_dir),
+                }
+            )
             (work / "home").mkdir()
 
             # Seed two Tier 1 records via the installed non-editable wheel API
