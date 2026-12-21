@@ -770,10 +770,17 @@ class CiActionPinTests(unittest.TestCase):
         self.assertGreaterEqual(len(windows_durations), 5000)
 
         selector = self.selector()
-        ci_only = selector.select_matrix(
-            "pull_request", "main", (".github/ci-macos-module-durations.json",)
-        )["include"]
-        self.assertEqual({row["task"] for row in ci_only}, {"ci-policy", "wheel-smoke"})
+        for path in (
+            ".github/ci-macos-module-durations.json",
+            ".github/receipt-evidence-steps.json",
+        ):
+            with self.subTest(path=path):
+                ci_only = selector.select_matrix("pull_request", "main", (path,))[
+                    "include"
+                ]
+                self.assertEqual(
+                    {row["task"] for row in ci_only}, {"ci-policy", "wheel-smoke"}
+                )
 
     def test_all_external_actions_use_full_commit_ids(self) -> None:
         references = []
