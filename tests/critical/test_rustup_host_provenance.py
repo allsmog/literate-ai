@@ -35,18 +35,19 @@ _CANONICAL_TARGETS = (
 )
 
 
-# Homebrew writes `#!/bin/bash` wrappers. Hosts without /bin/bash (for example
-# FreeBSD) cannot execute that interpreter, so the synthetic wrapper uses
-# `#!/bin/sh` there. Litai accepts both, and the wrapper body is plain POSIX.
-_ENV_WRAPPER_SHEBANG = "#!/bin/bash" if os.path.exists("/bin/bash") else "#!/bin/sh"
-
-
 def _write_executable(path: Path, body: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
     if os.name != "nt":
         path.chmod(0o755)
     return path
+
+
+def _write_env_wrapper(path: Path, body: str) -> None:
+    # Keep Homebrew's shebang where possible; the POSIX body also runs with sh.
+    shell = "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh"
+    path.write_text(f"#!{shell}\n{body}", encoding="utf-8")
+    path.chmod(0o555)
 
 
 def _write_pe_image(path: Path, machine: int) -> Path:
@@ -510,14 +511,11 @@ class RustupHostProvenanceTests(unittest.TestCase):
             os.symlink("rustup", libexec_bin / tool)
 
         for name in ("rustup", "rustc", "cargo"):
-            wrapper = cellar_bin / name
-            wrapper.write_text(
-                f"{_ENV_WRAPPER_SHEBANG}\n"
+            _write_env_wrapper(
+                cellar_bin / name,
                 f'RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS="{settings}" '
                 f'exec "{libexec_bin / name}"  "$@"\n',
-                encoding="utf-8",
             )
-            wrapper.chmod(0o555)
 
         os.symlink(os.path.relpath(cellar, opt_dir), opt_dir / "rustup")
         os.symlink(
@@ -605,12 +603,11 @@ class RustupHostProvenanceTests(unittest.TestCase):
         settings_b.write_text('default_toolchain = "stable"\n', encoding="utf-8")
 
         def _wrap(env_assign: str, target: Path, extra: str = "") -> str:
-            return (
-                f'{_ENV_WRAPPER_SHEBANG}\n{env_assign} exec "{target}" {extra} "$@"\n'
-            )
+            return f'{env_assign} exec "{target}" {extra} "$@"\n'
 
         fallback_a = f'RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS="{settings_a}"'
         fallback_b = f'RUSTUP_OVERRIDE_UNIX_FALLBACK_SETTINGS="{settings_b}"'
+        disallowed_env = 'LITAI_TEST_DISALLOWED_ENV="fixture"'
         cases = (
             (
                 "mismatched-env-value",
@@ -620,10 +617,8 @@ class RustupHostProvenanceTests(unittest.TestCase):
             ),
             (
                 "disallowed-env-var",
-                _wrap(
-                    'DYLD_INSERT_LIBRARIES="/tmp/evil.dylib"', libexec_bin / "rustup"
-                ),
-                _wrap('DYLD_INSERT_LIBRARIES="/tmp/evil.dylib"', libexec_bin / "rustc"),
+                _wrap(disallowed_env, libexec_bin / "rustup"),
+                _wrap(disallowed_env, libexec_bin / "rustc"),
                 macos_sbom,
             ),
             (
@@ -639,7 +634,7 @@ class RustupHostProvenanceTests(unittest.TestCase):
                 macos_sbom,
             ),
             (
-                "windows-rejects-bash-wrapper",
+                "windows-rejects-shell-wrapper",
                 _wrap(fallback_a, libexec_bin / "rustup"),
                 _wrap(fallback_a, libexec_bin / "rustc"),
                 windows_sbom,
@@ -649,12 +644,13 @@ class RustupHostProvenanceTests(unittest.TestCase):
             with self.subTest(case=label):
                 bin_dir = self.root / f"case-{label}"
                 bin_dir.mkdir()
-                _write_executable(bin_dir / "rustup", rustup_script)
-                _write_executable(bin_dir / "rustc", rustc_script)
+                _write_env_wrapper(bin_dir / "rustup", rustup_script)
+                _write_env_wrapper(bin_dir / "rustc", rustc_script)
                 env = {**os.environ, "PATH": str(bin_dir)}
                 obs = self._observe(
                     "rustc", environment=env, package_present=False, sbom=sbom
                 )
+                self.assertTrue(obs.probe_satisfied, obs.to_dict())
                 self.assertFalse(obs.ready, obs.to_dict())
                 self.assertIsNone(obs.alternative_provider)
                 self.assertIsNone(obs.provider)
@@ -664,8 +660,10 @@ class RustupHostProvenanceTests(unittest.TestCase):
         dir_tool = self.root / "split-tool"
         dir_mgr.mkdir()
         dir_tool.mkdir()
-        _write_executable(dir_mgr / "rustup", _wrap(fallback_a, libexec_bin / "rustup"))
-        _write_executable(dir_tool / "rustc", _wrap(fallback_a, libexec_bin / "rustc"))
+        _write_env_wrapper(
+            dir_mgr / "rustup", _wrap(fallback_a, libexec_bin / "rustup")
+        )
+        _write_env_wrapper(dir_tool / "rustc", _wrap(fallback_a, libexec_bin / "rustc"))
         split_env = {
             **os.environ,
             "PATH": os.pathsep.join((str(dir_tool), str(dir_mgr))),
@@ -673,6 +671,7 @@ class RustupHostProvenanceTests(unittest.TestCase):
         split_obs = self._observe(
             "rustc", environment=split_env, package_present=False, sbom=macos_sbom
         )
+        self.assertTrue(split_obs.probe_satisfied, split_obs.to_dict())
         self.assertFalse(split_obs.ready, split_obs.to_dict())
         self.assertIsNone(split_obs.alternative_provider)
 
