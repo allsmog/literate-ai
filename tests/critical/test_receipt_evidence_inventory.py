@@ -158,18 +158,10 @@ class ReleaseInventoryTests(unittest.TestCase):
             for row in macos["strategy"]["matrix"]["include"]
             if row.get("shard") == "3/4"
         )
-        macos_partition_spec = {
-            **macos,
-            "steps": [
-                step
-                for step in macos["steps"]
-                if step.get("name") == "Run full macOS conformance partition"
-            ],
-        }
         macos_plan = plan_job(
             "macos-qualification",
             {"os": macos["runs-on"], **macos_shard},
-            macos_partition_spec,
+            macos,
             root=ROOT,
         )
         [macos_step] = [
@@ -186,22 +178,10 @@ class ReleaseInventoryTests(unittest.TestCase):
             for row in macos["strategy"]["matrix"]["include"]
             if row.get("gates") == "gates-only"
         )
-        macos_gates_spec = {
-            **macos,
-            "steps": [
-                step
-                for step in macos["steps"]
-                if step.get("name")
-                in (
-                    "Run macOS repository validation gates",
-                    "Verify the installed wheel outside the checkout",
-                )
-            ],
-        }
         macos_gates_plan = plan_job(
             "macos-qualification",
             {"os": macos["runs-on"], **macos_gates},
-            macos_gates_spec,
+            macos,
             root=ROOT,
         )
         self.assertEqual(

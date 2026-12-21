@@ -358,7 +358,11 @@ class AgentSkillCatalog:
         manifests = set(self._by_manifest)
         unresolved: list[tuple[str, str]] = []
         for skill in self.skills:
-            for token in _skill_reference_tokens(skill.content):
+            try:
+                tokens = _skill_reference_tokens(skill.content)
+            except UnicodeDecodeError:
+                continue
+            for token in tokens:
                 target = _resolve_reference(
                     skill.logical_directory,
                     token,
@@ -578,73 +582,37 @@ def _logical_path(value: str | PurePosixPath) -> PurePosixPath:
 @lru_cache(maxsize=512)
 def _skill_reference_tokens(content: bytes) -> tuple[str, ...]:
     """Pure extraction of relative SKILL.md reference tokens from manifest bytes."""
-    try:
-        text = content.decode("utf-8")
-    except UnicodeDecodeError:
-        return ()
-    return tuple(token for token in _REFERENCE.findall(text) if "://" not in token)
-
-
-@lru_cache(maxsize=512)
-def _parse_valid_manifest_metadata(
-    content: bytes, *, is_json: bool
-) -> tuple[str, str | None, tuple[AgentSkillDependency, ...]] | None:
-    """Pure content-addressed parse cache for valid skill manifests.
-
-    Returns ``None`` on any invalid manifest so ``_manifest_metadata`` raises
-    the exact path-bearing ``AgentSkillCatalogError`` without caching errors.
-    """
-    if is_json:
-        try:
-            frontmatter = json.loads(content.decode("utf-8"))
-        except (UnicodeError, json.JSONDecodeError):
-            return None
-    else:
-        try:
-            text = content.decode("utf-8")
-            lines = text.splitlines()
-            if not lines or lines[0] != "---":
-                return None
-            close = lines.index("---", 1)
-            frontmatter = load_yaml_subset("\n".join(lines[1:close]))
-        except (UnicodeError, ValueError, YamlSubsetError):
-            return None
-    if not isinstance(frontmatter, dict):
-        return None
-    name = frontmatter.get("name", frontmatter.get("skill_id"))
-    typed_name = frontmatter.get("skill_id")
-    if (
-        not isinstance(name, str)
-        or not name
-        or (typed_name is not None and typed_name != name)
-    ):
-        return None
-    version = frontmatter.get("version")
-    if version is not None and (not isinstance(version, str) or not version):
-        return None
-    try:
-        dependencies = _dependencies(
-            frontmatter.get("dependencies", []), PurePosixPath("<cached>")
-        )
-    except AgentSkillCatalogError:
-        return None
-    return name, version, dependencies
+    return tuple(
+        token
+        for token in _REFERENCE.findall(content.decode("utf-8"))
+        if "://" not in token
+    )
 
 
 def _manifest_metadata(
     content: bytes, source: PurePosixPath
 ) -> tuple[str, str | None, tuple[AgentSkillDependency, ...]]:
-    cached = _parse_valid_manifest_metadata(
-        content, is_json=source.name == "skill.json"
-    )
-    if cached is not None:
-        return cached
-    if source.name == "skill.json":
+    try:
+        return _parse_valid_manifest_metadata(
+            content, is_json=source.name == "skill.json"
+        )
+    except AgentSkillCatalogError as exc:
+        raise AgentSkillCatalogError(
+            exc.code, exc.message.format(source=source)
+        ) from exc.__cause__
+
+
+@lru_cache(maxsize=512)
+def _parse_valid_manifest_metadata(
+    content: bytes, *, is_json: bool
+) -> tuple[str, str | None, tuple[AgentSkillDependency, ...]]:
+    """Cache successful parses by bytes and format, with paths added at the caller."""
+    if is_json:
         try:
             frontmatter = json.loads(content.decode("utf-8"))
         except (UnicodeError, json.JSONDecodeError) as exc:
             raise AgentSkillCatalogError(
-                "agent_skill.manifest_invalid", f"invalid legacy manifest: {source}"
+                "agent_skill.manifest_invalid", "invalid legacy manifest: {source}"
             ) from exc
     else:
         try:
@@ -653,17 +621,17 @@ def _manifest_metadata(
             if not lines or lines[0] != "---":
                 raise AgentSkillCatalogError(
                     "agent_skill.frontmatter_missing",
-                    f"skill manifest has no frontmatter: {source}",
+                    "skill manifest has no frontmatter: {source}",
                 )
             close = lines.index("---", 1)
             frontmatter = load_yaml_subset("\n".join(lines[1:close]))
         except (UnicodeError, ValueError, YamlSubsetError) as exc:
             raise AgentSkillCatalogError(
-                "agent_skill.manifest_invalid", f"invalid skill manifest: {source}"
+                "agent_skill.manifest_invalid", "invalid skill manifest: {source}"
             ) from exc
     if not isinstance(frontmatter, dict):
         raise AgentSkillCatalogError(
-            "agent_skill.manifest_invalid", f"manifest is not an object: {source}"
+            "agent_skill.manifest_invalid", "manifest is not an object: {source}"
         )
     name = frontmatter.get("name", frontmatter.get("skill_id"))
     typed_name = frontmatter.get("skill_id")
@@ -674,22 +642,22 @@ def _manifest_metadata(
     ):
         raise AgentSkillCatalogError(
             "agent_skill.name_invalid",
-            f"manifest has no stable matching name: {source}",
+            "manifest has no stable matching name: {source}",
         )
     version = frontmatter.get("version")
     if version is not None and (not isinstance(version, str) or not version):
         raise AgentSkillCatalogError(
-            "agent_skill.version_invalid", f"manifest has an invalid version: {source}"
+            "agent_skill.version_invalid", "manifest has an invalid version: {source}"
         )
-    dependencies = _dependencies(frontmatter.get("dependencies", []), source)
+    dependencies = _dependencies(frontmatter.get("dependencies", []))
     return name, version, dependencies
 
 
-def _dependencies(raw: Any, source: PurePosixPath) -> tuple[AgentSkillDependency, ...]:
+def _dependencies(raw: Any) -> tuple[AgentSkillDependency, ...]:
     if not isinstance(raw, list):
         raise AgentSkillCatalogError(
             "agent_skill.dependencies_invalid",
-            f"dependencies must be an array: {source}",
+            "dependencies must be an array: {source}",
         )
     parsed: list[AgentSkillDependency] = []
     for dependency in raw:
@@ -698,7 +666,7 @@ def _dependencies(raw: Any, source: PurePosixPath) -> tuple[AgentSkillDependency
             continue
         if not isinstance(dependency, dict):
             raise AgentSkillCatalogError(
-                "agent_skill.dependencies_invalid", f"invalid dependency in {source}"
+                "agent_skill.dependencies_invalid", "invalid dependency in {source}"
             )
         skill_id = dependency.get("skill_id")
         version = dependency.get("version")
@@ -716,7 +684,7 @@ def _dependencies(raw: Any, source: PurePosixPath) -> tuple[AgentSkillDependency
         ):
             raise AgentSkillCatalogError(
                 "agent_skill.dependencies_invalid",
-                f"invalid typed dependency in {source}",
+                "invalid typed dependency in {source}",
             )
         parsed.append(AgentSkillDependency(skill_id, version, f"sha256:{digest}"))
     return tuple(parsed)

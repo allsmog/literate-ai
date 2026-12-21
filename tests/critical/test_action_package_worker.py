@@ -209,19 +209,17 @@ class RetainedPackageReceiverScopeTests(unittest.TestCase):
             def fresh_deadline() -> ActionDispatchDeadline:
                 return ActionDispatchDeadline(datetime.now(UTC) + timedelta(seconds=60))
 
-            def fresh_challenge() -> tuple[ActionDispatchDeadline, bytes]:
-                current_deadline = fresh_deadline()
-                current_challenge = canonical_json_bytes(
+            def fresh_challenge() -> bytes:
+                return canonical_json_bytes(
                     {
                         "schema": CAPABILITY_REQUEST_SCHEMA,
                         "worker_identity": worker.identity.uri,
                         "nonce": secrets.token_hex(16),
-                        "deadline": current_deadline.to_dict(),
+                        "deadline": fresh_deadline().to_dict(),
                     }
                 )
-                return current_deadline, current_challenge
 
-            deadline, challenge = fresh_challenge()
+            challenge = fresh_challenge()
             described = subprocess.run(
                 [*command, "--describe"],
                 input=challenge,
@@ -239,11 +237,11 @@ class RetainedPackageReceiverScopeTests(unittest.TestCase):
             original_settings = settings.read_bytes()
             for changed_path in (authority, settings):
                 with self.subTest(describe_mutation=changed_path.name):
-                    _, mutation_challenge = fresh_challenge()
                     barrier = root / (changed_path.name + ".release")
                     private = json.loads(original_settings)
                     private["describe_barrier"] = str(barrier)
                     settings.write_text(json.dumps(private))
+                    mutation_challenge = fresh_challenge()
                     process = subprocess.Popen(
                         [*command, "--describe"],
                         stdin=subprocess.PIPE,
@@ -414,7 +412,7 @@ class RetainedPackageReceiverScopeTests(unittest.TestCase):
             authority.write_bytes(b"approved")
             if touched.exists():
                 touched.unlink()
-            _, verification_challenge = fresh_challenge()
+            verification_challenge = fresh_challenge()
             described = subprocess.run(
                 [*command, "--describe"],
                 input=verification_challenge,
