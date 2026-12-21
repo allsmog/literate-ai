@@ -1462,6 +1462,17 @@
         "literate-ai/skill-mixin@1",
         "literate-ai/skill-mixin-override@1"
       ]
+    },
+    {
+      "file": "sdlc-performance-ledger.schema.json",
+      "root_id": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts",
+      "public_ids": [
+        "literate-ai/project-scope-snapshot@1",
+        "literate-ai/sdlc-performance-record@1",
+        "literate-ai/sdlc-release-performance-snapshot@1",
+        "literate-ai/sdlc-performance-diff@1",
+        "urn:literate-ai:schema:v2:html-performance-longitudinal"
+      ]
     }
   ]
 }

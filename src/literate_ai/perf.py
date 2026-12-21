@@ -144,12 +144,16 @@ class PerformanceRecorder:
         build_root: Path | None = None,
         run_id: str | None = None,
         project_root: Path | None = None,
+        project_id: str | None = None,
     ) -> None:
         self.build_root = Path(build_root or _default_build_root()).absolute()
         self.run_id = run_id or uuid.uuid4().hex
         self.project_root = (
             None if project_root is None else Path(project_root).absolute()
         )
+        self.project_id = project_id
+        self._recorded_spans: list[PerformanceSpan] = []
+        self._started_monotonic = time.monotonic()
         try:
             if (
                 re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", self.run_id) is None
@@ -230,6 +234,9 @@ class PerformanceRecorder:
         coding_cli: str | None = None,
         model: str | None = None,
         extra: dict[str, object] | None = None,
+        bucket: str | None = None,
+        cache_hits: int | None = None,
+        cache_misses: int | None = None,
     ) -> Iterator[dict[str, object]]:
         """Time one step; the yielded dict may be updated before it ends.
 
@@ -237,6 +244,9 @@ class PerformanceRecorder:
         partway through (or after) the operation can set
         ``outcome["coding_cli"]``/``outcome["model"]`` inside the ``with``
         block; those values win over the ones passed at span creation.
+        Optional ADR 0089 ``bucket``, ``cache_hits``, and ``cache_misses``
+        values are recorded in ``extra`` so v1 span wire compatibility is
+        preserved.
         """
 
         started_monotonic = time.monotonic()
@@ -246,6 +256,9 @@ class PerformanceRecorder:
             "error_code": None,
             "coding_cli": coding_cli,
             "model": model,
+            "bucket": bucket,
+            "cache_hits": cache_hits,
+            "cache_misses": cache_misses,
         }
         try:
             yield outcome
@@ -257,26 +270,200 @@ class PerformanceRecorder:
             duration_ms = round((time.monotonic() - started_monotonic) * 1000)
             recorded_cli = outcome.get("coding_cli")
             recorded_model = outcome.get("model")
-            self._write(
-                PerformanceSpan(
-                    run_id=self.run_id,
-                    stage=stage,
-                    target_kind=target_kind,
-                    target_id=target_id,
-                    coding_cli=None if recorded_cli is None else str(recorded_cli),
-                    model=None if recorded_model is None else str(recorded_model),
-                    started_at=started_at,
-                    ended_at=datetime.now(UTC).isoformat(),
-                    duration_ms=duration_ms,
-                    ok=bool(outcome["ok"]),
-                    error_code=(
-                        None
-                        if outcome["error_code"] is None
-                        else str(outcome["error_code"])
-                    ),
-                    extra=dict(extra or {}),
-                )
+            merged_extra = dict(extra or {})
+            if outcome.get("bucket") is not None:
+                merged_extra["attribution_bucket"] = str(outcome["bucket"])
+            if outcome.get("cache_hits") is not None:
+                merged_extra["cache_hits"] = int(outcome["cache_hits"])
+            if outcome.get("cache_misses") is not None:
+                merged_extra["cache_misses"] = int(outcome["cache_misses"])
+            recorded = PerformanceSpan(
+                run_id=self.run_id,
+                stage=stage,
+                target_kind=target_kind,
+                target_id=target_id,
+                coding_cli=None if recorded_cli is None else str(recorded_cli),
+                model=None if recorded_model is None else str(recorded_model),
+                started_at=started_at,
+                ended_at=datetime.now(UTC).isoformat(),
+                duration_ms=duration_ms,
+                ok=bool(outcome["ok"]),
+                error_code=(
+                    None
+                    if outcome["error_code"] is None
+                    else str(outcome["error_code"])
+                ),
+                extra=merged_extra,
             )
+            self._recorded_spans.append(recorded)
+            self._write(recorded)
+
+    def record_to_ledger(
+        self,
+        *,
+        operation_class: str,
+        project_id: str | None = None,
+        elapsed_ms: int | None = None,
+        scope: dict[str, object] | None = None,
+        evidence_timing_summary: dict[str, object] | None = None,
+        dag_boundaries: tuple[object, ...] | list[object] = (),
+        worker_telemetry: object | None = None,
+        platform_cell: str | None = None,
+        execution_topology: str = "local",
+        terminal_state: str = "passed",
+        git_commit: str | None = None,
+        git_dirty: bool = False,
+        release_version: str | None = None,
+        cache_regime: str = "unknown",
+    ) -> dict[str, object] | None:
+        """Aggregate this run's spans into the Tier 1 project-keyed ledger (fail-soft).
+
+        Never raises on unavailable or read-only operator state and never
+        mutates content identities, locks, receipts, or DAG boundaries.
+        """
+
+        try:
+            from literate_ai.perf_ledger import (
+                append_perf_ledger_record,
+                build_project_scope_snapshot,
+                build_sdlc_performance_record,
+                classify_stage_bucket,
+                collect_project_scope_snapshot,
+                project_dag_timing_summary,
+                project_evidence_timing_summary,
+                project_worker_telemetry_summary,
+                sanitize_stage_id,
+            )
+
+            resolved_project_id = project_id or self.project_id
+            if not resolved_project_id:
+                return None
+
+            stage_agg: dict[tuple[str, str], dict[str, Any]] = {}
+            span_hits = 0
+            span_misses = 0
+            saw_cache = False
+            for item in self._recorded_spans:
+                stage_id = sanitize_stage_id(item.stage)
+                explicit = item.extra.get("attribution_bucket")
+                bucket = classify_stage_bucket(
+                    stage_id,
+                    None if explicit is None else str(explicit),
+                )
+                key = (stage_id, bucket)
+                row = stage_agg.setdefault(
+                    key,
+                    {
+                        "stage_id": stage_id,
+                        "bucket": bucket,
+                        "wall_ms": 0,
+                        "envelope_ms": None,
+                        "count": 0,
+                        "cache_hits": None,
+                        "cache_misses": None,
+                    },
+                )
+                row["wall_ms"] += max(0, int(item.duration_ms))
+                row["count"] += 1
+                if isinstance(item.extra.get("cache_hits"), int):
+                    saw_cache = True
+                    span_hits += int(item.extra["cache_hits"])
+                    row["cache_hits"] = (row["cache_hits"] or 0) + int(
+                        item.extra["cache_hits"]
+                    )
+                if isinstance(item.extra.get("cache_misses"), int):
+                    saw_cache = True
+                    span_misses += int(item.extra["cache_misses"])
+                    row["cache_misses"] = (row["cache_misses"] or 0) + int(
+                        item.extra["cache_misses"]
+                    )
+
+            stages = [stage_agg[k] for k in sorted(stage_agg)]
+            dag_nodes: int | None = None
+            resolved_regime = cache_regime
+            total_hits: int | None = span_hits if saw_cache else None
+            total_misses: int | None = span_misses if saw_cache else None
+
+            if dag_boundaries:
+                dag_proj = project_dag_timing_summary(dag_boundaries)
+                dag_nodes = int(dag_proj["action_dag_nodes"])
+                total_hits = (total_hits or 0) + int(dag_proj["cache_hits"])
+                total_misses = (total_misses or 0) + int(dag_proj["cache_misses"])
+                if resolved_regime == "unknown":
+                    resolved_regime = str(dag_proj["cache_regime"])
+                stages.extend(dag_proj["stages"])
+            elif saw_cache and resolved_regime == "unknown":
+                if span_hits > 0 and span_misses == 0:
+                    resolved_regime = "warm"
+                elif span_misses > 0 and span_hits == 0:
+                    resolved_regime = "cold"
+                elif span_hits > 0 and span_misses > 0:
+                    resolved_regime = "mixed"
+
+            timing_proj = (
+                project_evidence_timing_summary(evidence_timing_summary)
+                if evidence_timing_summary is not None
+                else {}
+            )
+            computed_elapsed = (
+                elapsed_ms if elapsed_ms is not None else timing_proj.get("elapsed_ms")
+            )
+            if computed_elapsed is None:
+                computed_elapsed = max(
+                    round((time.monotonic() - self._started_monotonic) * 1000),
+                    sum(int(s["wall_ms"]) for s in stages),
+                )
+
+            if scope is not None:
+                resolved_scope = dict(scope)
+            elif self.project_root is not None:
+                resolved_scope = collect_project_scope_snapshot(
+                    self.project_root,
+                    build_root=self.build_root,
+                    action_dag_nodes=dag_nodes,
+                    cache_regime=resolved_regime,
+                    cache_hits=total_hits,
+                    cache_misses=total_misses,
+                )
+            else:
+                resolved_scope = build_project_scope_snapshot(
+                    loc_by_language={},
+                    component_count=0,
+                    authority_doc_count=0,
+                    authority_doc_bytes=0,
+                    action_dag_nodes=dag_nodes,
+                    cache_regime=resolved_regime,
+                    cache_hits=total_hits,
+                    cache_misses=total_misses,
+                )
+
+            record = build_sdlc_performance_record(
+                project_id=resolved_project_id,
+                run_id=self.run_id,
+                operation_class=operation_class,
+                scope=resolved_scope,
+                elapsed_ms=int(computed_elapsed),
+                stages=stages,
+                git_commit=git_commit,
+                git_dirty=git_dirty,
+                release_version=release_version,
+                platform_cell=platform_cell,
+                execution_topology=execution_topology,
+                terminal_state=terminal_state,
+                critical_path_ms=timing_proj.get("critical_path_ms"),
+                runner_envelope_ms=timing_proj.get("runner_envelope_ms"),
+                timing_issues=tuple(timing_proj.get("timing_issues") or ()),
+                worker_summary=project_worker_telemetry_summary(worker_telemetry),
+            )
+            if append_perf_ledger_record(
+                record,
+                project_root=self.project_root,
+                build_root=self.build_root,
+            ):
+                return record
+            return None
+        except Exception:
+            return None
 
 
 def read_performance_spans_from_directory(directory: Path) -> list[PerformanceSpan]:

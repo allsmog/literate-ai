@@ -74,6 +74,8 @@ code { font-size: .84em; overflow-wrap: anywhere; white-space: pre-wrap; }
 ul { padding-left: 22px; }
 li { margin: 8px 0; overflow-wrap: anywhere; }
 footer { border-top: 1px solid #cbd8d4; padding-top: 18px; font-size: .85rem; }
+svg { max-width: 100%; height: auto; display: block; background: white;
+  border: 1px solid #cbd8d4; border-radius: 8px; margin: 12px 0; }
 @media (max-width: 480px) {
   main { padding: 20px 16px 40px; }
   .nodes { grid-template-columns: minmax(0, 1fr); padding: 8px; }
@@ -425,6 +427,258 @@ def _performance_history_markup(document: dict[str, Any]) -> str:
     )
 
 
+def _performance_longitudinal_markup(document: dict[str, Any]) -> str:
+    """Render offline inline-SVG longitudinal trend & 4-bucket attribution scorecard."""
+
+    records = sorted(
+        document["records"],
+        key=lambda item: (item["recorded_at"], item["run_id"]),
+    )
+    snapshots = sorted(
+        document["release_snapshots"],
+        key=lambda item: (item["generated_at"], item["release_version"]),
+    )
+    warning_count = sum(1 for row in records if row["coverage_warning"])
+    latest_kloc = "n/a"
+    if records:
+        latest = records[-1]
+        loc = latest["total_loc"]
+        if loc > 0:
+            latest_kloc = f"{(latest['elapsed_ms'] / (loc / 1000.0)):.1f} ms"
+
+    # Inline-SVG wall-time & scope-normalized (ms/KLOC) trend chart
+    svg_width = 760
+    svg_height = 240
+    pad_l, pad_r, pad_t, pad_b = 58, 24, 24, 42
+    plot_w = svg_width - pad_l - pad_r
+    plot_h = svg_height - pad_t - pad_b
+
+    trend_svg = "<p>No longitudinal performance records are available yet.</p>"
+    buckets_svg = "<p>No attribution records are available yet.</p>"
+    if records:
+        n = len(records)
+        max_elapsed = max((int(r["elapsed_ms"]) for r in records), default=1) or 1
+        kloc_series = [
+            (
+                float(r["elapsed_ms"]) / (float(r["total_loc"]) / 1000.0)
+                if r["total_loc"] > 0
+                else 0.0
+            )
+            for r in records
+        ]
+        max_kloc = max(kloc_series, default=1.0) or 1.0
+
+        def _x(idx: int) -> float:
+            if n == 1:
+                return pad_l + plot_w / 2.0
+            return pad_l + (idx * plot_w) / (n - 1)
+
+        def _y_elapsed(val: float) -> float:
+            return pad_t + plot_h - (val / max_elapsed) * plot_h
+
+        def _y_kloc(val: float) -> float:
+            return pad_t + plot_h - (val / max_kloc) * plot_h
+
+        wall_pts = " ".join(
+            f"{_x(i):.1f},{_y_elapsed(float(r['elapsed_ms'])):.1f}"
+            for i, r in enumerate(records)
+        )
+        norm_pts = " ".join(
+            f"{_x(i):.1f},{_y_kloc(kloc_series[i]):.1f}" for i in range(n)
+        )
+        release_lines: list[str] = []
+        dots: list[str] = []
+        for idx, row in enumerate(records):
+            cx = _x(idx)
+            cy_wall = _y_elapsed(float(row["elapsed_ms"]))
+            cy_norm = _y_kloc(kloc_series[idx])
+            if row.get("release_version"):
+                release_lines.append(
+                    f'<line x1="{cx:.1f}" y1="{pad_t}" x2="{cx:.1f}" '
+                    f'y2="{pad_t + plot_h}" stroke="#9c4b08" '
+                    'stroke-dasharray="4,3" stroke-width="1"></line>'
+                    f'<text x="{cx + 3:.1f}" y="{pad_t + 12}" fill="#9c4b08" '
+                    f'font-size="10">{escape(str(row["release_version"]))}</text>'
+                )
+            dots.append(
+                f'<circle cx="{cx:.1f}" cy="{cy_wall:.1f}" r="3.5" '
+                'fill="#17756e"></circle>'
+                f'<circle cx="{cx:.1f}" cy="{cy_norm:.1f}" r="3" '
+                'fill="#2f6fed"></circle>'
+            )
+
+        trend_svg = (
+            f'<svg role="img" aria-label="Wall time and scope-normalized trend" '
+            f'viewBox="0 0 {svg_width} {svg_height}" width="{svg_width}" '
+            f'height="{svg_height}">'
+            "<title>Longitudinal wall-time (teal) and ms/KLOC (blue) trend</title>"
+            f'<line x1="{pad_l}" y1="{pad_t}" x2="{pad_l}" '
+            f'y2="{pad_t + plot_h}" stroke="#51636d" stroke-width="1"></line>'
+            f'<line x1="{pad_l}" y1="{pad_t + plot_h}" x2="{pad_l + plot_w}" '
+            f'y2="{pad_t + plot_h}" stroke="#51636d" stroke-width="1"></line>'
+            + "".join(release_lines)
+            + f'<polyline fill="none" stroke="#17756e" stroke-width="2" '
+            f'points="{wall_pts}"></polyline>'
+            + f'<polyline fill="none" stroke="#2f6fed" stroke-width="2" '
+            f'stroke-dasharray="6,3" points="{norm_pts}"></polyline>'
+            + "".join(dots)
+            + f'<text x="{pad_l}" y="{svg_height - 12}" fill="#17756e" '
+            f'font-size="11">Wall time (max {max_elapsed} ms)</text>'
+            + f'<text x="{pad_l + 220}" y="{svg_height - 12}" fill="#2f6fed" '
+            f'font-size="11">Normalized ms/KLOC (max {max_kloc:.1f})</text>' + "</svg>"
+        )
+
+        # Stacked 4-bucket attribution inline-SVG chart
+        palette = (
+            ("litai_control_plane", "#17756e", "litai control plane"),
+            ("application_execution", "#2f6fed", "application execution"),
+            ("infrastructure_transport", "#c26d1f", "infrastructure transport"),
+            ("unattributed", "#9aa5ad", "unattributed"),
+        )
+        bar_gap = 6
+        bar_w = max(8.0, min(42.0, (plot_w - bar_gap * n) / max(n, 1)))
+        bars: list[str] = []
+        for idx, row in enumerate(records):
+            bx = pad_l + idx * (bar_w + bar_gap) + 4
+            y_cursor = float(pad_t + plot_h)
+            for bucket, color, _ in palette:
+                val = float(row["attribution_ms"][bucket])
+                seg_h = (val / max_elapsed) * plot_h
+                if seg_h > 0:
+                    y_cursor -= seg_h
+                    bars.append(
+                        f'<rect x="{bx:.1f}" y="{y_cursor:.1f}" '
+                        f'width="{bar_w:.1f}" height="{seg_h:.1f}" '
+                        f'fill="{color}"></rect>'
+                    )
+        legend = []
+        for idx, (_, color, label) in enumerate(palette):
+            lx = pad_l + idx * 172
+            legend.append(
+                f'<rect x="{lx}" y="{svg_height - 20}" width="10" height="10" '
+                f'fill="{color}"></rect>'
+                f'<text x="{lx + 14}" y="{svg_height - 11}" fill="#182b35" '
+                f'font-size="10">{escape(label)}</text>'
+            )
+        buckets_svg = (
+            f'<svg role="img" aria-label="Four-bucket performance attribution" '
+            f'viewBox="0 0 {svg_width} {svg_height}" width="{svg_width}" '
+            f'height="{svg_height}">'
+            "<title>Stacked four-bucket attribution per run</title>"
+            f'<line x1="{pad_l}" y1="{pad_t}" x2="{pad_l}" '
+            f'y2="{pad_t + plot_h}" stroke="#51636d" stroke-width="1"></line>'
+            f'<line x1="{pad_l}" y1="{pad_t + plot_h}" x2="{pad_l + plot_w}" '
+            f'y2="{pad_t + plot_h}" stroke="#51636d" stroke-width="1"></line>'
+            + "".join(bars)
+            + "".join(legend)
+            + "</svg>"
+        )
+
+    run_cards = []
+    for row in reversed(records):
+        badge = "COVERAGE WARN" if row["coverage_warning"] else "ok"
+        run_cards.append(
+            "<details><summary>"
+            + escape(row["run_id"])
+            + " · "
+            + escape(row["operation_class"])
+            + " · "
+            + str(row["elapsed_ms"])
+            + " ms · "
+            + escape(row["cache_regime"])
+            + f'<span class="badge">{badge}</span>'
+            + '</summary><div class="detail-body"><dl>'
+            + _definition("Recorded at", row["recorded_at"])
+            + _definition("Platform cell", row["platform_cell"])
+            + _definition("Topology", row["execution_topology"])
+            + _definition("Release", str(row.get("release_version") or "unreleased"))
+            + _definition("Total LOC", str(row["total_loc"]))
+            + _definition("Components", str(row["component_count"]))
+            + _definition(
+                "litai_control_plane (ms)",
+                str(row["attribution_ms"]["litai_control_plane"]),
+            )
+            + _definition(
+                "application_execution (ms)",
+                str(row["attribution_ms"]["application_execution"]),
+            )
+            + _definition(
+                "infrastructure_transport (ms)",
+                str(row["attribution_ms"]["infrastructure_transport"]),
+            )
+            + _definition(
+                "unattributed (ms)",
+                f"{row['attribution_ms']['unattributed']} "
+                f"({row['unattributed_bps'] / 100.0:.1f}%)",
+            )
+            + "</dl></div></details>"
+        )
+
+    snap_cards = []
+    for snap in reversed(snapshots):
+        snap_cards.append(
+            "<details><summary>"
+            + escape(snap["release_version"])
+            + " · "
+            + str(snap["sample_count"])
+            + " run(s) · "
+            + str(snap["cell_count"])
+            + ' cell(s)</summary><div class="detail-body"><dl>'
+            + _definition("Generated at", snap["generated_at"])
+            + _definition("Git commit", str(snap.get("git_commit") or "unspecified"))
+            + _definition("Scope digest", snap["scope_digest"])
+            + _definition(
+                "Sanitized", "verified" if snap["sanitization_verified"] else "no"
+            )
+            + "</dl></div></details>"
+        )
+
+    return (
+        '<div class="stats"><div class="stat"><strong>'
+        + str(len(records))
+        + "</strong>Ledger runs</div>"
+        + '<div class="stat"><strong>'
+        + str(len(snapshots))
+        + "</strong>Release snapshots</div>"
+        + '<div class="stat"><strong>'
+        + escape(latest_kloc)
+        + "</strong>Latest ms/KLOC</div>"
+        + '<div class="stat"><strong>'
+        + str(warning_count)
+        + "</strong>Coverage warnings</div></div>"
+        '<p class="muted">Self-contained offline longitudinal scorecard from Tier 1 '
+        "project-keyed ledger records and sanitized Tier 2 release snapshots. "
+        + (
+            "The oldest records were omitted at the bounded read limit. "
+            if document["truncated"]
+            else ""
+        )
+        + "Linear scope normalization is an approximation; inspect raw deltas and "
+        "attribution buckets together.</p>"
+        '<nav aria-label="Artifact sections"><a href="#trend">Trend</a>'
+        '<a href="#attribution">Attribution</a>'
+        '<a href="#runs">Runs</a>'
+        '<a href="#releases">Releases</a>'
+        '<a href="#provenance">Provenance</a></nav>'
+        '<section id="trend"><h2>Wall-time and scope-normalized trend</h2>'
+        + trend_svg
+        + "</section>"
+        '<section id="attribution"><h2>Mutually exclusive 4-bucket attribution</h2>'
+        + buckets_svg
+        + "</section>"
+        '<section id="runs"><h2>Recorded runs</h2>'
+        + ("".join(run_cards) if run_cards else "<p>No runs recorded yet.</p>")
+        + "</section>"
+        '<section id="releases"><h2>Release performance snapshots</h2>'
+        + (
+            "".join(snap_cards)
+            if snap_cards
+            else "<p>No release snapshots recorded yet.</p>"
+        )
+        + "</section>"
+    )
+
+
 def _workflow_routing_markup(document: dict[str, Any]) -> str:
     workflow_cards = []
     for entry in document["workflows"]:
@@ -505,10 +759,13 @@ def _markup(
     locks = source.surface.surface_id == "lock-health"
     verification = source.surface.surface_id == "verification-health"
     performance = source.surface.surface_id == "performance-history"
+    performance_longitudinal = source.surface.surface_id == "performance-longitudinal"
     workflow_routing = source.surface.surface_id == "workflow-routing"
     title = (
         "Workflow and routing"
         if workflow_routing
+        else "Longitudinal performance scorecard"
+        if performance_longitudinal
         else "Performance history"
         if performance
         else "Verification health"
@@ -560,6 +817,8 @@ def _markup(
         + (
             _workflow_routing_markup(document)
             if workflow_routing
+            else _performance_longitudinal_markup(document)
+            if performance_longitudinal
             else _performance_history_markup(document)
             if performance
             else _verification_health_markup(document)
@@ -614,7 +873,8 @@ class _MarkupInspection(HTMLParser):
     _TAGS = frozenset(
         "html head meta title style script link body main header footer p h1 h2 "
         "strong div nav a section details summary span dl dt dd code ul li "
-        "pre aside label select option button".split()
+        "pre aside label select option button "
+        "svg g rect line polyline circle text".split()
     )
     _ATTRS = {
         "html": {"lang"},
@@ -629,6 +889,26 @@ class _MarkupInspection(HTMLParser):
         "select": {"disabled"},
         "option": {"value"},
         "button": {"type", "disabled"},
+        "svg": {"role", "aria-label", "viewbox", "width", "height"},
+        "rect": {"x", "y", "width", "height", "fill"},
+        "line": {
+            "x1",
+            "y1",
+            "x2",
+            "y2",
+            "stroke",
+            "stroke-width",
+            "stroke-dasharray",
+        },
+        "polyline": {
+            "fill",
+            "stroke",
+            "stroke-width",
+            "stroke-dasharray",
+            "points",
+        },
+        "circle": {"cx", "cy", "r", "fill"},
+        "text": {"x", "y", "fill", "font-size"},
         "script": {
             "type",
             "src",
