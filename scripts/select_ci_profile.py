@@ -58,6 +58,7 @@ _CI_POLICY_FILES = frozenset(
         ".github/ci-matrix.json",
         ".github/ci-module-durations.json",
         ".github/dependabot.yml",
+        ".github/receipt-evidence-steps.json",
         ".github/workflows/ci.yml",
         "scripts/select_ci_profile.py",
         "tests/critical/test_ci_action_pins.py",
