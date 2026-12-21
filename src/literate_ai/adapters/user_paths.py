@@ -94,6 +94,18 @@ class UserPaths:
             self.config_root / "projects" / _project_directory(project_id) / "test.json"
         )
 
+    def project_state_directory(self, project_id: str) -> PurePath:
+        """Durable per-project operator state outside disposable OBJ_DIR."""
+        return self.state_root / "projects" / _project_directory(project_id)
+
+    def project_perf_ledger(self, project_id: str) -> PurePath:
+        """Tier 1 append-only longitudinal SDLC performance ledger (ADR 0089)."""
+        return self.project_state_directory(project_id) / "perf-ledger.ndjson"
+
+    def project_perf_snapshots_directory(self, project_id: str) -> PurePath:
+        """Directory holding sanitized Tier 2 release performance snapshots."""
+        return self.project_state_directory(project_id) / "perf-snapshots"
+
 
 @dataclass(frozen=True, slots=True)
 class HostSystemPaths:

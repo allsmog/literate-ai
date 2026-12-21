@@ -40,6 +40,13 @@ from literate_ai.contracts.identity import (
     canonical_json_bytes,
 )
 from literate_ai.perf import read_performance_spans
+from literate_ai.perf_ledger import (
+    HTML_PERFORMANCE_LONGITUDINAL_SCHEMA,
+    PerfLedgerError,
+    read_perf_ledger_records,
+    read_perf_release_snapshots,
+    validate_perf_contract,
+)
 from literate_ai.project_authority_graph import project_authority_graph
 from literate_ai.projects import ProjectError, discover_project
 from literate_ai.schema_catalog import SchemaCatalogError, schema_path
@@ -61,6 +68,11 @@ _VERIFICATION_HEALTH = HtmlSurface(
 PERFORMANCE_HISTORY_SOURCE_SCHEMA = "urn:literate-ai:schema:v2:html-performance-history"
 _PERFORMANCE_HISTORY = HtmlSurface(
     "performance-history", PERFORMANCE_HISTORY_SOURCE_SCHEMA, ("history",)
+)
+_PERFORMANCE_LONGITUDINAL = HtmlSurface(
+    "performance-longitudinal",
+    HTML_PERFORMANCE_LONGITUDINAL_SCHEMA,
+    ("longitudinal",),
 )
 WORKFLOW_ROUTING_SOURCE_SCHEMA = (
     "urn:literate-ai:schema:v2:html-workflow-routing-catalog"
@@ -93,6 +105,7 @@ def html_surfaces() -> tuple[HtmlSurface, ...]:
         _LOCK_HEALTH,
         _VERIFICATION_HEALTH,
         _PERFORMANCE_HISTORY,
+        _PERFORMANCE_LONGITUDINAL,
         _WORKFLOW_ROUTING,
     )
 
@@ -490,12 +503,91 @@ def _load_verification_health(
         )
 
 
+def _load_performance_longitudinal(
+    project: Path, request: HtmlRenderRequest
+) -> HtmlSurfaceSource | HtmlRenderRefusal:
+    try:
+        selected = discover_project(project)
+        if selected is None or not _view_matches(
+            request, "longitudinal", selected.definition.project_id
+        ):
+            return HtmlRenderRefusal(
+                "render.unknown_view",
+                "Performance longitudinal supports longitudinal 1.0.0 for the selected "
+                "project only.",
+            )
+        project_id = selected.definition.project_id
+        records = read_perf_ledger_records(project_id)
+        total = len(records)
+        if len(records) > _MAXIMUM_OBSERVABILITY_RECORDS:
+            records = records[-_MAXIMUM_OBSERVABILITY_RECORDS:]
+        snapshots = read_perf_release_snapshots(project_id)
+        projected_records = [
+            {
+                "run_id": str(rec["run_id"]),
+                "recorded_at": str(rec["recorded_at"]),
+                "operation_class": str(rec["operation_class"]),
+                "platform_cell": str(rec["platform_cell"]),
+                "execution_topology": str(rec["execution_topology"]),
+                "terminal_state": str(rec["terminal_state"]),
+                "release_version": rec.get("release_version"),
+                "cache_regime": str(rec["scope"]["cache_regime"]),
+                "total_loc": int(rec["scope"]["total_loc"]),
+                "component_count": int(rec["scope"]["component_count"]),
+                "elapsed_ms": int(rec["elapsed_ms"]),
+                "attribution_ms": {k: int(v) for k, v in rec["attribution_ms"].items()},
+                "unattributed_bps": min(
+                    10000, max(0, round(float(rec["unattributed_ratio"]) * 10000))
+                ),
+                "coverage_warning": bool(rec["coverage_warning"]),
+                "scope_digest": str(rec["scope"]["scope_digest"]),
+            }
+            for rec in records
+        ]
+        projected_snapshots = [
+            {
+                "release_version": str(snap["release_version"]),
+                "generated_at": str(snap["generated_at"]),
+                "git_commit": snap.get("git_commit"),
+                "sample_count": int(snap["sample_count"]),
+                "cell_count": len(snap["cells"]),
+                "scope_digest": str(snap["scope"]["scope_digest"]),
+                "sanitization_verified": bool(snap["sanitization_verified"]),
+            }
+            for snap in snapshots
+        ]
+        document = {
+            "schema": HTML_PERFORMANCE_LONGITUDINAL_SCHEMA,
+            "project_id": project_id,
+            "records": projected_records,
+            "release_snapshots": projected_snapshots,
+            "truncated": total > len(projected_records),
+        }
+        validate_perf_contract(document, "html_performance_longitudinal")
+        return _source(_PERFORMANCE_LONGITUDINAL, request, document)
+    except (
+        PerfLedgerError,
+        SchemaCatalogError,
+        ValidationError,
+        OSError,
+        ValueError,
+        TypeError,
+        ProjectError,
+    ):
+        return HtmlRenderRefusal(
+            "render.surface_unavailable",
+            "The longitudinal performance ledger is unavailable or failed validation.",
+        )
+
+
 def load_html_surface(
     project: Path, request: HtmlRenderRequest
 ) -> HtmlSurfaceSource | HtmlRenderRefusal:
     """Resolve the registered producer without writing, fetching, or rendering HTML."""
     if request.surface_id == _WORKFLOW_ROUTING.surface_id:
         return _load_workflow_routing(project, request)
+    if request.surface_id == _PERFORMANCE_LONGITUDINAL.surface_id:
+        return _load_performance_longitudinal(project, request)
     if request.surface_id == _PERFORMANCE_HISTORY.surface_id:
         return _load_performance_history(project, request)
     if request.surface_id == _VERIFICATION_HEALTH.surface_id:
