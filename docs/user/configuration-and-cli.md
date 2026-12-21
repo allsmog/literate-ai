@@ -1072,14 +1072,16 @@ entirely.
 Longitudinal SDLC performance telemetry (ADR 0089) persists project-keyed run records in
 `<LITAI_STATE_DIR>/projects/<project_id>/perf-ledger.ndjson` (surviving `make clean`,
 `OBJ_DIR` resets, and worktree creation) alongside sanitized portable per-release
-snapshots (`sdlc-release-performance-snapshot@1`):
+snapshots (`sdlc-release-performance-snapshot@1`). `litai release check` records
+its completed evidence in the project ledger. Time without a measured
+attribution remains in the `unattributed` bucket.
 
 ```bash
 litai perf diff --baseline <ref> --candidate <ref> [--operation CLASS] [--platform CELL] [--cache-regime REGIME] [--allow-mixed-cache]
 litai perf trend [--operation CLASS] [--platform CELL] [--window N] [--by-release]
 litai perf explain --baseline <ref> --candidate <ref>
 litai perf snapshot --release <version> [--output PATH]
-litai render html --surface performance-longitudinal --view longitudinal --output _build/perf-longitudinal.html
+litai render html --surface performance-longitudinal --view longitudinal --external-asset-policy inline-only --output _build/perf-longitudinal.html
 ```
 
 `litai perf diff` fails closed on mismatched operation class, platform cell, execution

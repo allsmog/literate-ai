@@ -183,9 +183,12 @@ class InstalledWheelPerfTelemetryTests(unittest.TestCase):
                     if target.exists() or target.is_symlink():
                         continue
                     try:
-                        target.symlink_to(entry)
+                        target.symlink_to(entry, target_is_directory=entry.is_dir())
                     except OSError:
-                        continue
+                        if entry.is_dir():
+                            shutil.copytree(entry, target)
+                        else:
+                            shutil.copy2(entry, target)
             venv_site = Path(
                 _run(
                     str(venv_python),

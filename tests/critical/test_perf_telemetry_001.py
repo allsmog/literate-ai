@@ -15,6 +15,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 
@@ -28,6 +29,7 @@ from literate_ai.application.action_dag_scheduler import LifecycleActionKind
 from literate_ai.cli.dispatch import main as cli_main
 from literate_ai.contracts.html_observability import HtmlRenderRequest, HtmlView
 from literate_ai.contracts.identity import canonical_identity
+from literate_ai.contracts.worker_telemetry import TelemetryMetricStatus
 from literate_ai.perf import PerformanceRecorder
 from literate_ai.perf_analysis import (
     build_release_snapshot,
@@ -47,6 +49,7 @@ from literate_ai.perf_ledger import (
     verify_snapshot_sanitization,
 )
 from tests.support.fixtures_test_html_emitter import DISTRIBUTION, ROOT
+from tests.support.fixtures_worker_telemetry import telemetry_observation
 
 
 def _make_minimal_project(root: Path, project_id: str = "perf-demo") -> Path:
@@ -472,6 +475,21 @@ class PerfTelemetry001ControlsTests(unittest.TestCase):
                 self.assertEqual(dag_proj["action_dag_nodes"], 1)
                 self.assertEqual(dag_proj["cache_hits"], 1)
                 self.assertEqual(dag_proj["cache_regime"], "warm")
+                executed = replace(boundary, cache_source="executed")
+                self.assertEqual(
+                    project_dag_timing_summary([executed, executed])["stages"],
+                    [
+                        {
+                            "stage_id": "dag.build",
+                            "bucket": "application_execution",
+                            "wall_ms": 42,
+                            "envelope_ms": None,
+                            "count": 2,
+                            "cache_hits": 0,
+                            "cache_misses": 2,
+                        }
+                    ],
+                )
 
                 # Worker telemetry projection preserves absent counters as None
                 worker_obs = {
@@ -487,16 +505,37 @@ class PerfTelemetry001ControlsTests(unittest.TestCase):
                 self.assertIsNone(w_proj["cpu_system_ms"])
                 self.assertEqual(w_proj["reason"], "io_counters_unavailable")
 
+                observed = telemetry_observation(boundary.action_identity)
+                observed = replace(
+                    observed,
+                    metrics=tuple(
+                        replace(
+                            metric, status=TelemetryMetricStatus.MEASURED, value=4096
+                        )
+                        if metric.name.value in {"disk-read-bytes", "memory-bytes"}
+                        else metric
+                        for metric in observed.metrics
+                    ),
+                )
+                observed_projection = project_worker_telemetry_summary(observed)
+                self.assertIsNotNone(observed_projection)
+                self.assertEqual(observed_projection["scope"], "process-tree")
+                self.assertEqual(observed_projection["io_read_bytes"], 4096)
+                self.assertIsNone(observed_projection["max_rss_bytes"])
+
                 # Evidence timing projection
                 ev_proj = project_evidence_timing_summary(
                     {
-                        "wall_seconds": 0.5,
+                        "elapsed_seconds": 0.5,
                         "critical_path_seconds": 0.4,
                         "runner_seconds": 0.06,
-                        "issues": [],
+                        "issues": [
+                            {"node_id": "n0001", "code": "outside_parent_interval"}
+                        ],
                     }
                 )
                 self.assertEqual(ev_proj["elapsed_ms"], 500)
+                self.assertEqual(ev_proj["timing_issues"], ["outside_parent_interval"])
 
                 # 4b: Record in wt1, delete OBJ_DIR, read back from wt2
                 rec1 = PerformanceRecorder(
@@ -542,6 +581,24 @@ class PerfTelemetry001ControlsTests(unittest.TestCase):
                 loaded_from_wt2 = read_perf_ledger_records("proj-custody")
                 self.assertEqual(len(loaded_from_wt2), 1)
                 self.assertEqual(loaded_from_wt2[0]["run_id"], "run-wt1")
+
+                rotated = {**saved, "project_id": "proj-rotation", "run_id": "first"}
+                self.assertTrue(append_perf_ledger_record(rotated, project_root=wt2))
+                self.assertTrue(
+                    append_perf_ledger_record(
+                        {**rotated, "run_id": "second"},
+                        project_root=wt2,
+                        max_file_bytes=1,
+                    )
+                )
+                self.assertEqual(
+                    [
+                        row["run_id"]
+                        for row in read_perf_ledger_records("proj-rotation")
+                    ],
+                    ["first", "second"],
+                )
+                self.assertEqual(read_perf_ledger_records("proj-rotation", limit=0), [])
 
                 # 4c: Custody fail-soft controls (overlap with project root, symlink)
                 with mock.patch.dict(

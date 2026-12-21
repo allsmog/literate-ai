@@ -19,15 +19,15 @@ import re
 import stat
 import subprocess
 import sys
+from collections import Counter, deque
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from literate_ai._cache_lock import _identity_matches
+from literate_ai._cache_lock import _identity_matches, exclusive_cache_lock
 from literate_ai._filesystem import (
-    ensure_safe_directory,
     path_is_link_or_reparse,
     require_safe_directory,
     stat_is_link_or_reparse,
@@ -712,12 +712,12 @@ def project_dag_timing_summary(boundaries: Sequence[Any]) -> dict[str, Any]:
     cache_hits = 0
     cache_misses = 0
     stage_totals: dict[tuple[str, str], dict[str, int]] = {}
+    events: list[tuple[int, int, tuple[str, str]]] = []
     for boundary in boundaries:
-        action = str(getattr(boundary, "action", "custom"))
+        action = str(getattr(boundary, "kind", "custom"))
         cache_source = str(getattr(boundary, "cache_source", "executed"))
         started_ns = int(getattr(boundary, "started_at_ns", 0))
         finished_ns = int(getattr(boundary, "finished_at_ns", started_ns))
-        wall_ms = max(0, round((finished_ns - started_ns) / 1_000_000))
         is_hit = cache_source != "executed"
         if is_hit:
             cache_hits += 1
@@ -727,14 +727,27 @@ def project_dag_timing_summary(boundaries: Sequence[Any]) -> dict[str, Any]:
         bucket = "litai_control_plane" if is_hit else classify_stage_bucket(action)
         key = (stage_id, bucket)
         row = stage_totals.setdefault(
-            key, {"wall_ms": 0, "count": 0, "cache_hits": 0, "cache_misses": 0}
+            key, {"wall_ns": 0, "count": 0, "cache_hits": 0, "cache_misses": 0}
         )
-        row["wall_ms"] += wall_ms
+        if finished_ns > started_ns:
+            events.extend(((started_ns, 1, key), (finished_ns, -1, key)))
         row["count"] += 1
         if is_hit:
             row["cache_hits"] += 1
         else:
             row["cache_misses"] += 1
+
+    active: Counter[tuple[str, str]] = Counter()
+    previous_ns = 0
+    for timestamp_ns, change, key in sorted(events):
+        # Count simultaneous work in the same stage once. Where different
+        # stages overlap, leave the interval unassigned to either stage.
+        if len(active) == 1:
+            stage_totals[next(iter(active))]["wall_ns"] += timestamp_ns - previous_ns
+        active[key] += change
+        if not active[key]:
+            del active[key]
+        previous_ns = timestamp_ns
 
     if cache_hits > 0 and cache_misses == 0:
         regime = "warm"
@@ -749,7 +762,7 @@ def project_dag_timing_summary(boundaries: Sequence[Any]) -> dict[str, Any]:
         {
             "stage_id": stage_id,
             "bucket": bucket,
-            "wall_ms": stats["wall_ms"],
+            "wall_ms": round(stats["wall_ns"] / 1_000_000),
             "envelope_ms": None,
             "count": stats["count"],
             "cache_hits": stats["cache_hits"],
@@ -780,13 +793,17 @@ def project_evidence_timing_summary(
             return round(float(value) * 1000)
         return None
 
+    defect_codes = (
+        item.get("code", "timing_defect") if isinstance(item, Mapping) else item
+        for item in timing_summary.get("issues") or ()
+    )
     issues = [
         re.sub(r"[^a-z0-9._:-]+", "_", str(item).lower()).strip("_") or "timing_defect"
-        for item in (timing_summary.get("issues") or ())
+        for item in defect_codes
         if str(item).strip()
     ]
     return {
-        "elapsed_ms": _to_ms(timing_summary.get("wall_seconds")),
+        "elapsed_ms": _to_ms(timing_summary.get("elapsed_seconds")),
         "critical_path_ms": _to_ms(timing_summary.get("critical_path_seconds")),
         "runner_envelope_ms": _to_ms(timing_summary.get("runner_seconds")),
         "timing_issues": issues,
@@ -805,6 +822,38 @@ def project_worker_telemetry_summary(observation: Any) -> dict[str, Any] | None:
     raw = observation.to_dict() if hasattr(observation, "to_dict") else observation
     if not isinstance(raw, Mapping):
         return None
+    if raw.get("schema") == "literate-ai/worker-telemetry-observation@1":
+        metrics = {
+            item["name"]: item
+            for item in raw.get("metrics", ())
+            if isinstance(item, Mapping) and isinstance(item.get("name"), str)
+        }
+        disk_read = metrics.get("disk-read-bytes", {})
+        disk_written = metrics.get("disk-written-bytes", {})
+        disk_scopes = {item.get("scope") for item in (disk_read, disk_written) if item}
+        scope = {
+            "process-subtree": "process-tree",
+            "worker-host": "host-shared",
+        }.get(disk_scopes.pop() if len(disk_scopes) == 1 else None, "unavailable")
+
+        # ADR 0059 provides total CPU time and current memory. Neither is a
+        # user/system CPU split or peak RSS, so those fields stay absent.
+        raw = {
+            "scope": scope,
+            "status": "partial"
+            if scope != "unavailable"
+            and any(
+                item.get("status") == "measured" for item in (disk_read, disk_written)
+            )
+            else "unavailable",
+            "reason": "worker_observation_has_limited_counters",
+            "io_read_bytes": disk_read.get("value")
+            if scope != "unavailable" and disk_read.get("status") == "measured"
+            else None,
+            "io_write_bytes": disk_written.get("value")
+            if scope != "unavailable" and disk_written.get("status") == "measured"
+            else None,
+        }
     scope = str(raw.get("scope", "unavailable"))
     if scope not in {"process-tree", "host-shared", "cgroup", "unavailable"}:
         scope = "unavailable"
@@ -1072,19 +1121,25 @@ def perf_snapshots_directory(
     )
 
 
-def _rotate_ledger_if_oversized(ledger_path: Path, max_file_bytes: int) -> None:
+def _rotate_ledger_if_oversized(
+    ledger_path: Path, max_file_bytes: int, incoming_bytes: int
+) -> None:
     try:
         st = ledger_path.lstat()
     except FileNotFoundError:
         return
-    if stat_is_link_or_reparse(st) or not stat.S_ISREG(st.st_mode):
+    if stat_is_link_or_reparse(st) or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
         raise OSError("performance ledger leaf is not a regular file")
-    if st.st_size < max_file_bytes:
+    if st.st_size == 0 or st.st_size + incoming_bytes <= max_file_bytes:
         return
     archived = ledger_path.with_name("perf-ledger.1.ndjson")
     if archived.exists() or archived.is_symlink():
         arch_st = archived.lstat()
-        if stat_is_link_or_reparse(arch_st) or not stat.S_ISREG(arch_st.st_mode):
+        if (
+            stat_is_link_or_reparse(arch_st)
+            or not stat.S_ISREG(arch_st.st_mode)
+            or arch_st.st_nlink != 1
+        ):
             raise OSError("archived performance ledger is not a regular file")
     os.replace(ledger_path, archived)
 
@@ -1108,41 +1163,41 @@ def append_perf_ledger_record(
             return False
         if record.get("schema") != SDLC_PERFORMANCE_RECORD_SCHEMA:
             return False
-        serialized = json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n"
-        if len(serialized.encode("utf-8")) > MAX_LEDGER_RECORD_BYTES:
+        serialized = (
+            json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n"
+        ).encode("utf-8")
+        if len(serialized) > MAX_LEDGER_RECORD_BYTES:
             return False
         ledger_path = perf_ledger_path(
             project_id, project_root=project_root, build_root=build_root
         )
-        directory = ledger_path.parent
-        ensure_safe_directory(directory)
-        _rotate_ledger_if_oversized(ledger_path, max_file_bytes)
-        if ledger_path.exists() or ledger_path.is_symlink():
-            prior = ledger_path.lstat()
-            if stat_is_link_or_reparse(prior) or not stat.S_ISREG(prior.st_mode):
-                return False
-        flags = (
-            os.O_WRONLY
-            | os.O_APPEND
-            | os.O_CREAT
-            | getattr(os, "O_NOFOLLOW", 0)
-            | getattr(os, "O_NONBLOCK", 0)
-        )
-        descriptor = os.open(ledger_path, flags, 0o600)
-        with os.fdopen(descriptor, "a", encoding="utf-8") as handle:
-            observed = os.fstat(handle.fileno())
-            current = ledger_path.lstat()
-            require_safe_directory(directory)
-            if (
-                stat_is_link_or_reparse(current)
-                or not stat.S_ISREG(observed.st_mode)
-                or observed.st_nlink != 1
-                or not _identity_matches(
-                    ledger_path, current, handle.fileno(), observed
-                )
-            ):
-                return False
-            handle.write(serialized)
+        with exclusive_cache_lock(ledger_path.with_suffix(".lock"), timeout_seconds=1):
+            _rotate_ledger_if_oversized(
+                ledger_path, min(max_file_bytes, MAX_LEDGER_FILE_BYTES), len(serialized)
+            )
+            flags = (
+                os.O_WRONLY
+                | os.O_APPEND
+                | os.O_CREAT
+                | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0)
+                | getattr(os, "O_BINARY", 0)
+            )
+            descriptor = os.open(ledger_path, flags, 0o600)
+            with os.fdopen(descriptor, "ab") as handle:
+                observed = os.fstat(handle.fileno())
+                current = ledger_path.lstat()
+                require_safe_directory(ledger_path.parent)
+                if (
+                    stat_is_link_or_reparse(current)
+                    or not stat.S_ISREG(observed.st_mode)
+                    or observed.st_nlink != 1
+                    or not _identity_matches(
+                        ledger_path, current, handle.fileno(), observed
+                    )
+                ):
+                    return False
+                handle.write(serialized)
         return True
     except (OSError, UserPathError, RuntimeError, ValueError, TypeError):
         return False
@@ -1155,17 +1210,36 @@ def _read_ndjson_file(path: Path, limit: int) -> list[dict[str, Any]]:
         st = path.lstat()
         if stat_is_link_or_reparse(st) or not stat.S_ISREG(st.st_mode):
             return []
-        content = path.read_text(encoding="utf-8", errors="replace")
+        flags = (
+            os.O_RDONLY
+            | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_NONBLOCK", 0)
+            | getattr(os, "O_BINARY", 0)
+        )
+        with os.fdopen(os.open(path, flags), "rb") as handle:
+            observed = os.fstat(handle.fileno())
+            require_safe_directory(path.parent)
+            if (
+                not stat.S_ISREG(observed.st_mode)
+                or observed.st_nlink != 1
+                or not _identity_matches(path, st, handle.fileno(), observed)
+            ):
+                return []
+            offset = max(0, observed.st_size - MAX_LEDGER_FILE_BYTES)
+            handle.seek(offset)
+            content = handle.read(MAX_LEDGER_FILE_BYTES)
+        if offset:
+            content = content.partition(b"\n")[2]
     except OSError:
         return []
-    records: list[dict[str, Any]] = []
+    records: deque[dict[str, Any]] = deque(maxlen=limit)
     for line in content.splitlines():
         stripped = line.strip()
         if not stripped:
             continue
         try:
             parsed = json.loads(stripped)
-        except json.JSONDecodeError:
+        except (UnicodeDecodeError, json.JSONDecodeError):
             # Resilient to truncated/corrupt trailing lines (ADR 0089 Section 2.1).
             continue
         if (
@@ -1173,9 +1247,7 @@ def _read_ndjson_file(path: Path, limit: int) -> list[dict[str, Any]]:
             and parsed.get("schema") == SDLC_PERFORMANCE_RECORD_SCHEMA
         ):
             records.append(parsed)
-    if len(records) > limit:
-        return records[-limit:]
-    return records
+    return list(records)
 
 
 def read_perf_ledger_records(
@@ -1186,6 +1258,9 @@ def read_perf_ledger_records(
     limit: int = MAX_LEDGER_READ_RECORDS,
 ) -> list[dict[str, Any]]:
     """Read bounded Tier 1 records for ``project_id`` across rotation boundaries."""
+    limit = min(limit, MAX_LEDGER_READ_RECORDS)
+    if limit <= 0:
+        return []
 
     try:
         ledger_path = perf_ledger_path(

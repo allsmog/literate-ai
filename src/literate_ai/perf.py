@@ -409,9 +409,8 @@ class PerformanceRecorder:
                 elapsed_ms if elapsed_ms is not None else timing_proj.get("elapsed_ms")
             )
             if computed_elapsed is None:
-                computed_elapsed = max(
-                    round((time.monotonic() - self._started_monotonic) * 1000),
-                    sum(int(s["wall_ms"]) for s in stages),
+                computed_elapsed = round(
+                    (time.monotonic() - self._started_monotonic) * 1000
                 )
 
             if scope is not None:
