@@ -134,6 +134,7 @@ class InstalledWheelPerfTelemetryTests(unittest.TestCase):
                 str(source_dir),
                 cwd=work,
                 env=build_env,
+                timeout=600,
             )
             wheels = list(wheel_dir.glob("literate_ai-*.whl"))
             self.assertEqual(len(wheels), 1, wheels)
