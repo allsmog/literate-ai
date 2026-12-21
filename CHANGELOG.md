@@ -5795,3 +5795,4 @@ but is not a universally hardened operating-system sandbox.
 - [2026-12-20T17:30:02Z] Defer CLI imports, restore targeted test selection, expand Tier-3 shards, and reuse verified release artifacts. (task:01a2947c, by:Software Engineer/software_engineer)
 - [2026-12-20T22:36:32Z] Resolve the public Rust harness fixture and verification receipts against the project framework root. (task:01a29595, by:Software Engineer/software_engineer)
 - [2026-12-21T01:38:55Z] Balance Windows and macOS Python 3.11 CI shards using v1.5.4 timing seeds, including 6,167 Windows tests and 971 macOS modules verified against release artifacts. (task:01a2963d, by:Software Engineer/software_engineer)
+- [2026-12-21T06:24:35Z] Separate macOS CI gates, refresh Windows test deadlines, and balance the two authored diamond E2E tests. (task:01a29739, by:Software Engineer/software_engineer)
