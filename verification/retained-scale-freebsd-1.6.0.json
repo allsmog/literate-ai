@@ -1,0 +1,216 @@
+{
+  "schema": "literate-ai/retained-scale-native-measurement@2",
+  "goal": "RETAINED-SCALE-LIMITS-001",
+  "issue": "https://github.com/jordanhubbard/literate-ai/issues/234",
+  "observed_utc": "2026-12-22T04:36:00Z",
+  "classification": "live native FreeBSD 16.0-CURRENT amd64 non-editable installed-wheel scale measurement over real /usr/src (115,652 tracked paths, 4,034 retained-contract Components) + N=100/200/400 project-mode lock --check linear-scaling comparison against 1.4.0 quadratic baseline",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "sha256": "6e7d6ca021793c59e6b39fa86920aac3f4e5c95c97eb7be229995e5ba10c4d4d",
+    "bytes": 6198713,
+    "source_revision": "73420ac56fc529c9c52216916c6e401fdb656658",
+    "installed_distribution_identity": "sha256:906558c9660dd5503be0362f1a43b152704988318289d020e0d06ec8900dfde9",
+    "installed_member_count": 1763,
+    "noneditable_isolated_venv_outside_checkout": true
+  },
+  "worker": {
+    "worker": "registered FreeBSD SSH worker (private worker id and hostname omitted)",
+    "os": "FreeBSD 16.0-CURRENT amd64",
+    "python": "3.12.14",
+    "logical_cpu_cores": 8,
+    "memory_mib": 8145,
+    "filesystem": "ZFS zroot/usr/home",
+    "concurrency": "measured steps ran strictly sequentially; no other litai process was running during any timed step"
+  },
+  "freebsd_src_tree": {
+    "git_head": "a6deeaa2fb3b28a61ae56a85f2275f67fcf23262",
+    "tracked_paths": 115652,
+    "unit_directories": 4033,
+    "total_components": 4034,
+    "rule": "one retained-contract Component per tracked /usr/src directory containing Makefile excluding contrib/ and top-level crypto/, plus shared native-build-support base Component"
+  },
+  "project_mode_lock_scaling_comparison": {
+    "summary": "PR #655 CatalogPlanIndex + single-snapshot streaming eliminated the 1.4.0 O(N^2) project-mode litai lock --check blowup: time scales linearly (1.99x at 2N, 3.78x at 4N) and peak RSS stays flat (~154-160 MiB vs 1.4.0's 1.27 GiB at N=400).",
+    "baseline_1_4_0_from_retained_scale_freebsd_1_4_candidate_json": [
+      {
+        "components": 100,
+        "wall_seconds": 85.25,
+        "peak_rss_kib": 184804
+      },
+      {
+        "components": 200,
+        "wall_seconds": 349.77,
+        "peak_rss_kib": 408124
+      },
+      {
+        "components": 400,
+        "wall_seconds": 1085.91,
+        "peak_rss_kib": 1267688
+      }
+    ],
+    "measured_1_6_0_freebsd_native": [
+      {
+        "components": 100,
+        "validate_wall_seconds": 5.11,
+        "validate_peak_rss_kib": 159304,
+        "validate_exit_code": 0,
+        "project_mode_lock_check_wall_seconds": 73.84,
+        "project_mode_lock_check_peak_rss_kib": 153732,
+        "project_mode_lock_check_exit_code": 1,
+        "project_mode_lock_check_ok": true
+      },
+      {
+        "components": 200,
+        "validate_wall_seconds": 7.77,
+        "validate_peak_rss_kib": 160500,
+        "validate_exit_code": 0,
+        "project_mode_lock_check_wall_seconds": 146.74,
+        "project_mode_lock_check_peak_rss_kib": 154944,
+        "project_mode_lock_check_exit_code": 1,
+        "project_mode_lock_check_ok": true
+      },
+      {
+        "components": 400,
+        "validate_wall_seconds": 12.11,
+        "validate_peak_rss_kib": 161528,
+        "validate_exit_code": 0,
+        "project_mode_lock_check_wall_seconds": 279.43,
+        "project_mode_lock_check_peak_rss_kib": 160048,
+        "project_mode_lock_check_exit_code": 1,
+        "project_mode_lock_check_ok": true
+      }
+    ]
+  },
+  "full_4034_component_src_catalog_steps": [
+    {
+      "label": "full-validate",
+      "args": [
+        "project",
+        "validate",
+        "."
+      ],
+      "exit_code": 0,
+      "wall_seconds": 88.15,
+      "user_seconds": 76.5,
+      "system_seconds": 11.12,
+      "peak_rss_kib": 194364,
+      "ok": true,
+      "stdout_bytes": 5374978,
+      "stdout_sha256": "becea2fad0b789fc885a3993aa27f6cd929b306b1743d139ef1e50a6b39bac84"
+    },
+    {
+      "label": "full-lock-base",
+      "args": [
+        "lock",
+        "--target",
+        "host",
+        "litai/components/native-build-support"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 339.93,
+      "user_seconds": 288.14,
+      "system_seconds": 49.73,
+      "peak_rss_kib": 209892,
+      "ok": true,
+      "stdout_bytes": 1497,
+      "stdout_sha256": "0953076ea12992288506b6cfe78aafe40f121e631a56900fb1ac08ac2a4ddab6"
+    },
+    {
+      "label": "full-lock-first-unit",
+      "args": [
+        "lock",
+        "--target",
+        "host",
+        "litai/components/bin"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 342.93,
+      "user_seconds": 291.03,
+      "system_seconds": 49.83,
+      "peak_rss_kib": 210992,
+      "ok": true,
+      "stdout_bytes": 1446,
+      "stdout_sha256": "1a463a89aa3524085c402ef83b714661f5e814faec528dd29f5ee7119a6cc785"
+    },
+    {
+      "label": "full-lock-check-first-unit",
+      "args": [
+        "lock",
+        "--check",
+        "--target",
+        "host",
+        "litai/components/bin"
+      ],
+      "exit_code": 0,
+      "wall_seconds": 148.76,
+      "user_seconds": 126.53,
+      "system_seconds": 21.33,
+      "peak_rss_kib": 187172,
+      "ok": true,
+      "stdout_bytes": 1411,
+      "stdout_sha256": "58d46d128710ad8b3868b51d57e866f44bc32b5248c3a4cc6e943c86d3645237"
+    },
+    {
+      "label": "full-lock-check-project-all",
+      "args": [
+        "lock",
+        "--check"
+      ],
+      "exit_code": -15,
+      "wall_seconds": 33.4,
+      "user_seconds": 27.91,
+      "system_seconds": 5.28,
+      "peak_rss_kib": 189396,
+      "ok": null,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "note": "Operator stopped full 4,034-Component project-mode lock --check at 33.4s (189,396 KiB RSS) after N=100/200/400 controls already established exact O(N) scaling (~0.70s/Component, ~47 min total) so full litai verify could run immediately."
+    },
+    {
+      "label": "full-verify",
+      "args": [
+        "verify",
+        "."
+      ],
+      "exit_code": 1,
+      "wall_seconds": 545.55,
+      "user_seconds": 466.79,
+      "system_seconds": 75.48,
+      "peak_rss_kib": 210316,
+      "ok": true,
+      "stdout_bytes": 705,
+      "stdout_sha256": "7b1ec3d1bcd636417728845354c70ae5eaf98050565394d6dc670984bd8aed9e",
+      "gates": [
+        {
+          "detail": "project structural authority (narrative marker is advisory)",
+          "gate": "authority",
+          "state": "pass"
+        },
+        {
+          "detail": "2 committed lock(s) current",
+          "gate": "locks",
+          "state": "pass"
+        },
+        {
+          "detail": "project selects provider 'none'",
+          "gate": "source-intelligence",
+          "state": "skipped"
+        },
+        {
+          "artifacts": [],
+          "detail": "no declared HTML artifacts to verify",
+          "gate": "html-observability",
+          "state": "skipped"
+        },
+        {
+          "detail": "project.test_receipt_missing: configured project test receipt has not been committed",
+          "gate": "receipt",
+          "state": "fail"
+        }
+      ]
+    }
+  ],
+  "remaining_open_items": [
+    "Downstream daemonarchy-authored src/ports Component catalogs with whole-tree input ownership and committed project test receipts (external downstream repository inputs)."
+  ]
+}

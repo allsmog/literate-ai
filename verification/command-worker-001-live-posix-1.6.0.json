@@ -1,0 +1,151 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goal": "COMMAND-WORKER-001",
+  "issue": "https://github.com/jordanhubbard/literate-ai/issues/278",
+  "observed_utc": "2026-12-22T03:25:00Z",
+  "classification": "live cross-host non-editable installed-wheel qualification across Linux, macOS, and FreeBSD POSIX command-addressed workers; Windows connector remains Windows-hardware gated",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "sha256": "6e7d6ca021793c59e6b39fa86920aac3f4e5c95c97eb7be229995e5ba10c4d4d",
+    "bytes": 6198713,
+    "source_revision": "73420ac56fc529c9c52216916c6e401fdb656658",
+    "installed_distribution_identity": "sha256:906558c9660dd5503be0362f1a43b152704988318289d020e0d06ec8900dfde9",
+    "installed_member_count": 1763,
+    "noneditable_isolated_venv_outside_checkout": true,
+    "all_loaded_framework_modules_inside_wheel_prefix": true
+  },
+  "coding_cli_note": "Deterministic tests/support/fake_claude.py harness staged for non-LLM transport/lifecycle/CAS/custody qualification; literate_ai is the unmodified non-editable 1.6.0 wheel on controller and all 3 remote workers.",
+  "command_addressed_posix_workers": {
+    "cmd-linux": {
+      "worker": "registered private linux/x86_64 POSIX worker addressed via WorkerReachability v2 execute/upload/download command vectors (private hostname omitted)",
+      "os_family": "linux",
+      "cpu_architecture": "x86_64",
+      "add_rc": 0,
+      "nonce_handshake_test_rc": 0,
+      "probe_rc": 0,
+      "observed_hardware": {
+        "os_family": "linux",
+        "os_name": "ubuntu",
+        "os_version": "26.04",
+        "cpu_architecture": "x86_64",
+        "physical_cpu_cores": 24,
+        "logical_cpu_cores": 32,
+        "memory_mib": 188648,
+        "nvidia_status": "degraded",
+        "gpus": []
+      },
+      "health_rc": 0,
+      "health_schema": "literate-ai/worker-storage-health-result@1",
+      "health_decision": null,
+      "align_skip_model_rc": 0,
+      "align_status": "aligned",
+      "build_rc": 0,
+      "build_elapsed_seconds": 13.185,
+      "test_rc": 0,
+      "test_passed": true,
+      "test_elapsed_seconds": 12.702,
+      "run_ok_rc": 0,
+      "run_ok_matches_oracle": true,
+      "run_ok_custody_receipt": true,
+      "run_ok_elapsed_seconds": 5.826,
+      "run_nonzero_rc": 1,
+      "run_nonzero_code": "execution.remote_process_failed",
+      "run_nonzero_redacted_secret_and_worker_path": true
+    },
+    "cmd-macos": {
+      "worker": "registered private macos/arm64 POSIX worker addressed via WorkerReachability v2 execute/upload/download command vectors (private hostname omitted)",
+      "os_family": "macos",
+      "cpu_architecture": "arm64",
+      "add_rc": 0,
+      "nonce_handshake_test_rc": 0,
+      "probe_rc": 0,
+      "observed_hardware": {
+        "os_family": "macos",
+        "os_name": "macos",
+        "os_version": "27.3.1",
+        "cpu_architecture": "arm64",
+        "physical_cpu_cores": 12,
+        "logical_cpu_cores": 12,
+        "memory_mib": 65536,
+        "nvidia_status": "not-applicable",
+        "gpus": [
+          {
+            "vendor": "apple",
+            "model": "Apple M4 Pro",
+            "core_count": 16
+          }
+        ]
+      },
+      "health_rc": 0,
+      "health_schema": "literate-ai/worker-storage-health-result@1",
+      "health_decision": null,
+      "align_skip_model_rc": 1,
+      "align_status": "misaligned",
+      "build_rc": 0,
+      "build_elapsed_seconds": 17.269,
+      "test_rc": 0,
+      "test_passed": true,
+      "test_elapsed_seconds": 17.819,
+      "run_ok_rc": 0,
+      "run_ok_matches_oracle": true,
+      "run_ok_custody_receipt": true,
+      "run_ok_elapsed_seconds": 7.195,
+      "run_nonzero_rc": 1,
+      "run_nonzero_code": "execution.remote_process_failed",
+      "run_nonzero_redacted_secret_and_worker_path": true
+    },
+    "cmd-freebsd": {
+      "worker": "registered private freebsd/x86_64 POSIX worker addressed via WorkerReachability v2 execute/upload/download command vectors (private hostname omitted)",
+      "os_family": "freebsd",
+      "cpu_architecture": "x86_64",
+      "add_rc": 0,
+      "nonce_handshake_test_rc": 0,
+      "probe_rc": 0,
+      "observed_hardware": {
+        "os_family": "freebsd",
+        "os_name": "FreeBSD",
+        "os_version": "16.0-CURRENT",
+        "cpu_architecture": "x86_64",
+        "physical_cpu_cores": 8,
+        "logical_cpu_cores": 8,
+        "memory_mib": 8145,
+        "nvidia_status": "not-applicable",
+        "gpus": []
+      },
+      "health_rc": 0,
+      "health_schema": "literate-ai/worker-storage-health-result@1",
+      "health_decision": null,
+      "align_skip_model_rc": 1,
+      "align_status": "misaligned",
+      "build_rc": 0,
+      "build_elapsed_seconds": 75.151,
+      "test_rc": 0,
+      "test_passed": true,
+      "test_elapsed_seconds": 76.518,
+      "run_ok_rc": 0,
+      "run_ok_matches_oracle": true,
+      "run_ok_custody_receipt": true,
+      "run_ok_elapsed_seconds": 9.617,
+      "run_nonzero_rc": 1,
+      "run_nonzero_code": "execution.remote_process_failed",
+      "run_nonzero_redacted_secret_and_worker_path": true
+    }
+  },
+  "negative_controls": {
+    "authentication_failure": {
+      "returncode": 1,
+      "worker_status": "failed",
+      "cause": "authentication",
+      "exit_status": 255
+    },
+    "missing_connector_executable": {
+      "returncode": 1,
+      "worker_status": "failed",
+      "cause": "client-unavailable",
+      "diagnostic": "execution.remote_client_unavailable: the declared execute executable is unavailable; all three routes are required for remote readiness"
+    }
+  },
+  "remaining_open_items": [
+    "Native Windows command-connector qualification (Windows workers currently reject non-interactive SSH from this controller)."
+  ]
+}
