@@ -1,7 +1,7 @@
 # Existing repository delivery program
 
 - **Status:** active
-- **Owning queue item:** [SDLC-001](active-work.md#sdlc-001-make-existing-repository-delivery-the-primary-14-adoption-path)
+- **Owning queue item:** [SDLC-001](active-work.md#x-sdlc-001-make-existing-repository-delivery-the-primary-14-adoption-path)
 - **Completion / archival evidence:** pending implementation and pilot qualification
 
 [ADR 0074](../decisions/0074-existing-repository-delivery.md) records the directing

@@ -1,0 +1,77 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goal": "COMMAND-WORKER-001",
+  "issue": "https://github.com/jordanhubbard/literate-ai/issues/278",
+  "observed_utc": "2026-12-24T23:30:00Z",
+  "classification": "live cross-host non-editable installed-wheel qualification for native Windows 11 Pro x86_64 command-addressed worker (WorkerReachability v2), completing the Windows connector gate alongside verification/command-worker-001-live-posix-1.6.0.json",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "sha256": "1ad39ec85137197b50207942ec0ede4145b207d9c3cb18f936198efb661aeb1e",
+    "bytes": 6198957,
+    "source_revision": "e62b85b0bc72bcba38e28a55d756af55f48b9e31",
+    "installed_distribution_identity": "sha256:e4f2349f1d794688bb291973a4133947a906c7f0731311baae78c19819fd3fe2",
+    "noneditable_isolated_venv_outside_checkout": true,
+    "all_loaded_framework_modules_inside_wheel_prefix": true
+  },
+  "bug_discovered_and_fixed_during_qualification": "Live cross-host Windows dispatch initially failed at execution.dispatcher_requirements_unsatisfied because Windows PowerShell PROCESSOR_ARCHITECTURE emitted 'AMD64' while `litai worker add --cpu-architecture` admits canonical 'x86_64'. Normalized Windows AMD64/x64 -> x86_64 and ARM64 -> arm64 in worker_capabilities.py and architecture-satisfies checks in execution_dispatch.py / worker_capabilities.py, verified by native Windows PowerShell regression test and live dispatch.",
+  "coding_cli_note": "Deterministic tests/support/fake_claude.py wrapped in a native x86_64 PE launcher staged for non-LLM transport/lifecycle/CAS/custody qualification; literate_ai is the unmodified non-editable 1.6.0 wheel on both macOS controller and Windows 11 Pro x86_64 worker.",
+  "command_addressed_windows_worker": {
+    "cmd-windows": {
+      "worker": "registered private windows/x86_64 worker addressed via WorkerReachability v2 execute/upload/download command vectors (private hostname and user omitted)",
+      "os_family": "windows",
+      "os_version": "11",
+      "cpu_architecture": "x86_64",
+      "add_rc": 0,
+      "nonce_handshake_test_rc": 0,
+      "probe_rc": 0,
+      "observed_hardware": {
+        "os_family": "windows",
+        "os_name": "Microsoft Windows 11 Pro",
+        "os_version": "11",
+        "cpu_architecture": "x86_64",
+        "physical_cpu_cores": 4,
+        "logical_cpu_cores": 4,
+        "memory_mib": 8172,
+        "nvidia_status": "absent",
+        "gpus": []
+      },
+      "health_rc": 0,
+      "health_schema": "literate-ai/worker-storage-health-result@1",
+      "build_rc": 0,
+      "build_elapsed_seconds": 180.538,
+      "artifact_identity": "sha256:1365ccee5541e53d6749f3822001483dda82e7bc0ce043780b5a041030a096a1",
+      "test_rc": 0,
+      "test_passed": true,
+      "test_elapsed_seconds": 181.49,
+      "run_bare_rc": 0,
+      "run_bare_arguments_source": "acceptance case 'primary'",
+      "run_bare_matches_oracle": true,
+      "run_bare_custody_receipt": true,
+      "run_bare_elapsed_seconds": 27.935,
+      "run_supplied_rc": 0,
+      "run_supplied_matches_oracle": true,
+      "run_supplied_same_artifact_cas_reuse": true,
+      "run_supplied_custody_receipt": true,
+      "run_supplied_elapsed_seconds": 27.645,
+      "run_nonzero_rc": 1,
+      "run_nonzero_exit_status": 2,
+      "run_nonzero_code": "execution.remote_process_failed",
+      "run_nonzero_custody_receipt": true,
+      "run_nonzero_redacted_secret_and_worker_path": true,
+      "run_nonzero_elapsed_seconds": 27.809
+    }
+  },
+  "negative_controls": {
+    "authentication_failure": {
+      "worker_status": "failed",
+      "cause": "authentication",
+      "exit_status": 255
+    },
+    "missing_connector_executable": {
+      "worker_status": "failed",
+      "cause": "client-unavailable",
+      "diagnostic": "execution.remote_client_unavailable: the declared execute executable is unavailable; all three routes are required for remote readiness"
+    }
+  },
+  "remaining_open_items": []
+}

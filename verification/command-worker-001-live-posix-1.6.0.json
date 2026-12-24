@@ -146,6 +146,6 @@
     }
   },
   "remaining_open_items": [
-    "Native Windows command-connector qualification (Windows workers currently reject non-interactive SSH from this controller)."
+    "Closed by verification/command-worker-001-live-windows-1.6.0.json (live native Windows 11 Pro x86_64 WorkerReachability v2 qualification)."
   ]
 }

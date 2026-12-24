@@ -1,0 +1,83 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goal": "WORKER-001",
+  "issue": "https://github.com/NVIDIA-dev/literate-ai/issues/131",
+  "observed_utc": "2026-12-24T23:30:00Z",
+  "classification": "live cross-host non-editable installed-wheel v1 static SSH lifecycle + offline win_amd64/cp312 wheelhouse export, native Windows 11 bootstrap, and tampered-wheel refusal qualification",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "sha256": "1ad39ec85137197b50207942ec0ede4145b207d9c3cb18f936198efb661aeb1e",
+    "bytes": 6198957,
+    "source_revision": "e62b85b0bc72bcba38e28a55d756af55f48b9e31",
+    "installed_distribution_identity": "sha256:e4f2349f1d794688bb291973a4133947a906c7f0731311baae78c19819fd3fe2",
+    "noneditable_isolated_venv_outside_checkout": true,
+    "all_loaded_framework_modules_inside_wheel_prefix": true
+  },
+  "coding_cli_note": "Deterministic tests/support/fake_claude.py wrapped in a native x86_64 PE launcher staged for non-LLM transport/lifecycle/CAS/custody qualification; literate_ai is the unmodified non-editable 1.6.0 wheel on both macOS controller and Windows 11 Pro x86_64 worker.",
+  "static_ssh_windows_worker": {
+    "ssh-windows": {
+      "worker": "registered private windows/x86_64 static SSH worker (private hostname and user omitted)",
+      "os_family": "windows",
+      "os_version": "11",
+      "cpu_architecture": "x86_64",
+      "add_rc": 0,
+      "nonce_handshake_test_rc": 0,
+      "probe_rc": 0,
+      "observed_hardware": {
+        "os_family": "windows",
+        "os_name": "Microsoft Windows 11 Pro",
+        "os_version": "11",
+        "cpu_architecture": "x86_64",
+        "physical_cpu_cores": 4,
+        "logical_cpu_cores": 4,
+        "memory_mib": 8172,
+        "nvidia_status": "absent",
+        "gpus": []
+      },
+      "health_rc": 0,
+      "health_schema": "literate-ai/worker-storage-health-result@1",
+      "build_rc": 0,
+      "build_elapsed_seconds": 179.801,
+      "artifact_identity": "sha256:1365ccee5541e53d6749f3822001483dda82e7bc0ce043780b5a041030a096a1",
+      "test_rc": 0,
+      "test_passed": true,
+      "test_elapsed_seconds": 182.034,
+      "run_bare_rc": 0,
+      "run_bare_arguments_source": "acceptance case 'primary'",
+      "run_bare_matches_oracle": true,
+      "run_bare_custody_receipt": true,
+      "run_bare_elapsed_seconds": 27.436,
+      "run_supplied_rc": 0,
+      "run_supplied_matches_oracle": true,
+      "run_supplied_same_artifact_cas_reuse": true,
+      "run_supplied_custody_receipt": true,
+      "run_supplied_elapsed_seconds": 23.387,
+      "run_nonzero_rc": 1,
+      "run_nonzero_exit_status": 2,
+      "run_nonzero_code": "execution.remote_process_failed",
+      "run_nonzero_custody_receipt": true,
+      "run_nonzero_redacted_secret_and_worker_path": true,
+      "run_nonzero_elapsed_seconds": 25.743
+    }
+  },
+  "offline_windows_wheelhouse_and_bootstrap": {
+    "target_platform": "win_amd64",
+    "target_python": "3.12",
+    "target_abi": "cp312",
+    "export_rc": 0,
+    "export_elapsed_seconds": 14.608,
+    "dependency_closure_identity": "sha256:7b844351ebe83ddc1e76d65ba4c579d79c569823fb5c787022e4478482bf66ec",
+    "bootstrap_verified_rc": 0,
+    "bootstrap_verified_elapsed_seconds": 60.328,
+    "bootstrap_verified_distribution_identity": "sha256:e4f2349f1d794688bb291973a4133947a906c7f0731311baae78c19819fd3fe2",
+    "bootstrap_tampered_negative_control_rc": 2,
+    "bootstrap_tampered_negative_control_error": {
+      "code": "worker.bootstrap_digest_mismatch",
+      "message": "bootstrap wheel bytes do not match the required digest"
+    }
+  },
+  "remaining_open_items": [
+    "Physics Workbench 27-cell Linux/Windows full sample matrix rerun.",
+    "Authorized live disposable cloud worker provisioning handoff proof."
+  ]
+}

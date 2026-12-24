@@ -73,7 +73,7 @@
     }
   },
   "remaining_open_items": [
-    "Native Windows installed-wheel lifecycle and Physics Workbench 27-cell Windows rerun.",
+    "Native Windows static SSH lifecycle and offline win_amd64/cp312 wheelhouse bootstrap verified in verification/worker-001-live-windows-1.6.0.json; Physics Workbench 27-cell Windows rerun remains open.",
     "Authorized live disposable cloud worker provisioning handoff proof."
   ]
 }
