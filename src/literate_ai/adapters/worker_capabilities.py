@@ -288,6 +288,7 @@ $os=Get-CimInstance Win32_OperatingSystem
 $release=if($os.Caption -match 'Windows ([0-9]+)'){$Matches[1]}else{$os.Version}
 $cs=Get-CimInstance Win32_ComputerSystem
 $cpus=@(Get-CimInstance Win32_Processor)
+$arch=switch($env:PROCESSOR_ARCHITECTURE.ToLowerInvariant()){'amd64'{'x86_64'}'x64'{'x86_64'}'arm64'{'arm64'}default{$env:PROCESSOR_ARCHITECTURE}}  # noqa: E501
 $smi=Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue
 $devices=@(); $status='absent'; $diagnostic=$null
 if ($null -ne $smi) {
@@ -296,7 +297,7 @@ if ($null -ne $smi) {
     $status='ok'; foreach($line in $lines){$v=$line -split ',\s*'; $memory=if($v[3] -cmatch '^[0-9]+$'){[int]$v[3]}else{$null}; $devices += [ordered]@{index=[int]$v[0];model=$v[1];uuid=$v[2];memory_mib=$memory;compute_capability=$v[4];driver_version=$v[5]}}  # noqa: E501
   } else {$status='degraded';$diagnostic='nvidia-smi is installed but its device query failed'}  # noqa: E501
 }
-[ordered]@{os_name=$os.Caption;os_version=$release;architecture=$env:PROCESSOR_ARCHITECTURE;physical_cores=($cpus|Measure-Object NumberOfCores -Sum).Sum;logical_cores=($cpus|Measure-Object NumberOfLogicalProcessors -Sum).Sum;memory_mib=[math]::Floor($cs.TotalPhysicalMemory/1MB);nvidia_status=$status;gpus=$devices;diagnostic=$diagnostic}|ConvertTo-Json -Compress -Depth 5"""  # noqa: E501
+[ordered]@{os_name=$os.Caption;os_version=$release;architecture=$arch;physical_cores=($cpus|Measure-Object NumberOfCores -Sum).Sum;logical_cores=($cpus|Measure-Object NumberOfLogicalProcessors -Sum).Sum;memory_mib=[math]::Floor($cs.TotalPhysicalMemory/1MB);nvidia_status=$status;gpus=$devices;diagnostic=$diagnostic}|ConvertTo-Json -Compress -Depth 5"""  # noqa: E501
 
 
 def _device(value: dict[str, object], *, vendor: str) -> ObservedGpuDevice:
@@ -445,6 +446,17 @@ def observe_receiver_host(
         ) from exc
 
 
+def _normalize_architecture(raw: str) -> str:
+    lowered = raw.strip().casefold()
+    if lowered in {"amd64", "x64", "x86_64"}:
+        return "x86_64"
+    if lowered == "arm64":
+        return "arm64"
+    if lowered == "aarch64":
+        return "aarch64"
+    return raw
+
+
 def _hardware_observation(worker_id, family, value, observed_at):
     devices: list[ObservedGpuDevice] = []
     if family == "macos":
@@ -484,7 +496,7 @@ def _hardware_observation(worker_id, family, value, observed_at):
             family,
             str(value["os_name"]),
             str(value["os_version"]),
-            str(value["architecture"]),
+            _normalize_architecture(str(value["architecture"])),
             int(value["physical_cores"]),
             int(value["logical_cores"]),
             int(value["memory_mib"]),

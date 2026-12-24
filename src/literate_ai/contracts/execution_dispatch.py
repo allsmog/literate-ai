@@ -1713,6 +1713,13 @@ class ExecutionDispatchRequest:
         )
 
 
+def _canonical_cpu_architecture(value: str) -> str:
+    lowered = value.strip().casefold()
+    if lowered in {"amd64", "x64", "x86_64"}:
+        return "x86_64"
+    return lowered
+
+
 @dataclass(frozen=True, slots=True)
 class ObservedExecutionEnvironment:
     os_family: str
@@ -1803,10 +1810,9 @@ class ObservedExecutionEnvironment:
             and self.os_version != requirements.os_version
         ):
             return False
-        if (
-            requirements.cpu_architecture is not None
-            and self.cpu_architecture != requirements.cpu_architecture
-        ):
+        if requirements.cpu_architecture is not None and _canonical_cpu_architecture(
+            self.cpu_architecture
+        ) != _canonical_cpu_architecture(requirements.cpu_architecture):
             return False
         if (
             requirements.minimum_cpu_cores is not None

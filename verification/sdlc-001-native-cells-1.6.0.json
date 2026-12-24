@@ -1,8 +1,8 @@
 {
   "schema": "literate-ai/verification-record@1",
   "goal": "SDLC-001",
-  "observed_utc": "2026-12-22T04:05:00Z",
-  "classification": "live native Linux, macOS, and FreeBSD non-editable installed-wheel qualification at main 73420ac56; native Windows cell remains Windows-hardware gated",
+  "observed_utc": "2026-12-24T23:35:00Z",
+  "classification": "live native Linux, macOS, FreeBSD, and Windows 11 x86_64 non-editable installed-wheel qualification for 1.6.0",
   "wheel": {
     "name": "literate_ai-1.6.0-py3-none-any.whl",
     "sha256": "6e7d6ca021793c59e6b39fa86920aac3f4e5c95c97eb7be229995e5ba10c4d4d",
@@ -86,8 +86,55 @@
       "extended_freebsd_pkg_finding": "In extended RETAINED-UNIT-PACKAGE-001 test_retained_unit_package_front_door::test_multi_unit_alias_only_provenance_link_and_cross_target_abi_refusal, real FreeBSD 16.0-CURRENT pkg-static 2.9.4 failed closed earlier with 'Native tree pkg has undeclared shared-library inventory' rather than 'FreeBSD ABI'; all 63 tests across test_project_scale_limits, test_freebsd_tree_packaging, test_retained_unit_worker_envelope, test_retained_unit_schemas_and_contracts, test_tree_packages, test_retained_project_package, and test_action_package_worker passed."
     },
     "windows_x86_64": {
-      "status": "open_hardware_gated",
-      "reason": "Registered Windows workers currently reject non-interactive public-key SSH from this controller."
+      "worker": "registered Windows 11 Pro x86_64 worker (private worker id and hostname omitted)",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "python": "3.12.10",
+      "wheel_sha256_initial": "98c7f451d48dd57d96ee269c9e20ebf9756453f30634d1d410792046bd114f35",
+      "source_revision_initial": "764ea06c32aa17b95a78ed1297422881f42c6603",
+      "wheel_sha256_capability_fix": "1ad39ec85137197b50207942ec0ede4145b207d9c3cb18f936198efb661aeb1e",
+      "source_revision_capability_fix": "e62b85b0bc72bcba38e28a55d756af55f48b9e31",
+      "tests_run": 139,
+      "passed": 135,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 4,
+      "expected_posix_only_skips": [
+        "test_explicit_convert_profile_and_init_convert_remain_compatible",
+        "test_native_permission_failure_keeps_manifest_and_reports_recovery",
+        "test_unsafe_nested_git_markers_are_refused_without_following",
+        "test_command_worker_test_bare_run_and_nonzero_run_evidence"
+      ],
+      "all_modules_inside_wheel_prefix": true,
+      "elapsed_seconds_initial": 1607.093,
+      "rerun_native_project_bootstrap": {
+        "tests_run": 8,
+        "passed": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "elapsed_seconds": 366.578
+      },
+      "extra_windows_modules": {
+        "modules": [
+          "tests.critical.test_command_worker_reachability",
+          "tests.critical.test_windows_gate_isolation",
+          "tests.critical.test_remote_cleanup_windows_handles",
+          "tests.critical.test_authored_windows_retirement",
+          "tests.critical.test_windows_exit_cache",
+          "tests.critical.test_windows_job_fallback",
+          "tests.critical.test_retained_windows_context",
+          "tests.critical.test_worker_pressure_windows_cpu",
+          "tests.critical.test_worker_capabilities"
+        ],
+        "tests_run": 84,
+        "passed": 50,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 34,
+        "all_modules_inside_wheel_prefix": true,
+        "note": "Includes 75 tests (43 passed, 32 expected POSIX-only skips, 27.063s) across the 8 Windows-specific modules plus 9 tests (7 passed, 2 expected POSIX-only skips, 7.422s) in test_worker_capabilities including native PowerShell PROCESSOR_ARCHITECTURE normalization."
+      },
+      "note": "Initial run hit 1 missing non-code fixture file (literate.release.json) in the src-free test archive; after staging that non-code fixture, tests.e2e.test_native_project_bootstrap passed 8/8 (0 fail, 0 err, 0 skip). Native Windows live command-worker qualification (replacing the POSIX-only skip of test_command_worker_test_bare_run_and_nonzero_run_evidence) is recorded separately in verification/command-worker-001-live-windows-1.6.0.json."
     }
   }
 }
