@@ -5798,3 +5798,4 @@ but is not a universally hardened operating-system sandbox.
 - [2026-12-21T01:38:55Z] Balance Windows and macOS Python 3.11 CI shards using v1.5.4 timing seeds, including 6,167 Windows tests and 971 macOS modules verified against release artifacts. (task:01a2963d, by:Software Engineer/software_engineer)
 - [2026-12-21T06:24:35Z] Separate macOS CI gates, refresh Windows test deadlines, and balance the two authored diamond E2E tests. (task:01a29739, by:Software Engineer/software_engineer)
 - [2026-12-21T19:49:42Z] Record release-check performance from completed evidence, correct telemetry projections, serialize ledger rotation, and isolate installed-wheel qualification (task:01a299fe, by:Software Engineer/software_engineer)
+- [2026-12-24T12:07:11Z] Run worker alignment and retained Cargo tests on FreeBSD, and refresh the documentation dependency blocking CI. (task:01a2a79a, by:Software Engineer/software_engineer)

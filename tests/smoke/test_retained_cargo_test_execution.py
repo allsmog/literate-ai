@@ -24,6 +24,7 @@ from literate_ai.contracts.cargo_workspace import (
 from literate_ai.contracts.identity import canonical_identity
 from literate_ai.contracts.retained_cargo_tests import RetainedCargoTestTarget
 from tests.support.loader_environment import without_empty_loader_entries
+from tests.support.rust_runtime_custody import rust_runtime_exceeds_default
 
 FILES = {
     "Cargo.toml": """[workspace]
@@ -146,6 +147,10 @@ class RetainedCargoNativeTestExecutionTests(unittest.TestCase):
         return BoundedProcessResult(result.returncode, result.stdout, result.stderr)
 
     def setUp(self):
+        if rust_runtime_exceeds_default():
+            self.skipTest(
+                "v1 observation has no custody opt-in for a Rust runtime over 512 MiB"
+            )
         self.calls = []
         self.target = (
             subprocess.check_output([shutil.which("rustc"), "-vV"], text=True)

@@ -26,6 +26,9 @@ from literate_ai.contracts import (
     ExecutionWorkerKind,
 )
 
+# FreeBSD installs bash outside /bin.
+_BASH = "/bin/bash" if os.path.exists("/bin/bash") else shutil.which("bash")
+
 
 class LocalRunner:
     """SSH and SCP are the network boundary; run them on this host instead."""
@@ -41,7 +44,7 @@ class LocalRunner:
         )
 
 
-@unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "POSIX shell")
+@unittest.skipIf(os.name == "nt" or _BASH is None, "requires POSIX bash")
 class WorkerAlignmentTests(unittest.TestCase):
     def test_public_alignment_rejects_old_repository_tools_and_rechecks_declared_repair(
         self,
@@ -167,7 +170,7 @@ class WorkerAlignmentTests(unittest.TestCase):
                         worker_alignment,
                         "remote_execute_arguments",
                         lambda _worker, command, *_a, **_k: (
-                            "/bin/bash",
+                            _BASH,
                             "-c",
                             command,
                         ),
@@ -608,6 +611,8 @@ class OpenCodeModelProbeTests(unittest.TestCase):
         powershell = shutil.which("powershell.exe") if os.name == "nt" else None
         if os.name == "nt" and powershell is None:
             self.skipTest("native Windows PowerShell unavailable")
+        if os.name != "nt" and _BASH is None:
+            self.skipTest("POSIX bash unavailable")
         cases = [("v1", True), ("v2", True), ("wrong", False), ("helpfail", False)]
         if os.name == "nt":
             cases.append(("fallback", True))
@@ -692,7 +697,7 @@ class OpenCodeModelProbeTests(unittest.TestCase):
                     return (
                         (powershell, *command.split()[1:])
                         if os.name == "nt"
-                        else ("/bin/bash", "-c", command)
+                        else (_BASH, "-c", command)
                     )
 
                 before = {
