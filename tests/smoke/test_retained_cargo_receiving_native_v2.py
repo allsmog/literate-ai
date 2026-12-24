@@ -46,6 +46,7 @@ from literate_ai.contracts.retained_cargo_test_protocol import (
 from tests.support import fixtures_retained_cargo_native_v2 as native_fixtures
 from tests.support.fixtures_retained_cargo_scratch import scratch_review_fixture
 from tests.support.fixtures_test_retained_cargo_import import blob
+from tests.support.rust_runtime_custody import oversized_runtime_custody
 
 
 @unittest.skipUnless(
@@ -194,7 +195,7 @@ class RetainedCargoNativeReceivingV2Tests(unittest.TestCase):
             )
 
         emit("fixture-start")
-        self.open_case()
+        self.open_case(native_custody=oversized_runtime_custody())
         # Expected coverage comes from independently reviewed declarations,
         # never from materialized package counts or observed outcomes.
         expected_targets = self.reviewed.inventory.targets
@@ -446,7 +447,7 @@ class RetainedCargoNativeReceivingV2Tests(unittest.TestCase):
             self.fixture.permission_path.write_bytes(self.fixture.permission_bytes)
 
     def test_native_binary_change_after_listing_refuses_next_process(self):
-        self.open_case()
+        self.open_case(native_custody=oversized_runtime_custody())
         actual = executor.run_bounded_process
         changed = []
         unexpected_attempts = []

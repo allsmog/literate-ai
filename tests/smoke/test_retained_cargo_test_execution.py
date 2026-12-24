@@ -24,6 +24,7 @@ from literate_ai.contracts.cargo_workspace import (
 from literate_ai.contracts.identity import canonical_identity
 from literate_ai.contracts.retained_cargo_tests import RetainedCargoTestTarget
 from tests.support.loader_environment import without_empty_loader_entries
+from tests.support.rust_runtime_custody import rust_runtime_exceeds_default
 
 FILES = {
     "Cargo.toml": """[workspace]
@@ -223,6 +224,10 @@ class RetainedCargoNativeTestExecutionTests(unittest.TestCase):
             run=run,
         )
 
+    @unittest.skipIf(
+        rust_runtime_exceeds_default(),
+        "v1 observation has no custody opt-in for a Rust runtime over 512 MiB",
+    )
     def test_changed_binary_after_discovery_stops_before_execution(self):
         def mutate(command, result):
             if command.step_id.endswith("-list"):
@@ -233,6 +238,10 @@ class RetainedCargoNativeTestExecutionTests(unittest.TestCase):
             self.run_observation(after_process=mutate)
         self.assertEqual(len(self.calls), 3)
 
+    @unittest.skipIf(
+        rust_runtime_exceeds_default(),
+        "v1 observation has no custody opt-in for a Rust runtime over 512 MiB",
+    )
     def test_all_reviewed_targets_pass_with_standard_harness(self):
         self.standard_harness_observation()
 

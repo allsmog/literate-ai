@@ -26,6 +26,9 @@ from literate_ai.contracts import (
     ExecutionWorkerKind,
 )
 
+# FreeBSD installs bash outside /bin.
+_BASH = "/bin/bash" if os.path.exists("/bin/bash") else shutil.which("bash")
+
 
 class LocalRunner:
     """SSH and SCP are the network boundary; run them on this host instead."""
@@ -167,7 +170,7 @@ class WorkerAlignmentTests(unittest.TestCase):
                         worker_alignment,
                         "remote_execute_arguments",
                         lambda _worker, command, *_a, **_k: (
-                            "/bin/bash",
+                            _BASH,
                             "-c",
                             command,
                         ),
@@ -692,7 +695,7 @@ class OpenCodeModelProbeTests(unittest.TestCase):
                     return (
                         (powershell, *command.split()[1:])
                         if os.name == "nt"
-                        else ("/bin/bash", "-c", command)
+                        else (_BASH, "-c", command)
                     )
 
                 before = {
