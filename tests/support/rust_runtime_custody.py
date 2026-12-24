@@ -30,8 +30,16 @@ def rust_runtime_exceeds_default() -> bool:
         text=True,
         timeout=60,
     ).stdout.strip()
-    total = sum(p.stat().st_size for p in Path(libdir).iterdir() if p.is_file())
-    return total > _DEFAULT_RUNTIME_BYTES
+    root = Path(libdir).resolve(strict=True)
+    sizes = {}
+    for member in root.iterdir():
+        if not member.is_file():
+            continue
+        resolved = member.resolve(strict=True)
+        boundary = Path(resolved.anchor) if member.is_symlink() else root
+        # PinnedInputClosure budgets each resolved path and boundary once.
+        sizes[resolved, boundary] = resolved.stat().st_size
+    return sum(sizes.values()) > _DEFAULT_RUNTIME_BYTES
 
 
 def oversized_runtime_custody() -> RetainedCargoNativeCustodyPolicy | None:
