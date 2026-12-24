@@ -44,7 +44,7 @@ class LocalRunner:
         )
 
 
-@unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "POSIX shell")
+@unittest.skipIf(os.name == "nt" or _BASH is None, "requires POSIX bash")
 class WorkerAlignmentTests(unittest.TestCase):
     def test_public_alignment_rejects_old_repository_tools_and_rechecks_declared_repair(
         self,
@@ -611,6 +611,8 @@ class OpenCodeModelProbeTests(unittest.TestCase):
         powershell = shutil.which("powershell.exe") if os.name == "nt" else None
         if os.name == "nt" and powershell is None:
             self.skipTest("native Windows PowerShell unavailable")
+        if os.name != "nt" and _BASH is None:
+            self.skipTest("POSIX bash unavailable")
         cases = [("v1", True), ("v2", True), ("wrong", False), ("helpfail", False)]
         if os.name == "nt":
             cases.append(("fallback", True))

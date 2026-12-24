@@ -147,6 +147,10 @@ class RetainedCargoNativeTestExecutionTests(unittest.TestCase):
         return BoundedProcessResult(result.returncode, result.stdout, result.stderr)
 
     def setUp(self):
+        if rust_runtime_exceeds_default():
+            self.skipTest(
+                "v1 observation has no custody opt-in for a Rust runtime over 512 MiB"
+            )
         self.calls = []
         self.target = (
             subprocess.check_output([shutil.which("rustc"), "-vV"], text=True)
@@ -224,10 +228,6 @@ class RetainedCargoNativeTestExecutionTests(unittest.TestCase):
             run=run,
         )
 
-    @unittest.skipIf(
-        rust_runtime_exceeds_default(),
-        "v1 observation has no custody opt-in for a Rust runtime over 512 MiB",
-    )
     def test_changed_binary_after_discovery_stops_before_execution(self):
         def mutate(command, result):
             if command.step_id.endswith("-list"):
@@ -238,10 +238,6 @@ class RetainedCargoNativeTestExecutionTests(unittest.TestCase):
             self.run_observation(after_process=mutate)
         self.assertEqual(len(self.calls), 3)
 
-    @unittest.skipIf(
-        rust_runtime_exceeds_default(),
-        "v1 observation has no custody opt-in for a Rust runtime over 512 MiB",
-    )
     def test_all_reviewed_targets_pass_with_standard_harness(self):
         self.standard_harness_observation()
 
