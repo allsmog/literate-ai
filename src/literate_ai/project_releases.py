@@ -13,7 +13,7 @@ import time
 import tomllib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -4880,6 +4880,7 @@ def check_release(
     if run is not None:
         report_progress(f"Release evidence root: {run.root}")
     state = "failed"
+    result: dict[str, Any] = {}
     context = (
         run.node("release", operation="release.check")
         if run is not None
@@ -4917,6 +4918,31 @@ def check_release(
     finally:
         if run is not None:
             run.close(state)
+            if selected is not None:
+                # The release result and evidence are already finalized. Failure
+                # to read timing or write operator state cannot change either.
+                with suppress(Exception):
+                    from literate_ai.evidence_timing import summarize_timing
+
+                    target_kind = result.get("target", {}).get("kind", target)
+                    topology = {
+                        "legacy-local": "local",
+                        "local": "remote-worker",
+                        "github": "ci-hosted",
+                    }.get(target_kind, "mixed")
+                    PerformanceRecorder(
+                        build_root=_release_perf_build_root(selected.root),
+                        project_root=selected.root,
+                        project_id=selected.definition.project_id,
+                        run_id=run.run_id,
+                    ).record_to_ledger(
+                        operation_class="release-check",
+                        evidence_timing_summary=summarize_timing(run.reduced()),
+                        execution_topology=topology,
+                        terminal_state=state,
+                        git_commit=result.get("prepared_revision"),
+                        release_version=result.get("version"),
+                    )
 
 
 @_strict_ci_observation

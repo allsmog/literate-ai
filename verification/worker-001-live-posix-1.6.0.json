@@ -1,0 +1,79 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goal": "WORKER-001",
+  "issue": "https://github.com/NVIDIA-dev/literate-ai/issues/131",
+  "observed_utc": "2026-12-22T03:35:00Z",
+  "classification": "live cross-host non-editable installed-wheel SSH lifecycle + offline wheelhouse export/bootstrap/tamper-refusal qualification on macOS, Linux, and FreeBSD; Windows native and live disposable cloud worker gates remain hardware/environment gated",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "sha256": "6e7d6ca021793c59e6b39fa86920aac3f4e5c95c97eb7be229995e5ba10c4d4d",
+    "bytes": 6198713,
+    "source_revision": "73420ac56fc529c9c52216916c6e401fdb656658",
+    "installed_distribution_identity": "sha256:906558c9660dd5503be0362f1a43b152704988318289d020e0d06ec8900dfde9",
+    "installed_member_count": 1763,
+    "noneditable_isolated_venv_outside_checkout": true,
+    "all_loaded_framework_modules_inside_wheel_prefix": true
+  },
+  "coding_cli_note": "Deterministic repository tests/support/fake_claude.py harness staged for non-LLM transport/lifecycle/CAS/custody qualification; literate_ai is unmodified non-editable 1.6.0 wheel on controller and all workers.",
+  "static_ssh_workers": {
+    "ssh-linux": {
+      "worker": "registered private linux/x86_64 static SSH worker (private hostname omitted)",
+      "os_family": "linux",
+      "cpu_architecture": "x86_64",
+      "add_rc": 0,
+      "health_rc": 0,
+      "health_schema": "literate-ai/worker-storage-health-result@1",
+      "health_decision": null,
+      "build_rc": 0,
+      "build_elapsed_seconds": 13.142,
+      "test_rc": 0,
+      "test_passed": true,
+      "test_elapsed_seconds": 12.779,
+      "run_ok_rc": 0,
+      "run_ok_matches_oracle": true,
+      "run_ok_custody_receipt": true,
+      "run_ok_elapsed_seconds": 5.784,
+      "run_nonzero_rc": 1,
+      "run_nonzero_code": "execution.remote_process_failed",
+      "run_nonzero_redacted_secret_and_worker_path": true
+    },
+    "ssh-macos": {
+      "worker": "registered private macos/arm64 static SSH worker (private hostname omitted)",
+      "os_family": "macos",
+      "cpu_architecture": "arm64",
+      "add_rc": 0,
+      "health_rc": 0,
+      "health_schema": "literate-ai/worker-storage-health-result@1",
+      "health_decision": null,
+      "build_rc": 0,
+      "build_elapsed_seconds": 17.089,
+      "test_rc": 0,
+      "test_passed": true,
+      "test_elapsed_seconds": 17.179,
+      "run_ok_rc": 0,
+      "run_ok_matches_oracle": true,
+      "run_ok_custody_receipt": true,
+      "run_ok_elapsed_seconds": 6.46,
+      "run_nonzero_rc": 1,
+      "run_nonzero_code": "execution.remote_process_failed",
+      "run_nonzero_redacted_secret_and_worker_path": true
+    }
+  },
+  "offline_wheelhouse_and_bootstrap": {
+    "export_rc": 0,
+    "export_elapsed_seconds": 9.676,
+    "dependency_closure_identity": "sha256:e6bfbc0d6ed11bc4b0afd6a4a86aeea63ff89ef84091c4287ffa361dfadecb65",
+    "bootstrap_verified_rc": 0,
+    "bootstrap_verified_elapsed_seconds": 15.291,
+    "bootstrap_verified_distribution_identity": "sha256:906558c9660dd5503be0362f1a43b152704988318289d020e0d06ec8900dfde9",
+    "bootstrap_tampered_negative_control_rc": 2,
+    "bootstrap_tampered_negative_control_error": {
+      "code": "worker.bootstrap_digest_mismatch",
+      "message": "bootstrap wheel bytes do not match the required digest"
+    }
+  },
+  "remaining_open_items": [
+    "Native Windows installed-wheel lifecycle and Physics Workbench 27-cell Windows rerun.",
+    "Authorized live disposable cloud worker provisioning handoff proof."
+  ]
+}

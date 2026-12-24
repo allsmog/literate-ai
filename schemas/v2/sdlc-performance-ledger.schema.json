@@ -1,0 +1,972 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts",
+  "title": "Longitudinal SDLC performance telemetry and scope-normalized attribution contracts",
+  "oneOf": [
+    {"$ref": "literate-ai/project-scope-snapshot@1"},
+    {"$ref": "literate-ai/sdlc-performance-record@1"},
+    {"$ref": "literate-ai/sdlc-release-performance-snapshot@1"},
+    {"$ref": "literate-ai/sdlc-performance-diff@1"},
+    {"$ref": "urn:literate-ai:schema:v2:html-performance-longitudinal"}
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "commit_sha": {
+      "oneOf": [
+        {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        {"type": "null"}
+      ]
+    },
+    "safe_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "safe_version": {
+      "type": "string",
+      "pattern": "^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$"
+    },
+    "nullable_safe_version": {
+      "oneOf": [
+        {"$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_version"},
+        {"type": "null"}
+      ]
+    },
+    "utc_timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,6})?(?:Z|\\+00:00)$"
+    },
+    "platform_cell": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+/[a-z0-9_-]+$"
+    },
+    "nullable_platform_cell": {
+      "oneOf": [
+        {"$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/platform_cell"},
+        {"type": "null"}
+      ]
+    },
+    "operation_class": {
+      "enum": [
+        "validate",
+        "verify",
+        "lock",
+        "plan",
+        "generate",
+        "build",
+        "test",
+        "rebuild",
+        "release-check",
+        "custom"
+      ]
+    },
+    "nullable_operation_class": {
+      "oneOf": [
+        {"$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/operation_class"},
+        {"type": "null"}
+      ]
+    },
+    "execution_topology": {
+      "enum": ["local", "remote-worker", "ci-hosted", "mixed"]
+    },
+    "terminal_state": {
+      "enum": ["passed", "failed", "cancelled", "incomplete"]
+    },
+    "cache_regime": {
+      "enum": ["cold", "warm", "mixed", "unknown"]
+    },
+    "attribution_bucket": {
+      "enum": [
+        "litai_control_plane",
+        "application_execution",
+        "infrastructure_transport",
+        "unattributed"
+      ]
+    },
+    "nullable_nonneg_int": {
+      "oneOf": [
+        {"type": "integer", "minimum": 0},
+        {"type": "null"}
+      ]
+    },
+    "nullable_number": {
+      "oneOf": [
+        {"type": "number"},
+        {"type": "null"}
+      ]
+    },
+    "nullable_nonneg_number": {
+      "oneOf": [
+        {"type": "number", "minimum": 0},
+        {"type": "null"}
+      ]
+    },
+    "nullable_unit_ratio": {
+      "oneOf": [
+        {"type": "number", "minimum": 0, "maximum": 1},
+        {"type": "null"}
+      ]
+    },
+    "nullable_short_token": {
+      "oneOf": [
+        {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"},
+        {"type": "null"}
+      ]
+    },
+    "language_loc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "lines"],
+      "properties": {
+        "files": {"type": "integer", "minimum": 0},
+        "lines": {"type": "integer", "minimum": 0}
+      }
+    },
+    "attribution_ms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "litai_control_plane",
+        "application_execution",
+        "infrastructure_transport",
+        "unattributed"
+      ],
+      "properties": {
+        "litai_control_plane": {"type": "integer", "minimum": 0},
+        "application_execution": {"type": "integer", "minimum": 0},
+        "infrastructure_transport": {"type": "integer", "minimum": 0},
+        "unattributed": {"type": "integer", "minimum": 0}
+      }
+    },
+    "stage_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage_id",
+        "bucket",
+        "wall_ms",
+        "envelope_ms",
+        "count",
+        "cache_hits",
+        "cache_misses"
+      ],
+      "properties": {
+        "stage_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+        },
+        "bucket": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/attribution_bucket"
+        },
+        "wall_ms": {"type": "integer", "minimum": 0},
+        "envelope_ms": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "count": {"type": "integer", "minimum": 1},
+        "cache_hits": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "cache_misses": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        }
+      }
+    },
+    "worker_summary": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope",
+            "status",
+            "cpu_user_ms",
+            "cpu_system_ms",
+            "max_rss_bytes",
+            "io_read_bytes",
+            "io_write_bytes",
+            "reason"
+          ],
+          "properties": {
+            "scope": {
+              "enum": ["process-tree", "host-shared", "cgroup", "unavailable"]
+            },
+            "status": {
+              "enum": ["observed", "partial", "unavailable"]
+            },
+            "cpu_user_ms": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+            },
+            "cpu_system_ms": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+            },
+            "max_rss_bytes": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+            },
+            "io_read_bytes": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+            },
+            "io_write_bytes": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+            },
+            "reason": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_short_token"
+            }
+          }
+        },
+        {"type": "null"}
+      ]
+    },
+    "duration_stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["median_ms", "p90_ms", "min_ms", "max_ms"],
+      "properties": {
+        "median_ms": {"type": "number", "minimum": 0},
+        "p90_ms": {"type": "number", "minimum": 0},
+        "min_ms": {"type": "integer", "minimum": 0},
+        "max_ms": {"type": "integer", "minimum": 0}
+      }
+    },
+    "unit_metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ms_per_kloc",
+        "ms_per_component",
+        "ms_per_dag_node",
+        "ms_per_test_case",
+        "ms_per_matrix_cell"
+      ],
+      "properties": {
+        "ms_per_kloc": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+        },
+        "ms_per_component": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+        },
+        "ms_per_dag_node": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+        },
+        "ms_per_test_case": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+        },
+        "ms_per_matrix_cell": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+        }
+      }
+    },
+    "snapshot_stage_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage_id", "bucket", "median_ms", "p90_ms", "sample_count"],
+      "properties": {
+        "stage_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+        },
+        "bucket": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/attribution_bucket"
+        },
+        "median_ms": {"type": "number", "minimum": 0},
+        "p90_ms": {"type": "number", "minimum": 0},
+        "sample_count": {"type": "integer", "minimum": 1}
+      }
+    },
+    "snapshot_cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_class",
+        "platform_cell",
+        "cache_regime",
+        "execution_topology",
+        "sample_count",
+        "elapsed_ms",
+        "attribution_ms",
+        "unattributed_ratio_max",
+        "coverage_warning",
+        "top_stages",
+        "unit_metrics"
+      ],
+      "properties": {
+        "operation_class": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/operation_class"
+        },
+        "platform_cell": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/platform_cell"
+        },
+        "cache_regime": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/cache_regime"
+        },
+        "execution_topology": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/execution_topology"
+        },
+        "sample_count": {"type": "integer", "minimum": 1},
+        "elapsed_ms": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/duration_stats"
+        },
+        "attribution_ms": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "litai_control_plane",
+            "application_execution",
+            "infrastructure_transport",
+            "unattributed"
+          ],
+          "properties": {
+            "litai_control_plane": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/duration_stats"
+            },
+            "application_execution": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/duration_stats"
+            },
+            "infrastructure_transport": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/duration_stats"
+            },
+            "unattributed": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/duration_stats"
+            }
+          }
+        },
+        "unattributed_ratio_max": {"type": "number", "minimum": 0, "maximum": 1},
+        "coverage_warning": {"type": "boolean"},
+        "top_stages": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/snapshot_stage_summary"
+          }
+        },
+        "unit_metrics": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/unit_metrics"
+        }
+      }
+    },
+    "bucket_delta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline_ms", "candidate_ms", "delta_ms", "delta_pct"],
+      "properties": {
+        "baseline_ms": {"type": "number", "minimum": 0},
+        "candidate_ms": {"type": "number", "minimum": 0},
+        "delta_ms": {"type": "number"},
+        "delta_pct": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+        }
+      }
+    },
+    "contributor_delta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage_id",
+        "bucket",
+        "baseline_ms",
+        "candidate_ms",
+        "delta_ms",
+        "delta_pct"
+      ],
+      "properties": {
+        "stage_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$"
+        },
+        "bucket": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/attribution_bucket"
+        },
+        "baseline_ms": {"type": "number", "minimum": 0},
+        "candidate_ms": {"type": "number", "minimum": 0},
+        "delta_ms": {"type": "number"},
+        "delta_pct": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+        }
+      }
+    },
+    "project_scope_snapshot": {
+      "$id": "literate-ai/project-scope-snapshot@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "loc_by_language",
+        "total_source_files",
+        "total_loc",
+        "component_count",
+        "authority_doc_count",
+        "authority_doc_bytes",
+        "action_dag_nodes",
+        "action_dag_edges",
+        "selected_flavors",
+        "flavor_count",
+        "target_platform_matrix",
+        "target_matrix_cells",
+        "test_modules_declared",
+        "test_modules_executed",
+        "test_cases_executed",
+        "cache_regime",
+        "cache_hits",
+        "cache_misses",
+        "cache_hit_ratio",
+        "scope_digest"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/project-scope-snapshot@1"},
+        "loc_by_language": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/language_loc"
+          }
+        },
+        "total_source_files": {"type": "integer", "minimum": 0},
+        "total_loc": {"type": "integer", "minimum": 0},
+        "component_count": {"type": "integer", "minimum": 0},
+        "authority_doc_count": {"type": "integer", "minimum": 0},
+        "authority_doc_bytes": {"type": "integer", "minimum": 0},
+        "action_dag_nodes": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "action_dag_edges": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "selected_flavors": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "type": "string",
+            "pattern": "^[+a-z0-9][a-z0-9._/@:+-]{0,127}$"
+          }
+        },
+        "flavor_count": {"type": "integer", "minimum": 0},
+        "target_platform_matrix": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/platform_cell"
+          }
+        },
+        "target_matrix_cells": {"type": "integer", "minimum": 0},
+        "test_modules_declared": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "test_modules_executed": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "test_cases_executed": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "cache_regime": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/cache_regime"
+        },
+        "cache_hits": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "cache_misses": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "cache_hit_ratio": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_unit_ratio"
+        },
+        "scope_digest": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/sha256"
+        }
+      }
+    },
+    "sdlc_performance_record": {
+      "$id": "literate-ai/sdlc-performance-record@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "project_id",
+        "run_id",
+        "recorded_at",
+        "litai_version",
+        "git_commit",
+        "git_dirty",
+        "release_version",
+        "operation_class",
+        "platform_cell",
+        "execution_topology",
+        "terminal_state",
+        "scope",
+        "elapsed_ms",
+        "critical_path_ms",
+        "runner_envelope_ms",
+        "attribution_ms",
+        "unattributed_ratio",
+        "coverage_warning",
+        "timing_issues",
+        "stages",
+        "worker_summary"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/sdlc-performance-record@1"},
+        "project_id": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_id"
+        },
+        "run_id": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_id"
+        },
+        "recorded_at": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/utc_timestamp"
+        },
+        "litai_version": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_version"
+        },
+        "git_commit": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/commit_sha"
+        },
+        "git_dirty": {"type": "boolean"},
+        "release_version": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_safe_version"
+        },
+        "operation_class": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/operation_class"
+        },
+        "platform_cell": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/platform_cell"
+        },
+        "execution_topology": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/execution_topology"
+        },
+        "terminal_state": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/terminal_state"
+        },
+        "scope": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/project_scope_snapshot"
+        },
+        "elapsed_ms": {"type": "integer", "minimum": 0},
+        "critical_path_ms": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "runner_envelope_ms": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_int"
+        },
+        "attribution_ms": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/attribution_ms"
+        },
+        "unattributed_ratio": {"type": "number", "minimum": 0, "maximum": 1},
+        "coverage_warning": {"type": "boolean"},
+        "timing_issues": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$"
+          }
+        },
+        "stages": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/stage_entry"
+          }
+        },
+        "worker_summary": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/worker_summary"
+        }
+      }
+    },
+    "sdlc_release_performance_snapshot": {
+      "$id": "literate-ai/sdlc-release-performance-snapshot@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "project_id",
+        "release_version",
+        "git_commit",
+        "litai_version",
+        "generated_at",
+        "sample_count",
+        "scope",
+        "cells",
+        "sanitization_verified"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/sdlc-release-performance-snapshot@1"},
+        "project_id": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_id"
+        },
+        "release_version": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_version"
+        },
+        "git_commit": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/commit_sha"
+        },
+        "litai_version": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_version"
+        },
+        "generated_at": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/utc_timestamp"
+        },
+        "sample_count": {"type": "integer", "minimum": 1},
+        "scope": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/project_scope_snapshot"
+        },
+        "cells": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/snapshot_cell"
+          }
+        },
+        "sanitization_verified": {"const": true}
+      }
+    },
+    "sdlc_performance_diff": {
+      "$id": "literate-ai/sdlc-performance-diff@1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "project_id",
+        "baseline_ref",
+        "candidate_ref",
+        "operation_class",
+        "platform_cell",
+        "comparable",
+        "refusal_reasons",
+        "raw_deltas",
+        "scope_deltas",
+        "normalized_deltas",
+        "verdict",
+        "top_contributors",
+        "limitations"
+      ],
+      "properties": {
+        "schema": {"const": "literate-ai/sdlc-performance-diff@1"},
+        "project_id": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_id"
+        },
+        "baseline_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "candidate_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "operation_class": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_operation_class"
+        },
+        "platform_cell": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_platform_cell"
+        },
+        "comparable": {"type": "boolean"},
+        "refusal_reasons": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$"
+          }
+        },
+        "raw_deltas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "baseline_elapsed_ms",
+            "candidate_elapsed_ms",
+            "elapsed_ms_delta",
+            "elapsed_pct_delta",
+            "buckets"
+          ],
+          "properties": {
+            "baseline_elapsed_ms": {"type": "number", "minimum": 0},
+            "candidate_elapsed_ms": {"type": "number", "minimum": 0},
+            "elapsed_ms_delta": {"type": "number"},
+            "elapsed_pct_delta": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+            },
+            "buckets": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "litai_control_plane",
+                "application_execution",
+                "infrastructure_transport",
+                "unattributed"
+              ],
+              "properties": {
+                "litai_control_plane": {
+                  "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/bucket_delta"
+                },
+                "application_execution": {
+                  "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/bucket_delta"
+                },
+                "infrastructure_transport": {
+                  "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/bucket_delta"
+                },
+                "unattributed": {
+                  "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/bucket_delta"
+                }
+              }
+            }
+          }
+        },
+        "scope_deltas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total_loc_delta",
+            "total_loc_ratio",
+            "component_delta",
+            "component_ratio",
+            "dag_nodes_delta",
+            "dag_nodes_ratio",
+            "flavor_delta",
+            "matrix_cells_delta",
+            "test_cases_delta",
+            "test_cases_ratio",
+            "composite_scope_factor"
+          ],
+          "properties": {
+            "total_loc_delta": {"type": "integer"},
+            "total_loc_ratio": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+            },
+            "component_delta": {"type": "integer"},
+            "component_ratio": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+            },
+            "dag_nodes_delta": {
+              "oneOf": [{"type": "integer"}, {"type": "null"}]
+            },
+            "dag_nodes_ratio": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+            },
+            "flavor_delta": {"type": "integer"},
+            "matrix_cells_delta": {"type": "integer"},
+            "test_cases_delta": {
+              "oneOf": [{"type": "integer"}, {"type": "null"}]
+            },
+            "test_cases_ratio": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+            },
+            "composite_scope_factor": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+            }
+          }
+        },
+        "normalized_deltas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ms_per_kloc_delta",
+            "ms_per_component_delta",
+            "ms_per_dag_node_delta",
+            "ms_per_test_case_delta",
+            "ms_per_matrix_cell_delta",
+            "expected_elapsed_ms",
+            "residual_ms",
+            "residual_pct",
+            "bucket_residual_ms"
+          ],
+          "properties": {
+            "ms_per_kloc_delta": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+            },
+            "ms_per_component_delta": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+            },
+            "ms_per_dag_node_delta": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+            },
+            "ms_per_test_case_delta": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+            },
+            "ms_per_matrix_cell_delta": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+            },
+            "expected_elapsed_ms": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_nonneg_number"
+            },
+            "residual_ms": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+            },
+            "residual_pct": {
+              "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+            },
+            "bucket_residual_ms": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "litai_control_plane",
+                "application_execution",
+                "infrastructure_transport",
+                "unattributed"
+              ],
+              "properties": {
+                "litai_control_plane": {
+                  "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+                },
+                "application_execution": {
+                  "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+                },
+                "infrastructure_transport": {
+                  "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+                },
+                "unattributed": {
+                  "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_number"
+                }
+              }
+            }
+          }
+        },
+        "verdict": {
+          "enum": [
+            "improved",
+            "stable",
+            "scope_proportional",
+            "regressed_litai_control_plane",
+            "regressed_application_execution",
+            "regressed_infrastructure_transport",
+            "regressed_mixed",
+            "regressed_unattributed",
+            "not_comparable"
+          ]
+        },
+        "top_contributors": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/contributor_delta"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {"type": "string", "minLength": 1, "maxLength": 512}
+        }
+      }
+    },
+    "html_longitudinal_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "recorded_at",
+        "operation_class",
+        "platform_cell",
+        "execution_topology",
+        "terminal_state",
+        "release_version",
+        "cache_regime",
+        "total_loc",
+        "component_count",
+        "elapsed_ms",
+        "attribution_ms",
+        "unattributed_bps",
+        "coverage_warning",
+        "scope_digest"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_id"
+        },
+        "recorded_at": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/utc_timestamp"
+        },
+        "operation_class": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/operation_class"
+        },
+        "platform_cell": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/platform_cell"
+        },
+        "execution_topology": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/execution_topology"
+        },
+        "terminal_state": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/terminal_state"
+        },
+        "release_version": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/nullable_safe_version"
+        },
+        "cache_regime": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/cache_regime"
+        },
+        "total_loc": {"type": "integer", "minimum": 0},
+        "component_count": {"type": "integer", "minimum": 0},
+        "elapsed_ms": {"type": "integer", "minimum": 0},
+        "attribution_ms": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/attribution_ms"
+        },
+        "unattributed_bps": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "coverage_warning": {"type": "boolean"},
+        "scope_digest": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/sha256"
+        }
+      }
+    },
+    "html_longitudinal_snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "release_version",
+        "generated_at",
+        "git_commit",
+        "sample_count",
+        "cell_count",
+        "scope_digest",
+        "sanitization_verified"
+      ],
+      "properties": {
+        "release_version": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_version"
+        },
+        "generated_at": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/utc_timestamp"
+        },
+        "git_commit": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/commit_sha"
+        },
+        "sample_count": {"type": "integer", "minimum": 1},
+        "cell_count": {"type": "integer", "minimum": 1},
+        "scope_digest": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/sha256"
+        },
+        "sanitization_verified": {"const": true}
+      }
+    },
+    "html_performance_longitudinal": {
+      "$id": "urn:literate-ai:schema:v2:html-performance-longitudinal",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "project_id",
+        "records",
+        "release_snapshots",
+        "truncated"
+      ],
+      "properties": {
+        "schema": {"const": "urn:literate-ai:schema:v2:html-performance-longitudinal"},
+        "project_id": {
+          "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/safe_id"
+        },
+        "records": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/html_longitudinal_record"
+          }
+        },
+        "release_snapshots": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "urn:literate-ai:schema:v2:sdlc-performance-ledger-contracts#/$defs/html_longitudinal_snapshot"
+          }
+        },
+        "truncated": {"type": "boolean"}
+      }
+    }
+  }
+}

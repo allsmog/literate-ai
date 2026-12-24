@@ -20,6 +20,7 @@ from literate_ai.contracts import (
     ExecutionWorkerKind,
 )
 from literate_ai.evidence_ledger import latest_run, load_run
+from literate_ai.perf_ledger import read_perf_ledger_records
 from literate_ai.project_releases import (
     PREPARED_RELEASE_SCHEMA,
     PUBLISHED_VERIFICATION_SCHEMA,
@@ -333,13 +334,17 @@ class ProjectReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             parent = Path(temporary)
             root, remote = self.initialize(parent)
-            with patch(
-                "literate_ai.project_releases.discover_project",
-                return_value=SimpleNamespace(
-                    root=root,
-                    definition=SimpleNamespace(
-                        framework_directory=None,
-                        repository_policy=SimpleNamespace(default_branch="main"),
+            with (
+                patch.dict(os.environ, {"LITAI_STATE_DIR": str(parent / "state")}),
+                patch(
+                    "literate_ai.project_releases.discover_project",
+                    return_value=SimpleNamespace(
+                        root=root,
+                        definition=SimpleNamespace(
+                            framework_directory=None,
+                            project_id="release-perf-test",
+                            repository_policy=SimpleNamespace(default_branch="main"),
+                        ),
                     ),
                 ),
             ):
@@ -382,6 +387,13 @@ class ProjectReleaseTests(unittest.TestCase):
                 evidence = checked["evidence"]
                 self.assertIsInstance(evidence, dict)
                 assert isinstance(evidence, dict)
+                records = read_perf_ledger_records("release-perf-test")
+                self.assertEqual(len(records), 1)
+                self.assertEqual(records[0]["run_id"], evidence["run_id"])
+                self.assertEqual(records[0]["release_version"], "1.2.4")
+                self.assertEqual(records[0]["operation_class"], "release-check")
+                self.assertEqual(records[0]["terminal_state"], "passed")
+                self.assertGreater(records[0]["elapsed_ms"], 0)
                 run = load_run(root, str(evidence["run_id"]))
                 self.assertIsNotNone(run)
                 assert run is not None

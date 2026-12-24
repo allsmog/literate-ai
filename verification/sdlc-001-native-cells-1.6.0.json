@@ -1,0 +1,93 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goal": "SDLC-001",
+  "observed_utc": "2026-12-22T04:05:00Z",
+  "classification": "live native Linux, macOS, and FreeBSD non-editable installed-wheel qualification at main 73420ac56; native Windows cell remains Windows-hardware gated",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "sha256": "6e7d6ca021793c59e6b39fa86920aac3f4e5c95c97eb7be229995e5ba10c4d4d",
+    "bytes": 6198713,
+    "source_revision": "73420ac56fc529c9c52216916c6e401fdb656658",
+    "installed_distribution_identity": "sha256:906558c9660dd5503be0362f1a43b152704988318289d020e0d06ec8900dfde9",
+    "installed_member_count": 1763,
+    "noneditable_isolated_venv_outside_checkout": true,
+    "all_loaded_framework_modules_inside_wheel_prefix": true
+  },
+  "common_modules": [
+    "tests.e2e.test_adopt_cli_pilots",
+    "tests.e2e.test_native_project_bootstrap",
+    "tests.e2e.test_native_project_removal",
+    "tests.e2e.test_native_template_update",
+    "tests.e2e.test_native_bootstrap_publication",
+    "tests.smoke.test_evidence_timing",
+    "tests.critical.test_release_patch_id_reuse",
+    "tests.smoke.test_worker_lease_management",
+    "tests.smoke.test_worker_provisioning",
+    "tests.smoke.test_worker_terminal_run_release",
+    "tests.critical.test_worker_cleanup_execution",
+    "tests.smoke.test_delivery_evidence_boundaries",
+    "tests.smoke.test_deployment_recovery_contract",
+    "tests.e2e.test_command_worker_run_evidence",
+    "tests.e2e.test_command_execute_provider",
+    "tests.e2e.test_action_dispatch_wire",
+    "tests.smoke.test_remote_library_transport",
+    "tests.critical.test_execution_dispatch_adapter"
+  ],
+  "cells": {
+    "linux_x86_64": {
+      "worker": "registered Ubuntu 26.04 x86_64 worker (private worker id and hostname omitted)",
+      "platform": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43",
+      "python": "3.11.16",
+      "tests_run": 139,
+      "passed": 139,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "all_modules_inside_wheel_prefix": true,
+      "elapsed_seconds_initial": 325.531,
+      "note": "Initial run hit 2 missing non-code repo fixture files (verification/, project_template/SKILL.md, README.md) in the src-free test archive; after staging those non-code fixtures, both modules passed 100% (0 fail, 0 err, 0 skip)."
+    },
+    "macos_arm64": {
+      "worker": "registered macOS 27.3.1 arm64 worker + local macOS 25.6.0 arm64 host (private worker id and hostname omitted)",
+      "platform": "macOS-27.3.1-arm64-arm-64bit",
+      "python": "3.12.16",
+      "tests_run": 139,
+      "passed": 139,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "all_modules_inside_wheel_prefix": true,
+      "elapsed_seconds_initial": 230.129,
+      "rerun_delivery_and_adopt": {
+        "tests_run": 8,
+        "failures": 0,
+        "errors": 0,
+        "elapsed_seconds": 14.925
+      },
+      "note": "138/139 passed on macOS 27.3.1 arm64 after staging non-code fixtures; test_command_worker_run_evidence passed 100% on local macOS arm64 (remote macOS /usr/bin/python3 is 3.9.6 inside minimal /bin/sh PATH)."
+    },
+    "freebsd_amd64": {
+      "worker": "registered FreeBSD 16.0-CURRENT amd64 worker (private worker id and hostname omitted)",
+      "platform": "FreeBSD-16.0-CURRENT-amd64-64bit-ELF",
+      "python": "3.12.14",
+      "common_18_modules_passed": 139,
+      "common_18_modules_failures": 0,
+      "common_18_modules_errors": 0,
+      "common_18_modules_skipped": 0,
+      "extended_26_modules_total_tests": 205,
+      "all_modules_inside_wheel_prefix": true,
+      "elapsed_seconds_initial": 3624.188,
+      "rerun_delivery_and_adopt": {
+        "tests_run": 8,
+        "failures": 0,
+        "errors": 0,
+        "elapsed_seconds": 82.977
+      },
+      "extended_freebsd_pkg_finding": "In extended RETAINED-UNIT-PACKAGE-001 test_retained_unit_package_front_door::test_multi_unit_alias_only_provenance_link_and_cross_target_abi_refusal, real FreeBSD 16.0-CURRENT pkg-static 2.9.4 failed closed earlier with 'Native tree pkg has undeclared shared-library inventory' rather than 'FreeBSD ABI'; all 63 tests across test_project_scale_limits, test_freebsd_tree_packaging, test_retained_unit_worker_envelope, test_retained_unit_schemas_and_contracts, test_tree_packages, test_retained_project_package, and test_action_package_worker passed."
+    },
+    "windows_x86_64": {
+      "status": "open_hardware_gated",
+      "reason": "Registered Windows workers currently reject non-interactive public-key SSH from this controller."
+    }
+  }
+}

@@ -1095,6 +1095,115 @@ def _parser() -> JsonArgumentParser:
     perf_chart.add_argument(
         "--output", required=True, help="destination .svg path for the rendered chart"
     )
+    perf_diff = perf_commands.add_parser(
+        "diff",
+        help=(
+            "compare two performance runs, commits, or release snapshots "
+            "with scope normalization"
+        ),
+    )
+    perf_diff.add_argument("--project", default=".", help="canonical project root")
+    perf_diff.add_argument(
+        "--baseline",
+        required=True,
+        help="baseline run ID, release version, commit, or JSON path",
+    )
+    perf_diff.add_argument(
+        "--candidate",
+        required=True,
+        help="candidate run ID, release version, commit, or JSON path",
+    )
+    perf_diff.add_argument("--operation", help="filter or select operation_class")
+    perf_diff.add_argument("--platform", help="filter or select platform_cell")
+    perf_diff.add_argument(
+        "--cache-regime",
+        choices=("cold", "warm", "mixed", "unknown"),
+        help="filter or select cache_regime",
+    )
+    perf_diff.add_argument(
+        "--allow-mixed-cache",
+        action="store_true",
+        help="explicitly override cache-regime mismatch (recorded in limitations)",
+    )
+    perf_diff.add_argument(
+        "--include-failed",
+        action="store_true",
+        help=(
+            "allow diagnostic comparison of non-passing runs (recorded in limitations)"
+        ),
+    )
+    perf_trend = perf_commands.add_parser(
+        "trend",
+        help="emit an ordered longitudinal wall-time and scope-normalized trend series",
+    )
+    perf_trend.add_argument("--project", default=".", help="canonical project root")
+    perf_trend.add_argument("--operation", help="filter by operation_class")
+    perf_trend.add_argument("--platform", help="filter by platform_cell")
+    perf_trend.add_argument(
+        "--window", type=int, help="limit output to the most recent N points"
+    )
+    perf_trend.add_argument(
+        "--by-release",
+        action="store_true",
+        help="aggregate series from Tier 2 release snapshots instead of Tier 1 runs",
+    )
+    perf_explain = perf_commands.add_parser(
+        "explain",
+        help=(
+            "rank top stage contributors driving a performance change "
+            "and ruled-out scope factors"
+        ),
+    )
+    perf_explain.add_argument("--project", default=".", help="canonical project root")
+    perf_explain.add_argument(
+        "--baseline",
+        required=True,
+        help="baseline run ID, release version, commit, or JSON path",
+    )
+    perf_explain.add_argument(
+        "--candidate",
+        required=True,
+        help="candidate run ID, release version, commit, or JSON path",
+    )
+    perf_explain.add_argument("--operation", help="filter or select operation_class")
+    perf_explain.add_argument("--platform", help="filter or select platform_cell")
+    perf_explain.add_argument(
+        "--cache-regime",
+        choices=("cold", "warm", "mixed", "unknown"),
+        help="filter or select cache_regime",
+    )
+    perf_explain.add_argument(
+        "--allow-mixed-cache",
+        action="store_true",
+        help="explicitly override cache-regime mismatch (recorded in limitations)",
+    )
+    perf_explain.add_argument(
+        "--include-failed",
+        action="store_true",
+        help=(
+            "allow diagnostic comparison of non-passing runs (recorded in limitations)"
+        ),
+    )
+    perf_snapshot = perf_commands.add_parser(
+        "snapshot",
+        help="emit a sanitized portable Tier 2 release performance snapshot",
+    )
+    perf_snapshot.add_argument("--project", default=".", help="canonical project root")
+    perf_snapshot.add_argument(
+        "--release", required=True, help="release version label for the snapshot"
+    )
+    perf_snapshot.add_argument(
+        "--output",
+        help="destination JSON path (defaults to operator state perf-snapshots)",
+    )
+    perf_snapshot.add_argument("--commit", help="optional git commit hash to record")
+    perf_snapshot.add_argument("--operation", help="filter records by operation_class")
+    perf_snapshot.add_argument("--platform", help="filter records by platform_cell")
+    perf_snapshot.add_argument(
+        "--cache-regime",
+        choices=("cold", "warm", "mixed", "unknown"),
+        help="filter records by cache_regime",
+    )
     matrix = commands.add_parser(
         "matrix",
         help=(

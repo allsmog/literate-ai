@@ -1,0 +1,75 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goal": "RETAINED-UNIT-PACKAGE-001",
+  "issue": "https://github.com/jordanhubbard/literate-ai/issues/235",
+  "observed_utc": "2026-12-22T03:58:00Z",
+  "classification": "live native FreeBSD 16.0-CURRENT amd64 non-editable installed-wheel qualification with real /usr/local/sbin/pkg-static 2.9.4 and real /usr/src (>100,000 inputs)",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "sha256": "6e7d6ca021793c59e6b39fa86920aac3f4e5c95c97eb7be229995e5ba10c4d4d",
+    "bytes": 6198713,
+    "source_revision": "73420ac56fc529c9c52216916c6e401fdb656658",
+    "installed_distribution_identity": "sha256:906558c9660dd5503be0362f1a43b152704988318289d020e0d06ec8900dfde9",
+    "installed_member_count": 1763,
+    "noneditable_isolated_venv_outside_checkout": true,
+    "all_loaded_framework_modules_inside_wheel_prefix": true
+  },
+  "worker": {
+    "worker": "registered FreeBSD SSH worker (private worker id and hostname omitted)",
+    "system": "FreeBSD",
+    "release": "16.0-CURRENT",
+    "machine": "amd64",
+    "python": "3.12.14"
+  },
+  "native_pkg_tool_and_tree_capture": {
+    "pkg_executable": "/usr/local/sbin/pkg-static",
+    "pkg_version": "2.9.4",
+    "pkg_abi": "FreeBSD:16:amd64",
+    "pkg_architecture": "freebsd:16:x86:64",
+    "pkg_executable_digest": "ca0a8185f3bfe4f051a54c66b2ad959107253de655356cdc25cd51400ea3453a",
+    "pkg_tool_identity": "sha256:b2cc02635c1e162203dc61c9b0607c32d452a6746b0e40877c339217e14f0f03",
+    "captured_tree_identity": "sha256:265810d262f0ccae875699efca72c7910b5b7169164e0251c57154ce7755941d",
+    "captured_files": 1,
+    "captured_aliases": 2,
+    "captured_empty_dirs": 2
+  },
+  "over_100k_input_retained_tree": {
+    "source_root": "/usr/src",
+    "git_head": "a6deeaa2fb3b28a61ae56a85f2275f67fcf23262",
+    "git_tracked_paths": 115652,
+    "git_ls_seconds": 0.432,
+    "regular_pinned_files": 115514,
+    "exceeds_100000_inputs": true,
+    "skipped_symlinks": 138,
+    "total_pinned_bytes": 1608937780,
+    "closure_identity": "sha256:f54f2b56419da7fe3388216f1f4a4b257fdec828bc21cc7151958b8962547120",
+    "capture_wall_seconds": 257.634,
+    "revalidate_wall_seconds": 121.705,
+    "rss_before_kib": 71452,
+    "rss_after_capture_kib": 2170680,
+    "rss_after_revalidate_kib": 2188260
+  },
+  "native_freebsd_installed_wheel_suites": {
+    "all_modules_inside_wheel_prefix": true,
+    "passing_critical_modules": [
+      "tests.critical.test_freebsd_tree_packaging (including test_actual_native_tool_preserves_tree_and_repeats_exact_bytes with real pkg-static)",
+      "tests.critical.test_retained_unit_worker_envelope",
+      "tests.critical.test_retained_unit_schemas_and_contracts",
+      "tests.critical.test_tree_packages",
+      "tests.critical.test_retained_project_package",
+      "tests.critical.test_action_package_worker"
+    ],
+    "front_door_native_freebsd_finding": {
+      "test": "tests.e2e.test_retained_unit_package_front_door::test_multi_unit_alias_only_provenance_link_and_cross_target_abi_refusal",
+      "observed": "Real FreeBSD 16.0-CURRENT pkg-static 2.9.4 refused fail-closed with code 'retained_unit_package.invalid' and message 'Native tree pkg has undeclared shared-library inventory' before the ABI mismatch string expected by the test.",
+      "other_front_door_tests_passed": [
+        "test_cli_inspect_happy_path_tamper_overlap_and_composed_link_reopen",
+        "test_explicit_output_ownership_and_authoritative_license_refusals"
+      ]
+    }
+  },
+  "remaining_open_items": [
+    "Reconcile test_multi_unit_alias_only_provenance_link_and_cross_target_abi_refusal against real FreeBSD 16.0-CURRENT pkg-static 2.9.4 shared-library inventory check.",
+    "Complete end-to-end remote FreeBSD SSH PACKAGE action worker round-trip with live LINK and corrupted-returned-archive admission refusal on real multi-unit retained tree."
+  ]
+}
