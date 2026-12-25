@@ -258,6 +258,77 @@ class ContentAddressedReleaseArtifactReuseTests(unittest.TestCase):
                 )
             )
 
+    def test_reuses_release_check_wheel_without_duplicate_wheel_smoke(self) -> None:
+        revision = "c" * 40
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            wheel_dir = root / "_build" / "release-wheels" / revision
+            wheel_dir.mkdir(parents=True)
+            manifest_path = wheel_dir / "manifest.json"
+            manifest_path.write_text("{}", encoding="utf-8")
+            staged_wheel = (
+                wheel_dir / f"literate_ai-{qrf.DISTRIBUTION_VERSION}-py3-none-any.whl"
+            )
+            staged_wheel.write_bytes(b"qualified-release-wheel-bytes")
+            staged_id = qrf.file_identity(staged_wheel)
+
+            from contextlib import contextmanager
+
+            @contextmanager
+            def fake_staged(src: Path, manifest: Path):
+                self.assertEqual(src, root)
+                self.assertEqual(manifest, manifest_path)
+                yield staged_wheel
+
+            def fake_run(argv, **kwargs):
+                if argv[:2] == ["git", "rev-parse"]:
+                    return subprocess.CompletedProcess(argv, 0, stdout=f"{revision}\n")
+                if argv[:2] == ["git", "status"]:
+                    return subprocess.CompletedProcess(argv, 0, stdout="")
+                raise AssertionError(
+                    "duplicate wheel_smoke must not run when release-check wheel "
+                    f"matches: {argv}"
+                )
+
+            def fake_plugins(*, repository: Path, output: Path):
+                artifacts = []
+                for role, name in (
+                    ("claude-plugin", "claude.tar.gz"),
+                    ("codex-plugin", "codex.tar.gz"),
+                ):
+                    p = output / name
+                    p.write_bytes(role.encode("utf-8"))
+                    artifacts.append(
+                        {
+                            "role": role,
+                            "path": str(p),
+                            "size": p.stat().st_size,
+                            "identity": qrf.file_identity(p),
+                        }
+                    )
+                return {"artifacts": artifacts}
+
+            with (
+                patch.object(qrf.subprocess, "run", side_effect=fake_run),
+                patch(
+                    "literate_ai.adapters.qualified_wheel_installation.staged_qualified_wheel",
+                    side_effect=fake_staged,
+                ),
+                patch.object(qrf, "build_release_plugins", side_effect=fake_plugins),
+                patch(
+                    "literate_ai.project_releases._build_wheel",
+                    side_effect=AssertionError(
+                        "_build_wheel must not run on release-wheel reuse"
+                    ),
+                ),
+            ):
+                result = qrf.qualify_release_files(root, force=False)
+
+            wheel_entry = next(f for f in result["files"] if f["role"] == "wheel")
+            self.assertEqual(wheel_entry["identity"], staged_id)
+            self.assertEqual(result["revision"], revision)
+            self.assertEqual(result["version"], qrf.DISTRIBUTION_VERSION)
+
 
 if __name__ == "__main__":
     unittest.main()

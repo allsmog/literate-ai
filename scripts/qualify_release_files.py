@@ -89,6 +89,44 @@ def _try_reuse_qualified_revision(
         return None
 
 
+def _try_reuse_release_wheel(
+    root: Path,
+    *,
+    revision: str,
+    version: str,
+    output: Path,
+) -> tuple[Path, str] | None:
+    """Reuse an already-smoke-tested wheel from ``make release-check`` fail-closed.
+
+    ``make release-check`` runs full ``scripts/wheel_smoke.py`` and exports its
+    verified wheel to ``_build/release-wheels/<HEAD>/manifest.json``. Reusing
+    those exact verified bytes avoids building and full-smoke-testing the same
+    immutable wheel twice during ``litai release check``.
+    """
+
+    root = root.resolve()
+    manifest = root / "_build" / "release-wheels" / revision / "manifest.json"
+    if not manifest.is_file() or manifest.is_symlink():
+        return None
+    from literate_ai.adapters.qualified_wheel_installation import (
+        staged_qualified_wheel,
+    )
+
+    try:
+        with staged_qualified_wheel(root, manifest) as staged:
+            staged_identity = file_identity(staged)
+            output.mkdir(parents=True, exist_ok=True)
+            wheel = release_file_path(
+                root, (output.resolve() / staged.name).relative_to(root).as_posix()
+            )
+            shutil.copy2(staged, wheel)
+            if file_identity(wheel) != staged_identity:
+                raise RuntimeError("qualified release wheel changed during copy")
+            return wheel, staged_identity
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
 def qualify_release_files(
     root: Path,
     *,
@@ -124,22 +162,42 @@ def qualify_release_files(
             _atomic_write_json(destination, reused)
             return reused
 
-    output.mkdir(parents=True, exist_ok=True)
-    from literate_ai.project_releases import _build_wheel
-
-    built = _build_wheel(root)
-    if built is None:
-        raise RuntimeError("framework release requires a wheel")
-    wheel = release_file_path(root, (output / built.name).relative_to(root).as_posix())
-    shutil.copy2(built, wheel)
-    wheel_identity = file_identity(wheel)
-    subprocess.run(
-        [sys.executable, str(root / "scripts/wheel_smoke.py"), "--wheel", str(wheel)],
-        cwd=root,
-        check=True,
+    reused_wheel = (
+        None
+        if force
+        else _try_reuse_release_wheel(
+            root,
+            revision=revision,
+            version=DISTRIBUTION_VERSION,
+            output=output,
+        )
     )
-    if file_identity(wheel) != wheel_identity:
-        raise RuntimeError("wheel changed during qualification")
+    if reused_wheel is not None:
+        wheel, wheel_identity = reused_wheel
+    else:
+        output.mkdir(parents=True, exist_ok=True)
+        from literate_ai.project_releases import _build_wheel
+
+        built = _build_wheel(root)
+        if built is None:
+            raise RuntimeError("framework release requires a wheel")
+        wheel = release_file_path(
+            root, (output / built.name).relative_to(root).as_posix()
+        )
+        shutil.copy2(built, wheel)
+        wheel_identity = file_identity(wheel)
+        subprocess.run(
+            [
+                sys.executable,
+                str(root / "scripts/wheel_smoke.py"),
+                "--wheel",
+                str(wheel),
+            ],
+            cwd=root,
+            check=True,
+        )
+        if file_identity(wheel) != wheel_identity:
+            raise RuntimeError("wheel changed during qualification")
     plugins = build_release_plugins(repository=root, output=output)
     files = [
         {

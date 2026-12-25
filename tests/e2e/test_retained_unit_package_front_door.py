@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -557,8 +558,13 @@ class RetainedUnitFrontDoorE2ETests(unittest.TestCase):
             self.assertNotEqual(status, 0)
             self.assertIn("selected-unit-name-required", str(bad_unit))
 
-            # Cross-target ELF ABI check: Linux ELF app.bin refuses as FreeBSD pkg!
+            # Cross-target ELF ABI check: non-FreeBSD host app.bin refuses with
+            # FreeBSD ABI error; on native FreeBSD, app.bin is a native FreeBSD
+            # ELF whose undeclared libc dependency refuses fail-closed before
+            # acceptance, and a genuine foreign-ABI binary separately proves the
+            # FreeBSD ABI refusal.
             with tempfile.TemporaryDirectory() as obj_tmp:
+                obj_dir = str(Path(obj_tmp).resolve())
                 status, abi_out = _invoke_cli(
                     "--json",
                     "package",
@@ -568,10 +574,24 @@ class RetainedUnitFrontDoorE2ETests(unittest.TestCase):
                     "--result",
                     set_result_ref.identity,
                     "--obj-dir",
-                    obj_tmp,
+                    obj_dir,
                 )
                 self.assertNotEqual(status, 0)
-                self.assertIn("FreeBSD ABI", str(abi_out))
+                if sys.platform.startswith("freebsd"):
+                    self.assertIn("undeclared shared-library inventory", str(abi_out))
+                else:
+                    self.assertIn("FreeBSD ABI", str(abi_out))
+
+        # Always prove foreign-ABI binary refusal even when running on native FreeBSD.
+        from literate_ai.adapters.freebsd_package_elf import (
+            inspect_freebsd_package_elf,
+        )
+
+        foreign_macho = b"\xcf\xfa\xed\xfe" + b"\x00" * 60
+        with self.assertRaisesRegex(PackagingError, "FreeBSD ABI"):
+            inspect_freebsd_package_elf(
+                io.BytesIO(foreign_macho), len(foreign_macho), "FreeBSD:16:amd64"
+            )
 
     def test_cli_inspect_happy_path_tamper_overlap_and_composed_link_reopen(
         self,
@@ -785,6 +805,7 @@ class RetainedUnitFrontDoorE2ETests(unittest.TestCase):
                 **owner.tree_policy,
             )
             with tempfile.TemporaryDirectory() as obj_tmp:
+                obj_root = Path(obj_tmp).resolve()
                 status, _tampered_out = _invoke_cli(
                     "--json",
                     "package",
@@ -794,11 +815,11 @@ class RetainedUnitFrontDoorE2ETests(unittest.TestCase):
                     "--result",
                     bad_set_ref.identity,
                     "--obj-dir",
-                    obj_tmp,
+                    str(obj_root),
                 )
                 self.assertNotEqual(status, 0)
                 # Prior valid set-result remains usable and verifiable!
-                prior_valid = Path(obj_tmp) / "prior-valid"
+                prior_valid = obj_root / "prior-valid"
                 prior_valid.mkdir()
                 inspect_freebsd_composed_package_set(
                     projection,
@@ -809,7 +830,8 @@ class RetainedUnitFrontDoorE2ETests(unittest.TestCase):
 
         # 4. Cross-unit symlink/hardlink/empty-dir reopen + symlink tamper refusal.
         with tempfile.TemporaryDirectory() as tmp:
-            cas = FileSystemCAS(Path(tmp) / "cas")
+            tmp_root = Path(tmp).resolve()
+            cas = FileSystemCAS(tmp_root / "cas")
             cc_blob = cas.put_bytes(b"#!/bin/sh\necho ok\n")
             tree = prepare_native_tree(
                 ("bin", "empty"),
@@ -826,7 +848,7 @@ class RetainedUnitFrontDoorE2ETests(unittest.TestCase):
             valid_pair = tuple(
                 sorted((c_phys, c_alias), key=lambda r: r.definition_identity.uri)
             )
-            valid_dir = Path(tmp) / "valid"
+            valid_dir = tmp_root / "valid"
             valid_dir.mkdir()
             inspect_freebsd_composed_package_set(
                 composed_proj,
@@ -857,7 +879,7 @@ class RetainedUnitFrontDoorE2ETests(unittest.TestCase):
                 cas,
                 mutate=tamper_symlink_target,
             )
-            tampered_dir = Path(tmp) / "tampered"
+            tampered_dir = tmp_root / "tampered"
             tampered_dir.mkdir()
             with self.assertRaises((PackagingError, ValueError)):
                 inspect_freebsd_composed_package_set(

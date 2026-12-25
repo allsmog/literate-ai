@@ -3268,11 +3268,13 @@ _GATE_ENVIRONMENT_DENYLIST = frozenset({"PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV
 
 
 def _gate_environment() -> dict[str, str]:
-    return {
+    env = {
         key: value
         for key, value in os.environ.items()
         if key not in _GATE_ENVIRONMENT_DENYLIST
     }
+    env.setdefault("LITAI_SESSION_ID", f"release-{os.getpid()}")
+    return env
 
 
 def _run_release_gate(
@@ -5513,6 +5515,7 @@ def _qualify_release_files(
         subprocess.run(
             gate["argv"],
             cwd=root,
+            env=_gate_environment(),
             check=True,
             timeout=gate["timeout_seconds"],
         )
