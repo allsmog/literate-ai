@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -27,6 +28,13 @@ class WorkerHostBootstrapTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.tool_root = Path(temporary.name) / "tools"
+
+    def test_bootstrap_preserves_import_path_when_framework_is_available(self):
+        source = str(self.bootstrap.SOURCE)
+        import_path = [entry for entry in sys.path if entry != source]
+        with mock.patch.object(sys, "path", import_path.copy()):
+            runpy.run_path(self.bootstrap.__file__)
+            self.assertEqual(sys.path, import_path)
 
     def run_current_python_probe(self, argv, **kwargs):
         self.assertEqual(argv[0], sys.executable)

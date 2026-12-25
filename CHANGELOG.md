@@ -5802,3 +5802,4 @@ but is not a universally hardened operating-system sandbox.
 - [2026-12-24T13:21:34Z] Match the FreeBSD Rust runtime test probe to default custody accounting for symlink aliases. (task:01a2a79a, by:Software Engineer/software_engineer)
 - [2026-12-25T06:01:48Z] Reconcile the vteam work branch with main and refresh the merged documentation authority. (task:01a2abc6, by:Software Engineer/software_engineer)
 - [2026-12-25T06:13:09Z] Reuse the qualified release wheel across installed checks and artifact staging, restore release test scheduling, and add Windows ARM64 and FreeBSD qualification. (task:01a2abc7, by:Software Engineer/software_engineer)
+- [2026-12-25T07:49:10Z] Fix isolated Windows ARM64 bootstrap discovery and bind the native FreeBSD bsdtar executable in 1.6.0 qualification. (task:01a2ac2a, by:Software Engineer/software_engineer)
