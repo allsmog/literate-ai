@@ -83,7 +83,7 @@ sys.stdout.buffer.write(canonical_json_bytes(result.to_dict()))
 
 @contextmanager
 def _runtime_directory():
-    root = Path(tempfile.mkdtemp(prefix="literate-install-smoke-"))
+    root = Path(tempfile.mkdtemp(prefix="literate-install-smoke-")).resolve()
     with retained_directory(
         root,
         node_path="installed/project-smoke/runtime",
