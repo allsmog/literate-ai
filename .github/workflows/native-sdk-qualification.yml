@@ -7,12 +7,24 @@ on:
         description: Exact clean Literate AI commit to build and qualify
         required: true
         type: string
+      qualification_scope:
+        description: Which hardware qualification jobs to execute
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - public-sdk
+          - windows-arm64
+          - freebsd-160-goals
+          - release-160-hardware
 
 permissions:
   contents: read
 
 jobs:
   public-sdk:
+    if: ${{ inputs.qualification_scope == 'all' || inputs.qualification_scope == 'public-sdk' || inputs.qualification_scope == '' }}
     name: Installed public SDK / FreeBSD 15.1 amd64
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -155,5 +167,166 @@ jobs:
             qualification-results
             qualification-wheel/wheel.json
             qualification-wheel/*.whl
+          if-no-files-found: warn
+          retention-days: 30
+
+  windows-arm64:
+    if: ${{ inputs.qualification_scope == 'all' || inputs.qualification_scope == 'windows-arm64' || inputs.qualification_scope == 'release-160-hardware' }}
+    name: Native Windows 11 ARM64 host qualification (HOST-WINARM-001)
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    env:
+      CANDIDATE_REVISION: ${{ inputs.candidate_revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: arm64
+      - name: Build exact candidate wheel and run native Windows ARM64 qualification
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $rev = $env:CANDIDATE_REVISION
+          if ($rev -notmatch '^[0-9a-f]{40}$') { throw "Invalid candidate_revision: $rev" }
+          git cat-file -e "$rev^{commit}"
+          $worktree = Join-Path $env:RUNNER_TEMP "litai-winarm-src"
+          $wheelDir = Join-Path $env:RUNNER_TEMP "litai-winarm-wheel"
+          $venvDir = Join-Path $env:RUNNER_TEMP "litai-winarm-venv"
+          $outDir = Join-Path $env:RUNNER_TEMP "winarm-qualification"
+          New-Item -ItemType Directory -Force -Path $wheelDir | Out-Null
+          git worktree add --detach $worktree $rev
+          try {
+            python -m pip wheel --no-deps --wheel-dir $wheelDir $worktree
+            $wheel = Get-ChildItem -Path $wheelDir -Filter "*.whl" | Select-Object -First 1
+            if (-not $wheel) { throw "No wheel built" }
+            python -m venv $venvDir
+            $venvPy = Join-Path $venvDir "Scripts\python.exe"
+            & $venvPy -m pip install --only-binary=:all: $wheel.FullName
+            & $venvPy -I (Join-Path $worktree "tests\support\windows_arm64_qualification.py") `
+              --output $outDir `
+              --prefix $venvDir `
+              --candidate-revision $rev `
+              --allow-host-execution
+            Push-Location $worktree
+            try {
+              & $venvPy -m unittest `
+                tests.critical.test_windows_arm64_qualification_harness `
+                tests.critical.test_worker_capabilities -v
+            } finally {
+              Pop-Location
+            }
+          } finally {
+            git worktree remove --force $worktree
+          }
+      - name: Upload Windows 11 ARM64 qualification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-arm64-host-qualification
+          path: |
+            ${{ runner.temp }}/winarm-qualification
+            ${{ runner.temp }}/litai-winarm-wheel/*.whl
+          if-no-files-found: warn
+          retention-days: 30
+
+  freebsd-160-goals:
+    if: ${{ inputs.qualification_scope == 'all' || inputs.qualification_scope == 'freebsd-160-goals' || inputs.qualification_scope == 'release-160-hardware' }}
+    name: FreeBSD 15.1 amd64 1.6.0 goals qualification (retained units, scale limits, disposable worker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CANDIDATE_REVISION: ${{ inputs.candidate_revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Build exact candidate wheel and test-source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "$CANDIDATE_REVISION^{commit}"
+          mkdir -p "$HOME/.worktrees/literate-ai" qualification-wheel
+          git worktree add --detach "$HOME/.worktrees/literate-ai/freebsd-160" "$CANDIDATE_REVISION"
+          python -m pip wheel --no-deps --wheel-dir qualification-wheel "$HOME/.worktrees/literate-ai/freebsd-160"
+          git archive --format=tar "$CANDIDATE_REVISION" > qualification-wheel/test-source.tar
+          printf '%s\n' "$CANDIDATE_REVISION" > qualification-wheel/revision.txt
+          git worktree remove --force "$HOME/.worktrees/literate-ai/freebsd-160"
+      - name: Run live FreeBSD 15.1 amd64 1.6.0 goals qualification
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: "15.1"
+          mem: 4096
+          cpu: 2
+          copyback: true
+          prepare: |
+            set -eu
+            pkg update
+            pip_package=$(pkg rquery -x '%n' '^py3(11|12|13|14)-pip$' | sort -r | head -n 1)
+            test -n "$pip_package"
+            sqlite_package="${pip_package%-pip}-sqlite3"
+            pkg install -y "$pip_package" "$sqlite_package" git rust pkgconf libffi
+          run: |
+            set -eu
+            finish_guest() {
+              status=$?
+              trap - 0
+              set +e
+              mkdir -p freebsd-160-results
+              printf '%s\n' "$status" > freebsd-160-results/guest-exit-code.txt
+              if [ -f /home/litai-qual/results/report.json ]; then
+                cp /home/litai-qual/results/report.json freebsd-160-results/report.json
+              fi
+              exit 0
+            }
+            trap finish_guest 0
+            CANDIDATE_REVISION=$(cat qualification-wheel/revision.txt)
+            case "$CANDIDATE_REVISION" in ''|*[!0-9a-f]*) exit 2 ;; esac
+            test "${#CANDIDATE_REVISION}" -eq 40
+            pip_package=$(pkg query -g '%n' 'py3*-pip' | grep -E '^py3(11|12|13|14)-pip$' | sort -r | head -n 1)
+            python_minor=${pip_package#py3}
+            python_minor=${python_minor%-pip}
+            qualification_python="/usr/local/bin/python3.$python_minor"
+            test -x "$qualification_python"
+            pw useradd -n litai-qual -m -s /bin/sh -w random > /dev/null
+            work=/home/litai-qual/work
+            mkdir -p "$work/wheel" "$work/test-source" /home/litai-qual/results /home/litai-qual/.ssh
+            cp qualification-wheel/* "$work/wheel/"
+            tar -xf "$work/wheel/test-source.tar" -C "$work/test-source"
+            "$qualification_python" -m venv /home/litai-qual/venv
+            /home/litai-qual/venv/bin/python -m pip install "$work"/wheel/*.whl
+            sysrc sshd_enable=YES
+            service sshd onestatus || service sshd onestart
+            ssh-keygen -t ed25519 -N "" -f /home/litai-qual/.ssh/id_ed25519
+            cp /home/litai-qual/.ssh/id_ed25519.pub /home/litai-qual/.ssh/authorized_keys
+            sed 's/^/127.0.0.1 /' /etc/ssh/ssh_host_ed25519_key.pub > /home/litai-qual/.ssh/known_hosts
+            cat > /home/litai-qual/.ssh/config <<'EOF'
+            Host 127.0.0.1
+              IdentityFile /home/litai-qual/.ssh/id_ed25519
+              UserKnownHostsFile /home/litai-qual/.ssh/known_hosts
+              StrictHostKeyChecking yes
+            EOF
+            chmod 700 /home/litai-qual/.ssh
+            chmod 600 /home/litai-qual/.ssh/id_ed25519 /home/litai-qual/.ssh/authorized_keys /home/litai-qual/.ssh/known_hosts /home/litai-qual/.ssh/config
+            chown -R litai-qual:litai-qual /home/litai-qual
+            su - litai-qual -c "/home/litai-qual/venv/bin/python -I /home/litai-qual/work/test-source/.github/qualifications/native_sdk/qualify_160_goals.py --prefix /home/litai-qual/venv --test-source /home/litai-qual/work/test-source --candidate-revision ${CANDIDATE_REVISION} --ssh-endpoint litai-qual@127.0.0.1 --ssh-key /home/litai-qual/.ssh/id_ed25519 --known-hosts /home/litai-qual/.ssh/known_hosts --output /home/litai-qual/results"
+      - name: Require FreeBSD 1.6.0 goals qualification success
+        if: always()
+        run: |
+          cat freebsd-160-results/report.json || true
+          python -c 'import json; from pathlib import Path; code = int(Path("freebsd-160-results/guest-exit-code.txt").read_text()); report = json.loads(Path("freebsd-160-results/report.json").read_text()); assert code == 0 and report.get("passed") is True, (code, report)'
+      - name: Upload FreeBSD 1.6.0 goals qualification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: freebsd-160-goals-qualification
+          path: freebsd-160-results
           if-no-files-found: warn
           retention-days: 30

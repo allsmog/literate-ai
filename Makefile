@@ -76,7 +76,7 @@ OPENSPEC ?= $(OPENSPEC_RUNTIME_DIR)/node_modules/.bin/openspec
 SAMPLE_PYTHON := tests/conformance/support/sample_runner.py scripts/run_samples.py tests/conformance/support/self_hosting_proof.py scripts/run_source_to_specification_fixtures.py scripts/capture_migration_baseline.py scripts/refresh_migration_characterization.py scripts/fanout_samples.py scripts/remote_sample_worker.py scripts/remote_source_guard.py scripts/install_litai.py scripts/uninstall_litai.py scripts/installed_project_smoke.py scripts/installed_roundtrip.py scripts/run_checkpointed_gates.py scripts/run_checkpointed_unittests.py scripts/check_public_export.py
 PACKAGE_SAMPLE_PATTERNS ?= --sample hello-component --sample generated-library --sample dependency-planner
 MATRIX_FLAVORS ?= --flavor=os.*
-RELEASE_GATES := repository-layout-check public-export-check python-check lint openspec-check documentation-check installed-e2e wheel-check install-check installed-project-e2e samples test-receipt-current
+RELEASE_GATES := repository-layout-check public-export-check python-check lint openspec-check documentation-check wheel-check installed-e2e install-check installed-project-e2e samples test-receipt-current
 RELEASE_CHECKPOINT := $(OBJ_DIR)/release-checkpoint.json
 PYTHON_TEST_SHARD_SUFFIX = $(if $(strip $(PYTHON_TEST_SHARD)),-shard-$(subst /,-of-,$(PYTHON_TEST_SHARD)))
 PYTHON_TEST_CHECKPOINT = $(OBJ_DIR)/python-test-checkpoint$(PYTHON_TEST_SHARD_SUFFIX).json
@@ -89,7 +89,7 @@ PYTHON_TEST_WORKER_TIMEOUT ?= 3600
 PYTHON_TEST_MODULES_FILE ?=
 PYTHON_TEST_EXCLUDE_MODULES_FILE ?=
 PYTHON_TEST_SHARD ?=
-PYTHON_TEST_DURATIONS_PATH ?=
+PYTHON_TEST_DURATIONS_PATH ?= $(wildcard .test_durations)
 PYTHON_TEST_EXTRA_ARGS ?=
 WHEEL_WORKER_DIRECTORY ?=
 WHEEL_SMOKE_PROFILE ?=
@@ -106,7 +106,7 @@ override PYTHON_TEST_PATTERN := test*.py
 override PYTHON_TEST_MODULES_FILE :=
 override PYTHON_TEST_EXCLUDE_MODULES_FILE :=
 override PYTHON_TEST_SHARD :=
-override PYTHON_TEST_DURATIONS_PATH :=
+override PYTHON_TEST_DURATIONS_PATH := $(wildcard .test_durations)
 override PYTHON_TEST_EXTRA_ARGS :=
 override WHEEL_SMOKE_PROFILE :=
 override WHEEL_SMOKE_EXTRA_ARGS :=
@@ -163,7 +163,7 @@ installed-project-e2e: python-version $(RUNTIME_PREREQUISITE) ## Prove an instal
 	$(STEP) installed-project-e2e -- $(RUN_PYTHON_COMMAND) scripts/installed_project_smoke.py --repository "$(CURDIR)" --live $(if $(strip $(QUALIFIED_WHEEL_MANIFEST)),--qualified-wheel-manifest "$(QUALIFIED_WHEEL_MANIFEST)",)
 
 installed-e2e: python-version $(RUNTIME_PREREQUISITE) ## Offline installed-CLI/command-worker E2E; skipped when unchanged.
-	$(STEP) installed-e2e -- $(RUN_PYTHON_COMMAND) scripts/installed_e2e_gate.py --repository "$(CURDIR)" --build-root "$(OBJ_DIR)"
+	$(STEP) installed-e2e -- $(RUN_PYTHON_COMMAND) scripts/installed_e2e_gate.py --repository "$(CURDIR)" --build-root "$(OBJ_DIR)" $(if $(strip $(QUALIFIED_WHEEL_MANIFEST)),--qualified-wheel-manifest "$(QUALIFIED_WHEEL_MANIFEST)",)
 
 installed-e2e-status: python-version $(RUNTIME_PREREQUISITE) ## Report whether the installed-CLI E2E sentinel is current.
 	$(RUN_PYTHON_COMMAND) scripts/installed_e2e_gate.py --repository "$(CURDIR)" --build-root "$(OBJ_DIR)" --status
@@ -388,4 +388,4 @@ release-check-reset: python-version $(RUNTIME_PREREQUISITE) ## Discard the diagn
 
 .PHONY: release-artifacts
 release-artifacts: python-version $(RUNTIME_PREREQUISITE) ## Qualify and retain exact wheel/plugin bytes for publication.
-	PYTHONPATH=src:. $(RUN_PYTHON_COMMAND) scripts/qualify_release_files.py
+	PYTHONPATH=src:. $(RUN_PYTHON_COMMAND) scripts/qualify_release_files.py --qualified-wheel-manifest "$(RELEASE_QUALIFIED_WHEEL_MANIFEST)"

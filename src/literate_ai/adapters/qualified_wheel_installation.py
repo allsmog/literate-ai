@@ -168,19 +168,24 @@ def _require_wheel_origin(wheel: Path, *, revision: str, version: str, origin: s
 
 
 @contextmanager
-def staged_qualified_wheel(source: Path, manifest: Path):
+def staged_qualified_wheel(
+    source: Path, manifest: Path, *, artifact_root: Path | None = None
+):
     """Freeze and validate the bytes before any installer can execute them."""
     source = source.resolve(strict=True)
+    custody_root = (
+        source if artifact_root is None else artifact_root.resolve(strict=True)
+    )
     revision, version, origin = _source_identity(source)
     value = validate_release_files(
-        source,
+        custody_root,
         _read_manifest(manifest),
         revision=revision,
         version=version,
         required_roles=("wheel",),
     )
     item = value["files"][0]
-    wheel = release_file_path(source, item["path"])
+    wheel = release_file_path(custody_root, item["path"])
     if not wheel.name.startswith(f"literate_ai-{version}-") or wheel.suffix != ".whl":
         raise ValueError("qualified artifact is not the selected Literate AI wheel")
     with tempfile.TemporaryDirectory(prefix="litai-qualified-wheel-") as temporary:

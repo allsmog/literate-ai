@@ -39,6 +39,7 @@
 
 ### Bug Fixes
 
+- **Installed wheel and CI scope (#732):** Ship the documentation impact map in the wheel so installed project initialization succeeds, and retain FreeBSD ACL qualification when the compared workflow revisions are identical.
 - **Contained `litai/` project identity-migration validation:** Resolve `project-identity-migrations/` history, manifest, and `conversion-authority.json` coordinates through `ProjectConfigurationStore.context` in `src/literate_ai/adapters/project_identity_migration.py` (and report the layout-relative conversion-authority path in `litai project convert-stage`), preserving strict fail-closed validation and root-layout compatibility so `litai status`, `litai verify`, and conversion-authority reads succeed after ADR 0071 `litai/` layout migration.
 
 ### Performance & CI Hygiene (`1.5.2`)
@@ -5788,12 +5789,16 @@ but is not a universally hardened operating-system sandbox.
 
 - [2026-12-19T04:34:23Z] Preserve layout migration compatibility with tracked skill mixins and verify symlink rejection on Windows. (task:01a28c8a, by:Software Engineer/software_engineer)
 - [2026-12-19T05:00:38Z] Preserve inherited-project update compatibility when planning tracked skill mixins. (task:01a28c8a, by:Software Engineer/software_engineer)
-
+- [2026-12-19T16:26:38Z] Enable Windows Git long paths for lineage fetches and allow 60 seconds for orchestration fixture Git commands. (task:01a28f1d, by:Software Engineer/software_engineer)
 - [2026-12-19T17:29:08Z] Land ADR 0091 standalone observability and preserve previews, verification, and bottleneck inputs across live updates. (task:01a28f56, by:Software Engineer/software_engineer)
 - [2026-12-20T04:12:52Z] Reconcile ADR 0091 observability with main's portable locking and adoption guard. (task:01a28f56, by:Software Engineer/software_engineer)
 - [2026-12-20T13:25:00Z] Embed exact distribution provenance without checkout mutations and gate the macOS Python 3.14 smoke cell on preflight. (task:01a291a5, by:Software Engineer/software_engineer)
 - [2026-12-20T17:30:02Z] Defer CLI imports, restore targeted test selection, expand Tier-3 shards, and reuse verified release artifacts. (task:01a2947c, by:Software Engineer/software_engineer)
+- [2026-12-20T22:36:32Z] Resolve the public Rust harness fixture and verification receipts against the project framework root. (task:01a29595, by:Software Engineer/software_engineer)
+- [2026-12-21T01:38:55Z] Balance Windows and macOS Python 3.11 CI shards using v1.5.4 timing seeds, including 6,167 Windows tests and 971 macOS modules verified against release artifacts. (task:01a2963d, by:Software Engineer/software_engineer)
 - [2026-12-21T06:24:35Z] Separate macOS CI gates, refresh Windows test deadlines, and balance the two authored diamond E2E tests. (task:01a29739, by:Software Engineer/software_engineer)
 - [2026-12-21T19:49:42Z] Record release-check performance from completed evidence, correct telemetry projections, serialize ledger rotation, and isolate installed-wheel qualification (task:01a299fe, by:Software Engineer/software_engineer)
 - [2026-12-24T12:07:11Z] Run worker alignment and retained Cargo tests on FreeBSD, and refresh the documentation dependency blocking CI. (task:01a2a79a, by:Software Engineer/software_engineer)
 - [2026-12-24T13:21:34Z] Match the FreeBSD Rust runtime test probe to default custody accounting for symlink aliases. (task:01a2a79a, by:Software Engineer/software_engineer)
+- [2026-12-25T06:01:48Z] Reconcile the vteam work branch with main and refresh the merged documentation authority. (task:01a2abc6, by:Software Engineer/software_engineer)
+- [2026-12-25T06:13:09Z] Reuse the qualified release wheel across installed checks and artifact staging, restore release test scheduling, and add Windows ARM64 and FreeBSD qualification. (task:01a2abc7, by:Software Engineer/software_engineer)

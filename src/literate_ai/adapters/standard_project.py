@@ -395,7 +395,9 @@ class ProjectedStandardToolchainClosure:
     # Original live measurements only: not a field of the serialized record or
     # an additional v1 command permission. Rust v2 needs the compiler observation
     # that already participates in this closure's current authority guards.
-    rust_harness_compilers: _flavor_types._RustHarnessCompilerObservations | None = (
+    # Place ``None`` first so Python 3.15 dataclass annotation inspection does
+    # not touch ``_flavor_types.__getattr__`` and eagerly load ``standard_cargo``.
+    rust_harness_compilers: None | _flavor_types._RustHarnessCompilerObservations = (
         field(default=None, repr=False, compare=False)
     )
     # Derived naming context, not a new serialized field or permission.

@@ -64,6 +64,7 @@ _CI_POLICY_FILES = frozenset(
         "tests/critical/test_ci_action_pins.py",
         ".github/workflows/native-sdk-qualification.yml",
         ".github/qualifications/native_sdk/qualify_public_sdk.py",
+        ".github/qualifications/native_sdk/qualify_160_goals.py",
         ".github/qualifications/native_sdk/source_transport.py",
         ".github/qualifications/native_sdk/run_cell.py",
         ".github/qualifications/native_sdk/collect_results.py",

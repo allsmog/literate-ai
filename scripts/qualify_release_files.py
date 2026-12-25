@@ -89,11 +89,49 @@ def _try_reuse_qualified_revision(
         return None
 
 
+def _try_reuse_release_wheel(
+    root: Path,
+    *,
+    manifest: Path,
+    output: Path,
+) -> tuple[Path, str] | None:
+    """Reuse an already-smoke-tested wheel from ``make release-check`` fail-closed.
+
+    ``make release-check`` runs full ``scripts/wheel_smoke.py`` and exports its
+    verified wheel to ``_build/release-wheels/<HEAD>/manifest.json``. Reusing
+    those exact verified bytes avoids building and full-smoke-testing the same
+    immutable wheel twice during ``litai release check``.
+    """
+
+    root = root.resolve()
+    if not manifest.is_file() or manifest.is_symlink():
+        return None
+    from literate_ai.adapters.qualified_wheel_installation import (
+        staged_qualified_wheel,
+    )
+
+    try:
+        with staged_qualified_wheel(root, manifest) as staged:
+            staged_identity = file_identity(staged)
+            output.mkdir(parents=True, exist_ok=True)
+            wheel = release_file_path(
+                root, (output.resolve() / staged.name).relative_to(root).as_posix()
+            )
+            shutil.copy2(staged, wheel)
+            if file_identity(wheel) != staged_identity:
+                raise RuntimeError("qualified release wheel changed during copy")
+            return wheel, staged_identity
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
 def qualify_release_files(
     root: Path,
     *,
     force: bool = False,
+    wheel_manifest: Path | None = None,
 ) -> dict[str, Any]:
+    root = root.resolve()
     revision = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         cwd=root,
@@ -124,22 +162,42 @@ def qualify_release_files(
             _atomic_write_json(destination, reused)
             return reused
 
-    output.mkdir(parents=True, exist_ok=True)
-    from literate_ai.project_releases import _build_wheel
-
-    built = _build_wheel(root)
-    if built is None:
-        raise RuntimeError("framework release requires a wheel")
-    wheel = release_file_path(root, (output / built.name).relative_to(root).as_posix())
-    shutil.copy2(built, wheel)
-    wheel_identity = file_identity(wheel)
-    subprocess.run(
-        [sys.executable, str(root / "scripts/wheel_smoke.py"), "--wheel", str(wheel)],
-        cwd=root,
-        check=True,
+    reused_wheel = (
+        None
+        if force
+        else _try_reuse_release_wheel(
+            root,
+            manifest=wheel_manifest
+            or root / "_build" / "release-wheels" / revision / "manifest.json",
+            output=output,
+        )
     )
-    if file_identity(wheel) != wheel_identity:
-        raise RuntimeError("wheel changed during qualification")
+    if reused_wheel is not None:
+        wheel, wheel_identity = reused_wheel
+    else:
+        output.mkdir(parents=True, exist_ok=True)
+        from literate_ai.project_releases import _build_wheel
+
+        built = _build_wheel(root)
+        if built is None:
+            raise RuntimeError("framework release requires a wheel")
+        wheel = release_file_path(
+            root, (output / built.name).relative_to(root).as_posix()
+        )
+        shutil.copy2(built, wheel)
+        wheel_identity = file_identity(wheel)
+        subprocess.run(
+            [
+                sys.executable,
+                str(root / "scripts/wheel_smoke.py"),
+                "--wheel",
+                str(wheel),
+            ],
+            cwd=root,
+            check=True,
+        )
+        if file_identity(wheel) != wheel_identity:
+            raise RuntimeError("wheel changed during qualification")
     plugins = build_release_plugins(repository=root, output=output)
     files = [
         {
@@ -183,10 +241,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="ignore any cached content-addressed qualification for HEAD and rebuild",
     )
+    parser.add_argument("--qualified-wheel-manifest", type=Path)
     args = parser.parse_args(argv)
     force = bool(args.force) or os.environ.get("LITAI_FORCE_RELEASE_ARTIFACTS") == "1"
     root = Path(__file__).resolve().parents[1]
-    value = qualify_release_files(root, force=force)
+    value = qualify_release_files(
+        root, force=force, wheel_manifest=args.qualified_wheel_manifest
+    )
     print(json.dumps(value, sort_keys=True))
     return 0
 

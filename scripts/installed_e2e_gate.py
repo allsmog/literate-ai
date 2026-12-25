@@ -97,6 +97,7 @@ def _run_workspace(
     workspace: Path,
     sentinel_path: Path,
     working_tree_identity: str,
+    qualified_wheel_manifest: Path | None = None,
 ) -> int:
     try:
         with retained_directory(
@@ -151,13 +152,23 @@ def _run_workspace(
             # carry.
             run_root = workspace / "run"
             run_root.mkdir(parents=True, exist_ok=True)
+            smoke_command: list[str] = [
+                sys.executable,
+                str(export / "scripts" / "installed_project_smoke.py"),
+                "--repository",
+                str(export),
+            ]
+            if qualified_wheel_manifest is not None:
+                smoke_command.extend(
+                    (
+                        "--qualified-wheel-manifest",
+                        str(qualified_wheel_manifest.absolute()),
+                        "--qualified-wheel-root",
+                        str(repository),
+                    )
+                )
             completed = subprocess.run(
-                (
-                    sys.executable,
-                    str(export / "scripts" / "installed_project_smoke.py"),
-                    "--repository",
-                    str(export),
-                ),
+                tuple(smoke_command),
                 env={
                     **os.environ,
                     "TMPDIR": str(run_root),
@@ -220,6 +231,12 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--status", action="store_true", help="report sentinel state without running"
     )
+    parser.add_argument(
+        "--qualified-wheel-manifest",
+        type=Path,
+        default=None,
+        help="optional qualified wheel manifest built for HEAD to avoid rebuilding",
+    )
     args = parser.parse_args(argv)
 
     repository = args.repository.resolve()
@@ -249,6 +266,7 @@ def _main(argv: list[str] | None = None) -> int:
         workspace=workspace,
         sentinel_path=sentinel_path,
         working_tree_identity=identity,
+        qualified_wheel_manifest=args.qualified_wheel_manifest,
     )
 
 
