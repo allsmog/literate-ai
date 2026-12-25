@@ -992,6 +992,9 @@ release-goal manifest across release lines.
   - [ ] Fail-closed unit and CI-policy tests prove that ecosystem edits trigger their full Tier 2 matrix, release/* refs retain Tier 3 full qualification, and no security or custody test is silently dropped.
 - **1.5.2 follow-up:** [PR #729](https://github.com/jordanhubbard/literate-ai/pull/729) filters inactive ecosystem modules from ordinary PRs, balances four Linux conformance shards, and runs the installed-wheel journeys separately. This follow-up does not close the broader tier policy or hosted CI wall-time evidence above.
   - [ ] Verify the integrated runner, CI profile coverage, and installed wheel while preserving the Mermaid and documentation-impact gates already on trunk.
+- **Stacked 1.5.2 follow-up:** [PR #733](https://github.com/jordanhubbard/literate-ai/pull/733) keeps local test selection reusable, reduces import coupling, caches eligible per-test checks, and scopes sample composition by architectural plane without changing full qualification.
+  - [x] Integrate the updated #729 stack on vteam; scoped `make python-check` passed all 72 tests, and `make validate-preflight` plus all three review authorities passed locally.
+  - [ ] Complete hosted qualification before trunk landing. The expanded adoption run also reproduced a pre-existing Bug14 framework-template validation failure (`agent_skill.reference_missing`) on the starting vteam revision `a36ff8633`; keep it separate from the scoped PR result.
 - **1.5.2 preflight and reuse follow-up:** [PR #735](https://github.com/jordanhubbard/literate-ai/pull/735) gates the matrix on cheap checks, persists only fresh passing module pins after partial failures, and reuses exact Tier 2 native-cell verdicts on ordinary PRs. Local proof covers preflight gate contracts, partial shards, clean rebases, merge-input drift, and release-cache refusal. Hosted timing and full qualification remain open.
 
 ### [x] RELEASE-SCOPE-001 — Bound release cycles with scope freezes, WIP caps, and patch-id evidence reuse
@@ -2176,3 +2179,114 @@ the active queue.
   - [ ] Detect in-scope build, test, and user-facing product generation actions in the candidate repository, run them prior to adoption mutations, emit a structured per-check failure breakdown and remediation summary on any failure, and exit early with a clear refusal code
 - **Evidence:**
   - [ ] Unit and end-to-end tests cover red build, red test, red packaging/container generation, partial-SDLC green repos (e.g. build-only or tests-only), and full-SDLC green repos; failing trees leave the repository unmodified with structured breakdown output
+
+## Autonomous milestone execution queue
+
+### [ ] TASK-QUEUE-001 — Restore task queue for initialized projects
+
+- **Priority:** P0
+- **Owner:** Framework project-task adapter and public CLI acceptance
+- **Direction:** Restore the queue-first path on initialized canonical and contained projects.
+- **Conclusion:** A real task queue command hits an obsolete configuration-store call after discovery. Reuse correctly observed project authority; preserve custody refusals and the existing fallback for trees without a manifest.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Reproduce on fresh main; correct the initialized branch of ProjectTaskService.for_project and add real CLI coverage on both layouts.
+- **Evidence:**
+  - [ ] Public queue works from an initialized root and nested path; invalid authority fails closed; disposable promotion, claim/read-back and evidence completion still work.
+
+### [ ] AUTO-MILESTONE-001 — Sequence autonomous delivery milestones
+
+- **Priority:** P1
+- **Owner:** Project roadmap and verification coordination (PROJECT Goals 1, 4, 6 and 8)
+- **Direction:** Keep an evidence-backed dispatch backlog for stability, release readiness, and optional vteam/Horde Ledger pilots.
+- **Conclusion:** Use [the prioritized plan](autonomous-milestones.md) without moving release goals or treating a host check as platform qualification.
+- **Depends on:** TASK-QUEUE-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Start with TASK-QUEUE-001 and exact-head DIAMOND-REPLAY-001 triage; carry only authorized patch deltas onto the intended release line.
+- **Evidence:**
+  - [ ] Read back a trusted task queue and a qualified first dispatch; retain applicable candidate and platform evidence separately from published release evidence.
+
+### [ ] RETAINED-LINEAGE-001 — Share retained lineage data without weakening native source checks
+
+- **Priority:** P1
+- **Owner:** Retained native source custody
+- **GitHub issue:** [#512](https://github.com/jordanhubbard/literate-ai/issues/512)
+- **Direction:** Triage the issue in its current tracker milestone (1.6.0). This queue item does not change the release-goal manifest.
+- **Conclusion:** Reproduce the contract on fresh main before reviving any older subsystem. If affected, share funded immutable ancestry data, not native observations or trust decisions.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Audit the current public contract, then retain the original native traversal and resource limits while reducing redundant immutable retention where applicable.
+- **Evidence:**
+  - [ ] Preserve the original deep-prefix parallel case, native probe counts and fresh replacement refusals, with bounded cleanup and installed/native source qualification.
+
+### [ ] VTEAM-HANDOFF-001 — Pilot a vteam dispatch and evidence adapter
+
+- **Priority:** P1
+- **Owner:** vteam dispatch and Literate AI external-task boundary
+- **Direction:** Prototype a provider-neutral one-task round trip without adding a release goal.
+- **Conclusion:** Reuse the existing external-task translation bypass; keep retry correlation outside semantic identities and require separate typed execution grants.
+- **Depends on:** TASK-QUEUE-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Wire fixture-only route/toolchain preflight and an immutable result envelope; render a manifest-bound fixture artifact in vteam.
+- **Evidence:**
+  - [ ] A blocked live route does not start a provider call, model-free work still runs, the retry preserves content identities, and an artifact digest mismatch is refused.
+
+### [ ] LEDGER-HANDOFF-001 — Pilot private Horde Ledger evidence handoffs
+
+- **Priority:** P2
+- **Owner:** Horde Ledger semantic capture and Literate AI evidence boundary
+- **Direction:** Send bounded semantic checkpoints and a session handoff as an optional adapter, not an acceptance gate.
+- **Conclusion:** Record only safe evidence references on the existing run through its one supported delivery path; never promote memory to generation authority automatically.
+- **Depends on:** VTEAM-HANDOFF-001
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Start with synthetic refs and simulate success, failure, queued delivery, and identical retry before using a live scope.
+- **Evidence:**
+  - [ ] No raw prompts, credentials, personal data or mutable paths are exported; delivery acknowledgement is distinguishable from local queuing, and reviewed learning leaves pinned authority unchanged.
+
+## Open pull-request landing queue
+
+### [ ] DIAMOND-REPLAY-001 — Qualify the model-free diamond replay review
+
+- **Priority:** P1
+- **Owner:** Authored-diamond native qualification fixture
+- **GitHub pull request:** [#673](https://github.com/jordanhubbard/literate-ai/pull/673)
+- **Direction:** Review the open candidate rather than implementing a competing PATH fix.
+- **Conclusion:** The review reports targeted FreeBSD qualification; one successful security check does not qualify framework PR gates. Classify the separately observed Rust sysroot setup error against the exact base and candidate before attributing it.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Review the existing patch against current main, verify the scope of the Rust sysroot error, and require applicable framework and native PATH/launcher cells.
+- **Evidence:**
+  - [ ] Exact-head evidence shows required build tools remain callable, registered coding CLIs are absent from replay, the FreeBSD gmake/native custody case passes and platform-specific launcher behavior is covered.
+
+### [x] CI-REGRESSION-732 — Integrate the PR #732 CI regression fixes
+
+- **Priority:** P1
+- **Owner:** Framework wheel packaging and CI profile selection
+- **GitHub pull request:** [#732](https://github.com/jordanhubbard/literate-ai/pull/732)
+- **Direction:** Restore installed-wheel project initialization and preserve FreeBSD ACL qualification when CI workflow contents are identical.
+- **Conclusion:** Integrate PR #732 without changing team CI sharding or duplicating the CLI inventory.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Integrate the package-data, bootstrap fixture, selector, and CLI reference fixes from PR #732.
+- **Evidence:**
+  - [x] Linux/Python 3.12: focused `make python-check` passed all 55 cases (CI policy, wheel smoke, bootstrap, CLI help, and all four installed-wheel layout cases). `make validate-preflight public-export-check` and `litai project validate .` passed.
+
+### [x] CI-ORIGIN-746 — Qualify and integrate PR #746 archive provenance and macOS smoke
+
+- **Priority:** P0
+- **Owner:** Build backend and CI
+- **Direction:** Integrate PR #746 and verify exact artifact provenance without checkout mutations.
+- **Conclusion:** Embed provenance in built archives, keep setuptools staging under _build, and gate macOS smoke on preflight.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Integrated archive staging and macOS smoke fixes. [PR #746](https://github.com/jordanhubbard/literate-ai/pull/746) merged as `b9aa8670f`.
+- **Evidence:**
+  - [x] Passed 62 focused tests, 270 subtests, five concurrent replay and installed-wheel tests, and six Make gates. Two wheel stress runs observed 92 unchanged snapshots. Verified all 1,760 RECORD rows per wheel and exact provenance through an sdist round trip. [Hosted CI passed](https://github.com/jordanhubbard/literate-ai/actions/runs/50631118312).
