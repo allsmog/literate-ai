@@ -45,7 +45,9 @@ from literate_ai.contracts.retained_unit_packages import (
 from literate_ai.contracts.retained_unit_partition import RetainedUnitPartition
 
 
-def composed_fixture(tree, store, pkg_tool, *, record_cache_bytes=1024**3):
+def composed_fixture(
+    tree, store, pkg_tool, *, tar_tool=None, record_cache_bytes=1024**3
+):
     limits = RetainedProjectLimits(500, 65536, 16 * 1024**2)
     tree = prepare_native_tree(
         tree.directories, tree.files, tree.aliases, limits=limits
@@ -160,9 +162,10 @@ def composed_fixture(tree, store, pkg_tool, *, record_cache_bytes=1024**3):
         max_metadata_memory_bytes=1024**2,
     )
     graph_ref = retain_retained_unit_graph(graph, store)
-    tar_tool = NativeTarToolBinding(
-        Path("/unavailable/bsdtar"), "1" * 64, "bsdtar 3.5.3 - libarchive 3.7.4"
-    )
+    if tar_tool is None:
+        tar_tool = NativeTarToolBinding(
+            Path("/unavailable/bsdtar"), "1" * 64, "bsdtar 3.5.3 - libarchive 3.7.4"
+        )
     tools = composed_freebsd_tool_identity(pkg_tool, tar_tool)
     set_plan = RetainedUnitPackageSetPlan(
         physical.retained_plan_identity,

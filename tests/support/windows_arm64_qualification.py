@@ -258,6 +258,11 @@ def qualify(output, prefix, revision, *, allow_host_execution):
         bootstrap = package / (
             "project_template/skills/agent/detect-before-install/scripts/bootstrap.py"
         )
+        if not bootstrap.is_file():
+            bootstrap = (
+                Path(__file__).resolve().parents[2]
+                / "skills/agent/detect-before-install/scripts/bootstrap.py"
+            )
         common = [sys.executable, "-I", "-B", str(bootstrap), "--platform", "windows"]
         common += ["--coding-cli", "codex"]
 

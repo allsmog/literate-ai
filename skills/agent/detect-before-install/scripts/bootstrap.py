@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import platform as host_platform
@@ -17,7 +18,11 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[4]
 SOURCE = REPOSITORY / "src"
-if str(SOURCE) not in sys.path:
+if (
+    importlib.util.find_spec("literate_ai") is None
+    and SOURCE.is_dir()
+    and str(SOURCE) not in sys.path
+):
     sys.path.insert(0, str(SOURCE))
 
 from literate_ai.adapters.host_install import (  # noqa: E402
