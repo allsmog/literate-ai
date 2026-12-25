@@ -118,6 +118,7 @@ def _run_live_ssh_freebsd_package_worker(
         verify_freebsd_composed_package_set,
     )
     from literate_ai.adapters.freebsd_packaging import FreeBsdPkgToolBinding
+    from literate_ai.adapters.native_tar_archives import NativeTarToolBinding
     from literate_ai.adapters.native_tree_shards import prepare_native_tree
     from literate_ai.application.action_dag_scheduler import (
         LifecycleActionDispatchRequest,
@@ -142,6 +143,8 @@ def _run_live_ssh_freebsd_package_worker(
     started = time.monotonic()
     pkg_exe = shutil.which("pkg-static") or "/usr/local/sbin/pkg-static"
     pkg_tool = FreeBsdPkgToolBinding.discover(pkg_exe)
+    tar_exe = shutil.which("bsdtar") or "/usr/bin/bsdtar"
+    tar_tool = NativeTarToolBinding.discover(tar_exe)
 
     roundtrip_root = work_root / "ssh-package-worker"
     roundtrip_root.mkdir(parents=True, exist_ok=True)
@@ -159,7 +162,7 @@ def _run_live_ssh_freebsd_package_worker(
         ),
         limits=RetainedProjectLimits(500, 65536, 16 * 1024**2),
     )
-    composed_proj, cdefs = composed_fixture(tree, cas, pkg_tool)
+    composed_proj, cdefs = composed_fixture(tree, cas, pkg_tool, tar_tool=tar_tool)
 
     ssh_base = [
         "ssh",
