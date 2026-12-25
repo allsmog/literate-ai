@@ -17,7 +17,7 @@ from ._validation import (
     optional_string,
     string_value,
 )
-from .execution_dispatch import ExecutionRequirements
+from .execution_dispatch import ExecutionRequirements, _canonical_cpu_architecture
 from .identity import ContentIdentity, canonical_identity
 
 OBSERVED_GPU_DEVICE_SCHEMA = "urn:literate-ai:schema:v1:observed-gpu-device"
@@ -251,11 +251,9 @@ class WorkerHardwareObservation:
             and self.os_version != requirements.os_version
         ):
             return False
-        if (
-            requirements.cpu_architecture is not None
-            and self.cpu_architecture.casefold()
-            != requirements.cpu_architecture.casefold()
-        ):
+        if requirements.cpu_architecture is not None and _canonical_cpu_architecture(
+            self.cpu_architecture
+        ) != _canonical_cpu_architecture(requirements.cpu_architecture):
             return False
         if (
             requirements.minimum_cpu_cores is not None

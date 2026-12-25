@@ -4,7 +4,7 @@
 - Accepted: 2026-11-02; directing user explicitly accepted both ADRs for 1.4
 - Date: 2026-11-01
 - Decision owners: directing user and literate-ai maintainers
-- Roadmap: [COMMAND-WORKER-001](../roadmap/active-work.md#command-worker-001-address-workers-through-reviewed-reachability-commands); governed by [ADR 0006](0006-significant-feature-request-governance.md)
+- Roadmap: [COMMAND-WORKER-001](../roadmap/active-work.md#x-command-worker-001-address-workers-through-reviewed-reachability-commands); governed by [ADR 0006](0006-significant-feature-request-governance.md)
 
 ## Context
 

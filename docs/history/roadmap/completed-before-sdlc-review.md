@@ -1,7 +1,7 @@
 # Completed roadmap evidence before the SDLC review
 
 - **Status:** historical
-- **Owning queue item:** [SDLC-001](../../roadmap/active-work.md#sdlc-001-make-existing-repository-delivery-the-primary-14-adoption-path)
+- **Owning queue item:** [SDLC-001](../../roadmap/active-work.md#x-sdlc-001-make-existing-repository-delivery-the-primary-14-adoption-path)
 - **Completion / archival evidence:** [Review and reconciliation record](../../../verification/existing-repository-review.json)
 
 These completed items were archived from the active queue during SDLC-001.

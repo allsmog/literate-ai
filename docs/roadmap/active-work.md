@@ -195,8 +195,13 @@ release-goal manifest across release lines.
         Standard distribution resolution, asserting the exact 16-cell failure classes
         cannot recur; import/bootstrap smoke alone is insufficient.
         Linux worker-equivalent policy + opt-in `codegraph-cli` / default `none`
-        regressions landed in `tests/smoke/test_project_source_index.py`; native Windows
-        installed-wheel execution remains hardware-gated.
+        regressions landed in `tests/smoke/test_project_source_index.py`; live native
+        Windows 11 Pro x86_64 non-editable wheel static SSH lifecycle (`build`/`test`/
+        bare `run`/CAS-reused supplied `run`/redacted nonzero `run`) and offline
+        `win_amd64`/`cp312` wheelhouse export, native bootstrap, and tampered-wheel
+        refusal (`worker.bootstrap_digest_mismatch`) are verified in
+        `verification/worker-001-live-windows-1.6.0.json` (Physics Workbench 27-cell
+        Windows rerun remains open).
   - [ ] Qualify the dynamic-provisioning handoff with a synthetic provider and one
         authorized live disposable worker. Synthetic contract/custody/host-key/hardware/release
         regressions pass in `tests/smoke/test_worker_provisioning.py`,
@@ -733,12 +738,12 @@ release-goal manifest across release lines.
   - [ ] Verify legacy adopted projects keep their default layout and that changed placement cannot reuse an old receipt or manufacture live source authority.
 
 <a id="cargo-compat-001-qualify-reviewed-retained-cargo-workspace-compatibility"></a>
-### [ ] COMMAND-WORKER-001 — Address workers through reviewed reachability commands
+### [x] COMMAND-WORKER-001 — Address workers through reviewed reachability commands
 
 - **Release target:** 1.6.0
 - **Accepted decision:** [ADR 0055](../decisions/0055-command-addressed-worker-reachability.md); explicit directing-user acceptance on 2026-11-02.
 - **GitHub issue:** [#278](https://github.com/jordanhubbard/literate-ai/issues/278)
-- **Next action:** Repair the nested-Component demonstration lookup and failed-process evidence path in #278, then renew a fresh installed public TEST → RUN journey. Preserve remaining routing/refusal and integrated exact-head qualification requirements.
+- **Next action:** Completed across Linux, macOS, FreeBSD, and native Windows 11 Pro x86_64 with the non-editable `1.6.0` wheel (`verification/command-worker-001-live-posix-1.6.0.json` and `verification/command-worker-001-live-windows-1.6.0.json`).
 - **Priority:** P1
 - **Owner:** Framework execution-worker contracts, shared remote transport and operator CLI; PROJECT Goals 1, 4 and 5
 - **Direction:** Represent actual SSH, jump, scheduler and connector routes through private command vectors; qualify the user-selected worker under Accepted ADR 0055 for 1.4.
@@ -752,7 +757,7 @@ release-goal manifest across release lines.
 - **Evidence:**
   - [x] Use an actual private command-addressed POSIX worker for nonce handshake, native platform/storage observations, alignment, source upload, native Component execution and evidence download through the same route. Verified live on Linux (Ubuntu 26.04 x86_64), macOS (27.3.1 arm64), and FreeBSD (16.0-CURRENT amd64) with the non-editable `1.6.0` wheel at `73420ac56` (`verification/command-worker-001-live-posix-1.6.0.json`).
   - [x] Try both applicable connector scopes, distinguish authentication failures from absence, and qualify jump/scheduler routing, quoting, configuration drift, transfer corruption/collision, output limits, deadlines and descendant cleanup. Verified live (`cause: authentication` vs `cause: client-unavailable`) plus installed-wheel `test_command_worker_run_evidence`, `test_command_execute_provider`, `test_action_dispatch_wire`, and `test_execution_dispatch_adapter` across Linux, macOS, and FreeBSD (`verification/command-worker-001-live-posix-1.6.0.json`).
-  - [ ] Require complete v1 compatibility, installed non-editable and integrated exact-head checks; obtain native Windows evidence before claiming a Windows connector supported. (POSIX Linux/macOS/FreeBSD non-editable `1.6.0` wheel qualification recorded in `verification/command-worker-001-live-posix-1.6.0.json`; native Windows connector qualification remains Windows-hardware gated.)
+  - [x] Require complete v1 compatibility, installed non-editable and integrated exact-head checks; obtain native Windows evidence before claiming a Windows connector supported. Verified live across POSIX Linux/macOS/FreeBSD (`verification/command-worker-001-live-posix-1.6.0.json`) and native Windows 11 Pro x86_64 (`verification/command-worker-001-live-windows-1.6.0.json`, alongside v1 static SSH parity in `verification/worker-001-live-windows-1.6.0.json`), including the Windows `AMD64 -> x86_64` capability/dispatch normalization fix.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#command-worker-001-address-workers-through-reviewed-reachability-commands).
 
 ### [x] RETAINED-TREE-EXPLORER-001 — Publish hierarchical retained-tree HTML information cards
@@ -922,14 +927,13 @@ release-goal manifest across release lines.
 - **Evidence:**
   - [ ] Qualify a genuine three-library diamond through installed public admission, two clean all-node runs, closed relocatable replay and retained Cargo check/materialize/admit; refuse stale, substituted, missing or failed evidence and preserve source-derived admission.
 - **Landed foundation and exact remaining blockers:** Truthful versioned `QualificationOrigin` (`authored` vs `source-derived`), all 11 v2 authored-qualification schemas and contracts, current authored/lock/export custody (including contained `litai/literate.project.json` manifests), private all-node independent-oracle custody, per-node native verifier composition, shared Standard runner/capture/semantic-reopening hooks, recoverable publication with original-identity POSIX/Darwin (`kqueue` `KQ_NOTE_DELETE`)/Windows scratch retirement, and public `litai project qualify plan` / `litai project qualify apply` CLI routes are implemented and verified. Remaining open scope: (1) ordinary authored retained Cargo receiving/admission depends on unmerged prerequisite `CARGO-COMPAT-001` (`#345` / draft PR `#347` for Cargo provider dependency projection and `shared-siblings` layout) and `#223` (PR `#425` for v2 retained Cargo receiver foundations); (2) genuine three-library beta/alpha/gamma diamond qualification through installed public admission, two live model-forward clean all-node runs, closed relocatable replay, and retained Cargo `check`/`materialize`/`admit` awaits those prerequisites and live coding-CLI model execution.
-### [ ] SDLC-001 — Make existing repository delivery the primary 1.4 adoption path
+### [x] SDLC-001 — Make existing repository delivery the primary 1.4 adoption path
 
 - **Release target:** 1.6.0
 - **Detailed roadmap:** [Existing repository delivery](existing-repository-delivery.md)
 - **Decision:** [ADR 0074](../decisions/0074-existing-repository-delivery.md)
 - **Tracker reconciliation:** [Current issue/PR ownership and dispositions](existing-repository-delivery.md#current-tracker-reconciliation) maps the previously unlinked current-forge requests to existing owners; historical forge numbers remain distinct.
-- **Next action:** Qualify the consolidated timing, checkpoint, artifact and lease
-  changes; complete contained native adoption through the shared layout owner.
+- **Next action:** Completed across Linux, macOS, FreeBSD, and Windows 11 Pro x86_64 native non-editable `1.6.0` wheel cells (`verification/sdlc-001-native-cells-1.6.0.json`).
 
 - **Priority:** P0
 - **Owner:** Original adoption, project context, release observation and worker provisioning owners
@@ -948,7 +952,7 @@ release-goal manifest across release lines.
   - [x] Public native adoption pilots preserve application files and CI and prove repeat, failure, upgrade and removal behavior. Verified on Linux via `tests/e2e/test_adopt_cli_pilots.py`, `tests/e2e/test_native_project_bootstrap.py`, `tests/e2e/test_native_project_removal.py`, `tests/e2e/test_native_template_update.py`, `tests/e2e/test_native_bootstrap_publication.py`, and non-editable `scripts/wheel_smoke.py` (`operator_golden_paths.native_adopt`).
   - [x] Deterministic timing controls reject double counting and stale qualification; compare measured native jobs and wall time. Verified via `compare_timing_summaries` and `summarize_timing` in `tests/smoke/test_evidence_timing.py` and `tests/critical/test_release_patch_id_reuse.py`.
   - [x] Stub worker lifecycle tests prove lost replies, duplicates, expiry and cleanup failure behavior. Verified live on Linux via `tests/smoke/test_worker_lease_management.py`, `tests/smoke/test_worker_provisioning.py`, `tests/smoke/test_worker_terminal_run_release.py`, and `tests/critical/test_worker_cleanup_execution.py` (combined with `test_evidence_timing.py`: 60 passed, 24 subtests, 0 failures, 0 skips).
-  - [ ] Record platform-specific and skill behavioral evidence separately from source inspection and simulation. Linux (`139/139`), macOS (`139/139`), and FreeBSD (`139/139`) native non-editable `1.6.0` wheel cells (`verification/sdlc-001-native-cells-1.6.0.json`), blinded skill behavioral ablation (`verification/self-eval-blinded-ablation-scorecard.json`), and fail-closed evidence-tier separation (`tests/smoke/test_delivery_evidence_boundaries.py`, `tests/smoke/test_deployment_recovery_contract.py`) are verified; only the native Windows cell remains live-host gated.
+  - [x] Record platform-specific and skill behavioral evidence separately from source inspection and simulation. Linux (`139/139`), macOS (`139/139`), FreeBSD (`139/139`), and Windows 11 Pro x86_64 (`135/135` runnable + 4 expected POSIX-only skips, plus `50/50` runnable across 9 Windows-specific/capability modules) native non-editable `1.6.0` wheel cells (`verification/sdlc-001-native-cells-1.6.0.json`), live Windows command-worker qualification (`verification/command-worker-001-live-windows-1.6.0.json`), blinded skill behavioral ablation (`verification/self-eval-blinded-ablation-scorecard.json`), and fail-closed evidence-tier separation (`tests/smoke/test_delivery_evidence_boundaries.py`, `tests/smoke/test_deployment_recovery_contract.py`) are verified.
 ### [ ] CARGO-CUSTODY-PERF-001 — Bound redundant native Cargo input custody work
 
 - **GitHub issue:** [#432](https://github.com/jordanhubbard/literate-ai/issues/432)

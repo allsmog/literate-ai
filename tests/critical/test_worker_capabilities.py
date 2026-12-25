@@ -288,6 +288,78 @@ class WorkerCapabilityTests(unittest.TestCase):
         for secret in ("inline-secret", "user:password", "env-secret"):
             self.assertNotIn(secret, message)
 
+    def test_windows_probe_and_satisfies_normalize_amd64_and_arm64(self):
+        from literate_ai.contracts import (
+            ObservedExecutionEnvironment,
+        )
+
+        for raw_arch, expected_arch in (
+            ("AMD64", "x86_64"),
+            ("x64", "x86_64"),
+            ("ARM64", "arm64"),
+        ):
+            payload = {
+                "os_name": "Microsoft Windows 11 Pro",
+                "os_version": "11",
+                "architecture": raw_arch,
+                "physical_cores": 4,
+                "logical_cores": 4,
+                "memory_mib": 8172,
+                "nvidia_status": "absent",
+                "gpus": [],
+                "diagnostic": None,
+            }
+            observed = probe_worker_capabilities(
+                worker("win", "windows"),
+                runner=lambda argv, _seconds, payload=payload: (
+                    subprocess.CompletedProcess(
+                        argv, 0, json.dumps(payload).encode(), b""
+                    )
+                ),
+            )
+            self.assertEqual(observed.cpu_architecture, expected_arch)
+            req = ExecutionRequirements(
+                os_family="windows", os_version="11", cpu_architecture=expected_arch
+            )
+            self.assertTrue(observed.satisfies(req))
+            env = ObservedExecutionEnvironment(
+                os_family="windows",
+                os_version="11",
+                cpu_architecture=raw_arch,
+                cpu_cores=4,
+                memory_mib=8172,
+            )
+            self.assertTrue(env.satisfies(req))
+            wrong_arch = "arm64" if expected_arch == "x86_64" else "x86_64"
+            wrong_req = ExecutionRequirements(
+                os_family="windows", os_version="11", cpu_architecture=wrong_arch
+            )
+            self.assertFalse(observed.satisfies(wrong_req))
+            self.assertFalse(env.satisfies(wrong_req))
+
+    @unittest.skipUnless(os.name == "nt", "native Windows probe program")
+    def test_windows_program_normalizes_processor_architecture(self):
+        shell = shutil.which("powershell") or shutil.which("pwsh")
+        self.assertIsNotNone(shell)
+        arch_line = next(
+            line for line in _WINDOWS_SCRIPT.splitlines() if line.startswith("$arch=")
+        ).split("#", 1)[0]
+        for raw, expected in (("AMD64", "x86_64"), ("ARM64", "arm64")):
+            result = subprocess.run(
+                [
+                    shell,
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    f"$env:PROCESSOR_ARCHITECTURE='{raw}'; {arch_line}; $arch",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=True,
+            )
+            self.assertEqual(result.stdout.strip(), expected)
+
 
 if __name__ == "__main__":
     unittest.main()
