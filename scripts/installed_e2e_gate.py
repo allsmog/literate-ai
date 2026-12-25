@@ -158,14 +158,13 @@ def _run_workspace(
                 "--repository",
                 str(export),
             ]
-            if (
-                qualified_wheel_manifest is not None
-                and qualified_wheel_manifest.is_file()
-            ):
+            if qualified_wheel_manifest is not None:
                 smoke_command.extend(
                     (
                         "--qualified-wheel-manifest",
-                        str(qualified_wheel_manifest.resolve()),
+                        str(qualified_wheel_manifest.absolute()),
+                        "--qualified-wheel-root",
+                        str(repository),
                     )
                 )
             completed = subprocess.run(

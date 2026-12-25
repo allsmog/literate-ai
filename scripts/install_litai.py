@@ -130,7 +130,11 @@ def _venv_python_is_usable(python: Path) -> bool:
 
 
 def install(
-    *, prefix: Path, source: Path, qualified_wheel_manifest: Path | None = None
+    *,
+    prefix: Path,
+    source: Path,
+    qualified_wheel_manifest: Path | None = None,
+    qualified_wheel_root: Path | None = None,
 ) -> dict[str, str]:
     prefix = prefix.expanduser().resolve()
     source = source.resolve()
@@ -141,7 +145,9 @@ def install(
     selected = (
         nullcontext(source)
         if qualified_wheel_manifest is None
-        else staged_qualified_wheel(source, qualified_wheel_manifest)
+        else staged_qualified_wheel(
+            source, qualified_wheel_manifest, artifact_root=qualified_wheel_root
+        )
     )
     with selected as installation_input:
         result = _install_runtime(prefix, source, installation_input)

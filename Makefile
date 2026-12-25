@@ -388,4 +388,4 @@ release-check-reset: python-version $(RUNTIME_PREREQUISITE) ## Discard the diagn
 
 .PHONY: release-artifacts
 release-artifacts: python-version $(RUNTIME_PREREQUISITE) ## Qualify and retain exact wheel/plugin bytes for publication.
-	PYTHONPATH=src:. $(RUN_PYTHON_COMMAND) scripts/qualify_release_files.py
+	PYTHONPATH=src:. $(RUN_PYTHON_COMMAND) scripts/qualify_release_files.py --qualified-wheel-manifest "$(RELEASE_QUALIFIED_WHEEL_MANIFEST)"

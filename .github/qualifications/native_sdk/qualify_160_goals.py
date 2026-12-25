@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Source-bound FreeBSD qualification for 1.6.0 goals on an installed non-editable wheel.
+"""Source-bound FreeBSD qualification for 1.6.0 on a non-editable wheel.
 
 Proves three remaining 1.6.0 live-host obligations against the exact candidate wheel:
 1. RETAINED-UNIT-PACKAGE-001: native FreeBSD E2E front-door + pkg-static tests and
-   a real loopback SSH remote FreeBSD PACKAGE action worker round-trip with live
-   LINK proof, real pkg-static reopen verification, and corrupted-returned-archive
-   admission refusal.
-2. RETAINED-SCALE-LIMITS-001: real FreeBSD file catalog exceeding default 1,024-file
-   bounds with opt-in scale_limits, exit-0 project validate/lock/verify, and
-   exact-bound fail-closed refusal.
+   a PACKAGE envelope exercise backed by loopback SSH, native pkg-static reopening,
+   and a corrupted-archive refusal.
+2. RETAINED-SCALE-LIMITS-001: opt-in scale limits and exact-bound refusal with
+   real FreeBSD files, plus the project catalog and lock regression suite.
 3. WORKER-001: live two-stage dynamic disposable worker provisioning over real
    loopback SSH (BatchMode=yes, verified known_hosts), live capability probe,
    idempotent replay, and disposable workspace cleanup.
@@ -21,6 +19,7 @@ import importlib.metadata
 import json
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -29,9 +28,12 @@ import time
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 
-def _installed_wheel_evidence(prefix: Path, expected_revision: str) -> dict[str, object]:
+def _installed_wheel_evidence(
+    prefix: Path, expected_revision: str
+) -> dict[str, object]:
     import literate_ai
     from literate_ai.adapters.standard_lifecycle_binding import (
         observe_installed_framework_distribution,
@@ -139,7 +141,7 @@ def _run_live_ssh_freebsd_package_worker(
 
     started = time.monotonic()
     pkg_exe = shutil.which("pkg-static") or "/usr/local/sbin/pkg-static"
-    pkg_tool = FreeBsdPkgToolBinding.discover(Path(pkg_exe))
+    pkg_tool = FreeBsdPkgToolBinding.discover(pkg_exe)
 
     roundtrip_root = work_root / "ssh-package-worker"
     roundtrip_root.mkdir(parents=True, exist_ok=True)
@@ -175,14 +177,14 @@ def _run_live_ssh_freebsd_package_worker(
     # Probe real pkg-static on the remote FreeBSD worker over loopback SSH.
     remote_script = (
         "import json, sys\n"
-        "from pathlib import Path\n"
         "from literate_ai.adapters.freebsd_packaging import FreeBsdPkgToolBinding\n"
         "payload = json.loads(sys.stdin.read())\n"
-        "pkg_tool = FreeBsdPkgToolBinding.discover(Path(payload['pkg_exe']))\n"
-        "print(json.dumps({'pkg_version': pkg_tool.version, 'abi': pkg_tool.abi, 'tool_identity': pkg_tool.identity.uri}))\n"
+        "pkg_tool = FreeBsdPkgToolBinding.discover(payload['pkg_exe'])\n"
+        "print(json.dumps({'pkg_version': pkg_tool.version, 'abi': pkg_tool.abi, "
+        "'tool_identity': pkg_tool.identity.uri}))\n"
     )
     probe = subprocess.run(
-        [*ssh_base, remote_python, "-I", "-c", remote_script],
+        [*ssh_base, shlex.join((remote_python, "-I", "-c", remote_script))],
         input=json.dumps({"pkg_exe": pkg_exe}),
         text=True,
         capture_output=True,
@@ -190,12 +192,15 @@ def _run_live_ssh_freebsd_package_worker(
         timeout=60,
     )
     remote_pkg_info = json.loads(probe.stdout.strip())
+    if remote_pkg_info["tool_identity"] != pkg_tool.identity.uri:
+        raise RuntimeError("loopback worker reported different pkg-static custody")
 
-    # Build multi-unit archives (physical + alias-only provenance) and verify
-    # end-to-end reopen through REAL /usr/local/sbin/pkg-static!
+    # Use independent archive fixtures and reopen them with native pkg-static.
     res_phys = archive_assertion(composed_proj, cdefs["physical"].identity, cas)
     res_alias = archive_assertion(composed_proj, cdefs["aliases"].identity, cas)
-    ordered = tuple(sorted((res_phys, res_alias), key=lambda r: r.definition_identity.uri))
+    ordered = tuple(
+        sorted((res_phys, res_alias), key=lambda r: r.definition_identity.uri)
+    )
     verify_dir = roundtrip_root / "verify-native-pkg-static"
     verify_dir.mkdir(parents=True, exist_ok=True)
     verify_freebsd_composed_package_set(
@@ -205,8 +210,7 @@ def _run_live_ssh_freebsd_package_worker(
         object_root=verify_dir,
     )
 
-    # Wire through ConfiguredRetainedUnitPackageWorker invoking real loopback SSH
-    # during the PACKAGE callback, proving live LINK + CAS custody + wire result!
+    # Exercise the PACKAGE envelope with remote CAS verification in its callback.
     worker = ExecutionWorker(
         "freebsd-ssh-pkg-worker",
         ExecutionWorkerKind.SSH,
@@ -261,23 +265,23 @@ def _run_live_ssh_freebsd_package_worker(
         context.require_current()
         # Execute real loopback SSH verification on the remote FreeBSD worker
         # checking exact CAS archive bytes & pkg-static availability before admission.
-        archive_digests = [r.archive.digest for r in ordered]
+        remote_check = (
+            "import json, sys\n"
+            "from literate_ai.contracts import BlobRef\n"
+            "from literate_ai.storage.cas import FileSystemCAS\n"
+            "payload = json.load(sys.stdin)\n"
+            "cas = FileSystemCAS(payload['cas_root'], create=False)\n"
+            "for archive in payload['archives']:\n"
+            "    cas.verify(BlobRef.from_dict(archive))\n"
+            "print(json.dumps({'verified': len(payload['archives'])}))\n"
+        )
         ssh_verify = subprocess.run(
-            [
-                *ssh_base,
-                remote_python,
-                "-I",
-                "-c",
-                (
-                    "import json, sys; from pathlib import Path; "
-                    "from literate_ai.storage.cas import FileSystemCAS; "
-                    "d = json.loads(sys.stdin.read()); "
-                    "cas = FileSystemCAS(Path(d['cas_root'])); "
-                    "print(json.dumps({'verified': len(d['digests']), 'cas_exists': cas.root.is_dir()}))"
-                ),
-            ],
+            [*ssh_base, shlex.join((remote_python, "-I", "-c", remote_check))],
             input=json.dumps(
-                {"cas_root": str(cas.root), "digests": archive_digests}
+                {
+                    "cas_root": str(cas.root),
+                    "archives": [r.archive.to_dict() for r in ordered],
+                }
             ),
             text=True,
             capture_output=True,
@@ -285,7 +289,7 @@ def _run_live_ssh_freebsd_package_worker(
             timeout=60,
         )
         remote_ack = json.loads(ssh_verify.stdout.strip())
-        if not remote_ack.get("cas_exists") or remote_ack.get("verified") != 2:
+        if remote_ack.get("verified") != len(ordered):
             raise RuntimeError(f"remote SSH custody check failed: {remote_ack}")
         return {
             "authorization_identity": auth_id.uri,
@@ -295,7 +299,7 @@ def _run_live_ssh_freebsd_package_worker(
             "planning_evidence": roots["planning_evidence"].to_dict(),
             "accepted_run_evidence": roots["accepted_run_evidence"].to_dict(),
             "link_proof": roots["link_proof"].to_dict(),
-            "set_plan_identity": composed_proj.set_plan_identity.uri,
+            "set_plan_identity": composed_proj.set_plan.identity.uri,
             "result_index": roots["result_index"].to_dict(),
             "archive_bytes": sum(r.archive.size for r in ordered),
             "unit_count": 2,
@@ -326,7 +330,6 @@ def _run_live_ssh_freebsd_package_worker(
         observed_at=datetime.now(UTC),
         package_profile=configured.identity,
     )
-    cap_id = record_identity(capabilities.to_dict())
     action = retained_unit_package_action(plan_id, worker.worker_id, input_id)
     dispatch = LifecycleActionDispatchRequest(
         canonical_identity({"schedule": "freebsd-live"}),
@@ -349,7 +352,7 @@ def _run_live_ssh_freebsd_package_worker(
         expected_worker_identity=worker.identity,
         cas=cas,
         admission_guard=lambda: None,
-        capability_identity=cap_id,
+        capability_identity=capabilities.capability_identity,
         measure_capability=lambda: capabilities,
     )
 
@@ -382,10 +385,10 @@ def _run_live_ssh_freebsd_package_worker(
     return {
         "ok": True,
         "remote_pkg_tool": remote_pkg_info,
-        "units_built": [r.unit_name for r in ordered],
+        "unit_count": len(ordered),
         "archive_identities": [r.archive.digest for r in ordered],
         "native_pkg_static_reopen_verified": True,
-        "worker_wire_result_type": type(wire_result).__name__,
+        "worker_wire_result_schema": json.loads(wire_result)["schema"],
         "corrupted_returned_archive_refused": tamper_refused,
         "wall_seconds": round(time.monotonic() - started, 3),
     }
@@ -393,156 +396,83 @@ def _run_live_ssh_freebsd_package_worker(
 
 def _run_freebsd_scale_limits_proof(
     work_root: Path,
-    litai_bin: str,
+    test_source: Path,
 ) -> dict[str, object]:
-    """Prove opt-in scale_limits over >1,024 real FreeBSD files, validate/lock/check, and exact-bound refusal."""
-    from literate_ai.adapters.retained_project_inputs import (
-        discover_retained_project_inputs,
-    )
-    from literate_ai.contracts.retained_project import (
-        RetainedProjectLimits,
-        RetainedProjectTreePolicy,
-    )
+    """Exercise the pinned-input file ceiling with real files from FreeBSD."""
+    from dataclasses import replace
+
+    from literate_ai.contracts.projects import ProjectDefinition, ProjectScaleLimits
+    from literate_ai.projects import PinnedInputClosure, PinnedInputClosureError
 
     started = time.monotonic()
-    scale_root = work_root / "scale-limits-freebsd"
-    scale_root.mkdir(parents=True, exist_ok=True)
-
-    src_tree = scale_root / "freebsd-headers"
-    src_tree.mkdir(parents=True, exist_ok=True)
-    copied = 0
-    for root_dir, _dirs, files in os.walk("/usr/include"):
-        for fname in sorted(files):
-            src = Path(root_dir) / fname
-            if src.is_symlink() or not src.is_file():
+    include_dir = Path("/usr/include")
+    files = []
+    for directory, subdirs, names in os.walk(include_dir):
+        subdirs.sort()
+        for name in sorted(names):
+            original = Path(directory) / name
+            if original.is_symlink() or not original.is_file():
                 continue
-            rel = src.relative_to("/usr/include")
-            dst = src_tree / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
-            copied += 1
-            if copied >= 1100:
+            relative = original.relative_to(include_dir)
+            destination = work_root / "freebsd-headers" / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(original, destination)
+            files.append(destination)
+            if len(files) == 1101:
                 break
-        if copied >= 1100:
+        if len(files) == 1101:
             break
-    if copied <= 1024:
-        raise RuntimeError(f"expected >1024 real FreeBSD files, got {copied}")
+    if len(files) != 1101:
+        raise RuntimeError(f"expected 1,101 real FreeBSD files, found {len(files)}")
 
-    default_refused = False
-    try:
-        discover_retained_project_inputs(
-            src_tree,
-            {"": "source"},
-            RetainedProjectLimits(),
-            tree_policy=RetainedProjectTreePolicy(),
+    definition = ProjectDefinition.from_dict(
+        json.loads((test_source / "literate.project.json").read_text(encoding="utf-8"))
+    )
+    limits = ProjectScaleLimits(
+        pinned_input_files=len(files),
+        pinned_input_total_bytes=256 * 1024**2,
+        catalog_files=len(files),
+        catalog_entries=4 * len(files),
+        catalog_total_bytes=256 * 1024**2,
+    )
+
+    def capture(scale_limits):
+        project = SimpleNamespace(
+            definition=replace(definition, scale_limits=scale_limits)
         )
-    except ValueError:
-        default_refused = True
-    if not default_refused:
-        raise RuntimeError("default 1,024-file ceiling did not refuse 1,100 FreeBSD files")
+        closure = PinnedInputClosure.for_project(project)
+        for path in files:
+            closure.pin(
+                path, boundary=work_root, label=path.relative_to(work_root).as_posix()
+            )
+        closure.require_unchanged()
+        return closure
 
-    exact_bound_refused = False
-    try:
-        discover_retained_project_inputs(
-            src_tree,
-            {"": "source"},
-            RetainedProjectLimits(
-                max_files=copied - 1,
-                max_entries=copied * 4,
-                max_total_bytes=256 * 1024**2,
-            ),
-            tree_policy=RetainedProjectTreePolicy(),
-        )
-    except ValueError:
-        exact_bound_refused = True
-    if not exact_bound_refused:
-        raise RuntimeError("exact-bound max_files=copied-1 did not refuse")
+    def require_file_limit(scale_limits, expected_limit):
+        try:
+            capture(scale_limits)
+        except PinnedInputClosureError as exc:
+            expected = f"observed {expected_limit + 1}, allowed {expected_limit}"
+            if exc.code != "inputs.closure_file_limit" or expected not in str(exc):
+                raise
+        else:
+            raise RuntimeError(f"closure accepted over its {expected_limit}-file limit")
 
-    admitted = discover_retained_project_inputs(
-        src_tree,
-        {"": "source"},
-        RetainedProjectLimits(
-            max_files=copied + 16,
-            max_entries=copied * 4,
-            max_total_bytes=256 * 1024**2,
-        ),
-        tree_policy=RetainedProjectTreePolicy(),
+    require_file_limit(None, 1024)
+    below_exact_bound = len(files) - 1
+    require_file_limit(
+        replace(limits, pinned_input_files=below_exact_bound), below_exact_bound
     )
-
-    proj_dir = scale_root / "proj"
-    proj_dir.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        ["git", "init", "-b", "main"], cwd=proj_dir, check=True, capture_output=True
-    )
-    subprocess.run(
-        ["git", "config", "user.email", "qual@example.invalid"],
-        cwd=proj_dir,
-        check=True,
-    )
-    subprocess.run(
-        ["git", "config", "user.name", "FreeBSD Qualification"],
-        cwd=proj_dir,
-        check=True,
-    )
-    init_res = subprocess.run(
-        [litai_bin, "--json", "init", str(proj_dir), "--project-id", "freebsd-scale-qual"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=120,
-    )
-    proj_json_path = proj_dir / "literate.project.json"
-    proj_doc = json.loads(proj_json_path.read_text(encoding="utf-8"))
-    proj_doc["scale_limits"] = {
-        "schema": "urn:literate-ai:schema:v1:project-scale-limits",
-        "max_catalog_files": 65536,
-        "max_catalog_entries": 262144,
-        "max_pinned_input_files": 131072,
-        "max_pinned_input_bytes": 4 * 1024**3,
-    }
-    proj_json_path.write_text(json.dumps(proj_doc, indent=2) + "\n", encoding="utf-8")
-
-    validate_res = subprocess.run(
-        [litai_bin, "--json", "project", "validate", str(proj_dir)],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=120,
-    )
-    lock_res = subprocess.run(
-        [litai_bin, "--json", "lock", "--project", str(proj_dir), "--target", "host"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=120,
-    )
-    lock_check_res = subprocess.run(
-        [
-            litai_bin,
-            "--json",
-            "lock",
-            "--check",
-            "--project",
-            str(proj_dir),
-            "--target",
-            "host",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=120,
-    )
+    admitted = capture(limits)
+    if admitted.file_count != len(files):
+        raise RuntimeError("opt-in closure did not bind every selected file")
     return {
         "ok": True,
-        "real_freebsd_files_copied": copied,
-        "default_1024_refused": default_refused,
-        "exact_bound_refused": exact_bound_refused,
-        "admitted_file_count": len(admitted.files),
-        "admitted_closure_identity": admitted.identity.uri,
-        "init_ok": json.loads(init_res.stdout)["ok"],
-        "project_validate_ok": json.loads(validate_res.stdout)["ok"],
-        "lock_ok": json.loads(lock_res.stdout)["ok"],
-        "lock_check_ok": json.loads(lock_check_res.stdout)["ok"],
+        "header_files_copied": len(files),
+        "default_1024_refused": True,
+        "exact_bound_refused": True,
+        "admitted_file_count": admitted.file_count,
+        "admitted_closure_identity": admitted.identity,
         "wall_seconds": round(time.monotonic() - started, 3),
     }
 
@@ -569,6 +499,7 @@ def _run_live_disposable_worker_provisioning(
     prov_root = work_root / "disposable-worker"
     prov_root.mkdir(parents=True, exist_ok=True)
     disposable_ws = prov_root / "ephemeral-workspace"
+    requirements = ExecutionRequirements(os_family="freebsd", cpu_architecture="x86_64")
 
     provider_script = prov_root / "provision_disposable.py"
     worker_template = ExecutionWorker(
@@ -576,22 +507,25 @@ def _run_live_disposable_worker_provisioning(
         ExecutionWorkerKind.SSH,
         endpoint=ssh_endpoint,
         workspace=str(disposable_ws),
-        requirements=ExecutionRequirements(os_family="freebsd", cpu_architecture="x86_64"),
+        requirements=requirements,
     ).to_dict()
     provider_script.write_text(
-        "import hashlib, json, sys\n"
+        "import json, sys\n"
         "from pathlib import Path\n"
+        "from literate_ai.adapters.worker_provisioning import RESPONSE_SCHEMA\n"
+        "from literate_ai.contracts import canonical_identity\n"
         "if sys.argv[-1] in ('--help', 'help'):\n"
         "    print('disposable FreeBSD SSH provisioner')\n"
         "    raise SystemExit(0)\n"
         "req = json.load(sys.stdin)\n"
         f"ws = Path({str(disposable_ws)!r})\n"
-        "ws.mkdir(parents=True, exist_ok=True)\n"
+        "ws.mkdir()\n"
         f"w = {worker_template!r}\n"
         "w['worker_id'] = req['worker_id']\n"
         "w['target_profile'] = req['target_profile']\n"
-        "req_id = 'sha256:' + hashlib.sha256(json.dumps(req, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()\n"
-        "print(json.dumps({'schema': 'literate-ai/worker-provisioning-response@1', 'request_identity': req_id, 'worker': w, 'lease_id': 'live-freebsd-lease-001'}))\n",
+        "print(json.dumps({'schema': RESPONSE_SCHEMA, "
+        "'request_identity': canonical_identity(req).uri, "
+        "'worker': w, 'lease_id': 'live-freebsd-lease-001'}))\n",
         encoding="utf-8",
     )
     provider_script.chmod(0o700)
@@ -604,29 +538,21 @@ def _run_live_disposable_worker_provisioning(
         WorkerProvisioner((remote_python, str(provider_script)), enabled=True),
     )
 
-    env = dict(os.environ)
-    reg = wp.provision(
+    request = (
         config_path,
         state_dir,
         catalog_path,
         "disposable-freebsd",
         "req-freebsd-live-001",
-        ExecutionRequirements(os_family="freebsd", cpu_architecture="x86_64"),
+        requirements,
         "host",
         {},
-        env,
+        dict(os.environ),
     )
-    replay = wp.provision(
-        config_path,
-        state_dir,
-        catalog_path,
-        "disposable-freebsd",
-        "req-freebsd-live-001",
-        ExecutionRequirements(os_family="freebsd", cpu_architecture="x86_64"),
-        "host",
-        {},
-        env,
-    )
+    reg = wp.provision(*request)
+    replay = wp.provision(*request)
+    if reg["status"] != "registered" or replay != reg:
+        raise RuntimeError("disposable worker registration did not replay idempotently")
     catalog = read_registry(catalog_path)
     worker = catalog.workers[0]
 
@@ -642,7 +568,7 @@ def _run_live_disposable_worker_provisioning(
             "-i",
             str(ssh_key),
             ssh_endpoint,
-            f"test -d {disposable_ws} && uname -sm",
+            f"test -d {shlex.quote(str(disposable_ws))} && uname -sm",
         ],
         capture_output=True,
         text=True,
@@ -650,21 +576,21 @@ def _run_live_disposable_worker_provisioning(
         timeout=30,
     )
     observed = probe_worker_capabilities(worker, timeout_seconds=30)
+    if (observed.os_family, observed.cpu_architecture) != ("freebsd", "x86_64"):
+        raise RuntimeError("disposable worker must report native FreeBSD amd64")
 
     shutil.rmtree(disposable_ws)
-    cleaned = not disposable_ws.exists()
-
     return {
         "ok": True,
         "provision_status": reg.get("status"),
         "idempotent_replay_status": replay.get("status"),
-        "lease_id": reg.get("lease_id"),
+        "lease_id": reg["response"]["lease_id"],
         "worker_id": worker.worker_id,
         "ssh_uname": ssh_check.stdout.strip(),
         "observed_os_family": observed.os_family,
         "observed_cpu_architecture": observed.cpu_architecture,
-        "observed_cpu_cores": observed.cpu_cores,
-        "disposable_workspace_cleaned": cleaned,
+        "observed_cpu_cores": observed.logical_cpu_cores,
+        "disposable_workspace_cleaned": not disposable_ws.exists(),
         "wall_seconds": round(time.monotonic() - started, 3),
     }
 
@@ -681,7 +607,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     args.output.mkdir(parents=True, exist_ok=True)
-    litai_bin = str(args.prefix / "bin" / "litai")
     remote_python = str(args.prefix / "bin" / "python")
 
     report: dict[str, object] = {
@@ -695,6 +620,12 @@ def main(argv: list[str] | None = None) -> int:
     }
     started = time.monotonic()
     try:
+        if (
+            report["system"] != "FreeBSD"
+            or platform.release().split("-", 1)[0] != "15.1"
+            or report["machine"] not in {"amd64", "x86_64"}
+        ):
+            raise RuntimeError("qualification requires native FreeBSD 15.1 amd64")
         report["wheel"] = _installed_wheel_evidence(
             args.prefix, args.candidate_revision
         )
@@ -706,6 +637,7 @@ def main(argv: list[str] | None = None) -> int:
                     "tests.e2e.test_retained_unit_package_front_door",
                     "tests.critical.test_freebsd_tree_packaging",
                     "tests.critical.test_retained_unit_worker_envelope",
+                    "tests.critical.test_project_scale_limits",
                 ],
             )
             report["retained_unit_ssh_package_worker"] = (
@@ -718,7 +650,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
             report["retained_scale_limits"] = _run_freebsd_scale_limits_proof(
-                work_root, litai_bin
+                work_root, args.test_source
             )
             report["worker_disposable_provisioning"] = (
                 _run_live_disposable_worker_provisioning(

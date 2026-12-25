@@ -5797,3 +5797,4 @@ but is not a universally hardened operating-system sandbox.
 - [2026-12-21T19:49:42Z] Record release-check performance from completed evidence, correct telemetry projections, serialize ledger rotation, and isolate installed-wheel qualification (task:01a299fe, by:Software Engineer/software_engineer)
 - [2026-12-24T12:07:11Z] Run worker alignment and retained Cargo tests on FreeBSD, and refresh the documentation dependency blocking CI. (task:01a2a79a, by:Software Engineer/software_engineer)
 - [2026-12-24T13:21:34Z] Match the FreeBSD Rust runtime test probe to default custody accounting for symlink aliases. (task:01a2a79a, by:Software Engineer/software_engineer)
+- [2026-12-25T06:13:09Z] Reuse the qualified release wheel across installed checks and artifact staging, restore release test scheduling, and add Windows ARM64 and FreeBSD qualification. (task:01a2abc7, by:Software Engineer/software_engineer)

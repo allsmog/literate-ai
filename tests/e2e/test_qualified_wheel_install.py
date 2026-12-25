@@ -114,12 +114,15 @@ class QualifiedWheelInstallTests(unittest.TestCase):
 
     def test_two_real_installations_use_the_same_wheel_without_source_builds(self):
         identity = file_identity(self.wheel)
+        detached = self.root / "detached"
+        self.git("worktree", "add", "--detach", str(detached), self.revision)
         with patch.dict(os.environ, {"PIP_NO_INDEX": "1"}):
-            for name in ("first", "second"):
+            for source in (self.source, detached):
                 result = install(
-                    prefix=self.root / name,
-                    source=self.source,
+                    prefix=self.root / (source.name + "-prefix"),
+                    source=source,
                     qualified_wheel_manifest=self.manifest,
+                    qualified_wheel_root=self.source if source == detached else None,
                 )
                 self.assertEqual(result["qualified_wheel_identity"], identity)
                 python = Path(result["environment"]) / (

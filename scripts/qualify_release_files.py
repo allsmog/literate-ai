@@ -92,8 +92,7 @@ def _try_reuse_qualified_revision(
 def _try_reuse_release_wheel(
     root: Path,
     *,
-    revision: str,
-    version: str,
+    manifest: Path,
     output: Path,
 ) -> tuple[Path, str] | None:
     """Reuse an already-smoke-tested wheel from ``make release-check`` fail-closed.
@@ -105,7 +104,6 @@ def _try_reuse_release_wheel(
     """
 
     root = root.resolve()
-    manifest = root / "_build" / "release-wheels" / revision / "manifest.json"
     if not manifest.is_file() or manifest.is_symlink():
         return None
     from literate_ai.adapters.qualified_wheel_installation import (
@@ -131,7 +129,9 @@ def qualify_release_files(
     root: Path,
     *,
     force: bool = False,
+    wheel_manifest: Path | None = None,
 ) -> dict[str, Any]:
+    root = root.resolve()
     revision = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         cwd=root,
@@ -167,8 +167,8 @@ def qualify_release_files(
         if force
         else _try_reuse_release_wheel(
             root,
-            revision=revision,
-            version=DISTRIBUTION_VERSION,
+            manifest=wheel_manifest
+            or root / "_build" / "release-wheels" / revision / "manifest.json",
             output=output,
         )
     )
@@ -241,10 +241,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="ignore any cached content-addressed qualification for HEAD and rebuild",
     )
+    parser.add_argument("--qualified-wheel-manifest", type=Path)
     args = parser.parse_args(argv)
     force = bool(args.force) or os.environ.get("LITAI_FORCE_RELEASE_ARTIFACTS") == "1"
     root = Path(__file__).resolve().parents[1]
-    value = qualify_release_files(root, force=force)
+    value = qualify_release_files(
+        root, force=force, wheel_manifest=args.qualified_wheel_manifest
+    )
     print(json.dumps(value, sort_keys=True))
     return 0
 

@@ -613,6 +613,11 @@ def _main() -> int:
         type=Path,
         help="install the exact qualified wheel for this source instead of rebuilding",
     )
+    parser.add_argument(
+        "--qualified-wheel-root",
+        type=Path,
+        help="checkout containing the manifest's repository-relative wheel path",
+    )
     parser.add_argument("--live", action="store_true")
     parser.add_argument(
         "--coding-cli",
@@ -656,6 +661,7 @@ def _main() -> int:
             prefix=root / ".local",
             source=repository,
             qualified_wheel_manifest=arguments.qualified_wheel_manifest,
+            qualified_wheel_root=arguments.qualified_wheel_root,
         )
         launcher = Path(installed["launcher"])
         project = root / "project"

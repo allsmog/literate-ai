@@ -189,6 +189,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $rev = $env:CANDIDATE_REVISION
           if ($rev -notmatch '^[0-9a-f]{40}$') { throw "Invalid candidate_revision: $rev" }
           git cat-file -e "$rev^{commit}"
@@ -210,22 +211,25 @@ jobs:
               --prefix $venvDir `
               --candidate-revision $rev `
               --allow-host-execution
-            $env:PYTHONPATH = $worktree
-            & $venvPy -m unittest `
-              tests.critical.test_windows_arm64_qualification_harness `
-              tests.critical.test_worker_capabilities -v
+            Push-Location $worktree
+            try {
+              & $venvPy -m unittest `
+                tests.critical.test_windows_arm64_qualification_harness `
+                tests.critical.test_worker_capabilities -v
+            } finally {
+              Pop-Location
+            }
           } finally {
             git worktree remove --force $worktree
           }
-          New-Item -ItemType Directory -Force -Path "winarm-results" | Out-Null
-          Copy-Item -Recurse -Force $outDir "winarm-results\"
-          Copy-Item -Force (Join-Path $wheelDir "*.whl") "winarm-results\"
       - name: Upload Windows 11 ARM64 qualification evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-arm64-host-qualification
-          path: winarm-results
+          path: |
+            ${{ runner.temp }}/winarm-qualification
+            ${{ runner.temp }}/litai-winarm-wheel/*.whl
           if-no-files-found: warn
           retention-days: 30
 
@@ -247,11 +251,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$CANDIDATE_REVISION" =~ ^[0-9a-f]{40}$ ]]
           git cat-file -e "$CANDIDATE_REVISION^{commit}"
           mkdir -p "$HOME/.worktrees/literate-ai" qualification-wheel
           git worktree add --detach "$HOME/.worktrees/literate-ai/freebsd-160" "$CANDIDATE_REVISION"
           python -m pip wheel --no-deps --wheel-dir qualification-wheel "$HOME/.worktrees/literate-ai/freebsd-160"
           git archive --format=tar "$CANDIDATE_REVISION" > qualification-wheel/test-source.tar
+          printf '%s\n' "$CANDIDATE_REVISION" > qualification-wheel/revision.txt
           git worktree remove --force "$HOME/.worktrees/literate-ai/freebsd-160"
       - name: Run live FreeBSD 15.1 amd64 1.6.0 goals qualification
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
@@ -266,7 +272,7 @@ jobs:
             pip_package=$(pkg rquery -x '%n' '^py3(11|12|13|14)-pip$' | sort -r | head -n 1)
             test -n "$pip_package"
             sqlite_package="${pip_package%-pip}-sqlite3"
-            pkg install -y "$pip_package" "$sqlite_package" git pkgconf libffi
+            pkg install -y "$pip_package" "$sqlite_package" git rust pkgconf libffi
           run: |
             set -eu
             finish_guest() {
@@ -281,6 +287,9 @@ jobs:
               exit 0
             }
             trap finish_guest 0
+            CANDIDATE_REVISION=$(cat qualification-wheel/revision.txt)
+            case "$CANDIDATE_REVISION" in ''|*[!0-9a-f]*) exit 2 ;; esac
+            test "${#CANDIDATE_REVISION}" -eq 40
             pip_package=$(pkg query -g '%n' 'py3*-pip' | grep -E '^py3(11|12|13|14)-pip$' | sort -r | head -n 1)
             python_minor=${pip_package#py3}
             python_minor=${python_minor%-pip}
@@ -294,10 +303,10 @@ jobs:
             "$qualification_python" -m venv /home/litai-qual/venv
             /home/litai-qual/venv/bin/python -m pip install "$work"/wheel/*.whl
             sysrc sshd_enable=YES
-            service sshd start || service sshd onestart
+            service sshd onestatus || service sshd onestart
             ssh-keygen -t ed25519 -N "" -f /home/litai-qual/.ssh/id_ed25519
             cp /home/litai-qual/.ssh/id_ed25519.pub /home/litai-qual/.ssh/authorized_keys
-            ssh-keyscan -t ed25519 127.0.0.1 > /home/litai-qual/.ssh/known_hosts
+            sed 's/^/127.0.0.1 /' /etc/ssh/ssh_host_ed25519_key.pub > /home/litai-qual/.ssh/known_hosts
             cat > /home/litai-qual/.ssh/config <<'EOF'
             Host 127.0.0.1
               IdentityFile /home/litai-qual/.ssh/id_ed25519
