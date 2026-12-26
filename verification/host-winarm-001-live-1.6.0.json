@@ -1,0 +1,104 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goal": "HOST-WINARM-001",
+  "issue": "https://github.com/jordanhubbard/literate-ai/issues/43",
+  "observed_utc": "2026-12-25T22:16:08Z",
+  "workflow_run": "https://github.com/jordanhubbard/literate-ai/actions/runs/51855213055",
+  "pr_ci_run": "https://github.com/jordanhubbard/literate-ai/actions/runs/51855217103",
+  "classification": "live native Windows 11 ARM64 (windows-11-arm) non-editable installed-wheel host qualification, WinGet native ARM64 toolchain installation, PE 0xAA64 image verification, foreign-compiler and unsupported-capability refusal, and signed native ARM64 C++ execution",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "version": "1.6.0",
+    "source_revision": "09db9c0d533048727bde40f6cafb9eba7219127d",
+    "installed_distribution_identity": "sha256:30ec49c03f06d39645c4c9280a64f1259f272b3c138a12f7233994489b786d11",
+    "installed_member_count": 1763,
+    "only_binary_all_wheels": true,
+    "cryptography_version": "51.0.1"
+  },
+  "host": {
+    "runner": "windows-11-arm",
+    "python": "3.12.10 (arm64)",
+    "is_wow64_process_machine": 0,
+    "native_machine": "0xAA64",
+    "active_runtime_images_verified_arm64": [
+      {
+        "image": "python.exe",
+        "identity": "sha256:a177183d7d9ce9b4bd6a892cf44e46bcbc4d64e57d5f7e3f9c0b0cf2ce69b70f"
+      },
+      {
+        "image": "_cffi_backend.cp312-win_arm64.pyd",
+        "identity": "sha256:f9779d17cfa132d9e62b1a12c619c693a8a5db825aa512c3dc6e00c413cdde63"
+      },
+      {
+        "image": "cryptography/hazmat/bindings/_rust.pyd",
+        "identity": "sha256:2da074ec09335e067517615e0d13d759dc7f3531b2e1312ed3cd96afdecabfbb"
+      },
+      {
+        "image": "rpds/rpds.cp312-win_arm64.pyd",
+        "identity": "sha256:7bf5b93111ea955c7e0e50f917c30f513b852f2d77a77e55173c2165f522af50"
+      },
+      {
+        "image": "yaml/_yaml.cp312-win_arm64.pyd",
+        "identity": "sha256:cf7b0693748214a044729e1c170e308ce8ce60e56a6b1d45e04912665890bfa2"
+      }
+    ]
+  },
+  "qualification": {
+    "schema": "literate-ai/windows-arm64-host-qualification@1",
+    "passed": true,
+    "wall_seconds": 354.968,
+    "compiler": {
+      "family": "msvc",
+      "toolset": "MSVC 14.44.35207 Hostarm64/arm64/cl.exe",
+      "pe_architecture": "arm64",
+      "identity": "sha256:a09550aaa9d5c54d0e10628277edc2ee1b826ef1012dc7e95ec1ad55f6e1ca19",
+      "toolchain_identity": "sha256:da48a95a42b5a44d9f39fedc60ccfb3efc3940c7651a78adab9e874080a386a6"
+    },
+    "native_product": {
+      "pe_architecture": "arm64",
+      "identity": "sha256:86d01bae66633ed83eebd09473d9b5b1b7344cc7be390ebc45adffbbd5503cef",
+      "source_digest": "sha256:84febac1bc44419b33a732123d95d633f7e712049c18cfea767562156a4b15a8",
+      "stdout": "42",
+      "exit_code": 0
+    },
+    "steps": [
+      {
+        "name": "detect-and-install-missing",
+        "exit_code": 0
+      },
+      {
+        "name": "public-ready",
+        "exit_code": 0
+      },
+      {
+        "name": "public-missing",
+        "exit_code": 1
+      },
+      {
+        "name": "public-foreign",
+        "exit_code": 1
+      },
+      {
+        "name": "public-unsupported-make",
+        "exit_code": 1
+      },
+      {
+        "name": "native-cpp-execution",
+        "exit_code": 0
+      },
+      {
+        "name": "public-ready-after-controls",
+        "exit_code": 0
+      }
+    ],
+    "unit_tests": [
+      "tests.critical.test_windows_arm64_qualification_harness",
+      "tests.critical.test_worker_capabilities"
+    ],
+    "hardware_fixes_verified": [
+      "src/literate_ai/bootstrap/windows_images.py: mask volatile Windows recall hydration attributes (FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) during PE custody checks while preserving FILE_ATTRIBUTE_REPARSE_POINT and structural attribute refusal",
+      "skills/agent/detect-before-install/scripts/bootstrap.py: route non-captured package-manager install stdout to stderr so host-bootstrap-report@2 stdout remains pure JSON",
+      ".github/workflows/native-sdk-qualification.yml: bootstrap WinGet on PATH on windows-11-arm before qualification"
+    ]
+  }
+}

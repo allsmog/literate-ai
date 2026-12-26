@@ -468,7 +468,7 @@ release-goal manifest across release lines.
         Workbench rerun remains open on external hosts.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#worker-001-route-build-test-and-run-through-declared-execution-workers).
 
-### [ ] HOST-WINARM-001 — Add native Windows ARM64 host-install realization
+### [x] HOST-WINARM-001 — Add native Windows ARM64 host-install realization
 
 - **GitHub issue:** [#43](https://github.com/jordanhubbard/literate-ai/issues/43)
 - **Release target:** 1.6.0
@@ -478,9 +478,9 @@ release-goal manifest across release lines.
 - **Conclusion:** Add a verified ARM64 tuple using existing package/archive realizations. Preserve current required-capability closure and x86-64 behavior; report unavailable optional capabilities truthfully. Native readiness must inspect actual executable/runtime architecture, not infer it from versions, package registration or the host CPU.
 - **Depends on:** none
 - **Implementation:**
-  - [x] Implement the linked issue contract without relaxing existing validation. Landed on `main` (`7302ded4e`, `ef5cdda8c`, `072bec864`, `101051483`, `15c20d4e1`, PR #624 `b8e428701`, `243570e46`) with PE `0xAA64` enforcement, VS 2019/2022/2026 ARM64 MSVC root discovery, and 14 proving tests (35 subtests) passing.
+  - [x] Implement the linked issue contract without relaxing existing validation. Landed on `main` (`7302ded4e`, `ef5cdda8c`, `072bec864`, `101051483`, `15c20d4e1`, PR #624 `b8e428701`, `243570e46`, PR #762 `470fbe073`) with PE `0xAA64` enforcement (including volatile Windows demand-paged recall-bit normalization while preserving reparse-point refusal), VS 2019/2022/2026 ARM64 MSVC root discovery, JSON-clean `bootstrap.py` install streaming, and full unit/harness coverage.
 - **Evidence:**
-  - [ ] Run the issue acceptance cases and required integration qualification before closing (live `windows-11-arm` runner hardware qualification remains pending `win_arm64` `cryptography` wheel or OpenSSL ARM64 headers).
+  - [x] Live native Windows 11 ARM64 (`windows-11-arm`, `IsWow64Process2` `process_machine=0`, `native_machine=0xAA64`) non-editable `1.6.0` wheel (`--only-binary=:all:` with `cryptography 51.0.1` `win_arm64` wheel) qualification passed 100% in GitHub Actions run [`51855213055`](https://github.com/jordanhubbard/literate-ai/actions/runs/51855213055) (`09db9c0d5`, `354.968s`, `"passed": true`, all 7 host controls including `detect-and-install-missing`, `public-ready`, `public-missing`, `public-foreign`, `public-unsupported-make`, signed native ARM64 MSVC C++ build + execution returning `42`, `public-ready-after-controls`, plus `test_windows_arm64_qualification_harness` and `test_worker_capabilities`). Recorded in `verification/host-winarm-001-live-1.6.0.json`.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#host-winarm-001-add-native-windows-arm64-host-install-realization).
 
 ### [x] SDK-OBSERVATION-COST-001 — Bound repeated installed distribution observation
