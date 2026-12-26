@@ -145,7 +145,10 @@ class _TreeReader:
                 sorted(
                     path.relative_to(self.repo_root).as_posix()
                     for path in base.rglob("*")
-                    if path.is_file() and not path.is_symlink()
+                    if path.is_file()
+                    and not path.is_symlink()
+                    and "__pycache__" not in path.parts
+                    and path.suffix not in {".pyc", ".pyo"}
                 )
             )
         completed = _run_git(
