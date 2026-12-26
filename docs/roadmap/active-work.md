@@ -2275,3 +2275,18 @@ the active queue.
   - [x] Integrated archive staging and macOS smoke fixes. [PR #746](https://github.com/jordanhubbard/literate-ai/pull/746) merged as `b9aa8670f`.
 - **Evidence:**
   - [x] Passed 62 focused tests, 270 subtests, five concurrent replay and installed-wheel tests, and six Make gates. Two wheel stress runs observed 92 unchanged snapshots. Verified all 1,760 RECORD rows per wheel and exact provenance through an sdist round trip. [Hosted CI passed](https://github.com/jordanhubbard/literate-ai/actions/runs/50631118312).
+
+### [ ] RETAINED-DARWIN-ANCHOR-001 — Revalidate retained path identity across Darwin root device observations
+
+- **GitHub issue:** [#764](https://github.com/jordanhubbard/literate-ai/issues/764)
+- **Priority:** P1
+- **Owner:** Retained input custody
+- **Direction:** Handle the Darwin root device discrepancy reported in [#764](https://github.com/jordanhubbard/literate-ai/issues/764).
+- **Conclusion:** Re-observe the first named component through the current absolute namespace for a Darwin device-only anchor discrepancy. Keep exact checks for named ancestors and targets, and strict root checks when no named component exists.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Bind the fresh first-component observation to the held identity; retain depth-zero diagnostics when the path cannot be confirmed.
+- **Evidence:**
+  - [x] On Linux, verify both simulated device directions and the refusal controls. The 28 retained-input and eight dependency tests pass. The baseline rejects both simulated device changes.
+  - [ ] Verify on a native APFS system/data volume group.
