@@ -68,8 +68,81 @@
       ]
     }
   },
-  "remaining_open_items": [
-    "Reconcile test_multi_unit_alias_only_provenance_link_and_cross_target_abi_refusal against real FreeBSD 16.0-CURRENT pkg-static 2.9.4 shared-library inventory check.",
-    "Complete end-to-end remote FreeBSD SSH PACKAGE action worker round-trip with live LINK and corrupted-returned-archive admission refusal on real multi-unit retained tree."
-  ]
+  "native_freebsd_15_1_followup_qualification": {
+    "observed_utc": "2026-12-25T11:53:13Z",
+    "workflow_run": "https://github.com/jordanhubbard/literate-ai/actions/runs/51748024050",
+    "system": "FreeBSD",
+    "release": "15.1-RELEASE-p8",
+    "machine": "amd64",
+    "python": "3.12.16",
+    "wheel": {
+      "version": "1.6.0",
+      "source_revision": "dde723033345c1b2bfa24a8e4a5fe3d861de1d6f",
+      "installed_distribution_identity": "sha256:41769909abc3e10474a45c4e08959c44644839ff2c02df2085d8cf4371e6e3ec",
+      "installed_member_count": 1763,
+      "noneditable_isolated_venv_outside_checkout": true,
+      "all_loaded_framework_modules_inside_wheel_prefix": true
+    },
+    "retained_unit_native_suites": {
+      "ok": true,
+      "total_tests": 28,
+      "wall_seconds": 157.957,
+      "modules": [
+        {
+          "module": "tests.e2e.test_retained_unit_package_front_door",
+          "tests_run": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "wall_seconds": 115.459,
+          "ok": true
+        },
+        {
+          "module": "tests.critical.test_freebsd_tree_packaging",
+          "tests_run": 15,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "wall_seconds": 3.933,
+          "ok": true
+        },
+        {
+          "module": "tests.critical.test_retained_unit_worker_envelope",
+          "tests_run": 3,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "wall_seconds": 0.045,
+          "ok": true
+        },
+        {
+          "module": "tests.critical.test_project_scale_limits",
+          "tests_run": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "wall_seconds": 38.52,
+          "ok": true
+        }
+      ]
+    },
+    "retained_unit_ssh_package_worker": {
+      "ok": true,
+      "unit_count": 2,
+      "wall_seconds": 0.91,
+      "worker_wire_result_schema": "literate-ai/retained-unit-package-worker-result@1",
+      "remote_pkg_tool": {
+        "abi": "FreeBSD:15:amd64",
+        "pkg_version": "2.9.4",
+        "tool_identity": "sha256:3ceabe57b56d539c4d2b77357bd6c2c3a8d78122d9e088a2600ec4223ce99248"
+      },
+      "archive_identities": [
+        "ffd6a0f42bb21f9ac5682814768b679250e606b6c7752deea409cc9701d55a29",
+        "02074fc0cd97be42b56ef8cc1c46e4db7175054335abd6dcc08bf92989b7f7fe"
+      ],
+      "native_pkg_static_reopen_verified": true,
+      "corrupted_returned_archive_refused": true
+    }
+  },
+  "remaining_open_items": []
 }

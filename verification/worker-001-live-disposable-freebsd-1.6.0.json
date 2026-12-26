@@ -1,0 +1,40 @@
+{
+  "schema": "literate-ai/verification-record@1",
+  "goal": "WORKER-001",
+  "issue": "https://github.com/NVIDIA-dev/literate-ai/issues/131",
+  "observed_utc": "2026-12-25T11:53:13Z",
+  "workflow_run": "https://github.com/jordanhubbard/literate-ai/actions/runs/51748024050",
+  "classification": "live disposable FreeBSD 15.1-RELEASE-p8 amd64 non-editable installed-wheel SSH worker provisioning handoff, idempotent replay, and disposable workspace cleanup qualification",
+  "wheel": {
+    "name": "literate_ai-1.6.0-py3-none-any.whl",
+    "version": "1.6.0",
+    "source_revision": "dde723033345c1b2bfa24a8e4a5fe3d861de1d6f",
+    "installed_distribution_identity": "sha256:41769909abc3e10474a45c4e08959c44644839ff2c02df2085d8cf4371e6e3ec",
+    "installed_member_count": 1763,
+    "noneditable_isolated_venv_outside_checkout": true,
+    "all_loaded_framework_modules_inside_wheel_prefix": true
+  },
+  "worker_host": {
+    "system": "FreeBSD",
+    "release": "15.1-RELEASE-p8",
+    "machine": "amd64",
+    "python": "3.12.16"
+  },
+  "worker_disposable_provisioning": {
+    "worker_id": "disposable-freebsd",
+    "lease_id": "live-freebsd-lease-001",
+    "provision_status": "registered",
+    "idempotent_replay_status": "registered",
+    "observed_os_family": "freebsd",
+    "observed_cpu_architecture": "x86_64",
+    "observed_cpu_cores": 2,
+    "ssh_uname": "FreeBSD amd64",
+    "disposable_workspace_cleaned": true,
+    "wall_seconds": 0.656,
+    "ok": true
+  },
+  "paired_records": [
+    "verification/worker-001-live-posix-1.6.0.json",
+    "verification/worker-001-live-windows-1.6.0.json"
+  ]
+}

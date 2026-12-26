@@ -210,7 +210,40 @@
       ]
     }
   ],
+  "native_freebsd_15_1_followup_qualification": {
+    "observed_utc": "2026-12-25T11:53:13Z",
+    "workflow_run": "https://github.com/jordanhubbard/literate-ai/actions/runs/51748024050",
+    "system": "FreeBSD",
+    "release": "15.1-RELEASE-p8",
+    "machine": "amd64",
+    "python": "3.12.16",
+    "wheel": {
+      "version": "1.6.0",
+      "source_revision": "dde723033345c1b2bfa24a8e4a5fe3d861de1d6f",
+      "installed_distribution_identity": "sha256:41769909abc3e10474a45c4e08959c44644839ff2c02df2085d8cf4371e6e3ec",
+      "installed_member_count": 1763,
+      "noneditable_isolated_venv_outside_checkout": true,
+      "all_loaded_framework_modules_inside_wheel_prefix": true
+    },
+    "retained_scale_limits": {
+      "admitted_closure_identity": "sha256:6dce17dabf9a2cc792201b8aff292d0a4de54ae302d6a5d8e199f333801d5a75",
+      "admitted_file_count": 1101,
+      "header_files_copied": 1101,
+      "default_1024_refused": true,
+      "exact_bound_refused": true,
+      "wall_seconds": 1.47,
+      "ok": true
+    },
+    "test_project_scale_limits": {
+      "tests_run": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "wall_seconds": 38.52,
+      "ok": true
+    }
+  },
   "remaining_open_items": [
-    "Downstream daemonarchy-authored src/ports Component catalogs with whole-tree input ownership and committed project test receipts (external downstream repository inputs)."
+    "Downstream daemonarchy-authored src/ports Component catalogs with whole-tree input ownership and committed project test receipts (external downstream repository inputs outside literate-ai)."
   ]
 }

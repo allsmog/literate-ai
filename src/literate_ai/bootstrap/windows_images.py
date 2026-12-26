@@ -36,6 +36,21 @@ def pe_architecture(
         raise ValueError(f"{context} has an unsupported PE machine type") from exc
 
 
+# Windows demand-paged/hydrated images (such as Azure ephemeral OS disks) can
+# clear FILE_ATTRIBUTE_RECALL_ON_OPEN (0x00040000) or
+# FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS (0x00400000) when a cold file is first
+# opened or read without changing the underlying inode, size, timestamps, or
+# structural attributes (including FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400).
+_WINDOWS_VOLATILE_RECALL_ATTRIBUTES = 0x00040000 | 0x00400000
+
+
+def _stable_file_attributes(value: os.stat_result) -> int:
+    attributes = getattr(value, "st_file_attributes", 0)
+    if os.name == "nt":
+        return attributes & ~_WINDOWS_VOLATILE_RECALL_ATTRIBUTES
+    return attributes
+
+
 def _identity(value: os.stat_result) -> tuple[int, ...]:
     return (
         value.st_dev,
@@ -44,7 +59,7 @@ def _identity(value: os.stat_result) -> tuple[int, ...]:
         value.st_size,
         value.st_mtime_ns,
         value.st_ctime_ns,
-        getattr(value, "st_file_attributes", 0),
+        _stable_file_attributes(value),
     )
 
 
@@ -61,7 +76,7 @@ def _opening_identity(value: os.stat_result) -> tuple[int, ...]:
         value.st_size,
         value.st_mtime_ns,
         getattr(value, "st_birthtime_ns", 0),
-        getattr(value, "st_file_attributes", 0),
+        _stable_file_attributes(value),
     )
 
 
@@ -83,8 +98,36 @@ def observe_pe_architecture(path: Path) -> str:
     descriptor = os.open(path, flags)
     try:
         opened = os.fstat(descriptor)
-        if _opening_identity(before) != _opening_identity(opened):
-            raise ValueError("Windows image changed while opening")
+        before_id = _opening_identity(before)
+        opened_id = _opening_identity(opened)
+        if before_id != opened_id:
+            fields = (
+                (
+                    "st_dev",
+                    "st_ino",
+                    "st_mode",
+                    "st_size",
+                    "st_mtime_ns",
+                    "st_birthtime_ns",
+                    "st_file_attributes",
+                )
+                if os.name == "nt"
+                else (
+                    "st_dev",
+                    "st_ino",
+                    "st_mode",
+                    "st_size",
+                    "st_mtime_ns",
+                    "st_ctime_ns",
+                    "st_file_attributes",
+                )
+            )
+            diffs = ",".join(
+                f"{name}:{left}!={right}"
+                for name, left, right in zip(fields, before_id, opened_id, strict=True)
+                if left != right
+            )
+            raise ValueError(f"Windows image changed while opening ({diffs})")
 
         def read(offset: int, limit: int) -> bytes:
             os.lseek(descriptor, offset, os.SEEK_SET)

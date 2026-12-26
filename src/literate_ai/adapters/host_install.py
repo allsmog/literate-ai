@@ -807,10 +807,15 @@ def _observe_native_package(
                     sbom.target.architecture, environment
                 )
             except (OSError, WindowsMsvcDiscoveryError) as exc:
+                detail = (
+                    f" ({exc})"
+                    if isinstance(exc, WindowsMsvcDiscoveryError) and str(exc)
+                    else ""
+                )
                 raise HostInstallError(
                     "host-install.native-image-unverified",
-                    "Installed Visual Studio toolset cannot be observed safely; "
-                    "no tools were replaced.",
+                    "Installed Visual Studio toolset cannot be observed safely"
+                    f"{detail}; no tools were replaced.",
                 ) from exc
             if compiler is not None:
                 command = (str(compiler),)

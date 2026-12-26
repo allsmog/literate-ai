@@ -177,8 +177,14 @@ def discover_native_msvc_compiler(
                 except FileNotFoundError:
                     continue
                 except (OSError, ValueError) as exc:
+                    if isinstance(exc, ValueError) and str(exc):
+                        reason = f": {exc}"
+                    else:
+                        winerror = getattr(exc, "winerror", None)
+                        code = f" (winerror={winerror})" if winerror is not None else ""
+                        reason = f": {type(exc).__name__}{code}"
                     raise WindowsMsvcDiscoveryError(
-                        "Installed Visual Studio compiler is unverified"
+                        f"Installed Visual Studio compiler is unverified{reason}"
                     ) from exc
                 if observed != architecture:
                     raise WindowsMsvcDiscoveryError(

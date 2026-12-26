@@ -228,6 +228,9 @@ def main() -> int:
             command = tuple(str(item) for item in arguments)
             if kwargs.get("timeout") == 1800:
                 commands.append([Path(command[0]).name, *command[1:]])
+            if not kwargs.get("capture_output") and "stdout" not in kwargs:
+                # Keep machine-readable JSON on stdout free of package-manager output.
+                kwargs["stdout"] = sys.stderr
             return subprocess.run(command, **kwargs)
 
         before = observe_host_install_dependencies(

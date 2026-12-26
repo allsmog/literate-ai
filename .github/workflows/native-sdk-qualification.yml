@@ -185,6 +185,58 @@ jobs:
         with:
           python-version: "3.12"
           architecture: arm64
+      - name: Bootstrap WinGet package manager on PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Find-WingetDir {
+            $cmd = Get-Command winget.exe -ErrorAction SilentlyContinue
+            if ($cmd) { return Split-Path -Parent $cmd.Source }
+            $candidates = @(
+              (Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps")
+            )
+            $winApps = Get-ChildItem "C:\Program Files\WindowsApps" -Directory -Filter "Microsoft.DesktopAppInstaller_*" -ErrorAction SilentlyContinue |
+              Sort-Object Name -Descending
+            foreach ($dir in $winApps) { $candidates += $dir.FullName }
+            foreach ($dir in $candidates) {
+              if ($dir -and (Test-Path (Join-Path $dir "winget.exe"))) {
+                return $dir
+              }
+            }
+            return $null
+          }
+          $wingetDir = Find-WingetDir
+          if (-not $wingetDir) {
+            try {
+              Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction Stop
+            } catch {
+              Write-Host "RegisterByFamilyName skipped: $_"
+            }
+            $wingetDir = Find-WingetDir
+          }
+          if (-not $wingetDir) {
+            Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+            Install-Module -Name Microsoft.WinGet.Client -Force -Repository PSGallery -Scope CurrentUser -AllowClobber
+            Import-Module Microsoft.WinGet.Client
+            Repair-WinGetPackageManager -AllUsers -Force -Latest
+            $wingetDir = Find-WingetDir
+          }
+          if (-not $wingetDir) {
+            $bundle = Join-Path $env:RUNNER_TEMP "Microsoft.DesktopAppInstaller.msixbundle"
+            Invoke-WebRequest -Uri "https://aka.ms/getwinget" -OutFile $bundle
+            Add-AppxPackage -Path $bundle
+            $wingetDir = Find-WingetDir
+          }
+          if (-not $wingetDir) {
+            throw "Failed to locate or bootstrap winget.exe on windows-11-arm"
+          }
+          $env:PATH = "$wingetDir;$env:PATH"
+          Add-Content -Path $env:GITHUB_PATH -Value $wingetDir
+          Write-Host "Using winget from $wingetDir"
+          & winget.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "winget.exe --version failed with exit code $LASTEXITCODE" }
+          & winget.exe source update --disable-interactivity
+          Write-Host "winget source update exit=$LASTEXITCODE"
       - name: Build exact candidate wheel and run native Windows ARM64 qualification
         shell: pwsh
         run: |

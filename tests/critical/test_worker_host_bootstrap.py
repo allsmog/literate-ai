@@ -189,3 +189,74 @@ class WorkerHostBootstrapTests(unittest.TestCase):
         ):
             with self.assertRaises(host_install.HostInstallError):
                 self.bootstrap._platform_family()
+
+    def test_install_commands_redirect_stdout_to_stderr_preserving_json_stdout(self):
+        seen_kwargs: list[dict[str, object]] = []
+
+        def fake_subprocess_run(command, **kwargs):
+            if kwargs.get("timeout") == 1800:
+                seen_kwargs.append(dict(kwargs))
+                return subprocess.CompletedProcess(command, 0)
+            return self.run_current_python_probe(command, **kwargs)
+
+        def fake_install(**kwargs):
+            kwargs["runner"](
+                ("winget.exe", "install", "--id", "Example.Pkg"),
+                check=False,
+                timeout=1800,
+                env=dict(kwargs["environment"]),
+            )
+            path, sbom = host_install.load_host_install_sbom(
+                kwargs["sbom_root"], kwargs["target"]
+            )
+            return host_install.observe_host_install_dependencies(
+                sbom_path=path,
+                sbom=sbom,
+                environment=kwargs["environment"],
+                runner=kwargs["runner"],
+                locator=lambda *_: None,
+                managed_tool_root=self.tool_root,
+            )
+
+        with (
+            mock.patch.object(
+                self.bootstrap,
+                "ensure_host_install_dependencies",
+                side_effect=fake_install,
+            ),
+            mock.patch.object(
+                self.bootstrap, "_synchronize_clock", return_value={"status": "ok"}
+            ),
+            mock.patch.object(
+                self.bootstrap.subprocess, "run", side_effect=fake_subprocess_run
+            ),
+        ):
+            output = io.StringIO()
+            observe = host_install.observe_host_install_dependencies
+            with (
+                mock.patch.object(sys, "argv", ["bootstrap.py", "--install-missing"]),
+                mock.patch.object(
+                    self.bootstrap.host_platform, "system", return_value="FreeBSD"
+                ),
+                mock.patch.object(
+                    self.bootstrap.host_platform, "machine", return_value="amd64"
+                ),
+                mock.patch.dict(
+                    os.environ, {"PATH": "", "CODING_CLI": "codex"}, clear=True
+                ),
+                mock.patch.object(
+                    self.bootstrap,
+                    "observe_host_install_dependencies",
+                    side_effect=lambda **kw: observe(
+                        **kw, locator=lambda *_: None, managed_tool_root=self.tool_root
+                    ),
+                ),
+                contextlib.redirect_stdout(output),
+            ):
+                self.bootstrap.main()
+            report = json.loads(output.getvalue())
+        self.assertEqual(len(seen_kwargs), 1)
+        self.assertIs(seen_kwargs[0].get("stdout"), sys.stderr)
+        self.assertEqual(
+            report["commands"], [["winget.exe", "install", "--id", "Example.Pkg"]]
+        )

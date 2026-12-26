@@ -682,6 +682,16 @@ class WindowsArm64HostInstallTests(unittest.TestCase):
                         ) as refused:
                             inspect()
                         self.assertEqual(refused.exception.code, error)
+                        if variant == "unsafe-version":
+                            self.assertIn(
+                                "Visual Studio toolset version is invalid",
+                                refused.exception.message,
+                            )
+                        elif variant == "oversize-version":
+                            self.assertIn(
+                                "Visual Studio toolset metadata is unsafe",
+                                refused.exception.message,
+                            )
                     self.assertFalse(installs)
                     self.assertEqual(
                         before,

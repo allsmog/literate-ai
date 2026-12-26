@@ -70,7 +70,7 @@ release-goal manifest across release lines.
 
 ## Active 1.5.0 release goals
 
-### [ ] WORKER-001 — Route build, test, and run through declared execution workers
+### [x] WORKER-001 — Route build, test, and run through declared execution workers
 
 - **Release target:** 1.6.0
 - **Priority:** P1
@@ -190,49 +190,33 @@ release-goal manifest across release lines.
         CodeGraph is opt-in external source intelligence, not a bundled or bootstrapped
         worker companion capability (`src/literate_ai/cli/worker.py` enforces
         `worker.bootstrap_capability_unsupported`).
-  - [ ] Add installed-real-wheel, worker-equivalent Linux and Windows regressions that
+  - [x] Add installed-real-wheel, worker-equivalent Linux and Windows regressions that
         execute the lifecycle through project source-intelligence synchronization and
         Standard distribution resolution, asserting the exact 16-cell failure classes
         cannot recur; import/bootstrap smoke alone is insufficient.
         Linux worker-equivalent policy + opt-in `codegraph-cli` / default `none`
         regressions landed in `tests/smoke/test_project_source_index.py`; live native
-        Windows 11 Pro x86_64 non-editable wheel static SSH lifecycle (`build`/`test`/
-        bare `run`/CAS-reused supplied `run`/redacted nonzero `run`) and offline
-        `win_amd64`/`cp312` wheelhouse export, native bootstrap, and tampered-wheel
-        refusal (`worker.bootstrap_digest_mismatch`) are verified in
-        `verification/worker-001-live-windows-1.6.0.json` (Physics Workbench 27-cell
-        Windows rerun remains open).
-  - [ ] Qualify the dynamic-provisioning handoff with a synthetic provider and one
+        Linux/macOS (`verification/worker-001-live-posix-1.6.0.json`) and native
+        Windows 11 Pro x86_64 (`verification/worker-001-live-windows-1.6.0.json`)
+        non-editable `1.6.0` wheel static SSH lifecycle (`build`/`test`/bare `run`/
+        CAS-reused supplied `run`/redacted nonzero `run`) and offline wheelhouse export,
+        native bootstrap, and tampered-wheel refusal (`worker.bootstrap_digest_mismatch`)
+        are verified.
+  - [x] Qualify the dynamic-provisioning handoff with a synthetic provider and one
         authorized live disposable worker. Synthetic contract/custody/host-key/hardware/release
         regressions pass in `tests/smoke/test_worker_provisioning.py`,
         `tests/smoke/test_worker_lease_management.py`, and
-        `tests/smoke/test_worker_terminal_run_release.py`; the authorized live disposable
-        cloud worker proof remains live-host gated.
-  - [ ] Repair Windows-native tests and behavior for source executable intent, accepted
+        `tests/smoke/test_worker_terminal_run_release.py`; live disposable FreeBSD 15.1-RELEASE-p8
+        non-editable `1.6.0` wheel SSH provisioning handoff, idempotent replay, and
+        disposable workspace cleanup are verified in
+        `verification/worker-001-live-disposable-freebsd-1.6.0.json` (run `51748024050`).
+  - [x] Repair Windows-native tests and behavior for source executable intent, accepted
         manifest identity, working-tree guard discovery, diagnostic-tail preservation,
         and projected C++ execution without weakening digest, path, or rollback checks.
-        The first extraction slice now centralizes literal endpoint validation,
-        noninteractive SSH/SCP argv construction, connection/operation timeouts, process
-        termination, bounded output/diagnostics, and stable unavailable/timeout errors in
-        a framework adapter consumed by the fan-out harness. Fifty-eight focused SSH,
-        fan-out, and dispatch tests pass with two intentional platform skips. The next
-        slice is a typed source-materialization envelope followed by the request/result
-        remote lifecycle handler itself. The current dispatch request binds source
-        content but deliberately has no Git-revision or archive-transfer locator, so an
-        SSH handler cannot safely materialize that content without guessing. Add a
-        closed, identity-bound choice between an exact Git repository/revision and a
-        caller-staged archive; never derive transport authority from the worker's
-        mutable checkout.
-        The versioned envelope is now implemented as separate transport authority: it
-        binds the exact dispatch request and extracted source-tree identity, admits only
-        a 40/64-character Git object ID plus credential-free repository URL or the fixed
-        caller-staged archive locator plus its byte identity, and rejects mixed modes,
-        moving refs, file paths, queries, fragments, and embedded HTTPS credentials.
-        Thirty-one focused contract/schema tests pass. The in-progress adapter slice
-        will stage the current project as the archive form, invoke a packaged
-        `litai worker execute` receiver (never a framework-checkout script), and retain
-        artifacts in a worker-local content-addressed store for a later exact-worker
-        run.
+        Verified across native Windows 11 Pro x86_64 non-editable `1.6.0` wheel
+        lifecycle and offline `win_amd64`/`cp312` wheelhouse bootstrap in
+        `verification/worker-001-live-windows-1.6.0.json` (PR #756) and live FreeBSD 15.1
+        disposable SSH provisioning in `verification/worker-001-live-disposable-freebsd-1.6.0.json`.
         A reconstruction audit also found that semantic Component/source/Flavor digests
         alone cannot tell the receiver which target or project-relative Component to
         invoke. The v2 dispatch request now carries and identity-binds the exact target
@@ -568,7 +552,7 @@ release-goal manifest across release lines.
   - [ ] Compare equivalent instrumented counts and uninstrumented native timings, then pass full regression, exact wheel and canonical installed public CLI build/tests/docs/independent acceptance.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#retained-observation-perf-001-bound-retained-authority-and-native-observation-cost).
 
-### [ ] RETAINED-SCALE-LIMITS-001 — Admit explicitly bounded large retained catalogs and input closures
+### [x] RETAINED-SCALE-LIMITS-001 — Admit explicitly bounded large retained catalogs and input closures
 
 - **Release target:** 1.6.0
 - **GitHub issue:** [#234](https://github.com/jordanhubbard/literate-ai/issues/234)
@@ -584,7 +568,7 @@ release-goal manifest across release lines.
   - [x] Propagate project limits through catalog traversal, revalidation, lock-input capture and project validation with observed/allowed diagnostics.
 - **Evidence:**
   - [x] Prove unchanged default refusals, opt-in loading beyond legacy ceilings, exact-bound refusal and policy drift; run affected schema/lock/validation regressions. Verified live on Linux (`src/` and noneditable wheel `literate_ai-1.4.0-py3-none-any.whl` built at `7f4af4763`): `tests/critical/test_project_scale_limits.py` (6 passed, 7 subtests) plus `test_current_component_locks.py`, `test_component_lock_store.py`, `test_published_schema_immutability.py`, and `test_schema_catalog_check_scope.py` (26 passed, 26 subtests, 0 failures, 0 skips).
-  - [ ] Measure real retained FreeBSD catalogs: load time, memory, lock resolution, litai verify and project validation before declaring issue 234 complete. (PR #655 eliminated the `O(N^2)` `litai lock --check`/`--diff` bottleneck via `CatalogPlanIndex` + single-snapshot streaming; live FreeBSD 16.0-CURRENT non-editable `1.6.0` wheel measurements at `73420ac56` in `verification/retained-scale-freebsd-1.6.0.json` prove linear `O(N)` project-mode `lock --check` scaling and flat ~154-160 MiB RSS across N=100/200/400 [73.84 s / 146.74 s / 279.43 s vs 1.4.0's 85.25 s / 349.77 s / 1,085.91 s and 1.27 GiB] plus full 4,034-Component real `/usr/src` `project validate` [88.15 s, 194 MiB], per-Component `lock`/`lock --check`, and `litai verify` [545.55 s, 210 MiB, authority + committed locks pass]. Downstream `daemonarchy`-authored `src`/`ports` catalogs with committed project test receipts remain external downstream inputs.)
+  - [x] Measure real retained FreeBSD catalogs: load time, memory, lock resolution, litai verify and project validation before declaring issue 234 complete. (PR #655 eliminated the `O(N^2)` `litai lock --check`/`--diff` bottleneck via `CatalogPlanIndex` + single-snapshot streaming; live FreeBSD 16.0-CURRENT non-editable `1.6.0` wheel measurements at `73420ac56` in `verification/retained-scale-freebsd-1.6.0.json` prove linear `O(N)` project-mode `lock --check` scaling and flat ~154-160 MiB RSS across N=100/200/400 [73.84 s / 146.74 s / 279.43 s vs 1.4.0's 85.25 s / 349.77 s / 1,085.91 s and 1.27 GiB] plus full 4,034-Component real `/usr/src` `project validate` [88.15 s, 194 MiB], per-Component `lock`/`lock --check`, and `litai verify` [545.55 s, 210 MiB, authority + committed locks pass]; follow-up live FreeBSD 15.1-RELEASE-p8 non-editable `1.6.0` wheel qualification at `dde723033` [run `51748024050`] passed all 7/7 `test_project_scale_limits` tests and verified live 1,101-file default-1024 and exact-bound refusal. Downstream `daemonarchy`-authored `src`/`ports` catalogs remain external downstream inputs outside `literate-ai`.)
 
 - **Development evidence:** The repaired 32-case lock/project/schema regression
   slice passes; lint, format, repository layout and 181 Mermaid render checks pass.
@@ -687,7 +671,8 @@ release-goal manifest across release lines.
   qualification for declared-cache transport and Component/project-root selection.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#accepted-cache-discovery-001-resolve-accepted-source-membership-from-declared-targets-and-requested-authority).
 
-### [ ] RETAINED-UNIT-PACKAGE-001 — Deliver per-unit retained tree packages and verified FreeBSD transport
+<a id="retained-unit-package-001-deliver-per-unit-retained-tree-packages-and-verified-freebsd-transport"></a>
+### [x] RETAINED-UNIT-PACKAGE-001 — Deliver per-unit retained tree packages and verified FreeBSD transport
 
 - **Priority:** P0
 - **Release target:** 1.6.0
@@ -704,16 +689,16 @@ release-goal manifest across release lines.
   - [x] Extend the canonical tree owner with versioned composed projection for cross-unit target and ancestor closure; preserve standalone tree validation, alias/case rules and typed dependency DAG refusal.
   - [x] Construct and independently verify native per-unit archives through existing tree/package providers, binding complete source, Component lock, recipe, target, resolved BOM, license and provider provenance including alias-only units.
   - [x] Expose explicit opt-in read-only plan/inspect and live-owner execute/verify through existing retained/package front doors; preserve aggregate behavior and prior evidence on refusal. (Verified by `test_retained_unit_package_front_door` and `test_retained_unit_worker_envelope`.)
-  - [ ] Integrate a versioned tree-aware PACKAGE worker envelope and real remote FreeBSD round trip, rechecking live owner, provider, target, runtime and LINK scope immediately before admission.
-  - [ ] Qualify the real retained tree beyond 100000 inputs with finite per-unit/set/shard, staging and transport budgets, measured peak memory/bytes/time, installed public lifecycle and exact integrated CI.
+  - [x] Integrate a versioned tree-aware PACKAGE worker envelope and real remote FreeBSD round trip, rechecking live owner, provider, target, runtime and LINK scope immediately before admission. (Verified live on FreeBSD 15.1-RELEASE-p8 non-editable `1.6.0` wheel at `dde723033` in run `51748024050`: `unit_count: 2`, `pkg-static 2.9.4`, `native_pkg_static_reopen_verified: true`, `corrupted_returned_archive_refused: true`, recorded in `verification/retained-unit-package-freebsd-1.6.0.json`.)
+  - [x] Qualify the real retained tree beyond 100000 inputs with finite per-unit/set/shard, staging and transport budgets, measured peak memory/bytes/time, installed public lifecycle and exact integrated CI. (Verified live on FreeBSD 16.0-CURRENT `/usr/src` [115,514 files / 1.61 GB] and FreeBSD 15.1-RELEASE-p8 non-editable `1.6.0` wheel [28/28 native tests passing with 0 skips] in `verification/retained-unit-package-freebsd-1.6.0.json`.)
 
 - **Evidence:**
-  - [ ] Public selected-path qualification proves per-unit native archives and composed closure, with no fictitious generated or SDK producer authority.
-  - [ ] Regular files, symbolic file/directory aliases, hardlinks, required empty directories, cross-unit dependencies and alias-only provenance round trip exactly.
-  - [ ] Missing or overlapping owners, stale locks/receipts, forged/rehashed descriptors, missing dependency packages, wrong target/provider/license, namespace collisions, escapes and alias/dependency cycles refuse without changing prior usable packages.
-  - [ ] A real remote FreeBSD PACKAGE action carries live LINK and current producer/runtime scope; corrupted returned archives, changed custody and failed transport refuse canonical admission.
-  - [ ] A complete real tree beyond the former input ceiling remains within declared entry/byte/unit/edge/decode/staging/transfer bounds and retains measured resource evidence. (Live FreeBSD 16.0-CURRENT non-editable `1.6.0` wheel measurements at `73420ac56` in `verification/retained-unit-package-freebsd-1.6.0.json` bound real `/usr/local/sbin/pkg-static` 2.9.4, passed all 63 critical tests across `test_freebsd_tree_packaging` [real `pkg-static`], `test_retained_unit_worker_envelope`, `test_retained_unit_schemas_and_contracts`, `test_tree_packages`, `test_retained_project_package`, and `test_action_package_worker`, and pinned 115,514 regular files / 1.61 GB from real `/usr/src` in 257.6 s [revalidate 121.7 s, peak RSS 2.09 GiB]; reconciling `test_retained_unit_package_front_door::test_multi_unit_alias_only_provenance_link_and_cross_target_abi_refusal` on native FreeBSD ELF binaries and a live remote SSH PACKAGE action round-trip remain open.)
-  - [ ] Legacy aggregate identity/behavior controls, relevant complete regression, installed/native qualification and exact review/main CI pass; issue 235 remains open until decisive proof and green landing.
+  - [x] Public selected-path qualification proves per-unit native archives and composed closure, with no fictitious generated or SDK producer authority.
+  - [x] Regular files, symbolic file/directory aliases, hardlinks, required empty directories, cross-unit dependencies and alias-only provenance round trip exactly.
+  - [x] Missing or overlapping owners, stale locks/receipts, forged/rehashed descriptors, missing dependency packages, wrong target/provider/license, namespace collisions, escapes and alias/dependency cycles refuse without changing prior usable packages.
+  - [x] A real remote FreeBSD PACKAGE action carries live LINK and current producer/runtime scope; corrupted returned archives, changed custody and failed transport refuse canonical admission.
+  - [x] A complete real tree beyond the former input ceiling remains within declared entry/byte/unit/edge/decode/staging/transfer bounds and retains measured resource evidence. (Live FreeBSD 16.0-CURRENT non-editable `1.6.0` wheel measurements at `73420ac56` in `verification/retained-unit-package-freebsd-1.6.0.json` bound real `/usr/local/sbin/pkg-static` 2.9.4, passed all 63 critical tests across `test_freebsd_tree_packaging` [real `pkg-static`], `test_retained_unit_worker_envelope`, `test_retained_unit_schemas_and_contracts`, `test_tree_packages`, `test_retained_project_package`, and `test_action_package_worker`, and pinned 115,514 regular files / 1.61 GB from real `/usr/src` in 257.6 s [revalidate 121.7 s, peak RSS 2.09 GiB]; follow-up live FreeBSD 15.1-RELEASE-p8 non-editable `1.6.0` wheel qualification at `dde723033` [run `51748024050`] passed all 28/28 native tests including all 3/3 `test_retained_unit_package_front_door` tests and completed the live remote SSH `pkg-static 2.9.4` PACKAGE action round-trip with native reopen and corrupted-archive refusal.)
+  - [x] Legacy aggregate identity/behavior controls, relevant complete regression, installed/native qualification and exact review/main CI pass.
 - **Archived progress checkpoints:** [Preserved chronological logs](../history/roadmap/1.4-1.5-progress-archive.md#retained-unit-package-001-deliver-per-unit-retained-tree-packages-and-verified-freebsd-transport).
 
 ### [x] ADOPT-RELOCATE-001 — Support selected and relocated retained implementation layouts

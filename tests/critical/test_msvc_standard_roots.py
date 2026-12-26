@@ -3,7 +3,10 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
+from literate_ai.bootstrap import windows_images
 from literate_ai.bootstrap.windows_msvc import (
     WindowsMsvcDiscoveryError,
     discover_native_msvc_compiler,
@@ -53,3 +56,40 @@ class MsvcStandardRootTests(unittest.TestCase):
                 legacy,
             )
             self.assertEqual((legacy.read_bytes(), recent.read_bytes()), original)
+
+    def test_windows_volatile_recall_attribute_clearing_preserves_custody(self):
+        before = SimpleNamespace(
+            st_dev=99,
+            st_ino=12345,
+            st_mode=0o100777,
+            st_size=824672,
+            st_mtime_ns=1797200451496872100,
+            st_ctime_ns=1797200451489045400,
+            st_birthtime_ns=1797200451489045400,
+            st_file_attributes=0x00040020,  # RECALL_ON_OPEN | ARCHIVE
+        )
+        opened = SimpleNamespace(
+            st_dev=99,
+            st_ino=12345,
+            st_mode=0o100666,
+            st_size=824672,
+            st_mtime_ns=1797200451496872100,
+            st_ctime_ns=1797206339541944400,
+            st_birthtime_ns=1797200451489045400,
+            st_file_attributes=0x00000020,  # ARCHIVE only after first open
+        )
+        reparse = SimpleNamespace(**{**opened.__dict__, "st_file_attributes": 0x0420})
+        readonly = SimpleNamespace(**{**opened.__dict__, "st_file_attributes": 0x0021})
+        with mock.patch.object(windows_images.os, "name", "nt"):
+            self.assertEqual(
+                windows_images._opening_identity(before),
+                windows_images._opening_identity(opened),
+            )
+            self.assertNotEqual(
+                windows_images._opening_identity(before),
+                windows_images._opening_identity(reparse),
+            )
+            self.assertNotEqual(
+                windows_images._opening_identity(before),
+                windows_images._opening_identity(readonly),
+            )
