@@ -16,6 +16,7 @@ def read_retained_project_document(
     *,
     maximum_bytes: int = 16 * 1024 * 1024,
     error_prefix: str = "retained.metadata",
+    require_utf8: bool = False,
 ):
     def unique_object(items):
         result = {}
@@ -30,6 +31,10 @@ def read_retained_project_document(
     if (size, mode, digest) != (member.size, member.mode, member.sha256):
         raise ValueError(error_prefix + ".document-changed")
     try:
-        return json.loads(buffer.getvalue(), object_pairs_hook=unique_object)
+        content = buffer.getvalue()
+        return json.loads(
+            content.decode("utf-8") if require_utf8 else content,
+            object_pairs_hook=unique_object,
+        )
     except (ValueError, TypeError, RecursionError):
         raise ValueError(error_prefix + ".document-invalid") from None

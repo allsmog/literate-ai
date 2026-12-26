@@ -1025,6 +1025,7 @@ def _read_json(path: Path, *, code: str) -> object:
 
 
 def _release_policy_path(root: Path) -> Path:
+    """Select the release-policy input at the declared framework coordinate."""
     context = ProjectConfigurationStore.context(root)
     selected = context.framework_path(RELEASE_POLICY_FILE)
     legacy = root / RELEASE_POLICY_FILE
@@ -1039,10 +1040,18 @@ def _release_policy_path(root: Path) -> Path:
 def load_release_policy(project: Path) -> tuple[Path, ReleasePolicy]:
     root = _project_root(project)
     policy_path = _release_policy_path(root)
-    policy = ReleasePolicy.from_dict(
-        _read_json(policy_path, code="release.policy_unavailable")
+    policy = parse_configured_release_policy(
+        _read_json(policy_path, code="release.policy_unavailable"),
+        _repository_policy(root),
     )
-    repository_policy = _repository_policy(root)
+    return root, policy
+
+
+def parse_configured_release_policy(
+    document: object, repository_policy: object | None
+) -> ReleasePolicy:
+    """Validate release-policy data and reconcile its repository default branch."""
+    policy = ReleasePolicy.from_dict(document)
     repository_branch = getattr(repository_policy, "default_branch", None)
     if isinstance(repository_branch, str):
         if (
@@ -1054,7 +1063,7 @@ def load_release_policy(project: Path) -> tuple[Path, ReleasePolicy]:
                 "release policy default_branch differs from repository policy",
             )
         policy = replace(policy, default_branch=repository_branch)
-    return root, policy
+    return policy
 
 
 def _require_semver_release(policy: ReleasePolicy) -> None:

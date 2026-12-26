@@ -2339,3 +2339,17 @@ the active queue.
   - [ ] Qualify the exact maintenance revision.
 
 After this goal closes, run the release plan and publication gates on `release/1.5.x`. Verify the published wheel's SHA-256 and embedded source revision against the tag for [NanoLang #1056](https://github.com/jordanhubbard/nanolang/issues/1056).
+
+### [x] RETAINED-RELEASE-POLICY-001 — Validate the retained release policy in a contained native project
+
+- **GitHub issue:** [#774](https://github.com/jordanhubbard/literate-ai/issues/774)
+- **Priority:** P1
+- **Owner:** Retained-project planning and release policy
+- **Direction:** Allow the exact policy input bound by the retained profile to be validated using a contained native layout.
+- **Conclusion:** Use the configured release policy location and shared policy validation independently of the framework release execution resolver. Preserve native release authority.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Validate reviewed policy bytes at the declared framework location using the shared release-policy rules.
+- **Evidence:**
+  - [x] On Linux, `test_retained_project_release` checks policy location, root shadow, identity, encoding, and byte drift. `test_retained_receipt_promotion_public_journey` verifies read-only planning with `admitted: false` and `release_authority: original-source`, and confirms `release prepare` refuses with `release.native_profile_unsupported`.

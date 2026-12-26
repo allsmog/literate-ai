@@ -16,6 +16,7 @@ from literate_ai.adapters.component_lock_application import (
     current_project_component_locks,
 )
 from literate_ai.adapters.project_initialization import (
+    INITIALIZATION_BASELINE_FILE,
     FilesystemProjectInitializationAdapter,
     host_platform_selector,
 )
@@ -27,6 +28,7 @@ from literate_ai.adapters.retained_receipt_promotion import (
 )
 from literate_ai.contracts import (
     ContentIdentity,
+    ProjectInitializationBaseline,
     ProjectInitializationOrigin,
     ProjectTestReceiptPolicy,
     RepositoryParentSelection,
@@ -113,7 +115,7 @@ def _invoke(invoke, arguments):
 
 
 def author_public_retained_project(
-    root, invoke, *, driver=None, receipt=None, package_zip=False
+    root, invoke, *, driver=None, receipt=None, package_zip=False, native_profile=False
 ):
     """Author intent first; only the actual public run issues retained evidence."""
     if (driver is None) != (receipt is None):
@@ -141,7 +143,17 @@ def author_public_retained_project(
         bootstrap_tools=False,
         default_branch="main",
     )
-    for component_root in load_project(project).definition.component_roots:
+    initialized = load_project(project)
+    if native_profile:
+        # Keep the authored Components and describe an original-source native project.
+        baseline_path = initialized.framework_root / INITIALIZATION_BASELINE_FILE
+        baseline = ProjectInitializationBaseline.from_dict(
+            json.loads(baseline_path.read_bytes())
+        )
+        baseline_path.write_bytes(
+            canonical_json_bytes(replace(baseline, profile="native").to_dict()) + b"\n"
+        )
+    for component_root in initialized.definition.component_roots:
         for component in sorted((project / component_root).rglob("component.md")):
             _invoke(invoke, ["lock", str(component.parent)])
     locks = current_project_component_locks(load_project(project))

@@ -33,9 +33,11 @@ from literate_ai.contracts import (
     SourceIntelligenceMode,
     SourceIntelligenceStage,
     StandardProjectLifecycleDriver,
+    canonical_identity,
     canonical_json_bytes,
     load_current_standard_lifecycle_policy,
 )
+from literate_ai.project_releases import RELEASE_PLAN_SCHEMA
 from literate_ai.storage.cas import FileSystemCAS
 from tests.support.fixtures_public_retained_promotion import (
     author_public_retained_project,
@@ -245,6 +247,7 @@ class RetainedReceiptPromotionPublicJourneyTests(unittest.TestCase):
                 invoke,
                 driver=driver,
                 receipt=receipt,
+                native_profile=True,
             )
             selectors = [
                 "--project",
@@ -259,6 +262,9 @@ class RetainedReceiptPromotionPublicJourneyTests(unittest.TestCase):
                 ["build", *selectors, "--retained-project-plan"], readonly_plan=True
             )
             self.assertEqual(status, 0, envelope)
+            self.assertIs(envelope["result"]["admitted"], False)
+            self.assertEqual(envelope["result"]["release_authority"], "original-source")
+            self.assertTrue((project / "litai/literate.release.json").is_file())
             self.assertEqual(snapshot(project), before_plan)
             for abbreviation in ("--retained-project-pla", "--retained-project-pl"):
                 with self.subTest(readonly_plan_spelling=abbreviation):
@@ -655,6 +661,24 @@ class RetainedReceiptPromotionPublicJourneyTests(unittest.TestCase):
                 checked["result"]["identity"], finalized.receipt_identity.uri
             )
             self.assertEqual(candidate.read_bytes(), saved)
+
+            release_plan = {"schema": RELEASE_PLAN_SCHEMA}
+            release_plan["identity"] = canonical_identity(release_plan).uri
+            release_plan_path = evidence / "release-plan.json"
+            release_plan_path.write_bytes(canonical_json_bytes(release_plan))
+            status, refusal = invoke(
+                [
+                    "release",
+                    "prepare",
+                    str(release_plan_path),
+                    "--project",
+                    str(project),
+                ],
+            )
+            self.assertEqual(status, 2, refusal)
+            self.assertEqual(
+                refusal["error"]["code"], "release.native_profile_unsupported"
+            )
             passed = True
         finally:
             if passed:

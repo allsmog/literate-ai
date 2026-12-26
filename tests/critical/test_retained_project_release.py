@@ -80,31 +80,55 @@ class RetainedProjectReleasePolicyTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.read()
 
-    def test_current_owner_policy_substitution_refuses(self):
-        original = ReleasePolicy.from_dict(json.loads(self.path.read_bytes()))
-        with (
-            patch.object(
-                release,
-                "load_release_policy",
-                return_value=(
-                    self.root,
-                    replace(original, signed_tag=not original.signed_tag),
-                ),
-            ),
-            self.assertRaisesRegex(ValueError, "configured-policy-mismatch"),
-        ):
+    def test_non_utf8_policy_refuses_even_with_matching_identity(self):
+        self.path.write_bytes(self.path.read_text(encoding="utf-8").encode("utf-16"))
+        self.capture()
+        with self.assertRaisesRegex(ValueError, "document-invalid"):
             self.read()
 
-    def test_change_during_existing_owner_read_is_detected(self):
-        load = release.load_release_policy
+    def test_contained_policy_requires_exact_location_and_rejects_root_shadow(self):
+        root_policy = self.path
+        framework = self.root / "litai"
+        framework.mkdir()
+        manifest_path = self.root / "literate.project.json"
+        configuration = json.loads(manifest_path.read_bytes())
+        configuration["framework_directory"] = "litai"
+        (framework / manifest_path.name).write_text(json.dumps(configuration))
+        manifest_path.unlink()
+        self.path = root_policy.rename(framework / root_policy.name)
+        contained_path = "litai/literate.release.json"
+        self.capture(contained_path)
+        self.assertEqual(self.read().default_branch, "main")
 
-        def changed(root):
-            result = load(root)
+        alternative = framework / "alternative.json"
+        alternative.write_bytes(self.path.read_bytes())
+        self.capture("litai/alternative.json")
+        with self.assertRaisesRegex(ValueError, "configured-policy-input-required"):
+            self.read()
+
+        self.capture(contained_path)
+        root_policy.write_bytes(self.path.read_bytes())
+        with self.assertRaisesRegex(
+            ValueError, "shadows the declared contained policy"
+        ):
+            self.read()
+        root_policy.unlink()
+        self.path.write_bytes(self.path.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "document-changed"):
+            self.read()
+
+    def test_change_during_policy_validation_is_detected(self):
+        parse = release.parse_configured_release_policy
+
+        def changed(document, repository_policy):
+            result = parse(document, repository_policy)
             self.path.write_bytes(self.path.read_bytes() + b"\n")
             return result
 
         with (
-            patch.object(release, "load_release_policy", side_effect=changed),
+            patch.object(
+                release, "parse_configured_release_policy", side_effect=changed
+            ),
             self.assertRaisesRegex(ValueError, "document-changed"),
         ):
             self.read()
