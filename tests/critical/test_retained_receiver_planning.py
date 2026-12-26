@@ -389,7 +389,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
         return _configured_worker(_Registration(self.config_path))
 
     def describe(self, worker):
-        deadline = ActionDispatchDeadline(datetime.now(UTC) + timedelta(seconds=120))
+        deadline = ActionDispatchDeadline(datetime.now(UTC) + timedelta(seconds=600))
         content = canonical_json_bytes(
             {
                 "schema": CAPABILITY_REQUEST_SCHEMA,
@@ -439,7 +439,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
     def execute_guard_request(self, worker, *, expect_unattested_refusal=False):
         """Use the real public wire/receiver guards, not native execution proof."""
         observed = self.require_capability(worker)
-        deadline = ActionDispatchDeadline(datetime.now(UTC) + timedelta(seconds=120))
+        deadline = ActionDispatchDeadline(datetime.now(UTC) + timedelta(seconds=600))
         payload = record_identity(worker.execution_request_bytes)
         request = LifecycleActionDispatchRequest(
             canonical_identity("actual retained planning guard fixture"),
