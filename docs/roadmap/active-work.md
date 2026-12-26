@@ -2276,7 +2276,7 @@ the active queue.
 - **Evidence:**
   - [x] Passed 62 focused tests, 270 subtests, five concurrent replay and installed-wheel tests, and six Make gates. Two wheel stress runs observed 92 unchanged snapshots. Verified all 1,760 RECORD rows per wheel and exact provenance through an sdist round trip. [Hosted CI passed](https://github.com/jordanhubbard/literate-ai/actions/runs/50631118312).
 
-### [ ] RETAINED-DARWIN-ANCHOR-001 — Revalidate retained path identity across Darwin root device observations
+### [x] RETAINED-DARWIN-ANCHOR-001 — Revalidate retained path identity across Darwin root device observations
 
 - **GitHub issue:** [#764](https://github.com/jordanhubbard/literate-ai/issues/764)
 - **Priority:** P1
@@ -2286,7 +2286,7 @@ the active queue.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [x] Bind the fresh first-component observation to the held identity; retain depth-zero diagnostics when the path cannot be confirmed.
+  - [x] Bind the fresh first-component observation to the held identity; retain depth-zero diagnostics when the path cannot be confirmed. Merged via [PR #765](https://github.com/jordanhubbard/literate-ai/pull/765) (`5490aa7ef`).
 - **Evidence:**
   - [x] On Linux, verify both simulated device directions and the refusal controls. The 28 retained-input and eight dependency tests pass. The baseline rejects both simulated device changes.
-  - [ ] Verify on a native APFS system/data volume group.
+  - [x] Verified on native macOS 26.7.4 ARM64 APFS system/data volume group (sealed `/` + `/System/Volumes/Data` firmlinked `/Users` and `/private/tmp`): all 16 `tests.critical.test_retained_input_walk` tests and 50/50 unmocked `discover_retained_project_inputs` + `verify_retained_project_inputs` cycles passed.
