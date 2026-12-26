@@ -244,6 +244,99 @@ class RetainedInputWalkTests(unittest.TestCase):
                         elif reason == "identity":
                             shutil.copytree(retired, root)
 
+    def test_darwin_anchor_device_change_revalidates_retained_inputs(self):
+        original_stat = os.stat
+        anchor = self.root.anchor
+        first = str(Path(*self.root.parts[:2]))
+        for device_delta in (-1, 1):
+            with self.subTest(device_delta=device_delta):
+                reprobes = []
+
+                def observe(
+                    path,
+                    *,
+                    dir_fd=None,
+                    follow_symlinks=True,
+                    device_delta=device_delta,
+                    reprobes=reprobes,
+                ):
+                    metadata = original_stat(
+                        path, dir_fd=dir_fd, follow_symlinks=follow_symlinks
+                    )
+                    if dir_fd is None and not follow_symlinks:
+                        if path == anchor:
+                            fields = list(metadata)
+                            fields[2] += device_delta
+                            return os.stat_result(fields)
+                        if path == first:
+                            reprobes.append(path)
+                    return metadata
+
+                with (
+                    patch.object(inputs.sys, "platform", "darwin"),
+                    patch.object(inputs.os, "stat", side_effect=observe),
+                ):
+                    inputs.verify_retained_project_inputs(self.root, self.manifest)
+                self.assertTrue(reprobes)
+
+    def test_darwin_anchor_device_change_requires_exact_current_path(self):
+        original_stat = os.stat
+        anchor = self.root.anchor
+        first = str(Path(*self.root.parts[:2]))
+        for platform, field, first_changed, root in (
+            ("darwin", 2, True, self.root),
+            ("darwin", 1, False, self.root),
+            ("darwin", 2, False, Path(anchor)),
+            ("linux", 2, False, self.root),
+        ):
+            with (
+                self.subTest(platform=platform, field=field, root=root),
+                inputs._directory_access(root) as access,
+            ):
+                self.assertIsNotNone(access)
+                expected_dev = access._absolute[0][2][0]
+                actual_dev = expected_dev + (field == 2)
+                reprobes = []
+
+                def observe(
+                    path,
+                    *,
+                    dir_fd=None,
+                    follow_symlinks=True,
+                    field=field,
+                    actual_dev=actual_dev,
+                    reprobes=reprobes,
+                ):
+                    metadata = original_stat(
+                        path, dir_fd=dir_fd, follow_symlinks=follow_symlinks
+                    )
+                    if dir_fd is None and not follow_symlinks:
+                        if path == anchor:
+                            fields = list(metadata)
+                            fields[2] = actual_dev
+                            if field == 1:
+                                fields[1] += 1
+                            return os.stat_result(fields)
+                        if path == first:
+                            reprobes.append(path)
+                            fields = list(metadata)
+                            fields[1] += 1
+                            return os.stat_result(fields)
+                    return metadata
+
+                with (
+                    patch.object(inputs.sys, "platform", platform),
+                    patch.object(inputs.os, "stat", side_effect=observe),
+                    self.assertRaisesRegex(
+                        inputs.RetainedProjectInputError,
+                        rf"reason=identity; depth=0; name='/'; "
+                        rf"expected={expected_dev}:[0-9:]+; "
+                        rf"actual={actual_dev}:[0-9:]+",
+                    ),
+                ):
+                    access.require_current()
+                self.assertEqual(reprobes, [first] if first_changed else [])
+
     def test_concurrent_intermediate_ancestor_replacement_is_diagnostic(self):
         ancestor = self.base / "concurrent-root"
         root = ancestor / "source"

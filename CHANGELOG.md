@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Backport the Darwin retained-root device re-observation and its regression tests ([#764](https://github.com/jordanhubbard/literate-ai/issues/764)).
+
 ## 1.5.4 - 2026-12-20
 
 [README.md](https://github.com/jordanhubbard/literate-ai/blob/v1.5.4/README.md)

@@ -123,6 +123,14 @@ class _DirectoryAccess:
                 actual=self._observed_identity(current),
             ) from error
         if actual != expected:
+            if (
+                depth == 0
+                and name == "/"
+                and sys.platform == "darwin"
+                and actual[1:] == expected[1:]
+                and self._first_named_ancestor_is_current()
+            ):
+                return
             raise self._root_change(
                 reason="identity",
                 depth=depth,
@@ -130,6 +138,21 @@ class _DirectoryAccess:
                 expected=expected,
                 actual=actual,
             )
+
+    def _first_named_ancestor_is_current(self):
+        # Darwin may report the Data or sealed-system device for "/".
+        # Re-observe a name through the live absolute namespace and bind it
+        # to the exact directory held for the retained path.
+        if len(self._absolute) < 2:
+            return False
+        name, _, expected = self._absolute[1]
+        try:
+            current = os.stat(
+                os.path.join(self.root.anchor, name), follow_symlinks=False
+            )
+        except OSError:
+            return False
+        return self._observed_identity(current) == expected
 
     def _open_directory(self, parent, name, expected):
         descriptor = os.open(name, self._flags, dir_fd=parent)
