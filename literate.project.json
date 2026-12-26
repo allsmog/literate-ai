@@ -222,7 +222,7 @@
     "schema": "literate-ai/repository-policy@1",
     "default_branch": "main",
     "main_state": "pre-release",
-    "pre_release_version": "1.5",
+    "pre_release_version": "1.6",
     "default_component": "samples/hello-component",
     "sample_component_roots": [
       "samples"
