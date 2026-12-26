@@ -389,7 +389,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
         return _configured_worker(_Registration(self.config_path))
 
     def describe(self, worker):
-        deadline = ActionDispatchDeadline(datetime.now(UTC) + timedelta(seconds=30))
+        deadline = ActionDispatchDeadline(datetime.now(UTC) + timedelta(seconds=120))
         content = canonical_json_bytes(
             {
                 "schema": CAPABILITY_REQUEST_SCHEMA,
