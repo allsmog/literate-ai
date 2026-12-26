@@ -82,7 +82,7 @@ class RetainedProjectAuthoringTests(unittest.TestCase):
         self.mark_immutable(self.unit, b"source")
         for index in range(files - 2):
             path = self.root / "src" / f"file-{index:05}.c"
-            data = str(index).encode()
+            data = f"/* {index} */\n".encode()
             path.write_bytes(data)
             self.mark_immutable(path, data)
         prior = self.author().checkpoint

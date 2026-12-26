@@ -665,15 +665,40 @@ class RetainedProjectMixedAssetLifecycleTests(unittest.TestCase):
 
             sdk = Path(xcrun("--show-sdk-path")).resolve(strict=True)
             helper = root / "required-tool"
-            helper.write_bytes(Path("/bin/echo").read_bytes())
+            subprocess.run(
+                (
+                    xcrun("--find", "clang"),
+                    "-isysroot",
+                    str(sdk),
+                    "-x",
+                    "c",
+                    "-",
+                    "-o",
+                    str(helper),
+                ),
+                input="int main(void) { return 0; }\n",
+                env={"PATH": os.defpath, "DEVELOPER_DIR": str(developer_dir)},
+                text=True,
+                check=True,
+                timeout=30,
+            )
             helper.chmod(0o755)
+            helper_bytes = helper.read_bytes()
+            xcrun_tools = ["clang", "dyld_info", "ld", "make", "vtool"]
+            if (
+                Path(xcrun("--find", "make"))
+                .resolve(strict=True)
+                .with_name("gnumake")
+                .is_file()
+            ):
+                xcrun_tools.append("gnumake")
             tools = [
                 RetainedDarwinTool(
                     name,
                     pinned(Path(xcrun("--find", name)).resolve(strict=True)),
                     "xcrun",
                 )
-                for name in ("clang", "dyld_info", "ld", "make", "vtool")
+                for name in xcrun_tools
             ]
             selected = {tool.name: tool.file.path for tool in tools}
             tools.extend(
@@ -736,7 +761,12 @@ class RetainedProjectMixedAssetLifecycleTests(unittest.TestCase):
                 str(developer_dir),
                 str(sdk),
                 xcrun("--show-sdk-version"),
-                tuple(pinned(path, root=sdk) for path in sorted(sdk_inputs)),
+                tuple(
+                    pinned(path, root=sdk)
+                    for path in sorted(
+                        sdk_inputs, key=lambda path: path.relative_to(sdk).as_posix()
+                    )
+                ),
                 ("/usr/bin", "/bin"),
                 tuple(sorted(tools, key=lambda tool: tool.name)),
                 (("build-native", "bash"),),
@@ -859,7 +889,7 @@ class RetainedProjectMixedAssetLifecycleTests(unittest.TestCase):
                 status, refusal = self._invoke(command)
                 self.assertNotEqual(status, 0, refusal)
                 self.assertIn("retained.darwin.unavailable", json.dumps(refusal))
-                helper.write_bytes(Path("/bin/echo").read_bytes())
+                helper.write_bytes(helper_bytes)
                 helper.chmod(0o755)
 
                 rewrite(replace(profile, darwin_toolchain=None))
