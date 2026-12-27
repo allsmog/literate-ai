@@ -199,6 +199,7 @@ lists the per-project fields and their defaults.
 - [Accepted tracked external skill mixins and moving catalog references](decisions/0090-tracked-skill-mixins.md)
 - [Accepted standalone real-time HTML observability web application in `_build/index.html`](decisions/0091-standalone-realtime-html-observability-site.md)
 - [Proposed heading references for generated source](decisions/0092-heading-references-for-generated-source.md)
+- [Proposed Java language Flavor, phased from dependency-free JDK to declarative Maven](decisions/0093-java-language-flavor.md)
 - [Source trust and build-security plan](security/source-trust-and-build-policy.md)
 
 ## Migration and roadmap
