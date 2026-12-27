@@ -80,6 +80,13 @@ def _make_mini_repo(root: Path) -> Path:
 
 
 class DependencyClosurePinningTests(unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        for var in ("LITAI_RELEASE_GATE", "LITAI_TEST_NO_CACHE"):
+            previous = os.environ.pop(var, None)
+            if previous is not None:
+                self.addCleanup(os.environ.__setitem__, var, previous)
+
     def test_pin_stable_across_unrelated_edit_and_invalidated_by_transitive_edit(
         self,
     ) -> None:
@@ -558,6 +565,13 @@ class DependencyClosurePinningTests(unittest.TestCase):
 
 
 class CliTestImpactCommandsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        for var in ("LITAI_RELEASE_GATE", "LITAI_TEST_NO_CACHE"):
+            previous = os.environ.pop(var, None)
+            if previous is not None:
+                self.addCleanup(os.environ.__setitem__, var, previous)
+
     def _invoke(self, *args: str) -> tuple[int, str, str]:
         stdout = io.StringIO()
         stderr = io.StringIO()
