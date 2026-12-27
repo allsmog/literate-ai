@@ -5822,3 +5822,4 @@ but is not a universally hardened operating-system sandbox.
 - [2026-12-26T19:12:09Z] Bind the effective Xcode SDK and sealed Make bootstrap images in retained Darwin receipts (task:01a2b352, by:Software Engineer/software_engineer)
 - [2026-12-26T19:42:19Z] Reconcile Darwin toolchain binding branch with vteam/literate-ai-work and refresh lifecycle driver pin (task:01a2b352, by:Software Engineer/software_engineer)
 - [2026-12-26T20:22:35Z] Validate the exact contained native release-policy input during retained planning while preserving native release authority (task:01a2b400, by:Software Engineer/software_engineer)
+- [2026-12-27T01:36:02Z] Run retained ACL and cross-device custody tests on FreeBSD UFS mounts. (task:01a2b38c, by:Software Engineer/software_engineer)
