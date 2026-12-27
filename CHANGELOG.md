@@ -5824,3 +5824,4 @@ but is not a universally hardened operating-system sandbox.
 - [2026-12-26T20:22:35Z] Validate the exact contained native release-policy input during retained planning while preserving native release authority (task:01a2b400, by:Software Engineer/software_engineer)
 - [2026-12-27T01:36:02Z] Run retained ACL and cross-device custody tests on FreeBSD UFS mounts. (task:01a2b38c, by:Software Engineer/software_engineer)
 - [2026-12-27T01:40:54Z] Run all four cross-device custody cases on the FreeBSD 15.1 UFS CI job. (task:01a2b38c, by:Software Engineer/software_engineer)
+- [2026-12-27T17:32:56Z] Propose ADR 0092 for heading references in generated source. (task:01a2b88d, by:Software Engineer/software_engineer)
