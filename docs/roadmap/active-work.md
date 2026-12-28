@@ -5,10 +5,10 @@ linked roadmap documents. Follow `skills/agent/record-user-directed-work/SKILL.m
 before implementing substantive user direction. Check an item only when its evidence is
 recorded; Git preserves prior states.
 
-**Current development posture:** `1.5.2` is published on `release/1.5.x`, and
-`main` develops `1.6.0` (with deferred post-1.5.0 backlog and platform work
-tracked below). [`release-goals.json`](release-goals.json) remains the canonical
-release-goal manifest across release lines.
+**Current development posture:** `1.6.0` is published on `release/1.6.x`
+(which tracks `1.6.1` maintenance work), and `main` develops `1.7.0` (with
+deferred backlog and platform work tracked below). [`release-goals.json`](release-goals.json)
+remains the canonical release-goal manifest across release lines.
 
 **Historical archives (`docs/history/roadmap/`):**
 - [Completed 1.3.1 / 1.4.0 / 1.5.0 manifest evidence](../history/roadmap/completed-1.3-1.4-manifest-evidence.md)
@@ -2293,6 +2293,7 @@ the active queue.
 
 ### [ ] RETAINED-DARWIN-SELECTION-001 — Align retained Darwin dependency inspection with the action Xcode selection
 
+- **Release target:** 1.6.1
 - **Priority:** P1
 - **Owner:** Retained dependency observation
 - **GitHub issue:** [#770](https://github.com/jordanhubbard/literate-ai/issues/770)
@@ -2353,3 +2354,94 @@ After this goal closes, run the release plan and publication gates on `release/1
   - [x] Validate reviewed policy bytes at the declared framework location using the shared release-policy rules.
 - **Evidence:**
   - [x] On Linux, `test_retained_project_release` checks policy location, root shadow, identity, encoding, and byte drift. `test_retained_receipt_promotion_public_journey` verifies read-only planning with `admitted: false` and `release_authority: original-source`, and confirms `release prepare` refuses with `release.native_profile_unsupported`.
+
+### [ ] TEST-EFFICACY-001 — Eliminate POSIX unittest discovery blind spot across 7 pytest-only test modules
+
+- **Release target:** 1.6.1
+- **Priority:** P0
+- **Owner:** Python test runner and release-gate discovery
+- **Direction:** Ensure every test module under tests/ executes under make python-check on Linux, macOS, FreeBSD, and Windows rather than silently discovering 0 tests on POSIX.
+- **Conclusion:** Convert the 7 pytest-only top-level function modules (55 tests, +1,842 unique runtime fn-body lines including test_node_sdk_composition.py and test_skill_mixins.py) to unittest.TestCase and add an executable structural enforcer rejecting zero-discovered-test modules under python-check.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Convert tests/critical/test_node_sdk_composition.py, tests/smoke/test_skill_mixins.py, tests/e2e/test_cli_generate_sibling_reuse.py, tests/e2e/test_node_sdk_composition_e2e.py, tests/smoke/test_html_site.py, tests/smoke/test_documentation_changed_files.py, and tests/smoke/test_node_sdk_composition_contracts.py to unittest.TestCase.
+  - [ ] Add an automated discovery enforcer verifying every tests/**/test*.py module discovers >=1 unittest test case.
+- **Evidence:**
+  - [ ] All 7 converted modules execute all 55 test cases and pass via unittest discovery on macOS, Linux, and Windows.
+  - [ ] Structural enforcer catches synthetic top-level pytest-only test modules and passes on the repository.
+
+### [ ] TEST-EFFICACY-002 — Share and cache _qualify_and_relocate_diamond Rust fixture across authored diamond E2E modules
+
+- **Release target:** 1.6.1
+- **Priority:** P1
+- **Owner:** Authored-diamond E2E test harness
+- **Direction:** Eliminate duplicate 3-crate Cargo compilation between test_authored_diamond_qualification_e2e.py and test_authored_diamond_retained_admit_e2e.py without weakening any custody or refusal assertions.
+- **Conclusion:** Cache the qualified diamond archive once per test session (content-addressed on fixture inputs and workspace state) so both E2E modules reuse the immutable built archive while preserving independent scratch copies and full negative controls (-60 CPU-min across 3 platforms).
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Extract a content-addressed session cache helper for _qualify_and_relocate_diamond() outputs with immutable read-only custody and per-test scratch copies.
+  - [ ] Wire both tests/critical/test_authored_diamond_qualification_e2e.py and tests/critical/test_authored_diamond_retained_admit_e2e.py to reuse the cached fixture and verify cache-miss cold build and cache-hit warm reuse.
+- **Evidence:**
+  - [ ] Both authored diamond E2E modules pass on macOS, Linux, and Windows with measured wall-clock reduction and zero lost assertions.
+
+### [ ] TEST-EFFICACY-003 — Reuse QUALIFIED_WHEEL_MANIFEST across wheel-building E2E modules
+
+- **Release target:** 1.6.1
+- **Priority:** P1
+- **Owner:** Wheel qualification and installed-CLI E2E suites
+- **Direction:** Stop rebuilding identical wheels and virtualenvs four separate times inside python-check before wheel-check runs.
+- **Conclusion:** Have test_project_layout_wheel_qualification.py, test_perf_telemetry_wheel.py, test_worker_lease_reconciliation_wheel.py, and test_retained_relocation_installed.py consume QUALIFIED_WHEEL_MANIFEST when provided (or fold their assertions into wheel-check), retaining standalone fallback when invoked directly (-25 CPU-min across 3 platforms).
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Provide a shared qualified-wheel/venv fixture helper honoring QUALIFIED_WHEEL_MANIFEST with fail-closed revision/SHA-256 verification and isolated per-test fallback.
+  - [ ] Migrate all 4 wheel-building E2E modules (or integrate into scripts/wheel_smoke.py) and update release-check gate ordering so the qualified wheel is built once.
+- **Evidence:**
+  - [ ] All 4 wheel E2E test suites and make wheel-check pass on macOS, Linux, and Windows without duplicate pip wheel builds during release-check.
+
+### [ ] TEST-EFFICACY-004 — Consolidate dynamically-duplicate and >=97%-subsumed Python test modules
+
+- **Release target:** 1.6.1
+- **Priority:** P1
+- **Owner:** Python test suite (project_layout, action_link, and redundant E2E clusters)
+- **Direction:** Reduce intra-suite redundancy across the 46 dynamically-duplicate / >=97%-subsumed modules while preserving every distinct behavioral assertion.
+- **Conclusion:** Merge rare distinct assertions from zero-unique-line and >=97%-subsumed modules (starting with the 69-module project_layout cluster and 6-module action_link cluster) into their faster sibling modules and remove pure duplicate harnesses (-83 CPU-min across 3 platforms).
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Audit and consolidate top subsumed project_layout modules (e.g., test_project_layout_component_composition.py, test_project_layout_creation_composition.py, test_project_layout_finite_creations.py, test_project_layout_initialized_component_capture.py, test_project_layout_converter_input_custody.py, test_project_layout_retained_callback_custody.py, test_project_layout_framework_ingress.py) into shared fixture/sibling modules.
+  - [ ] Consolidate the 6 action_link modules (J=0.985-0.996) and remaining zero-unique-line duplicate modules without losing any distinct error-code or negative-control assertion.
+- **Evidence:**
+  - [ ] Consolidated modules pass full python-check with measured 3-platform CPU savings and no drop in dynamic runtime fn-body coverage.
+
+### [ ] TEST-EFFICACY-005 — Tier heavyweight zero-bug-signal test modules behind litai test-impact and nightly full matrix
+
+- **Release target:** 1.6.1
+- **Priority:** P2
+- **Owner:** CI qualification matrix and litai test-impact
+- **Direction:** Cut routine PR and release-iteration python-check CPU time by ~35% without losing coverage on touching changes or nightly qualification.
+- **Conclusion:** Introduce an explicit tier manifest classifying the 58 heavyweight (>5 min 3P) zero-bug-signal / low-unique-line modules (retained_layout, html_tree, project_layout, authored_qualification, retained_cargo_receiving_native_v2, etc.) so touching PRs run them via litai test-impact and scheduled nightly/full-matrix runs execute the complete set (-608.4 CPU-min).
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Define a declarative test-tier manifest and integrate it with Makefile / CI profile selection and litai test-impact so touching changes always trigger impacted heavyweight modules.
+  - [ ] Add scheduled nightly full-matrix CI verification and document tier override flags for explicit full local runs.
+- **Evidence:**
+  - [ ] CI policy tests verify touching changes select affected heavyweight modules, PR runs drop python-check CPU substantially, and nightly/override mode runs 100% of modules.
+
+### [ ] TEST-EFFICACY-006 — De-flake top pure-flake tests and close top 10 TCB/CORE runtime coverage gaps
+
+- **Release target:** 1.6.1
+- **Priority:** P2
+- **Owner:** Framework TCB/CORE test reliability and coverage
+- **Direction:** Eliminate recurring timeout/flake churn and add fast, targeted unit tests for high-risk uncovered TCB/CORE runtime code.
+- **Conclusion:** Stabilize the 5 highest-flake modules (test_remote_standard_toolchains.py, test_retained_receiver_planning.py, test_retained_project_execution.py, test_cli_retained_cargo_v2.py, test_test_impact.py) and add fast deterministic unit tests covering the top 10 TCB/CORE runtime gaps (+2,000+ runtime fn-body lines).
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] De-flake tests/smoke/test_remote_standard_toolchains.py (6 pure flake commits, 0 bugs) and stabilize timeout/concurrency assumptions in test_retained_receiver_planning.py, test_retained_project_execution.py, test_cli_retained_cargo_v2.py, and test_test_impact.py.
+  - [ ] Add fast unit tests covering src/literate_ai/cli/retained_unit_execution.py, adapters/lifecycle/local.py, cli/execution_workers.py, adapters/dependencies/python_install.py, cli/retained_unit_verification.py, application/receipt_evidence_matrix.py, application/receipt_evidence_pipeline.py, adapters/lifecycle/standard_mix.py, adapters/lifecycle/standard_local_service_acceptance.py, and adapters/lifecycle/standard_python.py.
+- **Evidence:**
+  - [ ] De-flaked modules pass repeated stress runs cleanly, and new fast unit tests cover the target TCB/CORE runtime branches in under 30s total.
