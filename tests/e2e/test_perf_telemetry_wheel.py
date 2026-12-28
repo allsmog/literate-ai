@@ -37,6 +37,8 @@ def _sanitized_env(extra: dict[str, str] | None = None) -> dict[str, str]:
             "PIP_TARGET",
             "PIP_PREFIX",
             "PIP_USER",
+            "BUILD_DIR",
+            "OBJ_DIR",
         }
         and key.casefold()
         not in {"makeflags", "mflags", "makeoverrides", "gnumakeflags"}
@@ -140,9 +142,7 @@ class InstalledWheelPerfTelemetryTests(unittest.TestCase):
             self.assertEqual(len(wheels), 1, wheels)
 
             venv_dir = work / "venv"
-            venv.EnvBuilder(
-                with_pip=False, symlinks=(os.name != "nt")
-            ).create(venv_dir)
+            venv.EnvBuilder(with_pip=False, symlinks=(os.name != "nt")).create(venv_dir)
             scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
             venv_python = scripts / ("python.exe" if os.name == "nt" else "python")
             litai = scripts / ("litai.exe" if os.name == "nt" else "litai")
