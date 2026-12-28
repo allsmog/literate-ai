@@ -23,6 +23,11 @@ import unittest
 import venv
 from pathlib import Path
 
+from tests.support.qualified_wheel_fixture import (
+    acquire_qualified_wheel,
+    sanitized_wheel_env,
+)
+
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -58,43 +63,8 @@ class InstalledWheelRetainedRelocationTests(unittest.TestCase):
         cls.base = Path(cls._tmp.name).resolve()
         wheels_dir = cls.base / "wheels"
         wheels_dir.mkdir()
-        revision = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"],
-            cwd=REPOSITORY_ROOT,
-            text=True,
-        ).strip()
-        build_env = {
-            **os.environ,
-            "LITAI_BUILD_REPOSITORY_URL": "https://github.com/jordanhubbard/literate-ai",
-            "LITAI_BUILD_GIT_REVISION": revision,
-        }
-        build_env.pop("PYTHONPATH", None)
-        build = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "wheel",
-                "--no-deps",
-                "--wheel-dir",
-                str(wheels_dir),
-                str(REPOSITORY_ROOT),
-            ],
-            cwd=cls.base,
-            env=build_env,
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        if build.returncode != 0:
-            raise RuntimeError(
-                f"wheel build failed ({build.returncode}): "
-                f"{build.stdout}\n{build.stderr}"
-            )
-        wheels = tuple(wheels_dir.glob("literate_ai-*.whl"))
-        if len(wheels) != 1:
-            raise RuntimeError(f"expected one built wheel, got {wheels}")
-        cls.wheel = wheels[0]
+        with acquire_qualified_wheel(REPOSITORY_ROOT, work_dir=wheels_dir) as acquired:
+            cls.wheel = acquired.wheel_path
 
         cls.venv_dir = cls.base / "installed-env"
         venv.EnvBuilder(with_pip=False, symlinks=(os.name != "nt")).create(cls.venv_dir)
@@ -131,7 +101,7 @@ class InstalledWheelRetainedRelocationTests(unittest.TestCase):
                 str(cls.wheel),
             ],
             cwd=cls.base,
-            env=build_env,
+            env=sanitized_wheel_env(),
             text=True,
             capture_output=True,
             check=False,

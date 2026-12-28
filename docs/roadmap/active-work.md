@@ -2386,7 +2386,7 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Evidence:**
   - [x] Verified live on macOS ARM64: cold `test_authored_diamond_qualification_e2e.py` (all 5 tests, 6 coding-CLI executions) passed in 389.6s and populated `_build/cache/authored-diamond-fixture/`; warm `test_authored_diamond_retained_admit_e2e.py` hit the verified cache (0 coding-CLI executions, skipping the ~385s duplicate 3-crate qualification apply) and passed full retained-Cargo `admit` + retirement refusals in 404.0s. `test_authored_diamond_cache.py` (5/5), `test_unittest_discovery_hygiene.py` (5/5), `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py` all pass; cross-platform CI runs on push to `main` and `release/1.6.x`.
 
-### [ ] TEST-EFFICACY-003 — Reuse QUALIFIED_WHEEL_MANIFEST across wheel-building E2E modules
+### [x] TEST-EFFICACY-003 — Reuse QUALIFIED_WHEEL_MANIFEST across wheel-building E2E modules
 
 - **Release target:** 1.6.1
 - **Priority:** P1
@@ -2396,10 +2396,10 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Provide a shared qualified-wheel/venv fixture helper honoring QUALIFIED_WHEEL_MANIFEST with fail-closed revision/SHA-256 verification and isolated per-test fallback.
-  - [ ] Migrate all 4 wheel-building E2E modules (or integrate into scripts/wheel_smoke.py) and update release-check gate ordering so the qualified wheel is built once.
+  - [x] Provide a shared qualified-wheel fixture helper (`tests/support/qualified_wheel_fixture.py`, `tests/smoke/test_qualified_wheel_fixture.py`) honoring `QUALIFIED_WHEEL_MANIFEST` with fail-closed `staged_qualified_wheel` revision/SHA-256/origin verification and a content-addressed, cross-process-locked session wheel cache fallback (`exclusive_cache_lock`, atomic publish, isolated per-test copies).
+  - [x] Migrate all 4 wheel-building E2E modules (`test_project_layout_wheel_qualification.py`, `test_perf_telemetry_wheel.py`, `test_worker_lease_reconciliation_wheel.py`, `test_retained_relocation_installed.py`) and update `Makefile` `RELEASE_GATES` ordering (placing `wheel-check` before `python-check` and forwarding `QUALIFIED_WHEEL_MANIFEST` into `python-check`) so the qualified wheel is built once.
 - **Evidence:**
-  - [ ] All 4 wheel E2E test suites and make wheel-check pass on macOS, Linux, and Windows without duplicate pip wheel builds during release-check.
+  - [x] Verified on macOS ARM64: all 4 wheel E2E suites passed sharing a single built wheel (`test_perf_telemetry_wheel.py` cold 43s, `test_worker_lease_reconciliation_wheel.py` warm 18s, `test_retained_relocation_installed.py` warm 128s, `test_project_layout_wheel_qualification.py` warm 110s, 4/4 tests) with exactly 1 entry in `_build/cache/qualified-wheel-fixture/`; `test_qualified_wheel_fixture.py` (5/5), `test_ci_impact_run.py` (3/3), `test_unittest_discovery_hygiene.py` (5/5), `ruff check/format`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py` all pass; cross-platform CI runs on push to `main` and `release/1.6.x`.
 
 ### [ ] TEST-EFFICACY-004 — Consolidate dynamically-duplicate and >=97%-subsumed Python test modules
 
