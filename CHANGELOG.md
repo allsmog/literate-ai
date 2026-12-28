@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Eliminate POSIX `unittest` discovery blind spot (`TEST-EFFICACY-001`):** Convert all 7 pytest-only top-level function test modules (`tests/critical/test_node_sdk_composition.py`, `tests/smoke/test_skill_mixins.py`, `tests/e2e/test_cli_generate_sibling_reuse.py`, `tests/e2e/test_node_sdk_composition_e2e.py`, `tests/smoke/test_html_site.py`, `tests/smoke/test_documentation_changed_files.py`, `tests/smoke/test_node_sdk_composition_contracts.py`) to `unittest.TestCase` so `make python-check` discovers and executes them on POSIX as well as Windows, and add an AST structural enforcer (`tests/critical/test_unittest_discovery_hygiene.py`) that rejects top-level `test_*` functions or modules without a `unittest.TestCase` subclass / `load_tests` hook.
+
 - **Pi Coding Agent support (`#766`):** Add Pi Coding Agent (`pi`) for local generation and structured tasks, trying `pi` last in default discovery while excluding unlisted harnesses from explicit CLI priority lists, and document interactive `/login` guidance.
 - **Incremental retained-project manifest authoring (`#768`):** Add reviewed incremental retained-project authoring (`src/literate_ai/adapters/retained_project_authoring.py`) backed by Linux fs-verity measurements so narrow edits reuse immutable unchanged files without restreaming the full tree.
 - **Bound installed Darwin toolchain & Xcode selection (`#770`, `#771`):** Bind reviewed Darwin Xcode tools, effective SDK inputs, and sealed in-build Make bootstrap executables in retained command and lifecycle receipts (`src/literate_ai/contracts/retained_darwin_toolchain.py`, `src/literate_ai/adapters/retained_darwin_toolchain.py`), and align retained Darwin dependency inspection with the action Xcode selection.

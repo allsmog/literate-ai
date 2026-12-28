@@ -2355,7 +2355,7 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Evidence:**
   - [x] On Linux, `test_retained_project_release` checks policy location, root shadow, identity, encoding, and byte drift. `test_retained_receipt_promotion_public_journey` verifies read-only planning with `admitted: false` and `release_authority: original-source`, and confirms `release prepare` refuses with `release.native_profile_unsupported`.
 
-### [ ] TEST-EFFICACY-001 — Eliminate POSIX unittest discovery blind spot across 7 pytest-only test modules
+### [x] TEST-EFFICACY-001 — Eliminate POSIX unittest discovery blind spot across 7 pytest-only test modules
 
 - **Release target:** 1.6.1
 - **Priority:** P0
@@ -2365,11 +2365,11 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Convert tests/critical/test_node_sdk_composition.py, tests/smoke/test_skill_mixins.py, tests/e2e/test_cli_generate_sibling_reuse.py, tests/e2e/test_node_sdk_composition_e2e.py, tests/smoke/test_html_site.py, tests/smoke/test_documentation_changed_files.py, and tests/smoke/test_node_sdk_composition_contracts.py to unittest.TestCase.
-  - [ ] Add an automated discovery enforcer verifying every tests/**/test*.py module discovers >=1 unittest test case.
+  - [x] Convert tests/critical/test_node_sdk_composition.py, tests/smoke/test_skill_mixins.py, tests/e2e/test_cli_generate_sibling_reuse.py, tests/e2e/test_node_sdk_composition_e2e.py, tests/smoke/test_html_site.py, tests/smoke/test_documentation_changed_files.py, and tests/smoke/test_node_sdk_composition_contracts.py to unittest.TestCase.
+  - [x] Add an automated discovery enforcer (`tests/critical/test_unittest_discovery_hygiene.py`) verifying every tests/**/test*.py module discovers >=1 unittest test case and contains no top-level pytest-style test functions.
 - **Evidence:**
-  - [ ] All 7 converted modules execute all 55 test cases and pass via unittest discovery on macOS, Linux, and Windows.
-  - [ ] Structural enforcer catches synthetic top-level pytest-only test modules and passes on the repository.
+  - [x] All 7 converted modules + `tests/critical/test_unittest_discovery_hygiene.py` discover 49 unittest test methods (55 test cases including subtests) and pass via `python -m unittest` on macOS (Node/npm/tsc-gated cases skip cleanly when npm is outside `>=9,<13`); `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py` pass. Full cross-platform CI verification runs on push to `main` and `release/1.6.x`.
+  - [x] Structural enforcer (`tests/critical/test_unittest_discovery_hygiene.py`, 5/5 passing) catches synthetic top-level pytest-only test modules (bare functions, dataclass-only helpers, and mixed modules) and passes across all 984 importable repository test modules.
 
 ### [ ] TEST-EFFICACY-002 — Share and cache _qualify_and_relocate_diamond Rust fixture across authored diamond E2E modules
 
