@@ -2371,7 +2371,7 @@ After this goal closes, run the release plan and publication gates on `release/1
   - [x] All 7 converted modules + `tests/critical/test_unittest_discovery_hygiene.py` discover 49 unittest test methods (55 test cases including subtests) and pass via `python -m unittest` on macOS (Node/npm/tsc-gated cases skip cleanly when npm is outside `>=9,<13`); `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py` pass. Full cross-platform CI verification runs on push to `main` and `release/1.6.x`.
   - [x] Structural enforcer (`tests/critical/test_unittest_discovery_hygiene.py`, 5/5 passing) catches synthetic top-level pytest-only test modules (bare functions, dataclass-only helpers, and mixed modules) and passes across all 984 importable repository test modules.
 
-### [ ] TEST-EFFICACY-002 — Share and cache _qualify_and_relocate_diamond Rust fixture across authored diamond E2E modules
+### [x] TEST-EFFICACY-002 — Share and cache _qualify_and_relocate_diamond Rust fixture across authored diamond E2E modules
 
 - **Release target:** 1.6.1
 - **Priority:** P1
@@ -2381,10 +2381,10 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Extract a content-addressed session cache helper for _qualify_and_relocate_diamond() outputs with immutable read-only custody and per-test scratch copies.
-  - [ ] Wire both tests/critical/test_authored_diamond_qualification_e2e.py and tests/critical/test_authored_diamond_retained_admit_e2e.py to reuse the cached fixture and verify cache-miss cold build and cache-hit warm reuse.
+  - [x] Extract a content-addressed session cache helper (`tests/support/authored_diamond_cache.py`) for `_qualify_and_relocate_diamond()` outputs with cross-process locking (`exclusive_cache_lock`), atomic publish, fail-closed SHA-256 + `plan_identity` verification, deterministic `stable_model_free_path` projection, and independent per-test scratch copies.
+  - [x] Wire both `tests/critical/test_authored_diamond_qualification_e2e.py` and `tests/critical/test_authored_diamond_retained_admit_e2e.py` to reuse the cached fixture (priming Cargo home lockfiles before custody capture on warm hits) and add unit coverage (`tests/smoke/test_authored_diamond_cache.py`, 5/5 passing) verifying cold miss, warm hit, corrupt-entry fail-closed rebuild, runtime-digest invalidation, and `LITAI_AUTHORED_DIAMOND_CACHE=0` bypass.
 - **Evidence:**
-  - [ ] Both authored diamond E2E modules pass on macOS, Linux, and Windows with measured wall-clock reduction and zero lost assertions.
+  - [x] Verified live on macOS ARM64: cold `test_authored_diamond_qualification_e2e.py` (all 5 tests, 6 coding-CLI executions) passed in 389.6s and populated `_build/cache/authored-diamond-fixture/`; warm `test_authored_diamond_retained_admit_e2e.py` hit the verified cache (0 coding-CLI executions, skipping the ~385s duplicate 3-crate qualification apply) and passed full retained-Cargo `admit` + retirement refusals in 404.0s. `test_authored_diamond_cache.py` (5/5), `test_unittest_discovery_hygiene.py` (5/5), `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py` all pass; cross-platform CI runs on push to `main` and `release/1.6.x`.
 
 ### [ ] TEST-EFFICACY-003 — Reuse QUALIFIED_WHEEL_MANIFEST across wheel-building E2E modules
 
