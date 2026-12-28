@@ -2291,7 +2291,7 @@ the active queue.
   - [x] On Linux, verify both simulated device directions and the refusal controls. The 28 retained-input and eight dependency tests pass. The baseline rejects both simulated device changes.
   - [x] Verified on native macOS 26.7.4 ARM64 APFS system/data volume group (sealed `/` + `/System/Volumes/Data` firmlinked `/Users` and `/private/tmp`): all 16 `tests.critical.test_retained_input_walk` tests and 50/50 unmocked `discover_retained_project_inputs` + `verify_retained_project_inputs` cycles passed.
 
-### [ ] RETAINED-DARWIN-SELECTION-001 — Align retained Darwin dependency inspection with the action Xcode selection
+### [x] RETAINED-DARWIN-SELECTION-001 — Align retained Darwin dependency inspection with the action Xcode selection
 
 - **Release target:** 1.6.1
 - **Priority:** P1
@@ -2305,7 +2305,7 @@ the active queue.
   - [x] Thread the retained selection to the Mach-O inspector and keep reusable facts scoped to that selection.
 - **Evidence:**
   - [x] On Linux, `test_darwin_inspector_uses_retained_selection_and_still_refuses_scripts` verifies explicit and default selection under a conflicting caller environment, uncached system lookup, inspector environment, selection-scoped fact reuse, and script refusal.
-  - [ ] Qualify inspection against a native Xcode installation with a conflicting caller developer directory.
+  - [x] Qualified unmocked on native macOS ARM64 (`tests/critical/test_retained_project_dependencies.py`, 10/10 passing including `test_native_darwin_xcode_selection_ignores_conflicting_caller_developer_dir`) against both `/Applications/Xcode.app/Contents/Developer` (Xcode 27.3 / 27C47) and `/Library/Developer/CommandLineTools` with conflicting caller `DEVELOPER_DIR` and `DYLD_INSERT_LIBRARIES`: verified default selection, explicit switching between distinct `dyld_info` binaries, fail-closed rejection of invalid retained `DEVELOPER_DIR` despite valid caller `DEVELOPER_DIR`, and native Mach-O script refusal.
 
 ### [ ] RETAINED-AUTHORING-001 — Refresh retained input manifests incrementally
 
