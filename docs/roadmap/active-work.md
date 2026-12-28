@@ -2445,3 +2445,20 @@ After this goal closes, run the release plan and publication gates on `release/1
   - [ ] Add fast unit tests covering src/literate_ai/cli/retained_unit_execution.py, adapters/lifecycle/local.py, cli/execution_workers.py, adapters/dependencies/python_install.py, cli/retained_unit_verification.py, application/receipt_evidence_matrix.py, application/receipt_evidence_pipeline.py, adapters/lifecycle/standard_mix.py, adapters/lifecycle/standard_local_service_acceptance.py, and adapters/lifecycle/standard_python.py.
 - **Evidence:**
   - [ ] De-flaked modules pass repeated stress runs cleanly, and new fast unit tests cover the target TCB/CORE runtime branches in under 30s total.
+
+### [ ] PROJECT-LAYOUT-002 — Move adopted-project Literate AI top-level files and directories into .literate/
+
+- **Release target:** 1.6.1
+- **Priority:** P0
+- **Owner:** Framework core: adopted-project layout, onboarding, discovery, migration, and lifecycle consumers
+- **Direction:** Move all Literate AI-specific files and directories currently placed at the top level of an adopted project into the .literate/ subdirectory; this work has been punted across releases and is now overdue and a P0 blocking goal for 1.6.1.
+- **Conclusion:** Make .literate/ the canonical single containment directory for Literate AI-owned configuration, manifests, authority, skills, flavors, workflows, docs, logs, and state in adopted projects so adopted repositories keep a clean native top-level tree (retaining only minimal external-tool root delegates where strictly required by third-party tools, with zero duplicated authority). Support canonical .literate/ resolution alongside fail-closed plan/apply migration and compatibility handling for previously adopted root-level and litai/-contained projects.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [ ] Inventory every Literate AI-owned file and directory currently placed at the top level of an adopted project (including literate.project.json, literate.release.json, litai/, SKILL.md, skills/, flavors/, standards/, components/, workflows/, routing/, docs/, scripts/, logs/) and define the exact canonical .literate/ layout and minimal external-tool root delegate boundary.
+  - [ ] Update project discovery, ProjectDefinition.framework_directory, onboarding/adoption (litai onboard adopt, litai init --convert, native_project_bootstrap), update/reparent, lifecycle/release consumers, HTML/observability, and CLI commands to create and resolve adopted-project Literate AI files directly inside .literate/ without top-level Literate AI clutter.
+  - [ ] Provide fail-closed plan/apply migration and backwards-compatible resolution for existing adopted projects with top-level or litai/-contained Literate AI files, preserving application source custody, collision/stale-plan refusal, rollback recovery, and explicit renewal of path-bound evidence.
+- **Evidence:**
+  - [ ] Fresh adoption (litai onboard adopt and litai init --convert) places all Literate AI-specific files and directories inside .literate/ with zero unapproved top-level Literate AI files or directories, and passes verify, lock, plan, test, status, update, render, and release discovery from root and subdirectories.
+  - [ ] Existing adopted projects with top-level or litai/ Literate AI files migrate cleanly into .literate/ with collision/stale-plan/interruption safety, verified across unit, critical, E2E, and installed-wheel tests.
