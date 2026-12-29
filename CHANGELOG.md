@@ -5833,3 +5833,4 @@ but is not a universally hardened operating-system sandbox.
 - [2026-12-27T17:32:56Z] Propose ADR 0092 for heading references in generated source. (task:01a2b88d, by:Software Engineer/software_engineer)
 - [2026-12-27T17:41:18Z] Add a pinned specification-edit replay to proposed ADR 0092 for independent review. (task:01a2b88d, by:Software Engineer/software_engineer)
 - [2026-12-27T21:58:11Z] Reconcile the proposed ADR 0092 index and changelog with the 1.7.0 integration branch. (task:01a2b88d, by:Software Engineer/software_engineer)
+- [2026-12-29T17:10:19Z] Select the retained build shim for converted wrappers and propose host Flavor applicability rules. (task:01a2c2c5, by:Software Engineer/software_engineer)

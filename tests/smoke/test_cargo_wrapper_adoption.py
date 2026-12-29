@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.support.fixtures_test_project_cli import invoke
 from tests.support.fixtures_test_project_update_adapter import _origin
 from tests.support.root_parent_adapter import RootParentProjectInitializationAdapter
 
@@ -41,11 +42,25 @@ class CargoWrapperAdoptionTests(unittest.TestCase):
             self.assertIn(
                 "+flavor://literate-ai/lang-rust", manifest["default_flavor_selectors"]
             )
+            self.assertIn(
+                "+flavor://literate-ai/build-cargo",
+                manifest["default_flavor_selectors"],
+            )
+            self.assertEqual(
+                manifest["component_flavor_selectors"],
+                {
+                    "litai/components/legacy-project-wrapper": [
+                        "+flavor://legacy-adoption/build-legacy-shim"
+                    ]
+                },
+            )
             wrapper = root / "litai" / "components/legacy-project-wrapper"
             self.assertEqual(
                 (wrapper / "implementation/src/main.rs").read_text(encoding="utf-8"),
                 original,
             )
+            status, response = invoke("lock", str(wrapper))
+            self.assertEqual(status, 0, response)
             lock = json.loads(
                 (wrapper / "component.lock.json").read_text(encoding="utf-8")
             )

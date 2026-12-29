@@ -371,6 +371,41 @@ class SelectedInitializationTests(unittest.TestCase):
         self.assertEqual(manifest["lifecycle_driver"], driver.to_dict())
         self.assertFalse((self.root / "literate.project.json").exists())
 
+    def test_wrapper_component_selects_the_legacy_shim(self):
+        prepared = self.prepare()
+        shim = "+flavor://legacy-adoption/build-legacy-shim"
+
+        self.assertEqual(
+            prepared.authoring.definition.component_flavor_selectors,
+            {"components/chosen": (shim,)},
+        )
+        manifest = self.value(self.documents(prepared), "literate.project.json")
+        self.assertEqual(
+            manifest["component_flavor_selectors"],
+            {"components/chosen": [shim]},
+        )
+
+    def test_wrapper_component_selector_survives_a_declared_default_build_flavor(self):
+        defaults = (
+            "+flavor://literate-ai/build-cargo",
+            "+flavor://literate-ai/lang-rust",
+        )
+        prepared = self.prepare(flavor_selectors=defaults)
+        shim = "+flavor://legacy-adoption/build-legacy-shim"
+
+        project_defaults = prepared.authoring.definition.default_flavor_selectors
+        for selector in defaults:
+            self.assertIn(selector, project_defaults)
+        self.assertEqual(
+            prepared.authoring.definition.component_flavor_selectors,
+            {"components/chosen": (shim,)},
+        )
+        manifest = self.value(self.documents(prepared), "literate.project.json")
+        self.assertEqual(manifest["default_flavor_selectors"], list(project_defaults))
+        self.assertEqual(
+            manifest["component_flavor_selectors"], {"components/chosen": [shim]}
+        )
+
     def test_inherited_catalog_collision_refuses_after_actual_provider_resolution(self):
         selection, _, child, lineage = fixture()
         path = "skills/custom/SKILL.md"

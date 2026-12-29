@@ -82,6 +82,7 @@ from literate_ai.adapters.repository_lineage import (
 )
 from literate_ai.adapters.retained_layout import (
     LEGACY_WRAPPER_COMPONENT,
+    LEGACY_WRAPPER_SHIM_SELECTORS,
     RETAINED_LAYOUT_PATH,
     RetainedLayoutDeclaration,
     RetainedLayoutError,
@@ -3942,6 +3943,15 @@ class FilesystemProjectInitializationAdapter:
                         outcome="literate-ai conversion was rolled back",
                     ),
                 ) from exc
+        if convert:
+            # The wrapper delegates to the retained harness through its build slot.
+            definition = replace(
+                definition,
+                component_flavor_selectors={
+                    **definition.component_flavor_selectors,
+                    active_wrapper_component: LEGACY_WRAPPER_SHIM_SELECTORS,
+                },
+            )
         ProjectConfigurationStore(resolved_target).create(definition)
         created: list[str] = [_coord(PROJECT_FILENAME), *root_gitkeeps]
         if harness_wrapper_path is not None:
@@ -4327,7 +4337,7 @@ class FilesystemProjectInitializationAdapter:
                 update_component_lock(
                     wrapper_dir,
                     target_name="host",
-                    flavor_selectors=("+flavor://legacy-adoption/build-legacy-shim",),
+                    flavor_selectors=LEGACY_WRAPPER_SHIM_SELECTORS,
                     flavor_roots=(framework_root / "flavors",),
                 )
             except (
