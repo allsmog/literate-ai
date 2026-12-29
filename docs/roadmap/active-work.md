@@ -2476,5 +2476,7 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Implementation:**
   - [x] Persist the shim on normal and selected conversion paths and declare the host slot.
   - [x] Record the host applicability decision and update the concrete OS Flavor catalogs.
+  - [x] Preserve inherited promotion build preferences when conversion records its wrapper shim.
 - **Evidence:**
   - [x] Linux ARM64: a Rust+C fixture converted with Cargo defaults, passed `litai lock --check`, and `litai build` reached `rebuild.conversion_authority_not_qualified`.
+  - [x] Linux ARM64: Make and Cargo `litai spec accept` journeys inherited the parent build Flavor, and the promotion preference tests refused a genuine Component-specific build selector alongside the shim.
