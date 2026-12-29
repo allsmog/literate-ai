@@ -127,7 +127,7 @@ class MultiBoundaryQualifiedRewriteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             adopted = self._qualified_adopted_project(root)
-            source = adopted / "components/legacy-project-wrapper/implementation"
+            source = adopted / "litai/components/legacy-project-wrapper/implementation"
             key = root / "review.key"
             key.write_bytes(KEY)
             bundle_path, review_path = _derive_and_review(root, source, key)
@@ -237,7 +237,7 @@ class MultiBoundaryQualifiedRewriteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             adopted = self._qualified_adopted_project(root)
-            native_root = adopted / ".literate" / "native-projects"
+            native_root = adopted / "litai" / ".literate" / "native-projects"
             native_root.mkdir(parents=True, exist_ok=True)
 
             # Direct child of .literate/native-projects is permitted even when

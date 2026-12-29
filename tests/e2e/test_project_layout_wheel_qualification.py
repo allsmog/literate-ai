@@ -198,15 +198,7 @@ class InstalledWheelProjectLayoutQualificationTests(unittest.TestCase):
         self.assertTrue(init_env["ok"])
         self.assertEqual(
             sorted(p.name for p in project.iterdir()),
-            [
-                ".cursor",
-                "AGENT.md",
-                "AGENTS.md",
-                "CHANGELOG.md",
-                "CLAUDE.md",
-                "agents",
-                "litai",
-            ],
+            ["litai"],
         )
         self.assertTrue((project / "litai" / "literate.project.json").is_file())
         self.assertFalse((project / "literate.project.json").exists())

@@ -484,12 +484,12 @@ class RetainedHarnessReceiptTests(unittest.TestCase):
             alias = project / "retained-alias"
             try:
                 alias.symlink_to(
-                    project / "components/legacy-project-wrapper",
+                    project / "litai/components/legacy-project-wrapper",
                     target_is_directory=True,
                 )
             except (OSError, NotImplementedError):
                 self.skipTest("directory symlinks are unavailable on this host")
-            lift = project / ".literate/legacy-lift-shift.json"
+            lift = project / "litai/.literate/legacy-lift-shift.json"
             document = json.loads(lift.read_bytes())
             document["implementation_directory"] = "retained-alias/implementation"
             lift.write_bytes(canonical_json_bytes(document))
@@ -576,7 +576,8 @@ class RetainedHarnessReceiptTests(unittest.TestCase):
             self.assertEqual(current["result"]["state"], "current")
 
             implementation = (
-                project / "components/legacy-project-wrapper/implementation/app.py"
+                project
+                / "litai/components/legacy-project-wrapper/implementation/app.py"
             )
             implementation.write_text("print('changed')\n", encoding="utf-8")
             status, stale = _invoke(
@@ -852,7 +853,7 @@ class RetainedHarnessReceiptTests(unittest.TestCase):
             project = root / "converted"
             shutil.copytree(self.template, project, symlinks=True)
             implementation = (
-                project / "components/legacy-project-wrapper/implementation"
+                project / "litai/components/legacy-project-wrapper/implementation"
             )
             (implementation / "Makefile").write_text(
                 "build:\n"

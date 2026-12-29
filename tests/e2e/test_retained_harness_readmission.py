@@ -56,7 +56,9 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         self.base = Path(temporary.name).resolve()
         self.root = self.base / "project"
         shutil.copytree(self.template, self.root, symlinks=True)
-        self.source = self.root / "components/legacy-project-wrapper/implementation"
+        self.source = (
+            self.root / "litai/components/legacy-project-wrapper/implementation"
+        )
 
     def invoke(self, *arguments: str):
         return _invoke(
@@ -70,7 +72,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
 
     def test_readmission_preserves_authored_shim_authority(self) -> None:
         interface_bytes = b"# Owned public interface\n"
-        component = self.root / "components/legacy-project-wrapper/component.md"
+        component = self.root / "litai/components/legacy-project-wrapper/component.md"
         owned = (
             "### Requirement: Preserve the owner's interface\n\n"
             "Keep café and 雪 intact.\n\n"
@@ -107,7 +109,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
             path.write_bytes(
                 path.read_bytes() + b"\nOwned authoring must remain intact.\n"
             )
-        routing = self.root / "routing/legacy-adoption.json"
+        routing = self.root / "litai/routing/legacy-adoption.json"
         data = json.loads(routing.read_bytes())
         data["version"] = "1.0.1"
         routing.write_text(json.dumps(data, indent=4) + "\n", encoding="utf-8")
@@ -145,7 +147,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         self.assertEqual(interface.read_bytes(), interface_bytes)
 
     def test_referenced_authority_drift_refuses_without_overwriting_owner(self) -> None:
-        component = self.root / "components/legacy-project-wrapper/component.md"
+        component = self.root / "litai/components/legacy-project-wrapper/component.md"
         component.write_text(
             component.read_text(encoding="utf-8").replace(
                 "    version: 1.0.0\nrequires: []",
@@ -214,21 +216,28 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
                 self.assertEqual(
                     {p: (self.root / p).read_bytes() for p in before}, before
                 )
-                self.assertFalse(list((self.root / readmission.HISTORY).glob("*.json")))
+                self.assertFalse(
+                    list((self.root / "litai" / readmission.HISTORY).glob("*.json"))
+                )
 
     def test_changed_baseline_summary_preserves_surrounding_owned_bytes(self) -> None:
-        component = self.root / "components/legacy-project-wrapper/component.md"
+        component = self.root / "litai/components/legacy-project-wrapper/component.md"
         before = component.read_bytes() + b"\n### Requirement: Keep owned behavior\n"
         component.write_bytes(before)
-        inventory = json.loads((self.root / readmission.INVENTORY).read_bytes())
+        inventory = json.loads(
+            (self.root / "litai" / readmission.INVENTORY).read_bytes()
+        )
         inventory["commands"].pop("package", None)
         baseline = {"phases": [{"phase": "build"}, {"phase": "test"}]}
         shim, changes = readmission._readmitted_shim_authority(
-            self.root, inventory, baseline
+            self.root,
+            inventory,
+            baseline,
+            wrapper_component="litai/components/legacy-project-wrapper",
         )
         change = next(c for c in changes if c["change"] == "baseline-summary")
         self.assertIn("missing stages are\n`package`", change["after_summary"])
-        rebuilt = shim["components/legacy-project-wrapper/component.md"].replace(
+        rebuilt = shim["litai/components/legacy-project-wrapper/component.md"].replace(
             change["after_summary"], change["before_summary"], 1
         )
         self.assertEqual(rebuilt.encode("utf-8"), before)
@@ -236,7 +245,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
     def test_unrecognized_or_ambiguous_summary_refuses_before_qualification(
         self,
     ) -> None:
-        component = self.root / "components/legacy-project-wrapper/component.md"
+        component = self.root / "litai/components/legacy-project-wrapper/component.md"
         original = component.read_bytes()
         summary = readmission._BASELINE_SUMMARY.search(original.decode("utf-8")).group()
         for candidate in (
@@ -267,18 +276,28 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
                 self.assertEqual(component.read_bytes(), candidate)
 
     def test_crlf_and_unicode_authority_is_byte_preserved(self) -> None:
-        component = self.root / "components/legacy-project-wrapper/component.md"
+        component = self.root / "litai/components/legacy-project-wrapper/component.md"
         raw = (
             (component.read_text(encoding="utf-8") + "\nKeep café and 雪.\n")
             .replace("\n", "\r\n")
             .encode("utf-8")
         )
         component.write_bytes(raw)
-        inventory = json.loads((self.root / readmission.INVENTORY).read_bytes())
-        baseline = json.loads((self.root / readmission.BASELINE).read_bytes())
-        shim, _ = readmission._readmitted_shim_authority(self.root, inventory, baseline)
+        inventory = json.loads(
+            (self.root / "litai" / readmission.INVENTORY).read_bytes()
+        )
+        baseline = json.loads((self.root / "litai" / readmission.BASELINE).read_bytes())
+        shim, _ = readmission._readmitted_shim_authority(
+            self.root,
+            inventory,
+            baseline,
+            wrapper_component="litai/components/legacy-project-wrapper",
+        )
         self.assertEqual(
-            shim["components/legacy-project-wrapper/component.md"].encode("utf-8"), raw
+            shim["litai/components/legacy-project-wrapper/component.md"].encode(
+                "utf-8"
+            ),
+            raw,
         )
 
     def make_unqualified_false_bazel_state(self) -> None:
@@ -331,11 +350,11 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
             },
             "allow_unready": True,
         }
-        (self.root / readmission.INVENTORY).write_text(
+        (self.root / "litai" / readmission.INVENTORY).write_text(
             json.dumps(inventory, sort_keys=True, separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
-        (self.root / readmission.BASELINE).write_text(
+        (self.root / "litai" / readmission.BASELINE).write_text(
             json.dumps(
                 {
                     "schema": HARNESS_BASELINE_SCHEMA,
@@ -349,7 +368,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        (self.root / readmission.PARITY).write_text(
+        (self.root / "litai" / readmission.PARITY).write_text(
             json.dumps(
                 {
                     "schema": HARNESS_PARITY_SCHEMA,
@@ -363,7 +382,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
             + "\n",
             encoding="utf-8",
         )
-        (self.root / "litai.harness.mk").write_text(
+        (self.root / "litai" / "litai.harness.mk").write_text(
             "build:\n\tbazel build //...\ntest:\n\tbazel test //...\n",
             encoding="utf-8",
         )
@@ -373,7 +392,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         driver = self.source / "repo.sh"
         driver.write_text("#!/bin/sh\nprintf 'Ran 1 test\\nOK\\n'\n", encoding="utf-8")
         driver.chmod(0o755)
-        inventory_path = self.root / readmission.INVENTORY
+        inventory_path = self.root / "litai" / readmission.INVENTORY
         inventory = json.loads(inventory_path.read_bytes())
         retained = {
             "id": "test",
@@ -396,7 +415,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
     def test_readmission_replaces_false_bazel_and_requalifies_locally(self) -> None:
         self.make_unqualified_false_bazel_state()
         before_authority = (
-            self.root / readmission.CONVERSION_AUTHORITY_FILE
+            self.root / "litai" / readmission.CONVERSION_AUTHORITY_FILE
         ).read_bytes()
 
         code, result = self.invoke()
@@ -405,7 +424,9 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         plan = result["result"]
         self.assertTrue(plan["changes_required"])
         self.assertTrue(plan["commands_changed"])
-        self.assertEqual(plan["wrapper_component"], "components/legacy-project-wrapper")
+        self.assertEqual(
+            plan["wrapper_component"], "litai/components/legacy-project-wrapper"
+        )
         self.assertNotIn(
             "build-system.bazel",
             {item["detector_id"] for item in plan["new_inventory"]["findings"]},
@@ -433,13 +454,19 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
             )
             + "\n",
         )
-        inventory = json.loads((self.root / readmission.INVENTORY).read_bytes())
+        inventory = json.loads(
+            (self.root / "litai" / readmission.INVENTORY).read_bytes()
+        )
         self.assertEqual(
-            json.loads((self.root / readmission.BASELINE).read_bytes())["state"],
+            json.loads((self.root / "litai" / readmission.BASELINE).read_bytes())[
+                "state"
+            ],
             "passed",
         )
         self.assertEqual(
-            json.loads((self.root / readmission.PARITY).read_bytes())["state"],
+            json.loads((self.root / "litai" / readmission.PARITY).read_bytes())[
+                "state"
+            ],
             "passed",
         )
         self.assertEqual(
@@ -456,13 +483,14 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         )
         lock = json.loads(
             (
-                self.root / "components/legacy-project-wrapper/component.lock.json"
+                self.root
+                / "litai/components/legacy-project-wrapper/component.lock.json"
             ).read_bytes()
         )
         selected = lock["nodes"][0]["target_flavor_selection"]["slots"][0]["selected"]
         self.assertEqual(selected[0]["value"], "legacy-shim")
         self.assertEqual(
-            (self.root / readmission.CONVERSION_AUTHORITY_FILE).read_bytes(),
+            (self.root / "litai" / readmission.CONVERSION_AUTHORITY_FILE).read_bytes(),
             before_authority,
         )
 
@@ -471,7 +499,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         code, planned = self.invoke()
         self.assertEqual(code, 0, planned)
         plan = planned["result"]
-        inventory_before = (self.root / readmission.INVENTORY).read_bytes()
+        inventory_before = (self.root / "litai" / readmission.INVENTORY).read_bytes()
         original = readmission._parity_report
 
         def mutate_after_parity(*args, **kwargs):
@@ -496,9 +524,9 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         self.assertEqual(code, 2, result)
         self.assertEqual(result["error"]["code"], "retained_harness.source_changed")
         self.assertEqual(
-            (self.root / readmission.INVENTORY).read_bytes(), inventory_before
+            (self.root / "litai" / readmission.INVENTORY).read_bytes(), inventory_before
         )
-        history = self.root / readmission.HISTORY
+        history = self.root / "litai" / readmission.HISTORY
         self.assertFalse(history.exists() and any(history.rglob("*")))
 
     def test_remote_readmission_executes_direct_and_generated_wrapper(self) -> None:
@@ -734,7 +762,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         self.assertTrue(result["applied"])
         self.assertEqual(executor.attempts, 3)
         self.assertEqual(
-            json.loads((self.root / readmission.PARITY).read_bytes())[
+            json.loads((self.root / "litai" / readmission.PARITY).read_bytes())[
                 "source_capture_attempts"
             ],
             2,

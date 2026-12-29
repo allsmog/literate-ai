@@ -36,12 +36,12 @@ class CargoWrapperAdoptionTests(unittest.TestCase):
                 initialization_origin_provider=lambda: _origin("a", "1.4.0"),
             ).initialize(root, convert=True, source_intelligence_provider="none")
             manifest = json.loads(
-                (root / "literate.project.json").read_text(encoding="utf-8")
+                (root / "litai" / "literate.project.json").read_text(encoding="utf-8")
             )
             self.assertIn(
                 "+flavor://literate-ai/lang-rust", manifest["default_flavor_selectors"]
             )
-            wrapper = root / "components/legacy-project-wrapper"
+            wrapper = root / "litai" / "components/legacy-project-wrapper"
             self.assertEqual(
                 (wrapper / "implementation/src/main.rs").read_text(encoding="utf-8"),
                 original,

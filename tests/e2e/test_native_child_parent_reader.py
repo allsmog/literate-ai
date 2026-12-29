@@ -48,7 +48,7 @@ class NativeChildParentReaderTests(unittest.TestCase):
         child = child_fixtures.RetainedProviderAuthorityTests()
         child.setUp()
         self.addCleanup(child.doCleanups)
-        destination = self.root / ".literate/native-projects/a"
+        destination = self.root / "litai/.literate/native-projects/a"
         destination.parent.mkdir(exist_ok=True)
         shutil.copytree(child.root, destination)
         snapshot = ProjectConfigurationStore(self.root).read()
@@ -125,7 +125,9 @@ class NativeChildParentReaderTests(unittest.TestCase):
 
     def test_actual_retained_source_drift_refuses_before_any_metadata_move(self):
         identity = self.prepare()
-        source = self.root / "components/legacy-project-wrapper/implementation/app.py"
+        source = (
+            self.root / "litai/components/legacy-project-wrapper/implementation/app.py"
+        )
         source.write_bytes(b"foreign retained source edit\n")
         with self.assertRaises(QualifiedNativeChildError):
             publication.recover_native_child_publication(

@@ -779,7 +779,7 @@ def _create_retained_cargo_consumer(
     loaded = load_project(root)
     importer_project_id = loaded.definition.project_id
     implementation = json.loads(
-        (root / ".literate/legacy-lift-shift.json").read_bytes()
+        loaded.context.framework_path(".literate/legacy-lift-shift.json").read_bytes()
     )["implementation_directory"]
     workspace = root / implementation
     (workspace / "src").mkdir(parents=True, exist_ok=True)

@@ -247,12 +247,14 @@ class CargoOnboardBaselineTests(unittest.TestCase):
         )
         self.assertEqual(status, 0, applied)
         self.assertTrue(applied["ok"], applied)
-        self.assertTrue((root / "literate.project.json").is_file())
+        self.assertTrue((root / "litai" / "literate.project.json").is_file())
         baseline = json.loads(
-            (root / ".literate/legacy-harness-baseline.json").read_text()
+            (root / "litai/.literate/legacy-harness-baseline.json").read_text()
         )
         self.assertEqual(baseline["state"], "passed")
-        lift_shift = json.loads((root / ".literate/legacy-lift-shift.json").read_text())
+        lift_shift = json.loads(
+            (root / "litai/.literate/legacy-lift-shift.json").read_text()
+        )
         self.assertEqual(lift_shift["state"], "passed")
         implementation = root / lift_shift["implementation_directory"]
         for relative, content in original.items():

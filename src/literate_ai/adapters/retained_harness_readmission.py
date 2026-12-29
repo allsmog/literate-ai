@@ -108,7 +108,7 @@ _PHASE_LIST = (
 _BASELINE_SUMMARY = re.compile(
     r"^This Component exposes the quarantined project's proven pipeline "
     r"through the\r?\n"
-    r"top-level `litai\.harness\.mk` boundary\. "
+    r"(?:top-level )?`(?:litai/)?litai\.harness\.mk` boundary\. "
     r"Proven stages \(direct baseline ran\) are\r?\n"
     + _PHASE_LIST
     + r"; recorded but not executed are "
@@ -227,6 +227,33 @@ def _safe_path(root: Path, relative: str, *, must_exist: bool = True) -> Path:
         or any(part in {"", ".", ".."} for part in raw.parts)
     ):
         _fail("unsafe_path", f"metadata path is unsafe: {relative}")
+    if (
+        not relative.startswith("litai/")
+        and (
+            relative
+            in {
+                "litai.harness.mk",
+                "literate.project.json",
+                "literate.release.json",
+                "SKILL.md",
+            }
+            or relative.startswith(
+                (
+                    ".literate/",
+                    "components/",
+                    "docs/",
+                    "flavors/",
+                    "routing/",
+                    "samples/",
+                    "skills/",
+                    "workflows/",
+                )
+            )
+        )
+        and (root / "litai" / "literate.project.json").is_file()
+        and not (root / "litai" / "literate.project.json").is_symlink()
+    ):
+        raw = PurePosixPath("litai") / raw
     path = root
     for part in raw.parts:
         path = path / part
@@ -284,8 +311,12 @@ def _preserved_authority_inputs(
         ),
     )
     for selector in selectors:
-        base = root if selector.kind in global_kinds else component.parent
-        pin(base / selector.uri, selector.pin)
+        target = (
+            _safe_path(root, selector.uri, must_exist=False)
+            if selector.kind in global_kinds
+            else component.parent / selector.uri
+        )
+        pin(target, selector.pin)
     flavor_path = _safe_path(root, "flavors/legacy-project-shim/flavor.md")
     flavor = parse_flavor_markdown(flavor_path.read_bytes(), source=str(flavor_path))
     for uri in (

@@ -95,7 +95,9 @@ class RetainedCommandRenewalE2ETests(unittest.TestCase):
             convert=True,
             run_baseline=True,
         )
-        self.source = self.root / "components/legacy-project-wrapper/implementation"
+        self.source = (
+            self.root / "litai/components/legacy-project-wrapper/implementation"
+        )
 
     def _run_and_commit_receipt(self, label: str) -> dict[str, object]:
         candidate = self.base / f"candidate-{label}.json"
@@ -266,7 +268,9 @@ class RetainedCommandRenewalE2ETests(unittest.TestCase):
             load_project(self.root).definition.test_receipt_policy,
             retained_harness_receipt_policy(renewed_inventory),
         )
-        wrapper_text = (self.root / "litai.harness.mk").read_text(encoding="utf-8")
+        wrapper_text = (self.root / "litai" / "litai.harness.mk").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("make -f Makefile build-all", wrapper_text)
         self.assertIn("make -f Makefile test", wrapper_text)
         self.assertIn("make -f Makefile run", wrapper_text)
@@ -280,7 +284,7 @@ class RetainedCommandRenewalE2ETests(unittest.TestCase):
                 [
                     "make",
                     "-f",
-                    str(self.root / "litai.harness.mk"),
+                    str(self.root / "litai" / "litai.harness.mk"),
                     "build",
                     f"LITAI_LEGACY={disposable}",
                 ],
@@ -297,7 +301,7 @@ class RetainedCommandRenewalE2ETests(unittest.TestCase):
                 [
                     "make",
                     "-f",
-                    str(self.root / "litai.harness.mk"),
+                    str(self.root / "litai" / "litai.harness.mk"),
                     "run",
                     f"LITAI_LEGACY={disposable}",
                 ],

@@ -527,8 +527,8 @@ def _write_bridge_files(
         )
     plan = RetainedPythonWorkspacePlan(
         importer_project_id=project.definition.project_id,
-        implementation_root="components/legacy-project-wrapper/implementation",
-        wrapper_component="components/legacy-project-wrapper",
+        implementation_root="litai/components/legacy-project-wrapper/implementation",
+        wrapper_component="litai/components/legacy-project-wrapper",
         harness_inventory_identity=canonical_identity(inventory),
         source_scope_identity=canonical_identity(inventory["source_scope"]),
         artifact_source_mode="committed-cache",
@@ -590,7 +590,7 @@ class RetainedPythonBridgeE2ETests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             workdir = Path(tmp).resolve()
             consumer = self._fresh_consumer(workdir)
-            impl = consumer / "components/legacy-project-wrapper/implementation"
+            impl = consumer / "litai/components/legacy-project-wrapper/implementation"
             provider_info = _publish_qualified_python_child(consumer)
 
             # Stage binding/plan outside .literate before retirement.
@@ -863,7 +863,7 @@ class RetainedPythonBridgeE2ETests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             workdir = Path(tmp).resolve()
             consumer = self._fresh_consumer(workdir)
-            impl = consumer / "components/legacy-project-wrapper/implementation"
+            impl = consumer / "litai/components/legacy-project-wrapper/implementation"
             provider_info = _publish_qualified_python_child(consumer)
 
             # Perform direct post-retirement setup to test every drift axis cleanly.
@@ -1025,7 +1025,7 @@ class RetainedPythonBridgeE2ETests(unittest.TestCase):
             )
 
             # Drift 6: Harness inventory / source_scope drift fails closed!
-            inv_path = consumer / ".literate/harness-inventory.json"
+            inv_path = consumer / "litai/.literate/harness-inventory.json"
             orig_inv = inv_path.read_bytes()
             try:
                 tampered_inv = json.loads(orig_inv.decode("utf-8"))
@@ -1105,10 +1105,11 @@ class RetainedPythonBridgeE2ETests(unittest.TestCase):
             )
 
             s_impl = (
-                shared_consumer / "components/legacy-project-wrapper/implementation"
+                shared_consumer
+                / "litai/components/legacy-project-wrapper/implementation"
             )
             s_inv = json.loads(
-                (shared_consumer / ".literate/harness-inventory.json").read_text(
+                (shared_consumer / "litai/.literate/harness-inventory.json").read_text(
                     "utf-8"
                 )
             )

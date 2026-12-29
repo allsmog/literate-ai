@@ -272,7 +272,9 @@ class IndependentPromotionAuthoringTests(unittest.TestCase):
             "--project",
             str(self.host),
         )
-        self.source = self.host / "components/legacy-project-wrapper/implementation"
+        self.source = (
+            self.host / "litai/components/legacy-project-wrapper/implementation"
+        )
         self.key = self.root / "trust.key"
         self.key.write_bytes(KEY)
         self.bundle, self.review = self._reviewed("initial")
