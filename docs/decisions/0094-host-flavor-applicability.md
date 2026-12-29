@@ -4,7 +4,7 @@
 - Date: 2026-12-29
 - Decision owners: literate-ai maintainers
 - Release target: undecided
-- Related: [`RETAINED-PROJECT-001`](../roadmap/active-work.md#retained-project-001--admit-retained-projects-through-explicit-standard-lifecycle-authority), [ADR 0048](0048-retained-project-standard-lifecycle.md), [issue #781](https://github.com/jordanhubbard/literate-ai/issues/781)
+- Related: [`RETAINED-PROJECT-001`](../roadmap/active-work.md), [ADR 0048](0048-retained-project-standard-lifecycle.md), [issue #781](https://github.com/jordanhubbard/literate-ai/issues/781)
 - Governance: [ADR 0006](0006-significant-feature-request-governance.md)
 
 ## Context
