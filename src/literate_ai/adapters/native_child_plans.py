@@ -124,11 +124,17 @@ def _parent_platform_constraints(project: LoadedProject, catalog) -> list[dict]:
         )
         for flavor in revisions.values()
     )
+    from .retained_layout import LEGACY_WRAPPER_SHIM_SELECTORS
+
     coordinate = catalog.root_authoring.coordinate.uri
     selectors = []
     for raw in (
         *project.definition.default_flavor_selectors,
-        *project.flavor_selectors_for(catalog.root),
+        *(
+            selector
+            for selector in project.flavor_selectors_for(catalog.root)
+            if selector not in LEGACY_WRAPPER_SHIM_SELECTORS
+        ),
     ):
         scope, effective = parse_scoped_flavor_selector(raw)
         if scope is None or scope == coordinate:
@@ -154,7 +160,11 @@ def _parent_platform_constraints(project: LoadedProject, catalog) -> list[dict]:
 
 
 def _parent_wrapper(project: LoadedProject):
-    from .retained_layout import LEGACY_WRAPPER_COMPONENT, resolve_structural_layout
+    from .retained_layout import (
+        LEGACY_WRAPPER_COMPONENT,
+        LEGACY_WRAPPER_SHIM_SELECTORS,
+        resolve_structural_layout,
+    )
 
     wrapper = project.root / LEGACY_WRAPPER_COMPONENT
     lift_shift_path = project.context.framework_path(".literate/legacy-lift-shift.json")
@@ -165,13 +175,17 @@ def _parent_wrapper(project: LoadedProject):
     lock = current_component_lock(wrapper)
     reader = FilesystemLockedGenerationAuthorityReader()
     catalog = reader.load_catalog(wrapper, flavor_roots=project.roots("flavor"))
+    configured = project.flavor_selectors_for(wrapper)
+    missing_shim = tuple(
+        selector
+        for selector in LEGACY_WRAPPER_SHIM_SELECTORS
+        if selector not in configured
+    )
     snapshot = reader.resolve(
         catalog,
         target_name=lock.target_name,
         # Conversion explicitly selects its shim over the detected build default.
-        flavor_selectors=project.flavor_selectors_for(
-            wrapper, ("+flavor://legacy-adoption/build-legacy-shim",)
-        ),
+        flavor_selectors=(*configured, *missing_shim),
     )
     snapshot.require_unchanged()
     return snapshot, catalog

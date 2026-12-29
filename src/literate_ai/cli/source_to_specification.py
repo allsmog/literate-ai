@@ -1315,8 +1315,12 @@ def _inherited_promotion_build(project):
                     "promotion build selection",
                 )
             requested.append(effective)
+        from literate_ai.adapters.retained_layout import LEGACY_WRAPPER_SHIM_SELECTORS
+
         for values in project.definition.component_flavor_selectors.values():
             for raw in values:
+                if raw in LEGACY_WRAPPER_SHIM_SELECTORS:
+                    continue
                 _, alias = parse_flavor_selector_body(raw[1:])
                 if alias in aliases:
                     raise CliFailure(
