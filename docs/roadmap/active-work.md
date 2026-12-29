@@ -2416,7 +2416,7 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Evidence:**
   - [x] Verified on macOS ARM64: all 25 consolidated `test_action_link` tests pass in 8.5s (down from 49.0s local / 86.2s CI, -83%); consolidated `project_layout` clusters + all downstream callers (`test_project_layout_initialized_component_capture` 27 tests in 38s vs 690.9s CI, `test_project_layout_finite_creations` 35 tests in 16.4s vs 260.3s CI, `test_project_layout_bounded_retained_source` + `test_project_layout_framework_ingress` 46 tests in 18.7s vs 757.8s CI, `test_project_layout_framework_selection` 28 tests in 3.0s vs 63.5s CI, `test_project_layout_recorded_composition` 14 tests, `test_project_layout_framework_component_journey`, `test_project_layout_resident_ignore`, `test_project_layout_mixed_component_channels`, `test_project_layout_framework_transaction`, `test_command_linker`, `test_unittest_discovery_hygiene`, `test_ci_action_pins`) all pass alongside `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py`.
 
-### [ ] TEST-EFFICACY-005 — Tier heavyweight zero-bug-signal test modules behind litai test-impact and nightly full matrix
+### [x] TEST-EFFICACY-005 — Tier heavyweight zero-bug-signal test modules behind litai test-impact and nightly full matrix
 
 - **Release target:** 1.6.1
 - **Priority:** P2
@@ -2426,10 +2426,10 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Define a declarative test-tier manifest and integrate it with Makefile / CI profile selection and litai test-impact so touching changes always trigger impacted heavyweight modules.
-  - [ ] Add scheduled nightly full-matrix CI verification and document tier override flags for explicit full local runs.
+  - [x] Define a declarative test-tier manifest (`.github/ci-test-tiers.json` classifying 58 heavyweight >=5 min 3P modules totaling 1,398.5 CPU-min / 65.9% of `python-check`) and integrate it with `Makefile` (`PYTHON_TEST_TIER=full|impact`, `PYTHON_TEST_TIER_BASE`, `LITAI_RELEASE_GATE=1` forced `full`), `scripts/select_ci_profile.py` (`excluded_test_modules_for_run`), `.github/workflows/ci.yml` (`--include-heavyweight-tiers`), and `src/literate_ai/test_impact.py` (`load_test_tier_manifest`, `select_heavyweight_test_exclusions`) so touching changes always trigger impacted heavyweight modules and shared-core/manifest edits fail closed.
+  - [x] Upgrade `.github/workflows/ci.yml` scheduled full-matrix qualification to nightly (`0 7 * * *`) and document tier override flags (`PYTHON_TEST_TIER=full|impact`, `PYTHON_TEST_TIER_BASE`, `LITAI_TEST_TIER=full`) in `Makefile` and `docs/user/troubleshooting.md`.
 - **Evidence:**
-  - [ ] CI policy tests verify touching changes select affected heavyweight modules, PR runs drop python-check CPU substantially, and nightly/override mode runs 100% of modules.
+  - [x] `tests/critical/test_test_tier_manifest.py` (8 tests), `tests/critical/test_ci_action_pins.py` (29 tests), `tests/critical/test_ci_impact_run.py` (3 tests), `tests/smoke/test_test_impact.py` (12 tests), `tests/critical/test_unittest_discovery_hygiene.py` (5 tests), `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, `review_test_runner.py`, and `litai docs check --changed` all pass, verifying touching changes select affected heavyweight modules, routine PRs exclude unimpacted heavyweight modules (>600 CPU-min savings), and nightly/push/release/override modes run 100% of modules.
 
 ### [ ] TEST-EFFICACY-006 — De-flake top pure-flake tests and close top 10 TCB/CORE runtime coverage gaps
 
