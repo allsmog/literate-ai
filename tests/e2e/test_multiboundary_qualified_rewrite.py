@@ -157,8 +157,10 @@ class MultiBoundaryQualifiedRewriteTests(unittest.TestCase):
             self.assertIn("project qualify plan", payload["error"]["message"])
             self.assertFalse((root / "accepted-integrated").exists())
 
-            # 2. Standalone staging directly under .literate/native-projects/ succeeds.
-            child_target = adopted / ".literate" / "native-projects" / "boundary-2"
+            # 2. Standalone staging under litai/.literate/native-projects/ succeeds.
+            child_target = (
+                adopted / "litai" / ".literate" / "native-projects" / "boundary-2"
+            )
             accepted = _success(
                 "spec",
                 "accept",
@@ -206,7 +208,9 @@ class MultiBoundaryQualifiedRewriteTests(unittest.TestCase):
                 json.loads(errors)["error"]["code"], "promotion.project_target_overlap"
             )
 
-            root_child_target = adopted / ".literate" / "native-projects" / "boundary-3"
+            root_child_target = (
+                adopted / "litai" / ".literate" / "native-projects" / "boundary-3"
+            )
             root_accept_args = [
                 "spec",
                 "accept",

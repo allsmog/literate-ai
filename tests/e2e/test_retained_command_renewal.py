@@ -130,7 +130,9 @@ class RetainedCommandRenewalE2ETests(unittest.TestCase):
         self,
     ) -> None:
         # 1. Confirm initial adoption detected help-default and admitted only `test`.
-        initial_inventory = json.loads((self.root / readmission.INVENTORY).read_bytes())
+        initial_inventory = json.loads(
+            (self.root / "litai" / readmission.INVENTORY).read_bytes()
+        )
         self.assertNotIn("build", initial_inventory["commands"])
         self.assertIn("test", initial_inventory["commands"])
         self.assertFalse((self.source / "setup.invoked").exists())
@@ -151,9 +153,9 @@ class RetainedCommandRenewalE2ETests(unittest.TestCase):
         receipt_path = self.root / receipt_rel
         prior_receipt_bytes = receipt_path.read_bytes()
         conversion_before = (
-            self.root / readmission.CONVERSION_AUTHORITY_FILE
+            self.root / "litai" / readmission.CONVERSION_AUTHORITY_FILE
         ).read_bytes()
-        lift_shift_before = (self.root / readmission.LIFT_SHIFT).read_bytes()
+        lift_shift_before = (self.root / "litai" / readmission.LIFT_SHIFT).read_bytes()
         source_before = {
             path.relative_to(self.source).as_posix(): path.read_bytes()
             for path in self.source.rglob("*")
@@ -251,7 +253,9 @@ class RetainedCommandRenewalE2ETests(unittest.TestCase):
         self.assertEqual(reopened["plan_identity"], plan["plan_identity"])
 
         # Verify updated inventory, policy, wrapper, and preserved source/history.
-        renewed_inventory = json.loads((self.root / readmission.INVENTORY).read_bytes())
+        renewed_inventory = json.loads(
+            (self.root / "litai" / readmission.INVENTORY).read_bytes()
+        )
         self.assertEqual(
             renewed_inventory["commands"]["build"]["command"],
             "make -f Makefile build-all",
@@ -322,11 +326,12 @@ class RetainedCommandRenewalE2ETests(unittest.TestCase):
         }
         self.assertEqual(source_after, source_before)
         self.assertEqual(
-            (self.root / readmission.CONVERSION_AUTHORITY_FILE).read_bytes(),
+            (self.root / "litai" / readmission.CONVERSION_AUTHORITY_FILE).read_bytes(),
             conversion_before,
         )
         self.assertEqual(
-            (self.root / readmission.LIFT_SHIFT).read_bytes(), lift_shift_before
+            (self.root / "litai" / readmission.LIFT_SHIFT).read_bytes(),
+            lift_shift_before,
         )
         self.assertEqual(receipt_path.read_bytes(), prior_receipt_bytes)
 

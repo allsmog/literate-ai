@@ -742,7 +742,15 @@ def _prepare_contained_stray_cleanup_bundle(
     moved_dirs_set: set[str] = set()
 
     # 1. Unambiguously Literate AI-owned stray top-level directories.
-    stray_dirs: list[str] = list(_STRAY_TOP_LEVEL_FRAMEWORK_DIRS)
+    # Minimal native projects (baseline.profile == "native") are born inside
+    # `litai/` and explicitly treat application-root `.literate/` as
+    # application content (see project_updates.py).
+    is_native_profile = baseline is not None and baseline.profile == "native"
+    stray_dirs: list[str] = [
+        d
+        for d in _STRAY_TOP_LEVEL_FRAMEWORK_DIRS
+        if not (is_native_profile and d == ".literate")
+    ]
     codegraph_dir = root / ".codegraph"
     if (
         codegraph_dir.is_dir()

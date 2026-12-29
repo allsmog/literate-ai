@@ -138,11 +138,11 @@ class NativeChildParentReaderTests(unittest.TestCase):
                 validate=lambda: read_current_parent(self.root),
             )
         self.assertEqual(
-            (self.root / conversion.NATIVE_PROJECTS_FILE).read_bytes(),
+            (self.root / "litai" / conversion.NATIVE_PROJECTS_FILE).read_bytes(),
             self.parent.registry_bytes,
         )
         self.assertEqual(
-            (self.root / conversion.CONVERSION_AUTHORITY_FILE).read_bytes(),
+            (self.root / "litai" / conversion.CONVERSION_AUTHORITY_FILE).read_bytes(),
             self.parent.state_bytes,
         )
         self.assertEqual(source.read_bytes(), b"foreign retained source edit\n")

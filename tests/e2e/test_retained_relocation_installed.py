@@ -288,7 +288,7 @@ class InstalledWheelRetainedRelocationTests(unittest.TestCase):
             str(proj_sub),
             expected_exit=2,
         )
-        self._requalify(proj_sub, "components/app-wrapper", "j1-at-root")
+        self._requalify(proj_sub, "litai/components/app-wrapper", "j1-at-root")
 
         # Journey 2: Initial placement at repository root ('.') + custom wrapper,
         # then transactional relocation to custom non-default subdirectory.
@@ -367,7 +367,9 @@ class InstalledWheelRetainedRelocationTests(unittest.TestCase):
             str(proj_root),
             expected_exit=2,
         )
-        self._requalify(proj_root, "components/service-wrapper", "j2-at-custom-sub")
+        self._requalify(
+            proj_root, "litai/components/service-wrapper", "j2-at-custom-sub"
+        )
 
 
 if __name__ == "__main__":

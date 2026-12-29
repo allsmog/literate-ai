@@ -107,7 +107,7 @@ def scratch_review_fixture(
             custody,
         )
         if build_outputs:
-            ignore = project / ".gitignore"
+            ignore = project / implementation / ".gitignore"
             ignore.write_text(
                 ignore.read_text() + "".join("**/" + p + "/\n" for p in build_outputs)
             )

@@ -100,10 +100,10 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         interface.parent.mkdir()
         interface.write_bytes(interface_bytes)
         for relative in (
-            "flavors/legacy-project-shim/flavor.md",
-            "flavors/legacy-project-shim/openspec/spec.md",
-            "skills/specification-to-source/legacy-project-shim/SKILL.md",
-            "workflows/legacy-adoption/workflow.md",
+            "litai/flavors/legacy-project-shim/flavor.md",
+            "litai/flavors/legacy-project-shim/openspec/spec.md",
+            "litai/skills/specification-to-source/legacy-project-shim/SKILL.md",
+            "litai/workflows/legacy-adoption/workflow.md",
         ):
             path = self.root / relative
             path.write_bytes(
@@ -171,7 +171,8 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
                 self.assertEqual(code, 0, result)
                 plan = result["result"]
                 before = {
-                    p: (self.root / p).read_bytes() for p in plan["old_documents"]
+                    p: readmission._safe_path(self.root, p).read_bytes()
+                    for p in plan["old_documents"]
                 }
 
                 def drift_baseline(*args, when=when, **kwargs):
@@ -214,7 +215,11 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
                     interface.read_bytes(), b"# Owner changed the interface\n"
                 )
                 self.assertEqual(
-                    {p: (self.root / p).read_bytes() for p in before}, before
+                    {
+                        p: readmission._safe_path(self.root, p).read_bytes()
+                        for p in before
+                    },
+                    before,
                 )
                 self.assertFalse(
                     list((self.root / "litai" / readmission.HISTORY).glob("*.json"))
