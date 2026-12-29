@@ -2362,6 +2362,10 @@ flavor_slots:
     axis: build.system
     cardinality: exactly-one
     capability_contract: legacy.pipeline
+  - slot_id: os
+    axis: platform.os
+    cardinality: exactly-one
+    capability_contract: legacy.pipeline
 entrypoints:
   - name: run
     kind: portable-application

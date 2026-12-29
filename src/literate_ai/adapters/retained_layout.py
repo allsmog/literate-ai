@@ -40,6 +40,7 @@ from literate_ai.contracts.paths import (
 )
 
 LEGACY_WRAPPER_COMPONENT = "components/legacy-project-wrapper"
+LEGACY_WRAPPER_SHIM_SELECTOR = "+flavor://legacy-adoption/build-legacy-shim"
 RETAINED_LAYOUT_SCHEMA = "literate-ai/retained-layout@1"
 RETAINED_LAYOUT_PATH = ".literate/retained-layout.json"
 _MAX_LAYOUT_BYTES = 16 * 1024 * 1024

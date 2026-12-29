@@ -105,6 +105,17 @@ class SelectedInitializationTests(unittest.TestCase):
     def documents(self, prepared):
         return {row.path: row for row in prepared.metadata}
 
+    def test_custom_wrapper_uses_shim_with_detected_project_defaults(self):
+        prepared = self.prepare(flavor_selectors=("+flavor://literate-ai/build-cargo",))
+        manifest = self.value(self.documents(prepared), "literate.project.json")
+        self.assertIn(
+            "+flavor://literate-ai/build-cargo", manifest["default_flavor_selectors"]
+        )
+        self.assertEqual(
+            manifest["component_flavor_selectors"],
+            {"components/chosen": ["+flavor://legacy-adoption/build-legacy-shim"]},
+        )
+
     def value(self, files, path):
         return json.loads(files[path].content)
 

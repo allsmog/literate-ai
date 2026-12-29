@@ -2462,3 +2462,19 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Evidence:**
   - [x] Fresh `litai onboard adopt --profile convert` (both quarantine and `--implementation-directory .`), `litai onboard adopt --profile native`, `litai onboard create`, and `litai init` leave zero unapproved top-level Literate AI files or directories outside `litai/`, and pass verify/lock/plan/test/status/update checks.
   - [x] Migration and containment-cleanup tests prove stray top-level `.literate/` and Literate AI files consolidate safely into `litai/`, provenance-verified unmodified Literate AI-created `CLAUDE.md`/`AGENT.md`/`AGENTS.md`/`CHANGELOG.md`/`.cursor/rules/literate-ai.mdc` move into `litai/`, and project-owned or customized files are never moved or claimed.
+
+### [x] ADOPT-WRAPPER-FLAVORS-001 — Resolve the converted wrapper build and host Flavors
+
+- **Priority:** P1
+- **Owner:** conversion and Component lock planning
+- **GitHub issue:** [#781](https://github.com/jordanhubbard/literate-ai/issues/781)
+- **Decision:** [ADR 0094](../decisions/0094-host-flavor-applicability.md)
+- **Direction:** A freshly converted repository must lock its generated wrapper and reach the retained lifecycle authority gate.
+- **Conclusion:** Persist the wrapper shim selector, declare the OS slot, and use shape-independent applicability for concrete host Flavors. Retained execution qualification belongs to RETAINED-PROJECT-001.
+- **Depends on:** none
+- **Completion prerequisites:** none
+- **Implementation:**
+  - [x] Persist the shim on normal and selected conversion paths and declare the host slot.
+  - [x] Record the host applicability decision and update the concrete OS Flavor catalogs.
+- **Evidence:**
+  - [x] Linux ARM64: a Rust+C fixture converted with Cargo defaults, passed `litai lock --check`, and `litai build` reached `rebuild.conversion_authority_not_qualified`.

@@ -76,6 +76,7 @@ from literate_ai.adapters.retained_harness_remote import (
     retained_harness_runtime_requirements,
 )
 from literate_ai.adapters.retained_layout import (
+    LEGACY_WRAPPER_SHIM_SELECTOR,
     RETAINED_LAYOUT_PATH,
     ResolvedRetainedLayout,
     RetainedLayoutDeclaration,
@@ -394,9 +395,9 @@ def _readmitted_selectors(selectors: tuple[str, ...]) -> tuple[str, ...]:
         selector
         for selector in selectors
         if KNOWN_FLAVOR_SELECTORS.get(selector.removeprefix("+")) != "build.system"
-        and selector != "+flavor://legacy-adoption/build-legacy-shim"
+        and selector != LEGACY_WRAPPER_SHIM_SELECTOR
     )
-    return (*retained, "+flavor://legacy-adoption/build-legacy-shim")
+    return (*retained, LEGACY_WRAPPER_SHIM_SELECTOR)
 
 
 def _retain_admitted_stages(
@@ -632,7 +633,11 @@ def plan_retained_harness_readmission(
         new_inventory, legacy_directory=implementation_relative
     ).encode("utf-8")
     expected_policy = retained_harness_receipt_policy(new_inventory)
-    selectors = _readmitted_selectors(project.definition.default_flavor_selectors)
+    selectors = project.definition.default_flavor_selectors
+    if LEGACY_WRAPPER_SHIM_SELECTOR not in project.flavor_selectors_for(
+        layout.wrapper_root
+    ):
+        selectors = _readmitted_selectors(selectors)
     expected_phases = [
         {"phase": stage["id"]}
         for stage in new_inventory["stages"]

@@ -82,6 +82,7 @@ from literate_ai.adapters.repository_lineage import (
 )
 from literate_ai.adapters.retained_layout import (
     LEGACY_WRAPPER_COMPONENT,
+    LEGACY_WRAPPER_SHIM_SELECTOR,
     RETAINED_LAYOUT_PATH,
     RetainedLayoutDeclaration,
     RetainedLayoutError,
@@ -3205,6 +3206,9 @@ class FilesystemProjectInitializationAdapter:
             KNOWN_FLAVOR_SELECTORS[selector.removeprefix("+")]
             for selector in flavor_selectors
         }
+        if convert and "platform.os" not in active_flavor_axes:
+            flavor_selectors = (*flavor_selectors, host_platform_selector())
+            active_flavor_axes.add("platform.os")
         missing_starter_axes = (
             {"implementation.language-ecosystem", "platform.os"} - active_flavor_axes
             if not empty
@@ -3501,6 +3505,14 @@ class FilesystemProjectInitializationAdapter:
             if selected_layout is not None
             else _fw_rel(LEGACY_WRAPPER_COMPONENT)
         )
+        if convert:
+            definition = replace(
+                definition,
+                component_flavor_selectors={
+                    **definition.component_flavor_selectors,
+                    active_wrapper_component: (LEGACY_WRAPPER_SHIM_SELECTOR,),
+                },
+            )
         if convert and not interrupted and not root_placement:
             # Quarantine is the first conversion mutation. Complete origin, parent,
             # lineage, inherited-catalog, binding, and local-template preflight before
@@ -4327,7 +4339,9 @@ class FilesystemProjectInitializationAdapter:
                 update_component_lock(
                     wrapper_dir,
                     target_name="host",
-                    flavor_selectors=("+flavor://legacy-adoption/build-legacy-shim",),
+                    flavor_selectors=definition.component_flavor_selectors[
+                        active_wrapper_component
+                    ],
                     flavor_roots=(framework_root / "flavors",),
                 )
             except (
@@ -4352,9 +4366,7 @@ class FilesystemProjectInitializationAdapter:
                     update_component_lock(
                         framework_root / "components" / name,
                         target_name="host",
-                        flavor_selectors=(
-                            "+flavor://legacy-adoption/build-legacy-shim",
-                        ),
+                        flavor_selectors=(LEGACY_WRAPPER_SHIM_SELECTOR,),
                         flavor_roots=(framework_root / "flavors",),
                     )
                 except (

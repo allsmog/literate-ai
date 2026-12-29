@@ -154,7 +154,11 @@ def _parent_platform_constraints(project: LoadedProject, catalog) -> list[dict]:
 
 
 def _parent_wrapper(project: LoadedProject):
-    from .retained_layout import LEGACY_WRAPPER_COMPONENT, resolve_structural_layout
+    from .retained_layout import (
+        LEGACY_WRAPPER_COMPONENT,
+        LEGACY_WRAPPER_SHIM_SELECTOR,
+        resolve_structural_layout,
+    )
 
     wrapper = project.root / LEGACY_WRAPPER_COMPONENT
     lift_shift_path = project.context.framework_path(".literate/legacy-lift-shift.json")
@@ -165,13 +169,16 @@ def _parent_wrapper(project: LoadedProject):
     lock = current_component_lock(wrapper)
     reader = FilesystemLockedGenerationAuthorityReader()
     catalog = reader.load_catalog(wrapper, flavor_roots=project.roots("flavor"))
+    selectors = project.flavor_selectors_for(wrapper)
+    if LEGACY_WRAPPER_SHIM_SELECTOR not in (
+        *project.definition.default_flavor_selectors,
+        *selectors,
+    ):
+        selectors = (*selectors, LEGACY_WRAPPER_SHIM_SELECTOR)
     snapshot = reader.resolve(
         catalog,
         target_name=lock.target_name,
-        # Conversion explicitly selects its shim over the detected build default.
-        flavor_selectors=project.flavor_selectors_for(
-            wrapper, ("+flavor://legacy-adoption/build-legacy-shim",)
-        ),
+        flavor_selectors=selectors,
     )
     snapshot.require_unchanged()
     return snapshot, catalog
