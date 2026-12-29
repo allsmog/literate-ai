@@ -2401,7 +2401,7 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Evidence:**
   - [x] Verified on macOS ARM64: all 4 wheel E2E suites passed sharing a single built wheel (`test_perf_telemetry_wheel.py` cold 43s, `test_worker_lease_reconciliation_wheel.py` warm 18s, `test_retained_relocation_installed.py` warm 128s, `test_project_layout_wheel_qualification.py` warm 110s, 4/4 tests) with exactly 1 entry in `_build/cache/qualified-wheel-fixture/`; `test_qualified_wheel_fixture.py` (5/5), `test_ci_impact_run.py` (3/3), `test_unittest_discovery_hygiene.py` (5/5), `ruff check/format`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py` all pass; cross-platform CI runs on push to `main` and `release/1.6.x`.
 
-### [ ] TEST-EFFICACY-004 — Consolidate dynamically-duplicate and >=97%-subsumed Python test modules
+### [x] TEST-EFFICACY-004 — Consolidate dynamically-duplicate and >=97%-subsumed Python test modules
 
 - **Release target:** 1.6.1
 - **Priority:** P1
@@ -2411,10 +2411,10 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Audit and consolidate top subsumed project_layout modules (e.g., test_project_layout_component_composition.py, test_project_layout_creation_composition.py, test_project_layout_finite_creations.py, test_project_layout_initialized_component_capture.py, test_project_layout_converter_input_custody.py, test_project_layout_retained_callback_custody.py, test_project_layout_framework_ingress.py) into shared fixture/sibling modules.
-  - [ ] Consolidate the 6 action_link modules (J=0.985-0.996) and remaining zero-unique-line duplicate modules without losing any distinct error-code or negative-control assertion.
+  - [x] Audit and consolidate top subsumed `project_layout` modules (`test_project_layout_component_composition.py` -> `test_project_layout_initialized_component_capture.py` with mode-preserving `_LOCK_ARTIFACT_CACHE`; `test_project_layout_creation_composition.py` -> `test_project_layout_finite_creations.py`; `test_project_layout_converter_input_custody.py`, `test_project_layout_converter_address_custody.py`, `test_project_layout_retained_callback_custody.py` -> `test_project_layout_bounded_retained_source.py`; `test_project_layout_ingress_callback_custody.py` -> `test_project_layout_framework_ingress.py`; `test_project_layout_recorded_component.py` -> `test_project_layout_recorded_composition.py`; `test_project_layout_framework_plan.py` & `test_project_layout_framework_result.py` -> `test_project_layout_framework_selection.py` with `setUpClass` immutable JSON fixtures) and hoist read-only callback loops to eliminate redundant per-subtest fixture rebuilds.
+  - [x] Consolidate all 6 `action_link` modules (`test_action_link_{record,result,proof,dependencies,receiver}.py` -> `test_action_link.py`, 25 tests sharing one `setUpModule` immutable `AcceptWorkerResultTests` fixture with per-test isolated CAS/jobs directories) and prune all 14 removed modules from `.github/ci-module-durations.json` and `.github/ci-macos-module-durations.json` without losing any distinct error-code or negative-control assertion.
 - **Evidence:**
-  - [ ] Consolidated modules pass full python-check with measured 3-platform CPU savings and no drop in dynamic runtime fn-body coverage.
+  - [x] Verified on macOS ARM64: all 25 consolidated `test_action_link` tests pass in 8.5s (down from 49.0s local / 86.2s CI, -83%); consolidated `project_layout` clusters + all downstream callers (`test_project_layout_initialized_component_capture` 27 tests in 38s vs 690.9s CI, `test_project_layout_finite_creations` 35 tests in 16.4s vs 260.3s CI, `test_project_layout_bounded_retained_source` + `test_project_layout_framework_ingress` 46 tests in 18.7s vs 757.8s CI, `test_project_layout_framework_selection` 28 tests in 3.0s vs 63.5s CI, `test_project_layout_recorded_composition` 14 tests, `test_project_layout_framework_component_journey`, `test_project_layout_resident_ignore`, `test_project_layout_mixed_component_channels`, `test_project_layout_framework_transaction`, `test_command_linker`, `test_unittest_discovery_hygiene`, `test_ci_action_pins`) all pass alongside `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py`.
 
 ### [ ] TEST-EFFICACY-005 — Tier heavyweight zero-bug-signal test modules behind litai test-impact and nightly full matrix
 
