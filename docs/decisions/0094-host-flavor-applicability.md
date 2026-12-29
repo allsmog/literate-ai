@@ -53,4 +53,4 @@ The Flavor definitions have new content identities. Existing consumers
 adopt those revisions through their normal reviewed catalog update and
 lock refresh. Existing converted wrapper specifications also require the
 OS slot before they can select a host. Retained execution qualification
-remains governed by [RETAINED-PROJECT-001](../roadmap/active-work.md#retained-project-001-admit-retained-projects-through-explicit-standard-lifecycle-authority).
+remains governed by [RETAINED-PROJECT-001](../roadmap/active-work.md).
