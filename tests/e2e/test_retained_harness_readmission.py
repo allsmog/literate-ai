@@ -70,7 +70,11 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
             *arguments,
         )
 
+    def framework_document(self, relative: str) -> Path:
+        return self.root / "litai" / relative.removeprefix("litai/")
+
     def test_readmission_preserves_authored_shim_authority(self) -> None:
+        initial_project = load_project(self.root).definition
         interface_bytes = b"# Owned public interface\n"
         component = self.root / "litai/components/legacy-project-wrapper/component.md"
         owned = (
@@ -100,12 +104,12 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         interface.parent.mkdir()
         interface.write_bytes(interface_bytes)
         for relative in (
-            "litai/flavors/legacy-project-shim/flavor.md",
-            "litai/flavors/legacy-project-shim/openspec/spec.md",
-            "litai/skills/specification-to-source/legacy-project-shim/SKILL.md",
-            "litai/workflows/legacy-adoption/workflow.md",
+            "flavors/legacy-project-shim/flavor.md",
+            "flavors/legacy-project-shim/openspec/spec.md",
+            "skills/specification-to-source/legacy-project-shim/SKILL.md",
+            "workflows/legacy-adoption/workflow.md",
         ):
-            path = self.root / relative
+            path = self.framework_document(relative)
             path.write_bytes(
                 path.read_bytes() + b"\nOwned authoring must remain intact.\n"
             )
@@ -122,7 +126,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         self.assertEqual(code, 0, result)
         plan = result["result"]
         before = {
-            name: (self.root / name).read_bytes()
+            name: self.framework_document(name).read_bytes()
             for name in plan["new_shim_identities"]
         }
         for name, raw in before.items():
@@ -141,10 +145,20 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertTrue(result["result"]["applied"])
         self.assertEqual(
-            {name: (self.root / name).read_bytes() for name in before}, before
+            {name: self.framework_document(name).read_bytes() for name in before},
+            before,
         )
 
         self.assertEqual(interface.read_bytes(), interface_bytes)
+        updated_project = load_project(self.root).definition
+        self.assertEqual(
+            updated_project.default_flavor_selectors,
+            initial_project.default_flavor_selectors,
+        )
+        self.assertEqual(
+            updated_project.component_flavor_selectors,
+            initial_project.component_flavor_selectors,
+        )
 
     def test_referenced_authority_drift_refuses_without_overwriting_owner(self) -> None:
         component = self.root / "litai/components/legacy-project-wrapper/component.md"
@@ -171,7 +185,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
                 self.assertEqual(code, 0, result)
                 plan = result["result"]
                 before = {
-                    p: readmission._safe_path(self.root, p).read_bytes()
+                    p: self.framework_document(p).read_bytes()
                     for p in plan["old_documents"]
                 }
 
@@ -215,10 +229,7 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
                     interface.read_bytes(), b"# Owner changed the interface\n"
                 )
                 self.assertEqual(
-                    {
-                        p: readmission._safe_path(self.root, p).read_bytes()
-                        for p in before
-                    },
+                    {p: self.framework_document(p).read_bytes() for p in before},
                     before,
                 )
                 self.assertFalse(
@@ -419,6 +430,15 @@ class RetainedHarnessReadmissionTests(unittest.TestCase):
 
     def test_readmission_replaces_false_bazel_and_requalifies_locally(self) -> None:
         self.make_unqualified_false_bazel_state()
+        manifest = self.framework_document("literate.project.json")
+        configuration = json.loads(manifest.read_bytes())
+        del configuration["component_flavor_selectors"]
+        configuration["default_flavor_selectors"] = [
+            selector
+            for selector in configuration["default_flavor_selectors"]
+            if selector != "+flavor://literate-ai/build-make"
+        ] + ["+flavor://literate-ai/build-bazel"]
+        manifest.write_text(json.dumps(configuration), encoding="utf-8")
         before_authority = (
             self.root / "litai" / readmission.CONVERSION_AUTHORITY_FILE
         ).read_bytes()

@@ -33,7 +33,7 @@ from .harness_inventory import (
 )
 from .retained_harness_receipts import retained_harness_receipt_policy
 from .retained_layout import (
-    LEGACY_WRAPPER_SHIM_SELECTORS,
+    LEGACY_WRAPPER_SHIM_SELECTOR,
     RETAINED_LAYOUT_PATH,
     RetainedLayoutDeclaration,
     RetainedLayoutSelection,
@@ -175,7 +175,7 @@ def prepare_selected_initialization(
             test_receipt_policy=retained_harness_receipt_policy(inventory),
             component_flavor_selectors={
                 **authoring.definition.component_flavor_selectors,
-                wrapper_component: LEGACY_WRAPPER_SHIM_SELECTORS,
+                wrapper_component: (LEGACY_WRAPPER_SHIM_SELECTOR,),
             },
         ),
     )

@@ -89,6 +89,10 @@ class NativeChildParentReaderTests(unittest.TestCase):
     def test_parent_reopens_wrapper_and_declared_platform_without_execution(
         self,
     ):
+        self.assertIn(
+            "+flavor://literate-ai/build-make",
+            self.parent.project.definition.default_flavor_selectors,
+        )
         with mock.patch(
             "subprocess.Popen", side_effect=AssertionError("reader executed a process")
         ):
@@ -138,11 +142,15 @@ class NativeChildParentReaderTests(unittest.TestCase):
                 validate=lambda: read_current_parent(self.root),
             )
         self.assertEqual(
-            (self.root / "litai" / conversion.NATIVE_PROJECTS_FILE).read_bytes(),
+            self.parent.project.context.framework_path(
+                conversion.NATIVE_PROJECTS_FILE
+            ).read_bytes(),
             self.parent.registry_bytes,
         )
         self.assertEqual(
-            (self.root / "litai" / conversion.CONVERSION_AUTHORITY_FILE).read_bytes(),
+            self.parent.project.context.framework_path(
+                conversion.CONVERSION_AUTHORITY_FILE
+            ).read_bytes(),
             self.parent.state_bytes,
         )
         self.assertEqual(source.read_bytes(), b"foreign retained source edit\n")

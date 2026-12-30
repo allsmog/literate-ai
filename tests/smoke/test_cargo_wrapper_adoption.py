@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from literate_ai.adapters.project_initialization import host_platform_selector
 from tests.support.fixtures_test_project_cli import invoke
 from tests.support.fixtures_test_project_update_adapter import _origin
 from tests.support.root_parent_adapter import RootParentProjectInitializationAdapter
@@ -70,7 +71,14 @@ class CargoWrapperAdoptionTests(unittest.TestCase):
                     slot["slot"]["axis"]: [item["value"] for item in slot["selected"]]
                     for slot in lock["nodes"][0]["target_flavor_selection"]["slots"]
                 },
-                {"build.system": ["legacy-shim"]},
+                {
+                    "build.system": ["legacy-shim"],
+                    "platform.os": [
+                        host_platform_selector().removeprefix(
+                            "+flavor://literate-ai/os-"
+                        )
+                    ],
+                },
             )
             self.assertEqual(result["harness_baseline"]["state"], "passed")
             self.assertEqual(result["harness_parity"]["state"], "passed")
