@@ -37,21 +37,20 @@ class FreeBSDHostInstallTests(unittest.TestCase):
         self.assertEqual(target, self.sbom.target)
         self.assertEqual(self.sbom.package_manager.identifier, "pkg")
         self.assertEqual(self.sbom.artifacts, ())
-        self.assertEqual(
-            self.path.read_bytes(),
-            (
-                self.root
-                / "src/literate_ai/project_template"
-                / self.path.relative_to(self.root)
-            ).read_bytes(),
-        )
+        template = self.root / "src/literate_ai/project_template"
+        for path in (self.path, self.root / "flavors/os-base/toolchain.cdx.json"):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    path.read_bytes(),
+                    (template / path.relative_to(self.root)).read_bytes(),
+                )
         self.assertEqual(
             {
                 p.capability
                 for p in self.sbom.packages
                 if p.capability in {a.capability for a in self.sbom.base.coding_agents}
             },
-            {"codex"},
+            {"codex", "pi"},
         )
 
     def test_missing_agent_or_non_alternative_capability_refuses(self):
@@ -61,19 +60,31 @@ class FreeBSDHostInstallTests(unittest.TestCase):
                 *host_install._load_flavor_toolchains(self.root / "flavors").values(),
             )
         )
-        for missing in ("codex", "git", "gmake"):
+        cases = (
+            # A tuple that realizes no coding agent must still refuse; realizing pi
+            # alongside codex is what makes either one an alternative for the rest.
+            ("coding-agent alternative", {"FreeBSD codex", "FreeBSD pi-coding-agent"}),
+            ("git", {"FreeBSD git"}),
+            ("gmake", {"FreeBSD gmake"}),
+        )
+        for label, names in cases:
             document = json.loads(self.path.read_bytes())
-            removed = next(
-                c for c in document["components"] if c["name"] == "FreeBSD " + missing
-            )
-            document["components"].remove(removed)
+            removed = [c for c in document["components"] if c["name"] in names]
+            self.assertTrue(removed)
+            for entry in removed:
+                document["components"].remove(entry)
             # Keep a valid exact graph so failure proves capability coverage.
+            gone = {entry["bom-ref"] for entry in removed}
             document["dependencies"] = [
-                d for d in document["dependencies"] if d["ref"] != removed["bom-ref"]
+                d for d in document["dependencies"] if d["ref"] not in gone
             ]
-            document["dependencies"][0]["dependsOn"].remove(removed["bom-ref"])
+            document["dependencies"][0]["dependsOn"] = [
+                ref
+                for ref in document["dependencies"][0]["dependsOn"]
+                if ref not in gone
+            ]
             with (
-                self.subTest(missing=missing),
+                self.subTest(missing=label),
                 self.assertRaisesRegex(HostInstallRequirementError, "does not close"),
             ):
                 parse_host_install_sbom(document, base=self.sbom.base, catalog=catalog)
@@ -145,24 +156,38 @@ class FreeBSDHostInstallTests(unittest.TestCase):
             self.assertEqual(
                 raised.exception.code, "host-install.coding-agent-unsupported"
             )
-            self.assertIn("codex", raised.exception.message)
+            self.assertIn(
+                "supported coding agents are: codex, pi", raised.exception.message
+            )
 
     def test_automatic_selection_ignores_ambient_unrealized_provider(self):
-        visited = []
+        native = Path(tempfile.gettempdir()).resolve() / "freebsd-native-tools"
+        pi = str(native / "pi")
+        ambient = {"claude", "cursor-agent", "opencode"}
+        for pi_present, expected in ((False, "codex"), (True, "pi")):
+            visited = []
 
-        def locator(command, path):
-            visited.append(command)
-            return None
+            def locator(command, path, *, visited=visited, pi_present=pi_present):
+                visited.append(command.removesuffix(".cmd").removesuffix(".exe"))
+                if command == "pi" and pi_present:
+                    return pi
+                if command in ambient:
+                    return str(native / command)
+                return None
 
-        selected = host_install._select_coding_agent(
-            self.sbom,
-            environment={},
-            runner=lambda *a, **k: self.fail("absent command executed"),
-            locator=locator,
-        )
-        self.assertEqual(selected, "codex")
-        self.assertTrue(visited)
-        self.assertTrue(all(command.startswith("codex") for command in visited))
+            def runner(argv, *, pi_present=pi_present, **kwargs):
+                self.assertTrue(pi_present)
+                self.assertEqual(argv, (pi, "--version"))
+                return subprocess.CompletedProcess(argv, 0, "1.11.0", "")
+
+            with self.subTest(pi_present=pi_present):
+                self.assertEqual(
+                    host_install._select_coding_agent(
+                        self.sbom, environment={}, runner=runner, locator=locator
+                    ),
+                    expected,
+                )
+                self.assertEqual(set(visited), {"codex", "pi"})
 
     def test_native_probe_uses_gmake_and_requires_pkg_provenance(self):
         requirement = next(p for p in self.sbom.packages if p.capability == "make")
@@ -284,14 +309,19 @@ class FreeBSDHostInstallTests(unittest.TestCase):
     def test_pkg_install_is_reobserved_and_an_old_agent_still_refuses(self):
         # Exercise consent -> exact pkg argv -> query/probe again. A successful
         # package-manager exit never supplies the missing runtime version proof.
-        for agent_version in ("0.162.1", "0.39.0"):
+        for agent, agent_package, agent_version, ready in (
+            ("codex", "codex", "0.162.1", True),
+            ("codex", "codex", "0.39.0", False),
+            ("pi", "pi-coding-agent", "1.11.0", True),
+            ("pi", "pi-coding-agent", "1.10.0", False),
+        ):
             installed = False
             installs = []
             versions = {
                 "git": "2.56.0",
                 "git-lfs": "3.8.0",
                 "gmake": "4.4.1",
-                "codex": agent_version,
+                agent: agent_version,
             }
             native = Path(tempfile.gettempdir()).resolve() / "freebsd-native-tools"
 
@@ -330,20 +360,21 @@ class FreeBSDHostInstallTests(unittest.TestCase):
             # This fixture models a FreeBSD Python 3.12 host independently of
             # the interpreter that runs the cross-platform controller suite.
             with (
+                self.subTest(agent=agent, version=agent_version),
                 tempfile.TemporaryDirectory() as temporary,
                 mock.patch.object(
                     host_install.platform, "python_version", return_value="3.12.15"
                 ),
             ):
 
-                def execute():
+                def execute(agent=agent):
                     return host_install.ensure_host_install_dependencies(
                         sbom_root=self.root / "flavors",
                         target=self.sbom.target,
                         flavor_names=("build-make",),
                         environment={
                             "LITAI_INSTALL_DEPENDENCIES": "yes",
-                            "CODING_CLI": "codex",
+                            "CODING_CLI": agent,
                         },
                         runner=runner,
                         locator=locator,
@@ -355,30 +386,38 @@ class FreeBSDHostInstallTests(unittest.TestCase):
                         interactive=False,
                     )
 
-                if agent_version == "0.162.1":
-                    self.assertTrue(execute().ready)
+                if ready:
+                    report = execute()
+                    self.assertTrue(report.ready)
+                    self.assertEqual(report.coding_agent, agent)
+                    observation = next(
+                        item
+                        for item in report.observations
+                        if item.requirement.capability == agent
+                    )
+                    self.assertEqual(observation.manager_package, agent_package)
+                    self.assertTrue(observation.manager_installed)
+                    self.assertTrue(observation.probe_satisfied)
+                    self.assertEqual(observation.observed_version, agent_version)
                 else:
                     with self.assertRaises(host_install.HostInstallError) as raised:
                         execute()
                     self.assertEqual(
                         raised.exception.code, "host-install.install-incomplete"
                     )
-            self.assertEqual(
-                installs,
-                [
+                (install,) = installs
+                self.assertEqual(install[:3], (str(native / "pkg"), "install", "-y"))
+                self.assertCountEqual(
+                    install[3:],
                     (
-                        str(native / "pkg"),
-                        "install",
-                        "-y",
                         "python312",
                         "py312-sqlite3",
                         "git",
                         "git-lfs",
-                        "codex",
+                        agent_package,
                         "gmake",
-                    )
-                ],
-            )
+                    ),
+                )
 
 
 if __name__ == "__main__":
@@ -421,6 +460,7 @@ class FreeBSDArm64HostInstallTests(FreeBSDHostInstallTests):
                         "git",
                         "git-lfs",
                         "codex",
+                        "pi",
                         "make",
                         "node",
                         "npm",
