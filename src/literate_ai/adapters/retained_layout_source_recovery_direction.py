@@ -12,6 +12,7 @@ import stat
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -141,8 +142,8 @@ def _direction_journal_document(
         "initial_observation": reviewed["predecessor_observation"],
         "history": source_recovery_history_references(journal),
         "renewal_plan_identity": plan.identity,
-        "store_node": store_node,
-        "record_node": record_node,
+        "store_node": encode_stat_stamp(store_node),
+        "record_node": encode_stat_stamp(record_node),
         "mutation_authorized": False,
     }
 
@@ -201,7 +202,9 @@ def prepare_source_recovery_direction_journal(custody, *, expected_plan_identity
         )
         try:
             os.fchmod(descriptor, 0o600)
-            document["record_node"] = _file_stamp(os.fstat(descriptor))[:3]
+            document["record_node"] = encode_stat_stamp(
+                _file_stamp(os.fstat(descriptor))[:3]
+            )
             raw = canonical_json_bytes(document)
             if len(raw) > _RECORD_BYTES:
                 raise ValueError("Source direction journal exceeds its record bound")

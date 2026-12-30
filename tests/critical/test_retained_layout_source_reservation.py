@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, stat_identity_value
 from literate_ai.adapters import retained_layout_source_reservation as reservations
 from literate_ai.adapters.exclusive_file import file_observation_stamp
 from literate_ai.adapters.lifecycle_lock import (
@@ -230,7 +231,10 @@ class SourcePlacementReservationTests(unittest.TestCase):
             self.assertIn((stage / "source.json").stat().st_ino, synced)
             self.assertIn(stage.stat().st_ino, synced)
             self.assertTrue(
-                all(row["physical"][1] in synced for row in d["forest"]["directories"])
+                all(
+                    decode_stat_stamp(row["physical"])[1] in synced
+                    for row in d["forest"]["directories"]
+                )
             )
             native(stage, target, **kwargs)
 
@@ -436,7 +440,8 @@ class SourcePlacementReservationTests(unittest.TestCase):
             for row in d["extra_project_nodes"]
             if row["path"] == "literate.project.json"
         )
-        entry["physical"][1] += 1
+        frame = entry["physical"]
+        frame[1] = stat_identity_value(int(frame[1]) + 1)
         (stored.path / "source.json").write_bytes(canonical_json_bytes(d))
         with self.assertRaisesRegex(ValueError, "metadata file frame"):
             reservations.read_source_placement_reservation(

@@ -7,6 +7,7 @@ import json
 import os
 import stat
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts import (
     ContentIdentity,
     canonical_identity,
@@ -91,7 +92,7 @@ def read_direction_history(private, publication, names):
             raise ValueError(
                 "Evidence direction history ownership or byte budget differs"
             )
-        item = {"name": name, "raw": raw.hex(), "physical": list(physical)}
+        item = {"name": name, "raw": raw.hex(), "physical": encode_stat_stamp(physical)}
         try:
             value = json.loads(raw)
         except (ValueError, UnicodeError):
@@ -118,7 +119,9 @@ def read_direction_history(private, publication, names):
             or value["record_identity"] != record_identity
             or value["direction"] not in {"finish", "rollback"}
             or canonical_json_bytes(value["node"])
-            != canonical_json_bytes([physical[i] for i in (0, 1, 2, 7, 8)])
+            != canonical_json_bytes(
+                encode_stat_stamp([physical[i] for i in (0, 1, 2, 7, 8)])
+            )
         ):
             raise ValueError(
                 "Evidence direction journal fields or native identity differ"

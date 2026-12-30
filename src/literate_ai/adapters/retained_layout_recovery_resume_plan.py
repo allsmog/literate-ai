@@ -11,6 +11,7 @@ import copy
 import os
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -42,7 +43,7 @@ from .retained_project_inputs import _directory_access, _root
 
 def _same(actual, expected, *, moved=False, directory=False):
     actual = _physical(actual, directory=directory)
-    expected = tuple(expected)
+    expected = decode_stat_stamp(expected)
     if actual != expected:
         raise ValueError("Journal publication frame differs from immutable action")
     return actual
@@ -52,7 +53,7 @@ def _parent(side, expected):
     if not isinstance(side, dict):
         raise ValueError("Journal publication side is invalid")
     physical = _physical(side.get("parent"), directory=True)
-    if physical[:3] != tuple(expected):
+    if physical[:3] != decode_stat_stamp(expected):
         raise ValueError("Journal publication parent differs")
 
 
@@ -321,7 +322,7 @@ def plan_initial_journal_recovery(
             journal={
                 "path": str(journal.path),
                 "identity": journal.identity,
-                "physical": journal_physical,
+                "physical": encode_stat_stamp(journal_physical),
                 "live_custody_checked": False,
             },
             reviewed_recovery_plan_identity=journal.to_dict()[

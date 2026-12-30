@@ -10,6 +10,8 @@ import hashlib
 import os
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
+
 from .exclusive_directory import directory_node
 from .retained_layout_recovery import _file_stamp, _names, _open_directory, _read_file
 from .retained_project_inputs import _directory_access, _root
@@ -28,7 +30,7 @@ def prepare_group_directories(root, files_path, directories, metadata):
             group = {
                 "path": name,
                 "payload": payload,
-                "parent_node": directory_node(parent),
+                "parent_node": encode_stat_stamp(directory_node(parent)),
                 "directories": [],
             }
             os.mkdir(payload, mode=0o700, dir_fd=descriptor)
@@ -79,7 +81,7 @@ def seal_group_directories(files_path, groups):
                 parts = () if row["path"] == "." else tuple(row["path"].split("/"))
                 descriptor = access.directory(parts)[0]
                 os.fsync(descriptor)
-                row["physical"] = _file_stamp(os.fstat(descriptor))
+                row["physical"] = encode_stat_stamp(_file_stamp(os.fstat(descriptor)))
             access.directory(())
 
 
@@ -104,7 +106,7 @@ def observe_directory_group(path, group, metadata, *, moved=False):
                 parts = () if name == "." else tuple(name.split("/"))
                 descriptor = access.directory(parts)[0]
                 actual = _file_stamp(os.fstat(descriptor))
-                expected = tuple(row["physical"])
+                expected = decode_stat_stamp(row["physical"])
                 if actual != expected:
                     raise ValueError("Metadata directory group custody changed")
                 if _names(descriptor, len(children[name])) != children[name]:
@@ -118,7 +120,7 @@ def observe_directory_group(path, group, metadata, *, moved=False):
             descriptor = access.directory(tuple(parts[:-1]))[0]
             raw, physical = _read_file(descriptor, parts[-1], entry["size"])
             if (
-                physical != tuple(entry["physical"])
+                physical != decode_stat_stamp(entry["physical"])
                 or hashlib.sha256(raw).hexdigest() != entry["sha256"]
             ):
                 raise ValueError("Metadata directory group file changed")

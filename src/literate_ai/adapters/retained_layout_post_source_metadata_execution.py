@@ -12,6 +12,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 
 from .exclusive_directory import publish_directory_between_owned_parents_exclusive
@@ -148,9 +149,11 @@ class PostSourceMetadataExecution:
                 publish_file_between_owned_parents_exclusive(
                     before,
                     after,
-                    expected_source=tuple(step["physical"]),
-                    expected_source_parent=tuple(step["source_parent"][:3]),
-                    expected_destination_parent=tuple(step["target_parent"][:3]),
+                    expected_source=decode_stat_stamp(step["physical"]),
+                    expected_source_parent=decode_stat_stamp(step["source_parent"][:3]),
+                    expected_destination_parent=decode_stat_stamp(
+                        step["target_parent"][:3]
+                    ),
                     expected_identity="sha256:" + entry["sha256"],
                     maximum_bytes=entry["size"] or 1,
                 )
@@ -158,9 +161,11 @@ class PostSourceMetadataExecution:
                 publish_directory_between_owned_parents_exclusive(
                     before,
                     after,
-                    expected_source=tuple(step["physical"][:3]),
-                    expected_source_parent=tuple(step["source_parent"][:3]),
-                    expected_destination_parent=tuple(step["target_parent"][:3]),
+                    expected_source=decode_stat_stamp(step["physical"][:3]),
+                    expected_source_parent=decode_stat_stamp(step["source_parent"][:3]),
+                    expected_destination_parent=decode_stat_stamp(
+                        step["target_parent"][:3]
+                    ),
                 )
             before_observation = observed
             observed = self.observe()
@@ -271,7 +276,9 @@ def acquire_post_source_metadata_handoff(
             try:
                 os.fchmod(descriptor, 0o600)
                 body = _journal_document(
-                    origin, store_node, _file_stamp(os.fstat(descriptor))[:3]
+                    origin,
+                    encode_stat_stamp(store_node),
+                    encode_stat_stamp(_file_stamp(os.fstat(descriptor))[:3]),
                 )
                 raw = canonical_json_bytes(body)
                 if len(raw) > _RECORD_BYTES:
@@ -290,7 +297,11 @@ def acquire_post_source_metadata_handoff(
             ):
                 raise ValueError("Post-source metadata stage prefix changed")
         access, descriptor, name, physical, prefix = pin
-        raw = canonical_json_bytes(_journal_document(origin, store_node, physical[:3]))
+        raw = canonical_json_bytes(
+            _journal_document(
+                origin, encode_stat_stamp(store_node), encode_stat_stamp(physical[:3])
+            )
+        )
         if len(raw) > _RECORD_BYTES or not raw.startswith(prefix):
             raise ValueError("Post-source metadata stage completion differs")
         source_owner._check_record_leases()
@@ -391,5 +402,5 @@ def _reference_for_execution(journal):
     return {
         "path": str(journal.path),
         "identity": journal.identity,
-        "physical": journal.physical,
+        "physical": encode_stat_stamp(journal.physical),
     }

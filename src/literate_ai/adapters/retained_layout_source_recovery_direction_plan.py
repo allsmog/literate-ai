@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -100,7 +101,7 @@ def plan_source_recovery_direction(
         reservation,
         journal.path,
         journal.identity,
-        journal.physical,
+        encode_stat_stamp(journal.physical),
         observation,
         direction,
     )

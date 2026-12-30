@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai._lazy import load_symbol
 from literate_ai.contracts.identity import ContentIdentity, canonical_identity
 from literate_ai.contracts.retained_project import (
@@ -102,12 +103,14 @@ class RetainedLayoutNamespace:
                 "kind": "retained-layout-namespace-observation",
                 "layout_identity": self.layout_identity,
                 "limits": self.limits.to_dict(),
-                "root_stamp": self.root_stamp,
+                "root_stamp": encode_stat_stamp(self.root_stamp),
                 "manifest": None if self.manifest is None else self.manifest.to_dict(),
                 "empty_roots": self.empty_roots,
                 "empty_directories": self.empty_directories,
                 "modes": self.modes,
-                "stamps": self.stamps,
+                "stamps": [
+                    (name, encode_stat_stamp(stamp)) for name, stamp in self.stamps
+                ],
             }
         ).uri
 

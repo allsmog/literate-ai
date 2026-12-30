@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from literate_ai._cache_lock import _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts import canonical_identity, canonical_json_bytes
 
 from .exclusive_file import (
@@ -122,7 +123,7 @@ def _pin_ancestor(stack, saved, access, entry):
         parent, entry["name"], direction_policy(saved.to_dict())["maximum_record_bytes"]
     )
     if (
-        list(physical) != entry["physical"]
+        physical != decode_stat_stamp(entry["physical"])
         or raw.hex() != entry["raw"]
         or file_observation_stamp(os.fstat(descriptor)) != physical
     ):
@@ -159,7 +160,7 @@ def _direction_lease(stack, saved, observed, raw, *, name="direction.json"):
         os.fchmod(descriptor, 0o600)
         document = json.loads(raw)
         node = file_observation_stamp(os.fstat(descriptor))
-        document["node"] = [node[i] for i in (0, 1, 2, 7, 8)]
+        document["node"] = encode_stat_stamp([node[i] for i in (0, 1, 2, 7, 8)])
         raw = canonical_json_bytes(document)
         if len(raw) > maximum:
             raise ValueError("Evidence direction exceeds its reserved byte bound")
@@ -167,7 +168,7 @@ def _direction_lease(stack, saved, observed, raw, *, name="direction.json"):
     else:
         before_raw, before = _read_file(parent, name, maximum)
         if (
-            list(before) != existing["physical"]
+            before != decode_stat_stamp(existing["physical"])
             or before_raw.hex() != existing["raw"]
             or file_observation_stamp(os.fstat(descriptor)) != before
             or not raw.startswith(before_raw)
@@ -301,7 +302,7 @@ def _recover(plan, *, expected_plan_identity, acknowledge, renewal):
             require_direction_tip(saved, name, direction_pin[4])
             if hint_pin is not None and file_observation_stamp(
                 os.fstat(hint_pin[1])
-            ) != tuple(record["runtime"][1]["physical"]):
+            ) != decode_stat_stamp(record["runtime"][1]["physical"]):
                 raise ValueError("Evidence recovery diagnostic lease changed")
 
         check()
@@ -325,9 +326,13 @@ def _recover(plan, *, expected_plan_identity, acknowledge, renewal):
             publish_file_between_owned_parents_exclusive(
                 root / hint["path"],
                 path.parent / "runtime-owner.json",
-                expected_source=tuple(hint["physical"]),
-                expected_source_parent=tuple(_project_parent(record, hint["path"])[:3]),
-                expected_destination_parent=tuple(record["store_frames"]["."][:3]),
+                expected_source=decode_stat_stamp(hint["physical"]),
+                expected_source_parent=decode_stat_stamp(
+                    _project_parent(record, hint["path"])[:3]
+                ),
+                expected_destination_parent=decode_stat_stamp(
+                    record["store_frames"]["."][:3]
+                ),
                 expected_identity="sha256:" + hint["sha256"],
                 maximum_bytes=hint["physical"][3],
             )

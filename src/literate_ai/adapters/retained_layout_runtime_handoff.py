@@ -9,6 +9,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -99,12 +100,12 @@ def _persist_observation(
             document = {
                 "schema": schema,
                 identity_field: saved.identity,
-                "record_node": _file_stamp(os.fstat(descriptor))[:3],
+                "record_node": encode_stat_stamp(_file_stamp(os.fstat(descriptor))[:3]),
                 "origin": origin.to_dict(),
                 "mutation_authorized": False,
             }
             if record_physical is not None:
-                document["source_record_physical"] = record_physical
+                document["source_record_physical"] = encode_stat_stamp(record_physical)
             raw = canonical_json_bytes(document)
             if len(raw) > _OBSERVATION_BYTES:
                 raise ValueError("Runtime handoff observation exceeds its bound")
@@ -161,7 +162,7 @@ def read_initial_runtime_origin(
             or document["schema"] != _SCHEMA
             or document["publication_identity"] != saved.identity
             or document["mutation_authorized"] is not False
-            or tuple(document["record_node"]) != physical[:3]
+            or decode_stat_stamp(document["record_node"]) != physical[:3]
             or physical[7] != os.getuid()
             or stat.S_IMODE(physical[2]) != 0o600
         ):
@@ -172,10 +173,12 @@ def read_initial_runtime_origin(
         origin = _from_validated_publication_observation(root, origin_document)
         if origin.original_observation_identity != record["source"][
             "observation_identity"
-        ] or origin.root_node[:3] != tuple(record["source"]["root_stamp"][:3]):
+        ] or origin.root_node[:3] != decode_stat_stamp(
+            record["source"]["root_stamp"][:3]
+        ):
             raise ValueError("Runtime handoff source binding differs")
         for actual, staged in zip(origin.runtime, record["metadata"], strict=True):
-            before = tuple(staged["physical"])
+            before = decode_stat_stamp(staged["physical"])
             if (
                 actual.physical != before
                 or actual.sha256 != staged["sha256"]

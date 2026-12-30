@@ -13,6 +13,8 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp
+
 from .exclusive_source_entry import move_source_entry_exclusive
 from .retained_layout_recovery import (
     _RECORD_BYTES,
@@ -127,15 +129,18 @@ class _SourceRecoveryExecution:
             for row in source_plan["geometry"]["moves"]
         }
         roots = {"project": self.custody.root, "reservation": reservation.path}
-        reservation_node = tuple(reservation.to_dict()["reservation_node"])
+        reservation_node = decode_stat_stamp(reservation.to_dict()["reservation_node"])
         for index, step in enumerate(
             plan["steps"][self._start_progress :], start=self._start_progress
         ):
             if observed["progress"] != index:
                 raise ValueError("Source recovery moved outside this live operation")
-            nodes = {row["path"]: tuple(row["physical"]) for row in observed["nodes"]}
+            nodes = {
+                row["path"]: decode_stat_stamp(row["physical"])
+                for row in observed["nodes"]
+            }
             staged = {
-                row["path"]: tuple(row["physical"])
+                row["path"]: decode_stat_stamp(row["physical"])
                 for row in observed["staged_forest_nodes"]
             }
             before, after = step["source"], step["target"]

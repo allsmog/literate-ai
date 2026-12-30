@@ -17,6 +17,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from literate_ai._cache_lock import _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_json_bytes,
@@ -148,7 +149,7 @@ class InitialLayoutMetadataAction:
         self.custody.snapshot(self.root)
         self.source_access.directory(())
         self.store_access.directory(())
-        if directory_node(self.path) != tuple(self.record["action_node"]):
+        if directory_node(self.path) != decode_stat_stamp(self.record["action_node"]):
             raise ValueError("Metadata action directory changed")
         physical = _file_stamp(
             os.stat("action.json", dir_fd=self.descriptor, follow_symlinks=False)
@@ -176,11 +177,15 @@ class InitialLayoutMetadataAction:
             raise ValueError("Metadata action has foreign entries")
         named_files = os.stat("files", dir_fd=self.descriptor, follow_symlinks=False)
         opened_files = os.fstat(self.files)
-        if (named_files.st_dev, named_files.st_ino, named_files.st_mode) != tuple(
-            self.record["files_node"]
-        ) or (opened_files.st_dev, opened_files.st_ino, opened_files.st_mode) != tuple(
-            self.record["files_node"]
-        ):
+        if (
+            named_files.st_dev,
+            named_files.st_ino,
+            named_files.st_mode,
+        ) != decode_stat_stamp(self.record["files_node"]) or (
+            opened_files.st_dev,
+            opened_files.st_ino,
+            opened_files.st_mode,
+        ) != decode_stat_stamp(self.record["files_node"]):
             raise ValueError("Metadata action staging directory changed")
         if verify_stage:
             remaining = {
@@ -314,9 +319,9 @@ class InitialLayoutMetadataAction:
             result = publish_file_between_owned_parents_exclusive(
                 self.path / "files" / entry["payload"],
                 self.root / entry["path"],
-                expected_source=tuple(entry["physical"]),
-                expected_source_parent=tuple(self.record["files_node"]),
-                expected_destination_parent=tuple(entry["parent_node"]),
+                expected_source=decode_stat_stamp(entry["physical"]),
+                expected_source_parent=decode_stat_stamp(self.record["files_node"]),
+                expected_destination_parent=decode_stat_stamp(entry["parent_node"]),
                 expected_identity="sha256:" + entry["sha256"],
                 maximum_bytes=entry["size"] or 1,
             )
@@ -333,9 +338,9 @@ class InitialLayoutMetadataAction:
         publish_directory_between_owned_parents_exclusive(
             source,
             target,
-            expected_source=tuple(group["directories"][0]["physical"][:3]),
-            expected_source_parent=tuple(self.record["files_node"]),
-            expected_destination_parent=tuple(group["parent_node"]),
+            expected_source=decode_stat_stamp(group["directories"][0]["physical"][:3]),
+            expected_source_parent=decode_stat_stamp(self.record["files_node"]),
+            expected_destination_parent=decode_stat_stamp(group["parent_node"]),
         )
         parent_parts = tuple(group["path"].split("/")[:-1])
         descriptor = self.source_access.directory(parent_parts)[0]
@@ -422,7 +427,7 @@ def acquire_initial_metadata_action(
         if existing_parent_node[0] != store_node[0]:
             raise OSError(errno.EXDEV, "Metadata destinations require one filesystem")
         if parent_name not in new_directories:
-            entry["parent_node"] = existing_parent_node
+            entry["parent_node"] = encode_stat_stamp(existing_parent_node)
         if os.path.lexists(root / entry["path"]):
             raise FileExistsError("Metadata action target is occupied")
         for member in original.namespace.members:
@@ -460,14 +465,14 @@ def acquire_initial_metadata_action(
                 archive.directory(())[0], entry["payload"], entry["size"]
             )
             if (
-                physical != tuple(entry["physical"])
+                physical != decode_stat_stamp(entry["physical"])
                 or hashlib.sha256(raw).hexdigest() != entry["sha256"]
             ):
                 raise ValueError("Metadata intent payload changed")
             RetainedLayoutMetadataIntent(entry["path"], raw, entry["mode"])
             if entry["group"] is None:
-                entry["physical"] = _write_file(
-                    files, entry["payload"], raw, entry["mode"]
+                entry["physical"] = encode_stat_stamp(
+                    _write_file(files, entry["payload"], raw, entry["mode"])
                 )
             else:
                 with _directory_access(
@@ -475,8 +480,8 @@ def acquire_initial_metadata_action(
                 ) as group_access:
                     parts = entry["relative"].split("/")
                     group_parent = group_access.directory(tuple(parts[:-1]))[0]
-                    entry["physical"] = _write_file(
-                        group_parent, parts[-1], raw, entry["mode"]
+                    entry["physical"] = encode_stat_stamp(
+                        _write_file(group_parent, parts[-1], raw, entry["mode"])
                     )
         seal_group_directories(stage / "files", groups)
         record = {
@@ -485,8 +490,8 @@ def acquire_initial_metadata_action(
             "reviewed_plan_identity": expected_plan_identity,
             "project_root": str(root),
             "original_observation_identity": original.namespace.identity,
-            "action_node": node,
-            "files_node": files_node,
+            "action_node": encode_stat_stamp(node),
+            "files_node": encode_stat_stamp(files_node),
             "metadata": document["metadata"],
             "groups": groups,
             "runtime": [item.to_dict() for item in custody.recovery_observations(root)],

@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from literate_ai._filesystem import stat_identity_value
 from literate_ai.adapters import retained_layout_runtime_handoff as handoffs
 from literate_ai.adapters.exclusive_directory import (
     directory_node,
@@ -444,7 +445,8 @@ with acquire_initial_runtime_publication(root,original,recovery_root=store,
             publication.handoff()
             saved, observed = publication.saved, publication.observation
         data = observed.to_dict()
-        data["origin"]["runtime"][0]["physical"][1] += 1
+        frame = data["origin"]["runtime"][0]["physical"]
+        frame[1] = stat_identity_value(int(frame[1]) + 1)
         observed.path.write_bytes(canonical_json_bytes(data))
         with self.assertRaises(ValueError):
             handoffs.read_initial_runtime_origin(

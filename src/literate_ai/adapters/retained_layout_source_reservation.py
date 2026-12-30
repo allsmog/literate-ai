@@ -18,6 +18,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai._lazy import load_symbol
 from literate_ai.contracts.identity import (
     ContentIdentity,
@@ -80,13 +81,16 @@ def _git(root):
     if not (stat.S_ISDIR(node.st_mode) or stat.S_ISREG(node.st_mode)):
         raise ValueError("Source preparation found redirected Git administration")
     result = {
-        "node": (node.st_dev, node.st_ino, node.st_mode, node.st_uid, node.st_gid)
+        "node": encode_stat_stamp(
+            (node.st_dev, node.st_ino, node.st_mode, node.st_uid, node.st_gid)
+        )
     }
     if stat.S_ISREG(node.st_mode):
         with _directory_access(root) as access:
             raw, physical = _read_file(access.directory(())[0], ".git", 65536)
             result.update(
-                marker_physical=physical, marker_sha256=hashlib.sha256(raw).hexdigest()
+                marker_physical=encode_stat_stamp(physical),
+                marker_sha256=hashlib.sha256(raw).hexdigest(),
             )
     _worktree(root)
     return result
@@ -158,7 +162,7 @@ def _forest_observation(path, specification):
                 or ("gid" in wanted and node[8] != wanted["gid"])
             ):
                 raise ValueError("Source forest node differs")
-            result.append({"path": name, "physical": node})
+            result.append({"path": name, "physical": encode_stat_stamp(node)})
         access.require_current()
     return result
 
@@ -207,7 +211,12 @@ def _extras(root, intent, plan):
     names.update(_parents(names))
     with _directory_access(root) as access:
         result = [
-            {"path": name, "physical": _file_stamp(access.metadata(root / name))}
+            {
+                "path": name,
+                "physical": encode_stat_stamp(
+                    _file_stamp(access.metadata(root / name))
+                ),
+            }
             for name in sorted(names - known)
         ]
         access.require_current()
@@ -223,7 +232,7 @@ def _validate_plan(root, intent, plan):
         or d["project_root"] != str(root)
         or d["intent_path"] != str(intent.path)
         or d["intent_identity"] != intent.identity
-        or d["intent_physical"] != list(_intent_physical(intent))
+        or d["intent_physical"] != encode_stat_stamp(_intent_physical(intent))
         or d["layout_identity"] != declaration.identity
         or d["blocked_reasons"]
         or d["original_observation_identity"] != original.namespace.identity
@@ -255,7 +264,8 @@ def _validate_plan(root, intent, plan):
             *(row["path"] for row in d["runtime"]),
         )
     )
-    for name, node in nodes.items():
+    for name, frame in nodes.items():
+        node = decode_stat_stamp(frame)
         if (
             len(node) != 9
             or any(type(x) is not int or x < 0 for x in node)
@@ -263,7 +273,10 @@ def _validate_plan(root, intent, plan):
             != tuple(before[name][:3] if name in mutable else before[name])
         ):
             raise ValueError("Stored source plan physical source differs")
-    if tuple(d["physical"]["root"][:3]) != original.namespace.root_stamp[:3]:
+    if (
+        decode_stat_stamp(d["physical"]["root"][:3])
+        != original.namespace.root_stamp[:3]
+    ):
         raise ValueError("Stored source plan root differs")
     action_path = intent.path.parent / (
         "action-" + ContentIdentity.parse_uri(intent.identity).digest
@@ -305,9 +318,9 @@ def read_source_placement_reservation(
             or canonical_json_bytes(document) != raw
             or canonical_identity(document).uri != expected_identity
             or document["project_root"] != str(root)
-            or tuple(document["record_node"]) != physical[:3]
-            or tuple(document["reservation_node"]) != node
-            or tuple(document["store_node"]) != parent_node
+            or decode_stat_stamp(document["record_node"]) != physical[:3]
+            or decode_stat_stamp(document["reservation_node"]) != node
+            or decode_stat_stamp(document["store_node"]) != parent_node
             or physical[7] != os.getuid()
             or stat.S_IMODE(physical[2]) != 0o600
         ):
@@ -317,7 +330,7 @@ def read_source_placement_reservation(
         if (
             canonical_json_bytes(plan_data) != plan_raw
             or canonical_identity(plan_data).uri != document["source_plan_identity"]
-            or tuple(document["plan_physical"]) != plan_physical
+            or decode_stat_stamp(document["plan_physical"]) != plan_physical
             or plan_physical[7] != os.getuid()
             or stat.S_IMODE(plan_physical[2]) != 0o600
         ):
@@ -348,7 +361,7 @@ def read_source_placement_reservation(
             ):
                 raise ValueError("Source reservation forest geometry differs")
             for row in forest["directories"]:
-                physical_dir = row["physical"]
+                physical_dir = decode_stat_stamp(row["physical"])
                 rule = wanted[row["path"]]
                 if (
                     len(physical_dir) != 9
@@ -374,7 +387,8 @@ def read_source_placement_reservation(
             or set(extra) != expected_extra
         ):
             raise ValueError("Source reservation additional namespace differs")
-        for values in extra.values():
+        for frame in extra.values():
+            values = decode_stat_stamp(frame)
             if len(values) != 9 or any(type(x) is not int or x < 0 for x in values):
                 raise ValueError("Source reservation additional physical frame differs")
         for entry in metadata_action["metadata"]:
@@ -504,21 +518,24 @@ class PreparedSourcePlacement:
         observed = self.observe().to_dict()
         forest = record["forest"]
         if forest is not None:
-            nodes = {row["path"]: tuple(row["physical"]) for row in observed["nodes"]}
+            nodes = {
+                row["path"]: decode_stat_stamp(row["physical"])
+                for row in observed["nodes"]
+            }
             target = forest["target"]
             parent = target.rpartition("/")[0] or "."
             self._check_pins()
             move_source_entry_exclusive(
                 self.stored.path / "forest",
                 self.root / target,
-                expected_source=tuple(
+                expected_source=decode_stat_stamp(
                     next(
                         row["physical"]
                         for row in forest["directories"]
                         if row["path"] == "."
                     )
                 ),
-                expected_source_parent=tuple(record["reservation_node"]),
+                expected_source_parent=decode_stat_stamp(record["reservation_node"]),
                 expected_destination_parent=nodes[parent][:3],
             )
             observed = self.observe().to_dict()
@@ -526,7 +543,8 @@ class PreparedSourcePlacement:
             if observed["moved_count"] != index:
                 raise ValueError("Source placement moved outside its live operation")
             nodes = {
-                entry["path"]: tuple(entry["physical"]) for entry in observed["nodes"]
+                entry["path"]: decode_stat_stamp(entry["physical"])
+                for entry in observed["nodes"]
             }
             before, after = row["source"], row["target"]
             node = nodes[before]
@@ -575,7 +593,9 @@ class PreparedSourcePlacement:
             expected_intent_identity=plan["intent_identity"],
             expected_layout_identity=plan["layout_identity"],
         ).to_dict()
-        if observed["physical"]["reservation"] != list(self._reservation_physical):
+        if observed["physical"]["reservation"] != encode_stat_stamp(
+            self._reservation_physical
+        ):
             raise ValueError("Published source reservation is no longer exact")
         observed["physical"]["reservation"] = None
         observed["blocked_reasons"] = [
@@ -659,10 +679,10 @@ def acquire_source_placement_reservation(
                 "intent_path": str(intent.path),
                 "intent_identity": intent.identity,
                 "source_plan_identity": plan.identity,
-                "record_node": _node(os.fstat(record_fd)),
-                "reservation_node": node,
-                "store_node": store_node,
-                "plan_physical": plan_physical,
+                "record_node": encode_stat_stamp(_node(os.fstat(record_fd))),
+                "reservation_node": encode_stat_stamp(node),
+                "store_node": encode_stat_stamp(store_node),
+                "plan_physical": encode_stat_stamp(plan_physical),
                 "extra_project_nodes": extra,
                 "git_administration": git,
                 "forest": forest,

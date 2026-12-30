@@ -13,6 +13,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 
 from .retained_layout_recovery import _RECORD_BYTES, _file_stamp, _names, _read_file
@@ -44,7 +45,10 @@ def _record_frame(path, name, maximum):
     with _directory_access(path) as access:
         raw, physical = _read_file(access.directory(())[0], name, maximum)
         access.directory(())
-    return {"physical": physical, "identity": canonical_identity(json.loads(raw)).uri}
+    return {
+        "physical": tuple(encode_stat_stamp(physical)),
+        "identity": canonical_identity(json.loads(raw)).uri,
+    }
 
 
 def _published_directories(root, record):
@@ -64,11 +68,11 @@ def _published_directories(root, record):
                     name += "/" + entry["path"]
                 descriptor = access.directory(tuple(name.split("/")))[0]
                 actual = _file_stamp(os.fstat(descriptor))
-                expected = tuple(entry["physical"])
+                expected = decode_stat_stamp(entry["physical"])
                 rows.append(
                     {
                         "path": name,
-                        "physical": actual,
+                        "physical": tuple(encode_stat_stamp(actual)),
                         "matches_recorded_node": actual[:3] + actual[7:]
                         == expected[:3] + expected[7:],
                     }

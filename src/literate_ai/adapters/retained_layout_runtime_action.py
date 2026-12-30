@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from literate_ai._cache_lock import _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -125,9 +126,9 @@ def _validate_record(record, root, path, header_physical):
         raise ValueError("Runtime publication record identity differs")
     ContentIdentity.parse_uri(record["reviewed_plan_identity"])
     if (
-        tuple(record["store_node"]) != _private_directory(path.parent)
-        or tuple(record["action_node"]) != _private_directory(path)
-        or tuple(record["record_node"]) != header_physical[:3]
+        decode_stat_stamp(record["store_node"]) != _private_directory(path.parent)
+        or decode_stat_stamp(record["action_node"]) != _private_directory(path)
+        or decode_stat_stamp(record["record_node"]) != header_physical[:3]
     ):
         raise ValueError("Runtime publication record physical bindings differ")
     before = _original(record["source"])
@@ -189,7 +190,7 @@ def _validate_record(record, root, path, header_physical):
             set(group) != {"path", "payload", "parent_node", "directories"}
             or group["path"] != name
             or group["payload"] != "d000000"
-            or tuple(group["parent_node"]) != expected_parent
+            or decode_stat_stamp(group["parent_node"]) != expected_parent
             or len(group["directories"]) != len(relative)
         ):
             raise ValueError("Runtime publication group coordinates differ")
@@ -242,7 +243,8 @@ def _validate_record(record, root, path, header_physical):
             raise ValueError("Runtime publication payload grouping differs")
         if (
             group is None
-            and tuple(entry["parent_node"]) != previous[name.rpartition("/")[0]][:3]
+            and decode_stat_stamp(entry["parent_node"])
+            != previous[name.rpartition("/")[0]][:3]
         ):
             raise ValueError("Runtime publication payload parent differs")
     return before
@@ -283,7 +285,7 @@ def read_initial_runtime_publication(
         _validate_record(record, root, path, physical)
         if _names(descriptor, 2) != {"runtime.json", "files"} or directory_node(
             path / "files"
-        ) != tuple(record["files_node"]):
+        ) != decode_stat_stamp(record["files_node"]):
             raise ValueError("Runtime publication store membership differs")
         if _read_file(descriptor, "runtime.json", _RECORD_BYTES) != (raw, physical):
             raise ValueError("Runtime publication record changed while reading")
@@ -420,7 +422,9 @@ class InitialRuntimePublication:
                 if entry["group"] is None
                 else side.get("files", {}).get(entry["path"])
             )
-            if expected is None or tuple(expected) != _file_stamp(os.fstat(descriptor)):
+            if expected is None or decode_stat_stamp(expected) != _file_stamp(
+                os.fstat(descriptor)
+            ):
                 raise ValueError(
                     "Initial runtime leased payload differs from current node"
                 )
@@ -456,8 +460,12 @@ class InitialRuntimePublication:
                 raise ValueError("Initial runtime effect is not a new publication")
             entry = items[name]
             arguments = {
-                "expected_source_parent": tuple(step["stage"]["parent"][:3]),
-                "expected_destination_parent": tuple(step["target"]["parent"][:3]),
+                "expected_source_parent": decode_stat_stamp(
+                    step["stage"]["parent"][:3]
+                ),
+                "expected_destination_parent": decode_stat_stamp(
+                    step["target"]["parent"][:3]
+                ),
             }
             source, target = (
                 self.saved.path / "files" / entry["payload"],
@@ -467,7 +475,7 @@ class InitialRuntimePublication:
                 publish_directory_between_owned_parents_exclusive(
                     source,
                     target,
-                    expected_source=tuple(step["stage"]["physical"][:3]),
+                    expected_source=decode_stat_stamp(step["stage"]["physical"][:3]),
                     **arguments,
                 )
                 for parent_path, expected in (
@@ -485,7 +493,7 @@ class InitialRuntimePublication:
                 publish_file_between_owned_parents_exclusive(
                     source,
                     target,
-                    expected_source=tuple(step["stage"]["physical"]),
+                    expected_source=decode_stat_stamp(step["stage"]["physical"]),
                     expected_identity="sha256:" + entry["sha256"],
                     maximum_bytes=entry["size"],
                     **arguments,
@@ -592,18 +600,24 @@ def acquire_initial_runtime_publication(
         groups = prepare_group_directories(root, stage / "files", directories, metadata)
         for entry, raw in zip(metadata, payloads, strict=True):
             if entry["group"] is None:
-                entry["parent_node"] = directory_node((root / entry["path"]).parent)
-                entry["physical"] = _write_file(files, entry["payload"], raw, 0o600)
+                entry["parent_node"] = encode_stat_stamp(
+                    directory_node((root / entry["path"]).parent)
+                )
+                entry["physical"] = encode_stat_stamp(
+                    _write_file(files, entry["payload"], raw, 0o600)
+                )
             else:
                 with _directory_access(
                     stage / "files" / entry["group"]
                 ) as group_access:
                     parts = entry["relative"].split("/")
-                    entry["physical"] = _write_file(
-                        group_access.directory(tuple(parts[:-1]))[0],
-                        parts[-1],
-                        raw,
-                        0o600,
+                    entry["physical"] = encode_stat_stamp(
+                        _write_file(
+                            group_access.directory(tuple(parts[:-1]))[0],
+                            parts[-1],
+                            raw,
+                            0o600,
+                        )
                     )
         seal_group_directories(stage / "files", groups)
         os.fsync(files)
@@ -620,10 +634,10 @@ def acquire_initial_runtime_publication(
         record = {
             "schema": _SCHEMA,
             "project_root": str(root),
-            "store_node": store_node,
-            "action_node": directory_node(stage),
-            "files_node": directory_node(stage / "files"),
-            "record_node": _file_stamp(os.fstat(record_fd))[:3],
+            "store_node": encode_stat_stamp(store_node),
+            "action_node": encode_stat_stamp(directory_node(stage)),
+            "files_node": encode_stat_stamp(directory_node(stage / "files")),
+            "record_node": encode_stat_stamp(_file_stamp(os.fstat(record_fd))[:3]),
             "reviewed_plan_identity": expected_plan_identity,
             "source": _source_record(original),
             "directories": directories,
@@ -655,7 +669,7 @@ def acquire_initial_runtime_publication(
                     dir_fd=source_access.directory(())[0],
                 )
             stack.callback(os.close, fd)
-            if _file_stamp(os.fstat(fd)) != tuple(entry["physical"]):
+            if _file_stamp(os.fstat(fd)) != decode_stat_stamp(entry["physical"]):
                 raise ValueError("Initial runtime staged payload changed")
             held.append(fd)
         _acquire(held[0], paths[0], timeout_seconds=0)

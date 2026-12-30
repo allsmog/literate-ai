@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from literate_ai._filesystem import decode_stat_stamp, stat_identity_value
 from literate_ai.adapters import retained_layout_source_recovery_journal as journals
 from literate_ai.contracts.identity import canonical_identity
 from tests.critical import test_retained_layout_source_recovery_custody as fixtures
@@ -100,7 +101,8 @@ class SourceRecoveryJournalTests(unittest.TestCase):
                 document = json.loads(json.dumps(base))
                 saved = document["initial_observation"]
                 if alteration == "inode":
-                    saved["nodes"][-1]["physical"][1] += 1
+                    frame = saved["nodes"][-1]["physical"]
+                    frame[1] = stat_identity_value(int(frame[1]) + 1)
                 elif alteration == "path":
                     saved["nodes"][-1]["path"] = "foreign"
                 elif alteration == "authority":
@@ -120,8 +122,8 @@ class SourceRecoveryJournalTests(unittest.TestCase):
                         document,
                         case.root,
                         owner.reservation,
-                        document["store_node"],
-                        document["record_node"],
+                        decode_stat_stamp(document["store_node"]),
+                        decode_stat_stamp(document["record_node"]),
                     )
 
     def test_foreign_destination_race_preserves_both_journal_stage_and_foreign_file(

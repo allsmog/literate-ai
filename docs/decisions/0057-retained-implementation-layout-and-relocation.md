@@ -31,6 +31,12 @@ an otherwise identical observation. Native inode identity, type, mode, ownership
 link topology and exact directory membership remain separate custody checks.
 Directory size is not a content guard; directory contents are checked by their
 explicit bounded membership.
+
+Retained observations and recovery records keep device and inode identifiers
+as JSON integers within the signed 64-bit range and use canonical decimal
+strings for wider values. Custody compares the full native identifiers. The
+separate portable content identity remains independent of the mount's identifiers.
+
 Legacy internal physical-tuple time positions are reserved zeros; previously
 recorded time-dependent private checkpoints require fresh plans and are never
 silently upgraded into live authority.

@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai._lazy import load_symbol
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 
@@ -147,10 +148,11 @@ def observe_source_recovery(
         "moved_count": count,
         "forest_published": published,
         "nodes": [
-            {"path": name, "physical": node} for name, node in sorted(observed.items())
+            {"path": name, "physical": encode_stat_stamp(node)}
+            for name, node in sorted(observed.items())
         ],
         "staged_forest_nodes": [
-            {"path": name, "physical": node}
+            {"path": name, "physical": encode_stat_stamp(node)}
             for name, node in sorted(staged_observed.items())
         ],
         "live_custody_checked": False,

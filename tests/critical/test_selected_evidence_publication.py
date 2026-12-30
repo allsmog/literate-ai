@@ -9,6 +9,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from literate_ai._filesystem import decode_stat_stamp
 from literate_ai.adapters import selected_evidence_publication as publication
 from literate_ai.adapters import selected_evidence_recovery as recovery
 from literate_ai.adapters.exclusive_file import file_observation_stamp
@@ -167,12 +168,8 @@ class SelectedEvidencePublicationTests(unittest.TestCase):
                 if direction == "rollback":
                     for row in saved.to_dict()["files"]:
                         self.assertEqual(
-                            list(
-                                file_observation_stamp(
-                                    (case.root / row["path"]).lstat()
-                                )
-                            ),
-                            row["old_physical"],
+                            file_observation_stamp((case.root / row["path"]).lstat()),
+                            decode_stat_stamp(row["old_physical"]),
                         )
                     self.assertEqual(
                         json.loads(
@@ -305,8 +302,8 @@ print(json.dumps(recover_evidence_publication(p,expected_plan_identity=p.identit
             expected,
         )
         self.assertEqual(
-            list(file_observation_stamp((store / "runtime-owner.json").lstat())),
-            saved.to_dict()["runtime"][1]["physical"],
+            file_observation_stamp((store / "runtime-owner.json").lstat()),
+            decode_stat_stamp(saved.to_dict()["runtime"][1]["physical"]),
         )
 
     def test_foreign_destination_after_retirement_is_preserved(self):

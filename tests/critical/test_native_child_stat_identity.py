@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import json
-import os
 import tempfile
 import unittest
-from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from unittest import mock
 
 from literate_ai._filesystem import is_stat_identity_value, stat_identity_value
 from literate_ai.adapters import native_child_publication as publication
@@ -21,33 +18,7 @@ from literate_ai.adapters.native_child_inputs import (
 from literate_ai.contracts._validation import ContractValidationError
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 from tests.critical import test_native_child_publication as fixtures
-
-
-@contextmanager
-def wide_stat_identifiers():
-    """Preserve distinct measured nodes while projecting IDs beyond signed64."""
-    devices, nodes = {}, {}
-
-    class WideStat:
-        def __init__(self, actual):
-            self.actual = actual
-            self.st_dev = devices.setdefault(actual.st_dev, (1 << 63) + len(devices))
-            self.st_ino = nodes.setdefault(
-                (actual.st_dev, actual.st_ino), (1 << 127) + len(nodes)
-            )
-
-        def __getattr__(self, name):
-            return getattr(self.actual, name)
-
-    with ExitStack() as stack:
-        for name in ("stat", "lstat", "fstat"):
-            actual = getattr(os, name)
-
-            def observe(*args, actual=actual, **kwargs):
-                return WideStat(actual(*args, **kwargs))
-
-            stack.enter_context(mock.patch.object(os, name, side_effect=observe))
-        yield
+from tests.support.wide_stat_identifiers import wide_stat_identifiers
 
 
 class NativeChildWideStatTests(unittest.TestCase):

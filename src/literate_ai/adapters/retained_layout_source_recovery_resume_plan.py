@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -53,7 +54,7 @@ def plan_source_recovery_resume(
         "project_root": str(root),
         "journal_path": str(journal.path),
         "journal_identity": journal.identity,
-        "journal_physical": journal.physical,
+        "journal_physical": encode_stat_stamp(journal.physical),
         "reservation_path": record["reservation_path"],
         "reservation_identity": record["reservation_identity"],
         "reviewed_plan_identity": record["reviewed_plan_identity"],

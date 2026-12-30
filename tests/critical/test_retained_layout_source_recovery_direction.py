@@ -10,6 +10,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, stat_identity_value
 from literate_ai.adapters import retained_layout_source_recovery_direction as directions
 from literate_ai.adapters import retained_layout_source_recovery_execution as execution
 from literate_ai.adapters import retained_layout_source_recovery_history as history
@@ -241,7 +242,8 @@ with changes.acquire_source_recovery_direction_execution(
             document = json.loads(json.dumps(base))
             observation = document["initial_observation"]
             if field == "inode":
-                observation["nodes"][-1]["physical"][1] += 1
+                frame = observation["nodes"][-1]["physical"]
+                frame[1] = stat_identity_value(int(frame[1]) + 1)
             elif field == "path":
                 observation["nodes"][-1]["path"] = "foreign"
             elif field == "ctime":
@@ -278,7 +280,7 @@ with changes.acquire_source_recovery_direction_execution(
                     forged,
                     case.root,
                     reservation,
-                    document["store_node"],
+                    decode_stat_stamp(document["store_node"]),
                     old,
                     base["history"],
                 )

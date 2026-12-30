@@ -10,6 +10,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts import (
     canonical_identity,
     canonical_json_bytes,
@@ -58,14 +59,18 @@ def project_state(root, limits):
 
         def frames():
             result = {
-                name: list(file_observation_stamp(access.metadata(root / name)))
+                name: encode_stat_stamp(
+                    file_observation_stamp(access.metadata(root / name))
+                )
                 for name, _ in namespace.stamps
             }
-            result["."] = list(
+            result["."] = encode_stat_stamp(
                 file_observation_stamp(os.fstat(access.directory(())[0]))
             )
             result[".git"] = (
-                list(file_observation_stamp(access.metadata(root / ".git")))
+                encode_stat_stamp(
+                    file_observation_stamp(access.metadata(root / ".git"))
+                )
                 if os.path.lexists(root / ".git")
                 else None
             )
@@ -113,7 +118,10 @@ def _file(access, relative, maximum):
         )
     except FileNotFoundError:
         return None
-    return {"physical": list(physical), "sha256": hashlib.sha256(raw).hexdigest()}
+    return {
+        "physical": encode_stat_stamp(physical),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+    }
 
 
 def _matches(value, physical, digest):
@@ -168,7 +176,10 @@ def read_evidence_publication(store, *, project_root, expected_identity):
         raise ValueError("Evidence publication record fields differ")
     if document["project_root"] != str(root) or document["store_root"] != str(store):
         raise ValueError("Evidence publication coordinates differ")
-    if [record_frame[i] for i in (0, 1, 2, 7, 8)] != document["record_node"]:
+    if (
+        encode_stat_stamp([record_frame[i] for i in (0, 1, 2, 7, 8)])
+        != document["record_node"]
+    ):
         raise ValueError("Evidence publication record native identity changed")
     if stat.S_IMODE(record_frame[2]) != 0o600 or record_frame[7] != os.getuid():
         raise ValueError("Evidence publication record is not privately owned")
@@ -198,12 +209,11 @@ def read_evidence_publication(store, *, project_root, expected_identity):
         }:
             raise ValueError("Evidence publication payload fields differ")
         for key in ("old_physical", "new_physical"):
-            frame = row[key]
+            frame = decode_stat_stamp(row[key])
             if (
-                not isinstance(frame, list)
-                or len(frame) != 9
-                or any(type(v) is not int or not 0 <= v < 2**64 for v in frame)
-                or frame[4:6] != [0, 0]
+                len(frame) != 9
+                or any(value < 0 for value in frame)
+                or frame[4:6] != (0, 0)
                 or not stat.S_ISREG(frame[2])
                 or frame[6] != 1
             ):
@@ -264,7 +274,7 @@ def _positions(root, store, document):
     rows = document["files"]
     with _directory_access(root) as project, _directory_access(store) as private:
         frames = {
-            name: list(
+            name: encode_stat_stamp(
                 file_observation_stamp(
                     os.fstat(private.directory(() if name == "." else (name,))[0])
                 )
@@ -373,7 +383,7 @@ def _positions(root, store, document):
             "statuses": statuses,
             "runtime_position": runtime_position,
             "direction": direction,
-            "record_frame": list(record_frame),
+            "record_frame": encode_stat_stamp(record_frame),
             "record_sha256": hashlib.sha256(record_raw).hexdigest(),
         }
         if document["schema"] == PUBLICATION_SCHEMA:

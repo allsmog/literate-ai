@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from literate_ai._cache_lock import _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -137,9 +138,7 @@ def _starting_frames(root, saved, plan):
         ):
             raise ValueError("Runtime recovery starting state is unresolved")
         if physical is not None:
-            physical = _physical(list(physical))
-            expected = tuple(entry["physical"])
-            if physical != expected:
+            if _physical(physical) != decode_stat_stamp(entry["physical"]):
                 raise ValueError(
                     "Runtime recovery starting node differs from publication"
                 )
@@ -207,7 +206,7 @@ def _pin_moving_file(stack, frame, *, primary=False):
         stack.callback(os.close, descriptor)
         raw, physical = _read_file(parent, path.name, 16385)
         if (
-            physical != tuple(frame["physical"])
+            physical != decode_stat_stamp(frame["physical"])
             or physical != _file_stamp(os.fstat(descriptor))
             or hashlib.sha256(raw).hexdigest() != frame["sha256"]
             or (primary and raw != b"\0")
@@ -262,9 +261,9 @@ def _read_runtime_record(
             or document["project_root"] != str(root)
             or document["publication_path"] != str(saved.path)
             or document["publication_identity"] != saved.identity
-            or tuple(document["store_node"]) != store_node
-            or tuple(document["recovery_node"]) != bucket_node
-            or tuple(document["record_node"]) != physical[:3]
+            or decode_stat_stamp(document["store_node"]) != store_node
+            or decode_stat_stamp(document["recovery_node"]) != bucket_node
+            or decode_stat_stamp(document["record_node"]) != physical[:3]
             or physical[7] != os.getuid()
             or stat.S_IMODE(physical[2]) != 0o600
             or canonical_json_bytes(document) != raw
@@ -373,14 +372,14 @@ def _location(path, expected, sha256, *, moved=False):
     try:
         with _directory_access(path.parent) as access:
             parent = access.directory(())[0]
-            result["parent"] = _file_stamp(os.fstat(parent))
+            result["parent"] = tuple(encode_stat_stamp(_file_stamp(os.fstat(parent))))
             try:
                 raw, physical = _read_file(parent, path.name, 16385)
             except FileNotFoundError:
                 return {**result, "state": "absent"}
-            wanted = tuple(expected) if expected is not None else ()
+            wanted = decode_stat_stamp(expected) if expected is not None else ()
             result.update(
-                physical=physical,
+                physical=tuple(encode_stat_stamp(physical)),
                 sha256=hashlib.sha256(raw).hexdigest(),
                 state="matching"
                 if physical == wanted and hashlib.sha256(raw).hexdigest() == sha256
@@ -709,7 +708,8 @@ class InitialRuntimeRecovery:
         ):
             location = parts["stage"] if parts["state"] == "staged" else parts["target"]
             if (
-                tuple(location.get("physical", ())) != _file_stamp(os.fstat(descriptor))
+                location.get("physical")
+                != tuple(encode_stat_stamp(_file_stamp(os.fstat(descriptor))))
                 or os.pread(descriptor, len(content) + 1, 0) != content
             ):
                 raise ValueError(
@@ -726,8 +726,8 @@ class InitialRuntimeRecovery:
             raw = self.pins[2][4]
             if (
                 side is None
-                or tuple(old[side].get("physical", ()))
-                != _file_stamp(os.fstat(descriptor))
+                or old[side].get("physical")
+                != tuple(encode_stat_stamp(_file_stamp(os.fstat(descriptor))))
                 or os.pread(descriptor, len(raw) + 1, 0) != raw
             ):
                 raise ValueError("Runtime recovery old diagnostic lease changed")
@@ -766,9 +766,13 @@ class InitialRuntimeRecovery:
                     publish_directory_between_owned_parents_exclusive(
                         source,
                         target,
-                        expected_source=tuple(group["directories"][0]["physical"][:3]),
-                        expected_source_parent=tuple(record["files_node"]),
-                        expected_destination_parent=tuple(group["parent_node"]),
+                        expected_source=decode_stat_stamp(
+                            group["directories"][0]["physical"][:3]
+                        ),
+                        expected_source_parent=decode_stat_stamp(record["files_node"]),
+                        expected_destination_parent=decode_stat_stamp(
+                            group["parent_node"]
+                        ),
                     )
                     for parent_path in (source.parent, target.parent):
                         with _directory_access(parent_path) as access:
@@ -851,9 +855,9 @@ class InitialRuntimeRecovery:
         publish_file_between_owned_parents_exclusive(
             Path(side["path"]),
             target,
-            expected_source=tuple(side["physical"]),
-            expected_source_parent=tuple(side["parent"][:3]),
-            expected_destination_parent=tuple(destination_parent),
+            expected_source=decode_stat_stamp(side["physical"]),
+            expected_source_parent=decode_stat_stamp(side["parent"][:3]),
+            expected_destination_parent=decode_stat_stamp(destination_parent),
             expected_identity="sha256:" + sha256,
             maximum_bytes=side["physical"][3],
         )
@@ -994,13 +998,13 @@ def acquire_initial_runtime_recovery(
             "project_root": str(root),
             "publication_path": str(saved.path),
             "publication_identity": saved.identity,
-            "store_node": store_node,
-            "recovery_node": _private_directory(bucket),
-            "record_node": _file_stamp(os.fstat(record_fd))[:3],
+            "store_node": encode_stat_stamp(store_node),
+            "recovery_node": encode_stat_stamp(_private_directory(bucket)),
+            "record_node": encode_stat_stamp(_file_stamp(os.fstat(record_fd))[:3]),
             "reviewed_plan_identity": plan.identity,
             "reviewed_plan": reviewed,
             "runtime_before": frames,
-            "fresh_physical": fresh_physical,
+            "fresh_physical": encode_stat_stamp(fresh_physical),
             "diagnostic_content": content.decode(),
             "mutation_authorized": False,
         }

@@ -24,6 +24,7 @@ from literate_ai.adapters.retained_layout import (
 )
 from literate_ai.contracts import ProjectInitializationOrigin
 from tests.support.fixtures_test_retained_harness_receipts import _invoke
+from tests.support.wide_stat_identifiers import wide_stat_identifiers
 
 
 def _origin() -> ProjectInitializationOrigin:
@@ -831,6 +832,78 @@ class RetainedInitialPlacementAndRelocationTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "relocate.apply_failed_rolled_back")
         self.assertEqual(_snapshot_tree(root), snap_before)
         self.assertFalse(relocation._recovery_journal_path(root).exists())
+
+    @unittest.skipIf(
+        os.name == "nt", "retained relocation requires POSIX exclusive rename"
+    )
+    def test_wide_stat_ids_survive_conversion_receipt_and_crash_recovery(self) -> None:
+        root = self.workspace / "wide-stat"
+        _create_sample_app(root)
+
+        class SimulatedCrash(RuntimeError):
+            _simulate_crash = True
+
+        def interrupt_after_wrapper_move(stage, info):
+            if stage == "after_wrapper_move":
+                raise SimulatedCrash
+
+        with wide_stat_identifiers():
+            code, adoption = _invoke(
+                "onboard",
+                "adopt",
+                str(root),
+                "--profile",
+                "convert",
+                "--project-id",
+                "wide-stat",
+                "--implementation-directory",
+                "app",
+            )
+            self.assertEqual(code, 0, adoption)
+            converted = _convert_project(root, implementation_directory="app")
+            self.assertEqual(converted["harness_baseline"]["state"], "passed")
+            _earn_and_require_receipt(self, root, "wide-stat")
+            before = _snapshot_tree(root)
+            target = "components/renamed-wrapper"
+            plan = relocation.plan_relocate_implementation(
+                root, implementation_directory=".", wrapper_component=target
+            )
+            ancestor = plan["physical_ancestry"]["project_root"][0]
+            filesystem_root = Path(root.anchor).lstat()
+            self.assertEqual(ancestor["dev"], str(filesystem_root.st_dev))
+            self.assertEqual(ancestor["ino"], str(filesystem_root.st_ino))
+
+            with self.assertRaises(SimulatedCrash):
+                relocation.apply_relocate_implementation(
+                    root,
+                    expected_plan_identity=plan["plan_identity"],
+                    acknowledge=True,
+                    allow_host_execution=True,
+                    implementation_directory=".",
+                    wrapper_component=target,
+                    _fault_injector=interrupt_after_wrapper_move,
+                )
+            path = relocation._recovery_journal_path(root)
+            journal = json.loads(path.read_bytes())
+            for moves in ("source_moves", "wrapper_moves"):
+                self.assertTrue(journal[moves])
+                for move in journal[moves]:
+                    self.assertGreaterEqual(int(move["dev"]), 1 << 63)
+                    self.assertGreaterEqual(int(move["ino"]), 1 << 63)
+                    self.assertIsInstance(move["dev"], str)
+                    self.assertIsInstance(move["ino"], str)
+            code, recovered = _invoke(
+                "project",
+                "relocate-implementation",
+                "--recover",
+                "--acknowledge",
+                "--allow-host-execution",
+                "--project",
+                str(root),
+            )
+            self.assertEqual(code, 0, recovered)
+            self.assertEqual(_snapshot_tree(root), before)
+            self.assertFalse(path.exists())
 
     @unittest.skipIf(
         os.name == "nt", "retained relocation requires POSIX exclusive rename"

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from literate_ai._cache_lock import _acquire, _release
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -108,7 +109,11 @@ def _pin(stack, path, *, expected_physical, expected_identity=None, primary=Fals
     raw, physical = _read_file(parent, path.name, _RECORD_BYTES)
     if (
         physical != _file_stamp(os.fstat(descriptor))
-        or (expected_physical is not None and physical != tuple(expected_physical))
+        or (
+            expected_physical is not None
+            and tuple(expected_physical)
+            not in (physical, tuple(encode_stat_stamp(physical)))
+        )
         or (primary and raw != b"\0")
     ):
         raise ValueError("Recovery lease node differs from its observation")

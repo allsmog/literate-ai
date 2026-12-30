@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.adapters import retained_layout_recovery_journal as journals
 from literate_ai.adapters.lifecycle_lock import project_lifecycle_lock_path
 from literate_ai.adapters.retained_layout_action import acquire_initial_metadata_action
@@ -82,7 +83,9 @@ class InitialRecoveryJournalTests(unittest.TestCase):
             try:
                 os.fchmod(descriptor, 0o600)
                 document["schema"] = schema
-                document["record_node"] = journals._file_stamp(os.fstat(descriptor))[:3]
+                document["record_node"] = encode_stat_stamp(
+                    journals._file_stamp(os.fstat(descriptor))[:3]
+                )
                 raw = canonical_json_bytes(document)
                 journals._fill_file(descriptor, parent, path.name, raw, 0o600)
             finally:

@@ -11,6 +11,7 @@ import hashlib
 import os
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 
 from .retained_layout_directory_groups import observe_directory_group
@@ -146,7 +147,7 @@ def _retirement_evidence(root, publication, records):
             origin, physical = _read_recovered_evidence(
                 root, publication, previous, row["observation_identity"]
             )
-            if tuple(row["observation_physical"]) != physical:
+            if decode_stat_stamp(row["observation_physical"]) != physical:
                 raise ValueError("Recovered observation physical frame changed")
             witnesses[_key(origin.runtime[1].physical, origin.runtime[1].sha256)] = (
                 origin
@@ -171,7 +172,7 @@ def _observe(root, publication, path, identity, *, retired_origin=None):
             or retired_origin.original_observation_identity
             != publication.to_dict()["source"]["observation_identity"]
             or not _same_node(
-                retired_origin.runtime[1].physical,
+                encode_stat_stamp(retired_origin.runtime[1].physical),
                 latest["fresh_physical"],
                 retired_origin.runtime[1].sha256,
                 hashlib.sha256(latest["diagnostic_content"].encode()).hexdigest(),
@@ -205,7 +206,7 @@ def _observe(root, publication, path, identity, *, retired_origin=None):
             (
                 "published",
                 root / primary_entry["path"],
-                primary_witnesses[0].physical
+                encode_stat_stamp(primary_witnesses[0].physical)
                 if primary_witnesses
                 else first_primary["physical"],
                 not primary_witnesses
@@ -296,7 +297,9 @@ def _observe(root, publication, path, identity, *, retired_origin=None):
                 (
                     "published",
                     root / original_hint["path"],
-                    witnesses[key].runtime[1].physical if key in witnesses else fresh,
+                    encode_stat_stamp(witnesses[key].runtime[1].physical)
+                    if key in witnesses
+                    else fresh,
                     key not in witnesses,
                 ),
             ],
@@ -594,7 +597,7 @@ def plan_runtime_recovery_successor(
             "recovery_path": str(selected[-1].path),
             "recovery_identity": selected[-1].identity,
             "observation_identity": expected_observation_identity,
-            "observation_physical": physical,
+            "observation_physical": encode_stat_stamp(physical),
         }
     observed = _inspect_runtime_recovery_history(
         root,

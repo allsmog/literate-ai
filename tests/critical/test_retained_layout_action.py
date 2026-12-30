@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from literate_ai._filesystem import decode_stat_stamp
 from literate_ai.adapters import retained_layout_action as actions
 from literate_ai.adapters.lifecycle_lock import _project_lifecycle_custody
 from literate_ai.adapters.retained_layout_inventory import (
@@ -94,7 +95,7 @@ class InitialMetadataActionTests(unittest.TestCase):
                     self.assertEqual(path.stat().st_mode & 0o777, expected.mode)
                     self.assertEqual(
                         (path.stat().st_dev, path.stat().st_ino),
-                        tuple(entry["physical"][:2]),
+                        decode_stat_stamp(entry["physical"][:2]),
                     )
                 self.assertTrue((owner.path / "action.json").is_file())
                 with self.assertRaisesRegex(ValueError, "already attempted"):
@@ -204,7 +205,9 @@ class InitialMetadataActionTests(unittest.TestCase):
                     0
                 ]
                 node = (self.root / "alpha.json").stat()
-                self.assertEqual((node.st_dev, node.st_ino), tuple(row["physical"][:2]))
+                self.assertEqual(
+                    (node.st_dev, node.st_ino), decode_stat_stamp(row["physical"][:2])
+                )
                 self.assertTrue((owner.path / "files/f000001").is_file())
             self.assertEqual(
                 read_layout_recovery_intent(
@@ -279,7 +282,7 @@ class InitialMetadataActionTests(unittest.TestCase):
                     self.assertEqual(path.stat().st_mode & 0o777, expected.mode)
                     self.assertEqual(
                         (path.stat().st_dev, path.stat().st_ino),
-                        tuple(entry["physical"][:2]),
+                        decode_stat_stamp(entry["physical"][:2]),
                     )
                 for group in record["groups"]:
                     for row in group["directories"]:
@@ -287,7 +290,8 @@ class InitialMetadataActionTests(unittest.TestCase):
                         if row["path"] != ".":
                             path /= row["path"]
                         self.assertEqual(
-                            actions.directory_node(path), tuple(row["physical"][:3])
+                            actions.directory_node(path),
+                            decode_stat_stamp(row["physical"][:3]),
                         )
                         self.assertEqual(path.stat().st_mode & 0o777, 0o755)
                 self.assertEqual(list((owner.path / "files").iterdir()), [])
@@ -397,12 +401,14 @@ class InitialMetadataActionTests(unittest.TestCase):
                 self.assertEqual(dict(owner.published), {})
                 self.assertEqual(
                     actions.directory_node(self.root / "new"),
-                    tuple(record["groups"][0]["directories"][0]["physical"][:3]),
+                    decode_stat_stamp(
+                        record["groups"][0]["directories"][0]["physical"][:3]
+                    ),
                 )
                 node = (self.root / "new/deep/data").stat()
                 self.assertEqual(
                     (node.st_dev, node.st_ino),
-                    tuple(record["metadata"][0]["physical"][:2]),
+                    decode_stat_stamp(record["metadata"][0]["physical"][:2]),
                 )
                 self.assertFalse((owner.path / "files/d000000").exists())
         self.assertEqual((self.root / "new/deep/data").read_bytes(), b"new")
@@ -636,17 +642,20 @@ with _project_lifecycle_custody(
         for item in record["runtime"]:
             runtime_file = self.root / item["path"]
             node = runtime_file.stat()
-            self.assertEqual((node.st_dev, node.st_ino), tuple(item["physical"][:2]))
+            self.assertEqual(
+                (node.st_dev, node.st_ino), decode_stat_stamp(item["physical"][:2])
+            )
             self.assertEqual(
                 hashlib.sha256(runtime_file.read_bytes()).hexdigest(), item["sha256"]
             )
         self.assertEqual(
             actions.directory_node(self.root / "new"),
-            tuple(record["groups"][0]["directories"][0]["physical"][:3]),
+            decode_stat_stamp(record["groups"][0]["directories"][0]["physical"][:3]),
         )
         node = (self.root / "new/deep/data").stat()
         self.assertEqual(
-            (node.st_dev, node.st_ino), tuple(record["metadata"][0]["physical"][:2])
+            (node.st_dev, node.st_ino),
+            decode_stat_stamp(record["metadata"][0]["physical"][:2]),
         )
         journal = next(self.store.glob("project-*"))
         intent = read_layout_recovery_intent(
