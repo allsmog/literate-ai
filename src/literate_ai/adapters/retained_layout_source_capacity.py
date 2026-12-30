@@ -154,7 +154,7 @@ def require_source_recovery_capacity(stored: StoredSourcePlacementReservation):
         stored,
         stored.path.parent / ("recover-source-next-" + "f" * 64 + ".json"),
         _IDENTITY,
-        _FRAME,
+        _NATIVE_FRAME,
         SourcePlacementObservation(_IDENTITY, canonical_json_bytes(observation)),
         "rollback",
     )

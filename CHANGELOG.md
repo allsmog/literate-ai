@@ -5858,3 +5858,4 @@ but is not a universally hardened operating-system sandbox.
 - [2026-12-29T17:59:27Z] Reconcile converted wrapper Flavor resolution and regression coverage with the integration branch. (task:01a2c2c5, by:Software Engineer/software_engineer)
 - [2026-12-30T01:57:23Z] Reconcile converted wrapper Flavor resolution with main and refresh the independently reviewed lifecycle-driver pin. (task:01a2c2c5, by:Software Engineer/software_engineer)
 - [2026-12-30T20:04:13Z] Preserve wide filesystem device and inode IDs in retained conversion, relocation, receipts, and recovery (task:01a2c883, by:Software Engineer/software_engineer)
+- [2026-12-30T21:16:45Z] Complete wide filesystem ID support for source direction history and framework placement, renewal, and source retirement journals. (task:01a2c883, by:Software Engineer/software_engineer)

@@ -108,10 +108,46 @@ class CatalogNativeIdentityTests(unittest.TestCase):
             "payloads": {"a": {"node": leaf, "mode": 0o600}},
             "empty_directories": {"d": directory},
         }
+        framework_intent = {
+            **{key: value for key, value in intent.items() if key != "history"},
+            "schema": "literate-ai/project-layout-framework-authority-journal@2",
+            "entries": {
+                "a": {**intent["entries"]["a"], "from": "original"},
+                "b": {"node": None, "after_node": leaf, "from": None},
+            },
+        }
+        framework_renewal = {
+            **renewal,
+            "schema": "literate-ai/project-layout-framework-producer-renewal@1",
+            "new_directories": {},
+        }
+        framework_controls = {
+            "schema": "literate-ai/framework-original-source-controls@1",
+            "source_node": directory,
+            "metadata_parent_node": directory,
+            "journal_node": directory,
+            "archive_node": directory,
+            "controls": {"c": row},
+        }
         return (
             (intent, codec.catalog_intent_wire, codec.catalog_intent_native),
             (renewal, codec.catalog_renewal_wire, codec.catalog_renewal_native),
             (closure, codec.source_closure_wire, codec.source_closure_native),
+            (
+                framework_intent,
+                codec.framework_intent_wire,
+                codec.framework_intent_native,
+            ),
+            (
+                framework_renewal,
+                codec.publication_record_wire,
+                codec.framework_renewal_native,
+            ),
+            (
+                framework_controls,
+                codec.framework_source_controls_wire,
+                codec.framework_source_controls_native,
+            ),
         )
 
     def test_all_known_fields_roundtrip_to_new_native_views_without_mutation(self):

@@ -307,13 +307,38 @@ def catalog_intent_native(value):
     return _intent(value, True)
 
 
-def _renewal(value, decode):
+def _framework_intent(value, decode):
     result = dict(_mapping(value))
     if result.get("schema") not in (
-        "literate-ai/catalog-producer-renewal@1",
-        "literate-ai/catalog-producer-renewal@2",
+        "literate-ai/project-layout-framework-authority-journal@1",
+        "literate-ai/project-layout-framework-authority-journal@2",
     ):
-        raise ValueError("original catalog renewal schema required")
+        raise ValueError("original framework intent schema required")
+    result["entries"] = _rows(result["entries"], ("after_node",), decode)
+    for row in result["entries"].values():
+        if row["from"] is not None:
+            row["node"] = _vector(row["node"], decode)
+    for name in ("coordination", "source_coordination"):
+        result[name] = _rows(result[name], ("node",), decode, keys=True)
+    result["new_directories"] = _rows(result["new_directories"], ("node",), decode)
+    for name in ("original_directories", "journal_directories"):
+        result[name] = _directories(result[name], decode)
+    result["journal_node"] = _vector(result["journal_node"], decode)
+    return result
+
+
+def framework_intent_wire(value):
+    return _framework_intent(value, False)
+
+
+def framework_intent_native(value):
+    return _framework_intent(value, True)
+
+
+def _renewal(value, decode, schemas):
+    result = dict(_mapping(value))
+    if result.get("schema") not in schemas:
+        raise ValueError("original producer renewal schema required")
     result["entries"] = _rows(result["entries"], ("node", "after_node"), decode)
     for name in ("original_directories", "journal_directories"):
         result[name] = _directories(result[name], decode)
@@ -321,12 +346,37 @@ def _renewal(value, decode):
     return result
 
 
+def _catalog_renewal(value, decode):
+    return _renewal(
+        value,
+        decode,
+        (
+            "literate-ai/catalog-producer-renewal@1",
+            "literate-ai/catalog-producer-renewal@2",
+        ),
+    )
+
+
 def catalog_renewal_wire(value):
-    return _renewal(value, False)
+    return _catalog_renewal(value, False)
 
 
 def catalog_renewal_native(value):
-    return _renewal(value, True)
+    return _catalog_renewal(value, True)
+
+
+def _framework_renewal(value, decode):
+    return _renewal(
+        value, decode, ("literate-ai/project-layout-framework-producer-renewal@1",)
+    )
+
+
+def framework_renewal_wire(value):
+    return _framework_renewal(value, False)
+
+
+def framework_renewal_native(value):
+    return _framework_renewal(value, True)
 
 
 def publication_record_wire(value):
@@ -334,13 +384,13 @@ def publication_record_wire(value):
     if type(value) is dict and value.get("schema") == (
         "literate-ai/project-layout-framework-producer-renewal@1"
     ):
-        return value
+        return framework_renewal_wire(value)
     return catalog_renewal_wire(value)
 
 
-def _closure(value, decode):
+def _closure(value, decode, schema):
     result = dict(_mapping(value))
-    if result.get("schema") != "literate-ai/component-source-namespace-closure@1":
+    if result.get("schema") != schema:
         raise ValueError("original source closure schema required")
     for name in ("source_node", "source_parent_node", "archive_parent_node"):
         result[name] = _vector(result[name], decode)
@@ -351,11 +401,33 @@ def _closure(value, decode):
 
 
 def source_closure_wire(value):
-    return _closure(value, False)
+    return _closure(value, False, "literate-ai/component-source-namespace-closure@1")
 
 
 def source_closure_native(value):
-    return _closure(value, True)
+    return _closure(value, True, "literate-ai/component-source-namespace-closure@1")
+
+
+def framework_source_closure_wire(value):
+    return _closure(value, False, "literate-ai/framework-component-source-closure@1")
+
+
+def _source_controls(value, decode):
+    result = dict(_mapping(value))
+    if result.get("schema") != "literate-ai/framework-original-source-controls@1":
+        raise ValueError("original framework source controls schema required")
+    for name in ("source_node", "metadata_parent_node", "journal_node", "archive_node"):
+        result[name] = _vector(result[name], decode)
+    result["controls"] = _rows(result["controls"], ("node",), decode, keys=True)
+    return result
+
+
+def framework_source_controls_wire(value):
+    return _source_controls(value, False)
+
+
+def framework_source_controls_native(value):
+    return _source_controls(value, True)
 
 
 def _bind_original_codec():

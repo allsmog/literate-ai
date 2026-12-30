@@ -54,7 +54,7 @@ def _direction_document(
         "project_root": str(root),
         "journal_path": str(journal_path),
         "journal_identity": journal_identity,
-        "journal_physical": journal_physical,
+        "journal_physical": encode_stat_stamp(journal_physical),
         "reservation_path": str(reservation.path),
         "reservation_identity": reservation.identity,
         "predecessor_progress": observation.to_dict()["progress"],
@@ -101,7 +101,7 @@ def plan_source_recovery_direction(
         reservation,
         journal.path,
         journal.identity,
-        encode_stat_stamp(journal.physical),
+        journal.physical,
         observation,
         direction,
     )

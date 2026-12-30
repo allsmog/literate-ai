@@ -1,6 +1,8 @@
 """Project real filesystem observations onto consistent wide native IDs."""
 
 import os
+import subprocess
+import sys
 from contextlib import ExitStack, contextmanager
 from unittest import mock
 
@@ -27,6 +29,9 @@ def wide_stat_identifiers():
 
         def __getattr__(self, name):
             return getattr(self.actual, name)
+
+        def __fspath__(self):
+            return os.fspath(self.actual)
 
         def stat(self, *, follow_symlinks=True):
             return WideStat(self.actual.stat(follow_symlinks=follow_symlinks))
@@ -66,3 +71,21 @@ def wide_stat_identifiers():
             )
         )
         yield
+
+
+def run_with_wide_stat_identifiers(test_id):
+    """Install the stat fixture before adapters bind their original OS calls."""
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys, unittest\n"
+            "from tests.support.wide_stat_identifiers import wide_stat_identifiers\n"
+            "with wide_stat_identifiers():\n"
+            "    unittest.main(module=None, argv=['unittest', sys.argv[1]])\n",
+            test_id,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )

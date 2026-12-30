@@ -39,8 +39,22 @@ from literate_ai.adapters.project_layout_lease import (
     current_layout_lease,
     require_layout_lease,
 )
+from literate_ai.adapters.project_layout_native_identity import (
+    bind_native_identity_calls as _bind_native_identity_calls,
+)
+from literate_ai.adapters.project_layout_native_identity import (
+    framework_intent_native,
+    framework_intent_wire,
+)
 from literate_ai.adapters.project_layout_planning import ProjectLayoutPlanError
 from literate_ai.contracts import canonical_identity, canonical_json_bytes
+
+globals().update(
+    _bind_native_identity_calls(
+        globals(), ("framework_intent_native", "framework_intent_wire")
+    )
+)
+del _bind_native_identity_calls
 
 _JOURNAL_V1 = "literate-ai/project-layout-framework-authority-journal@1"
 _JOURNAL_V2 = "literate-ai/project-layout-framework-authority-journal@2"
@@ -245,13 +259,17 @@ def _component_records(selection, entries):
     return result
 
 
+def _intent_document(intent):
+    wire = framework_intent_wire(intent)
+    return {**wire, "identity": canonical_identity(wire).uri}
+
+
 def _guard_intent(root, journal, intent):
     if list(directory_node(journal)) != intent["journal_node"]:
         _fail("original framework journal directory changed")
-    document = {**intent, "identity": canonical_identity(intent).uri}
     if (
         filesystem._file(journal / "intent.json")[1]
-        != canonical_json_bytes(document) + b"\n"
+        != canonical_json_bytes(_intent_document(intent)) + b"\n"
     ):
         _fail("original framework journal document changed")
     if not native._names(journal) <= {
@@ -404,8 +422,7 @@ def _stage(selection, expected, components, lease, namespace):
     }
     _guard(root, plan, lease, namespace)
     require_current_observed_framework_selection(selection)
-    document = {**intent, "identity": canonical_identity(intent).uri}
-    encoded = canonical_json_bytes(document) + b"\n"
+    encoded = canonical_json_bytes(_intent_document(intent)) + b"\n"
     if len(encoded) > 16 * 1024 * 1024:
         _fail("framework intent exceeds the original metadata byte bound")
     filesystem._write(incoming / "intent.json", encoded)
@@ -571,6 +588,7 @@ def _decode(root, expected):
             or canonical_identity(intent).uri != identity
         ):
             _fail("unsupported or changed original framework intent")
+        intent = framework_intent_native(intent)
         plan = decode_framework_authority_plan(intent["plan"])
         public_entries = _entries(plan)
         if (

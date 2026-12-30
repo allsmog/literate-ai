@@ -28,6 +28,7 @@ from literate_ai.adapters.retained_layout_source_recovery_resume_plan import (
 )
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 from tests.critical import test_retained_layout_source_recovery_execution as fixtures
+from tests.support.wide_stat_identifiers import wide_stat_identifiers
 
 
 @unittest.skipIf(os.name == "nt", "Source direction renewal requires POSIX")
@@ -72,6 +73,21 @@ class SourceRecoveryDirectionTests(unittest.TestCase):
             expected_reservation_identity=reservation.identity,
             expected_identity=journal.identity,
         )
+
+    def test_wide_predecessor_stamp_survives_direction_history_validation(self):
+        with wide_stat_identifiers():
+            case, reservation, predecessor = self.fixture()
+            plan = plan_source_recovery_direction(
+                case.root, predecessor, direction="finish"
+            )
+            self.assertEqual(
+                plan.to_dict()["journal_physical"][:2],
+                [str(value) for value in predecessor.physical[:2]],
+            )
+            with self.acquire(case, plan) as owner:
+                successor = owner.journal
+                self.assertTrue(owner.execute_all().to_dict()["complete"])
+            self.assertEqual(self.read(case, reservation, successor), successor)
 
     def test_root_plain_nested_changes_preserve_topology_and_every_original_journal(
         self,
