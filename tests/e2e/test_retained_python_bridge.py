@@ -258,7 +258,7 @@ def _publish_qualified_python_child(
 ) -> dict[str, object]:
     """Create, register, qualify, and publish a committed-cache Python library child."""
 
-    child_root = consumer_root / ".literate" / "native-projects" / child_name
+    child_root = consumer_root / "litai" / ".literate" / "native-projects" / child_name
     ProjectConfigurationStore(child_root).create(_definition(project_id=child_name))
     register_native_project(load_project(consumer_root), child_root)
 
@@ -477,7 +477,7 @@ def _publish_qualified_python_child(
     )
     binding = RetainedPythonProviderBinding(
         provider_project_id=child_name,
-        provider_path=f".literate/native-projects/{child_name}",
+        provider_path=f"litai/.literate/native-projects/{child_name}",
         component_revision=comp_rev,
         import_surface=import_surface,
         public_interface_identities=tuple(
@@ -515,7 +515,9 @@ def _write_bridge_files(
 ) -> tuple[RetainedPythonWorkspacePlan, RetainedPythonBridgeBinding, Path, Path]:
     project = load_project(consumer_root)
     inventory = json.loads(
-        (consumer_root / ".literate" / "harness-inventory.json").read_text("utf-8")
+        (consumer_root / "litai" / ".literate" / "harness-inventory.json").read_text(
+            "utf-8"
+        )
     )
     if prospective_file_deltas is None:
         prospective_file_deltas = (
@@ -546,16 +548,21 @@ def _write_bridge_files(
         minimum_test_count=minimum_test_count,
     )
     plan_bytes = canonical_json_bytes(plan.to_dict()) + b"\n"
+    workspace_plan_rel = (
+        project.context.framework_path(RETAINED_PYTHON_WORKSPACE_PLAN_FILE)
+        .relative_to(project.root)
+        .as_posix()
+    )
     binding = RetainedPythonBridgeBinding(
         importer_project_id=project.definition.project_id,
-        workspace_plan_path=RETAINED_PYTHON_WORKSPACE_PLAN_FILE,
+        workspace_plan_path=workspace_plan_rel,
         workspace_plan=_blob(plan_bytes, "application/json"),
         workspace_plan_identity=plan.identity,
     )
     binding_bytes = canonical_json_bytes(binding.to_dict()) + b"\n"
     if plan_dir is None:
-        plan_path = consumer_root / RETAINED_PYTHON_WORKSPACE_PLAN_FILE
-        binding_path = consumer_root / RETAINED_PYTHON_BRIDGE_FILE
+        plan_path = project.context.framework_path(RETAINED_PYTHON_WORKSPACE_PLAN_FILE)
+        binding_path = project.context.framework_path(RETAINED_PYTHON_BRIDGE_FILE)
     else:
         plan_dir.mkdir(parents=True, exist_ok=True)
         plan_path = plan_dir / "workspace-plan.json"
@@ -625,7 +632,9 @@ class RetainedPythonBridgeE2ETests(unittest.TestCase):
             self.assertEqual(status, 0, check_payload)
             self.assertEqual(check_payload["state"], "verified")
             self.assertEqual(check_payload["artifact_source_mode"], "committed-cache")
-            self.assertFalse((consumer / RETAINED_PYTHON_BRIDGE_FILE).exists())
+            self.assertFalse(
+                (consumer / "litai" / RETAINED_PYTHON_BRIDGE_FILE).exists()
+            )
 
             # 2. Transactional materialize outside implementation/.
             mat_dir = workdir / "materialized"

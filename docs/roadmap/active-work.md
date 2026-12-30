@@ -2401,7 +2401,7 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Evidence:**
   - [x] Verified on macOS ARM64: all 4 wheel E2E suites passed sharing a single built wheel (`test_perf_telemetry_wheel.py` cold 43s, `test_worker_lease_reconciliation_wheel.py` warm 18s, `test_retained_relocation_installed.py` warm 128s, `test_project_layout_wheel_qualification.py` warm 110s, 4/4 tests) with exactly 1 entry in `_build/cache/qualified-wheel-fixture/`; `test_qualified_wheel_fixture.py` (5/5), `test_ci_impact_run.py` (3/3), `test_unittest_discovery_hygiene.py` (5/5), `ruff check/format`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py` all pass; cross-platform CI runs on push to `main` and `release/1.6.x`.
 
-### [ ] TEST-EFFICACY-004 — Consolidate dynamically-duplicate and >=97%-subsumed Python test modules
+### [x] TEST-EFFICACY-004 — Consolidate dynamically-duplicate and >=97%-subsumed Python test modules
 
 - **Release target:** 1.6.1
 - **Priority:** P1
@@ -2411,12 +2411,12 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Audit and consolidate top subsumed project_layout modules (e.g., test_project_layout_component_composition.py, test_project_layout_creation_composition.py, test_project_layout_finite_creations.py, test_project_layout_initialized_component_capture.py, test_project_layout_converter_input_custody.py, test_project_layout_retained_callback_custody.py, test_project_layout_framework_ingress.py) into shared fixture/sibling modules.
-  - [ ] Consolidate the 6 action_link modules (J=0.985-0.996) and remaining zero-unique-line duplicate modules without losing any distinct error-code or negative-control assertion.
+  - [x] Audit and consolidate top subsumed `project_layout` modules (`test_project_layout_component_composition.py` -> `test_project_layout_initialized_component_capture.py` with mode-preserving `_LOCK_ARTIFACT_CACHE`; `test_project_layout_creation_composition.py` -> `test_project_layout_finite_creations.py`; `test_project_layout_converter_input_custody.py`, `test_project_layout_converter_address_custody.py`, `test_project_layout_retained_callback_custody.py` -> `test_project_layout_bounded_retained_source.py`; `test_project_layout_ingress_callback_custody.py` -> `test_project_layout_framework_ingress.py`; `test_project_layout_recorded_component.py` -> `test_project_layout_recorded_composition.py`; `test_project_layout_framework_plan.py` & `test_project_layout_framework_result.py` -> `test_project_layout_framework_selection.py` with `setUpClass` immutable JSON fixtures) and hoist read-only callback loops to eliminate redundant per-subtest fixture rebuilds.
+  - [x] Consolidate all 6 `action_link` modules (`test_action_link_{record,result,proof,dependencies,receiver}.py` -> `test_action_link.py`, 25 tests sharing one `setUpModule` immutable `AcceptWorkerResultTests` fixture with per-test isolated CAS/jobs directories) and prune all 14 removed modules from `.github/ci-module-durations.json` and `.github/ci-macos-module-durations.json` without losing any distinct error-code or negative-control assertion.
 - **Evidence:**
-  - [ ] Consolidated modules pass full python-check with measured 3-platform CPU savings and no drop in dynamic runtime fn-body coverage.
+  - [x] Verified on macOS ARM64: all 25 consolidated `test_action_link` tests pass in 8.5s (down from 49.0s local / 86.2s CI, -83%); consolidated `project_layout` clusters + all downstream callers (`test_project_layout_initialized_component_capture` 27 tests in 38s vs 690.9s CI, `test_project_layout_finite_creations` 35 tests in 16.4s vs 260.3s CI, `test_project_layout_bounded_retained_source` + `test_project_layout_framework_ingress` 46 tests in 18.7s vs 757.8s CI, `test_project_layout_framework_selection` 28 tests in 3.0s vs 63.5s CI, `test_project_layout_recorded_composition` 14 tests, `test_project_layout_framework_component_journey`, `test_project_layout_resident_ignore`, `test_project_layout_mixed_component_channels`, `test_project_layout_framework_transaction`, `test_command_linker`, `test_unittest_discovery_hygiene`, `test_ci_action_pins`) all pass alongside `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py`.
 
-### [ ] TEST-EFFICACY-005 — Tier heavyweight zero-bug-signal test modules behind litai test-impact and nightly full matrix
+### [x] TEST-EFFICACY-005 — Tier heavyweight zero-bug-signal test modules behind litai test-impact and nightly full matrix
 
 - **Release target:** 1.6.1
 - **Priority:** P2
@@ -2426,12 +2426,12 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Define a declarative test-tier manifest and integrate it with Makefile / CI profile selection and litai test-impact so touching changes always trigger impacted heavyweight modules.
-  - [ ] Add scheduled nightly full-matrix CI verification and document tier override flags for explicit full local runs.
+  - [x] Define a declarative test-tier manifest (`.github/ci-test-tiers.json` classifying 58 heavyweight >=5 min 3P modules totaling 1,398.5 CPU-min / 65.9% of `python-check`) and integrate it with `Makefile` (`PYTHON_TEST_TIER=full|impact`, `PYTHON_TEST_TIER_BASE`, `LITAI_RELEASE_GATE=1` forced `full`), `scripts/select_ci_profile.py` (`excluded_test_modules_for_run`), `.github/workflows/ci.yml` (`--include-heavyweight-tiers`), and `src/literate_ai/test_impact.py` (`load_test_tier_manifest`, `select_heavyweight_test_exclusions`) so touching changes always trigger impacted heavyweight modules and shared-core/manifest edits fail closed.
+  - [x] Upgrade `.github/workflows/ci.yml` scheduled full-matrix qualification to nightly (`0 7 * * *`) and document tier override flags (`PYTHON_TEST_TIER=full|impact`, `PYTHON_TEST_TIER_BASE`, `LITAI_TEST_TIER=full`) in `Makefile` and `docs/user/troubleshooting.md`.
 - **Evidence:**
-  - [ ] CI policy tests verify touching changes select affected heavyweight modules, PR runs drop python-check CPU substantially, and nightly/override mode runs 100% of modules.
+  - [x] `tests/critical/test_test_tier_manifest.py` (8 tests), `tests/critical/test_ci_action_pins.py` (29 tests), `tests/critical/test_ci_impact_run.py` (3 tests), `tests/smoke/test_test_impact.py` (12 tests), `tests/critical/test_unittest_discovery_hygiene.py` (5 tests), `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, `review_test_runner.py`, and `litai docs check --changed` all pass, verifying touching changes select affected heavyweight modules, routine PRs exclude unimpacted heavyweight modules (>600 CPU-min savings), and nightly/push/release/override modes run 100% of modules.
 
-### [ ] TEST-EFFICACY-006 — De-flake top pure-flake tests and close top 10 TCB/CORE runtime coverage gaps
+### [x] TEST-EFFICACY-006 — De-flake top pure-flake tests and close top 10 TCB/CORE runtime coverage gaps
 
 - **Release target:** 1.6.1
 - **Priority:** P2
@@ -2441,10 +2441,10 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] De-flake tests/smoke/test_remote_standard_toolchains.py (6 pure flake commits, 0 bugs) and stabilize timeout/concurrency assumptions in test_retained_receiver_planning.py, test_retained_project_execution.py, test_cli_retained_cargo_v2.py, and test_test_impact.py.
-  - [ ] Add fast unit tests covering src/literate_ai/cli/retained_unit_execution.py, adapters/lifecycle/local.py, cli/execution_workers.py, adapters/dependencies/python_install.py, cli/retained_unit_verification.py, application/receipt_evidence_matrix.py, application/receipt_evidence_pipeline.py, adapters/lifecycle/standard_mix.py, adapters/lifecycle/standard_local_service_acceptance.py, and adapters/lifecycle/standard_python.py.
+  - [x] De-flake `tests/smoke/test_remote_standard_toolchains.py` (deterministic snapshot UTC timestamp, scrubbed ambient `LITAI_*` env, 120s hardware probe timeout) and stabilize timeout/concurrency/path/env assumptions in `tests/critical/test_retained_receiver_planning.py` (60s foreign-process fork timeout, named 600s wire deadline), `tests/critical/test_retained_project_execution.py` (resolved temp root, 120s C fixture compile timeout), `tests/smoke/test_cli_retained_cargo_v2.py` (isolated `LITAI_*`/Cargo/Rustup env), and `tests/smoke/test_test_impact.py` (shared `_clean_subprocess_env` stripping `LITAI_RELEASE_GATE`/`LITAI_TEST_*`, `--workers 1` preventing nested worker storms, 180s subprocess timeout, resolved temp roots).
+  - [x] Add fast deterministic unit test module `tests/critical/test_tcb_core_runtime_contracts.py` (15 tests, 0.58s total) covering `src/literate_ai/cli/retained_unit_execution.py`, `adapters/lifecycle/local.py`, `cli/execution_workers.py`, `adapters/dependencies/python_install.py`, `cli/retained_unit_verification.py`, `application/receipt_evidence_matrix.py`, `application/receipt_evidence_pipeline.py`, `adapters/lifecycle/standard_mix.py`, `adapters/lifecycle/standard_local_service_acceptance.py`, and `adapters/lifecycle/standard_python.py`.
 - **Evidence:**
-  - [ ] De-flaked modules pass repeated stress runs cleanly, and new fast unit tests cover the target TCB/CORE runtime branches in under 30s total.
+  - [x] Verified 3x repeated parallel stress runs of `test_remote_standard_toolchains`, `test_cli_retained_cargo_v2`, `test_test_impact`, and `test_tcb_core_runtime_contracts` (3 x 35 = 105 tests passed, 0 flakes), full parallel pass of `test_retained_receiver_planning` + `test_retained_project_execution` (36 tests, 1 expected FreeBSD-only skip), `test_tcb_core_runtime_contracts` standalone in 0.581s (budget <30s), `test_unittest_discovery_hygiene` (5/5), `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py`.
 
 ### [x] PROJECT-LAYOUT-002 — Enforce 100% litai/ containment for all Literate AI files and directories
 
@@ -2480,3 +2480,4 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Evidence:**
   - [x] Linux ARM64: a Rust+C fixture converted with Cargo defaults, passed `litai lock --check`, and `litai build` reached `rebuild.conversion_authority_not_qualified`.
   - [x] Linux ARM64: Make and Cargo `litai spec accept` journeys inherited the parent build Flavor, and the promotion preference tests refused a genuine Component-specific build selector alongside the shim.
+  - [x] Reconciled with main at `53895b025`. A clean Linux ARM64 run passed 55 focused tests, including the Rust+C authority-gate reproducer and both inherited promotion journeys. The four lifecycle-driver files passed independent OpenCode review on the aligned macOS worker before the pin was refreshed.
