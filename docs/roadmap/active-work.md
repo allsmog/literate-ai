@@ -2183,7 +2183,7 @@ the active queue.
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] Land the qualified backport [PR #767](https://github.com/jordanhubbard/literate-ai/pull/767) on `release/1.5.x`, including its documentation lock refresh.
+  - [x] Landed the Tier 3-qualified backport [PR #767](https://github.com/jordanhubbard/literate-ai/pull/767) on `release/1.5.x` at `f542ef3867d2b1a48304e9a525cb41204af56c40`, including its documentation lock refresh.
 - **Evidence:**
   - [x] Confirm that the adapter and regression test files at [`2e8ba2de`](https://github.com/jordanhubbard/literate-ai/commit/2e8ba2de41c8a518e28d229eddd6fecf5cf65a4c) are byte-identical to those from PR #765. The [native ARM64 APFS verification on main](https://github.com/jordanhubbard/literate-ai/blob/ffbfb7176cd2202259e9b8459cf1e293452616b5/docs/roadmap/active-work.md#L2292) recorded 16 retained-input tests and 50 unmocked discovery and verification cycles.
   - [x] Run `make python-check PYTHON_TEST_START_DIRECTORY=tests/critical PYTHON_TEST_PATTERN=test_retained_input_walk.py PYTHON_TEST_WORKERS=1` on Linux at `2e8ba2de`. All 16 tests passed, including both simulated device directions and refusal controls.
