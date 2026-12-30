@@ -2431,7 +2431,7 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Evidence:**
   - [x] `tests/critical/test_test_tier_manifest.py` (8 tests), `tests/critical/test_ci_action_pins.py` (29 tests), `tests/critical/test_ci_impact_run.py` (3 tests), `tests/smoke/test_test_impact.py` (12 tests), `tests/critical/test_unittest_discovery_hygiene.py` (5 tests), `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, `review_test_runner.py`, and `litai docs check --changed` all pass, verifying touching changes select affected heavyweight modules, routine PRs exclude unimpacted heavyweight modules (>600 CPU-min savings), and nightly/push/release/override modes run 100% of modules.
 
-### [ ] TEST-EFFICACY-006 — De-flake top pure-flake tests and close top 10 TCB/CORE runtime coverage gaps
+### [x] TEST-EFFICACY-006 — De-flake top pure-flake tests and close top 10 TCB/CORE runtime coverage gaps
 
 - **Release target:** 1.6.1
 - **Priority:** P2
@@ -2441,10 +2441,10 @@ After this goal closes, run the release plan and publication gates on `release/1
 - **Depends on:** none
 - **Completion prerequisites:** none
 - **Implementation:**
-  - [ ] De-flake tests/smoke/test_remote_standard_toolchains.py (6 pure flake commits, 0 bugs) and stabilize timeout/concurrency assumptions in test_retained_receiver_planning.py, test_retained_project_execution.py, test_cli_retained_cargo_v2.py, and test_test_impact.py.
-  - [ ] Add fast unit tests covering src/literate_ai/cli/retained_unit_execution.py, adapters/lifecycle/local.py, cli/execution_workers.py, adapters/dependencies/python_install.py, cli/retained_unit_verification.py, application/receipt_evidence_matrix.py, application/receipt_evidence_pipeline.py, adapters/lifecycle/standard_mix.py, adapters/lifecycle/standard_local_service_acceptance.py, and adapters/lifecycle/standard_python.py.
+  - [x] De-flake `tests/smoke/test_remote_standard_toolchains.py` (deterministic snapshot UTC timestamp, scrubbed ambient `LITAI_*` env, 120s hardware probe timeout) and stabilize timeout/concurrency/path/env assumptions in `tests/critical/test_retained_receiver_planning.py` (60s foreign-process fork timeout, named 600s wire deadline), `tests/critical/test_retained_project_execution.py` (resolved temp root, 120s C fixture compile timeout), `tests/smoke/test_cli_retained_cargo_v2.py` (isolated `LITAI_*`/Cargo/Rustup env), and `tests/smoke/test_test_impact.py` (shared `_clean_subprocess_env` stripping `LITAI_RELEASE_GATE`/`LITAI_TEST_*`, `--workers 1` preventing nested worker storms, 180s subprocess timeout, resolved temp roots).
+  - [x] Add fast deterministic unit test module `tests/critical/test_tcb_core_runtime_contracts.py` (15 tests, 0.58s total) covering `src/literate_ai/cli/retained_unit_execution.py`, `adapters/lifecycle/local.py`, `cli/execution_workers.py`, `adapters/dependencies/python_install.py`, `cli/retained_unit_verification.py`, `application/receipt_evidence_matrix.py`, `application/receipt_evidence_pipeline.py`, `adapters/lifecycle/standard_mix.py`, `adapters/lifecycle/standard_local_service_acceptance.py`, and `adapters/lifecycle/standard_python.py`.
 - **Evidence:**
-  - [ ] De-flaked modules pass repeated stress runs cleanly, and new fast unit tests cover the target TCB/CORE runtime branches in under 30s total.
+  - [x] Verified 3x repeated parallel stress runs of `test_remote_standard_toolchains`, `test_cli_retained_cargo_v2`, `test_test_impact`, and `test_tcb_core_runtime_contracts` (3 x 35 = 105 tests passed, 0 flakes), full parallel pass of `test_retained_receiver_planning` + `test_retained_project_execution` (36 tests, 1 expected FreeBSD-only skip), `test_tcb_core_runtime_contracts` standalone in 0.581s (budget <30s), `test_unittest_discovery_hygiene` (5/5), `ruff check`, `ruff format --check`, `check_repository_layout.py`, `review_lifecycle_driver.py`, and `review_test_runner.py`.
 
 ### [x] PROJECT-LAYOUT-002 — Enforce 100% litai/ containment for all Literate AI files and directories
 
