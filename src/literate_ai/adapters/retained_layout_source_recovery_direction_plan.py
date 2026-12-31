@@ -10,6 +10,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -53,7 +54,7 @@ def _direction_document(
         "project_root": str(root),
         "journal_path": str(journal_path),
         "journal_identity": journal_identity,
-        "journal_physical": journal_physical,
+        "journal_physical": encode_stat_stamp(journal_physical),
         "reservation_path": str(reservation.path),
         "reservation_identity": reservation.identity,
         "predecessor_progress": observation.to_dict()["progress"],

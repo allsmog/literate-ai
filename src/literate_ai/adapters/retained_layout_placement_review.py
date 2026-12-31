@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from literate_ai._cache_lock import _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -61,7 +62,9 @@ def _publish_placement_review(plan):
     store = _root(Path(plan.to_dict()["recovery_root"]))
     with _directory_access(store) as access:
         parent = access.directory(())[0]
-        if _private_directory(store) != tuple(plan.to_dict()["recovery_node"]):
+        if _private_directory(store) != decode_stat_stamp(
+            plan.to_dict()["recovery_node"]
+        ):
             raise ValueError("Initial placement recovery directory changed")
         if _names(parent, 1):
             raise ValueError("Initial placement recovery directory is no longer empty")

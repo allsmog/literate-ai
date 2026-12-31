@@ -9,6 +9,7 @@ from __future__ import annotations
 import stat
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import canonical_json_bytes
 
 from .retained_layout_recovery import _RECORD_BYTES
@@ -21,9 +22,9 @@ from .retained_layout_source_observation import (
 from .retained_layout_source_recovery_plan import _recovery_document
 from .retained_layout_source_reservation import StoredSourcePlacementReservation
 
-# Canonical records admit signed 64-bit integers. The minimum signed value
-# takes the most decimal bytes, including its sign, of every admitted value.
-_FRAME = (-(2**63),) * 9
+# Budget for the largest native ID strings and signed integer fields.
+_NATIVE_FRAME = (-(1 << 127),) * 2 + (-(2**63),) * 7
+_FRAME = encode_stat_stamp(_NATIVE_FRAME)
 _PADDING = 65536
 _IDENTITY = "sha256:" + "f" * 64
 
@@ -54,8 +55,7 @@ def require_source_recovery_capacity(stored: StoredSourcePlacementReservation):
 
     def admit(path, physical):
         if len(physical) != 9 or any(
-            type(value) is not int or not -(2**63) <= value < 2**63
-            for value in physical
+            not -(2**63) <= value < 2**63 for value in decode_stat_stamp(physical)[2:]
         ):
             raise ValueError("Source capacity physical frame exceeds its bound")
         nodes.append({"path": path, "physical": _FRAME})
@@ -154,7 +154,7 @@ def require_source_recovery_capacity(stored: StoredSourcePlacementReservation):
         stored,
         stored.path.parent / ("recover-source-next-" + "f" * 64 + ".json"),
         _IDENTITY,
-        _FRAME,
+        _NATIVE_FRAME,
         SourcePlacementObservation(_IDENTITY, canonical_json_bytes(observation)),
         "rollback",
     )
@@ -199,7 +199,7 @@ def require_source_recovery_capacity(stored: StoredSourcePlacementReservation):
         stored.path.parent / ("recover-source-next-" + "f" * 64 + ".json"),
         _IDENTITY,
         canonical_json_bytes({"reservation_identity": stored.identity}),
-        _FRAME,
+        _NATIVE_FRAME,
     )
     metadata_order = [row["path"] for row in record["extra_project_nodes"]]
     metadata_origin = _origin_document(

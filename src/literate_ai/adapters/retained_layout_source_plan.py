@@ -16,6 +16,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -73,7 +74,7 @@ def _declaration(intent):
             access.directory(())[0], entry["payload"], entry["size"]
         )
         if (
-            physical != tuple(entry["physical"])
+            physical != decode_stat_stamp(entry["physical"])
             or hashlib.sha256(raw).hexdigest() != entry["sha256"]
         ):
             raise ValueError("Source placement declaration archive changed")
@@ -129,7 +130,7 @@ def _destination(access, implementation, root_node):
         node = file_observation_stamp(
             os.stat(name, dir_fd=parent, follow_symlinks=False)
         )
-        ancestors.append({"path": path, "physical": node})
+        ancestors.append({"path": path, "physical": encode_stat_stamp(node)})
         if node[0] != root_node[0]:
             state = "cross-device"
         elif depth == len(parts) - 1:
@@ -157,8 +158,8 @@ def _observations(root, original, implementation, reservation):
                 nodes.append(
                     {
                         "path": name,
-                        "physical": file_observation_stamp(
-                            access.metadata(root / name)
+                        "physical": encode_stat_stamp(
+                            file_observation_stamp(access.metadata(root / name))
                         ),
                     }
                 )
@@ -168,7 +169,7 @@ def _observations(root, original, implementation, reservation):
                     errors.append({"path": name, "error": str(error)[:512]})
         destination = _destination(access, implementation, root_node)
         ancestry = [
-            {"name": name, "physical": identity}
+            {"name": name, "physical": encode_stat_stamp(identity)}
             for name, _fd, identity in access._absolute
         ]
         access.require_current()
@@ -177,13 +178,15 @@ def _observations(root, original, implementation, reservation):
     except FileNotFoundError:
         reservation_node = None
     return {
-        "root": root_node,
+        "root": encode_stat_stamp(root_node),
         "ancestors": ancestry,
         "nodes": nodes,
         "unobserved": errors,
         "unobserved_count": unobserved_count,
         "destination": destination,
-        "reservation": reservation_node,
+        "reservation": None
+        if reservation_node is None
+        else encode_stat_stamp(reservation_node),
     }
 
 
@@ -336,7 +339,7 @@ def plan_initial_source_placement(
     for row in observed["nodes"]:
         node = row["physical"]
         if not stat.S_ISDIR(node[2]):
-            groups[node[:2]].append(row)
+            groups[decode_stat_stamp(node[:2])].append(row)
     hardlinks = []
     for node, rows in sorted(groups.items()):
         links = rows[0]["physical"][6]
@@ -345,7 +348,7 @@ def plan_initial_source_placement(
         if links > 1:
             hardlinks.append(
                 {
-                    "node": node,
+                    "node": encode_stat_stamp(node),
                     "members": [row["path"] for row in rows],
                     "link_count": links,
                 }
@@ -372,7 +375,7 @@ def plan_initial_source_placement(
         "project_root": str(root),
         "intent_path": str(intent.path),
         "intent_identity": intent.identity,
-        "intent_physical": intent_physical,
+        "intent_physical": encode_stat_stamp(intent_physical),
         "reviewed_initial_plan_identity": initial["reviewed_plan_identity"],
         "layout_identity": declaration.identity,
         "metadata_observation_identity": recovery.identity,

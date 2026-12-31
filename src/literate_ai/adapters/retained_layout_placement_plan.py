@@ -9,6 +9,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 
 from .lifecycle_lock import project_lifecycle_lock_path
@@ -180,7 +181,7 @@ def plan_initial_layout_placement(project_root, original, *, metadata, recovery_
         "layout_identity": declaration.identity,
         "geometry": geometry,
         "recovery_root": str(store),
-        "recovery_node": store_node,
+        "recovery_node": encode_stat_stamp(store_node),
         "phases": ["runtime-publication", "metadata-publication", "source-placement"],
         "acknowledgement_required": True,
         "mutation_authorized": False,

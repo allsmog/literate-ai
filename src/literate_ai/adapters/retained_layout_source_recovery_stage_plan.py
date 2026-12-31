@@ -13,6 +13,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -115,7 +116,7 @@ def plan_source_direction_stage_recovery(
             root,
             direction_plan,
             path,
-            physical,
+            encode_stat_stamp(physical),
             "sha256:" + hashlib.sha256(prefix).hexdigest(),
             len(prefix),
             source_recovery_successor_path(journal),

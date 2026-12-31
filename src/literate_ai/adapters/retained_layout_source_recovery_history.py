@@ -13,6 +13,7 @@ import os
 import stat
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -82,7 +83,7 @@ def source_recovery_history_references(journal):
         {
             "path": str(journal.path),
             "identity": journal.identity,
-            "physical": list(journal.physical),
+            "physical": encode_stat_stamp(journal.physical),
         },
     ]
 
@@ -132,8 +133,8 @@ def _validate_direction_journal(
         or document["project_root"] != str(root)
         or document["reservation_path"] != str(reservation.path)
         or document["reservation_identity"] != reservation.identity
-        or document["store_node"] != list(store_node)
-        or document["record_node"] != list(saved.physical[:3])
+        or document["store_node"] != encode_stat_stamp(store_node)
+        or document["record_node"] != encode_stat_stamp(saved.physical[:3])
         or document["mutation_authorized"] is not False
         or canonical_json_bytes(document["history"]) != canonical_json_bytes(references)
         or saved.path != source_recovery_successor_path(previous)
@@ -223,8 +224,8 @@ def read_source_recovery_direction_journal(
                 or not isinstance(reference["physical"], list)
                 or len(reference["physical"]) != 9
                 or any(
-                    type(value) is not int or not -(2**63) <= value < 2**63
-                    for value in reference["physical"]
+                    not -(2**63) <= value < 2**63
+                    for value in decode_stat_stamp(reference["physical"])[2:]
                 )
             ):
                 raise ValueError("Source direction history reference fields differ")
@@ -262,7 +263,7 @@ def read_source_recovery_direction_journal(
                 _validate_direction_journal(
                     saved, root, reservation, store_node, previous, references[:index]
                 )
-            if list(saved.physical) != reference["physical"]:
+            if encode_stat_stamp(saved.physical) != reference["physical"]:
                 raise ValueError("Source direction history physical frame changed")
             total += len(saved.canonical_bytes)
             if total > _HISTORY_BYTES:

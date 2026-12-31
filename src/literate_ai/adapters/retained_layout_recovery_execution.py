@@ -12,6 +12,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -161,21 +162,21 @@ class InitialMetadataRecoveryExecution:
             present = step["target" if rollback else "stage"]
             absent = step["stage" if rollback else "target"]
             parents = {
-                "expected_source_parent": tuple(present["parent"][:3]),
-                "expected_destination_parent": tuple(absent["parent"][:3]),
+                "expected_source_parent": decode_stat_stamp(present["parent"][:3]),
+                "expected_destination_parent": decode_stat_stamp(absent["parent"][:3]),
             }
             if step["kind"] == "directory-group":
                 publish_directory_between_owned_parents_exclusive(
                     source,
                     destination,
-                    expected_source=tuple(present["physical"][:3]),
+                    expected_source=decode_stat_stamp(present["physical"][:3]),
                     **parents,
                 )
             else:
                 publish_file_between_owned_parents_exclusive(
                     source,
                     destination,
-                    expected_source=tuple(present["physical"]),
+                    expected_source=decode_stat_stamp(present["physical"]),
                     expected_identity="sha256:" + entry["sha256"],
                     maximum_bytes=entry["size"] or 1,
                     **parents,

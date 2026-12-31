@@ -17,6 +17,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -63,10 +64,9 @@ def _validate_runtime_observations(root, values):
             or value["path"] != path
         ):
             raise ValueError("Layout recovery runtime coordinates differ")
-        physical = value["physical"]
+        physical = decode_stat_stamp(value["physical"])
         if (
-            not isinstance(physical, list)
-            or len(physical) != 9
+            len(physical) != 9
             or any(type(item) is not int or item < 0 for item in physical)
             or not stat.S_ISREG(physical[2])
             or physical[6] != 1
@@ -236,12 +236,14 @@ def _source_record(original):
         "content_identity": namespace.content_identity,
         "layout_identity": namespace.layout_identity,
         "limits": namespace.limits.to_dict(),
-        "root_stamp": namespace.root_stamp,
+        "root_stamp": encode_stat_stamp(namespace.root_stamp),
         "manifest": None
         if namespace.manifest is None
         else namespace.manifest.to_dict(),
         "modes": namespace.modes,
-        "stamps": namespace.stamps,
+        "stamps": [
+            (name, encode_stat_stamp(stamp)) for name, stamp in namespace.stamps
+        ],
         "empty_roots": namespace.empty_roots,
         "empty_directories": namespace.empty_directories,
         "original_directory_geometry": original.directory_geometry,
@@ -418,7 +420,7 @@ def prepare_initial_layout_recovery_intent(
                     "size": len(item.content),
                     "sha256": hashlib.sha256(item.content).hexdigest(),
                     "mode": item.mode,
-                    "physical": physical,
+                    "physical": encode_stat_stamp(physical),
                 }
             )
         intent_descriptor = os.open(
@@ -432,10 +434,10 @@ def prepare_initial_layout_recovery_intent(
             "schema": _SCHEMA,
             "project_root": str(root),
             "store_root": str(store),
-            "store_node": parent_node,
-            "journal_node": stage_node,
-            "payload_directory_node": payload_node,
-            "intent_node": _node(os.fstat(intent_descriptor)),
+            "store_node": encode_stat_stamp(parent_node),
+            "journal_node": encode_stat_stamp(stage_node),
+            "payload_directory_node": encode_stat_stamp(payload_node),
+            "intent_node": encode_stat_stamp(_node(os.fstat(intent_descriptor))),
             "reviewed_plan_identity": reviewed_plan_identity,
             "source": source,
             "metadata_limits": policy.to_dict(),
@@ -525,10 +527,11 @@ def read_layout_recovery_intent(
             or document["mutation_authorized"] is not False
             or document["project_root"] != str(root)
             or document["store_root"] != str(path.parent)
-            or tuple(document["store_node"]) != parent_node
-            or tuple(document["journal_node"]) != journal_node
-            or tuple(document["intent_node"]) != intent_stamp[:3]
-            or tuple(document["source"]["root_stamp"])[:3] != _node(root.lstat())
+            or decode_stat_stamp(document["store_node"]) != parent_node
+            or decode_stat_stamp(document["journal_node"]) != journal_node
+            or decode_stat_stamp(document["intent_node"]) != intent_stamp[:3]
+            or decode_stat_stamp(document["source"]["root_stamp"])[:3]
+            != _node(root.lstat())
         ):
             raise ValueError("Layout recovery intent identity or custody differs")
         ContentIdentity.parse_uri(document["reviewed_plan_identity"])
@@ -542,7 +545,7 @@ def read_layout_recovery_intent(
             raise ValueError("Layout recovery journal has foreign entries")
         payload_descriptor = _open_directory(descriptor, "files")
         stack.callback(os.close, payload_descriptor)
-        if _node(os.fstat(payload_descriptor)) != tuple(
+        if _node(os.fstat(payload_descriptor)) != decode_stat_stamp(
             document["payload_directory_node"]
         ):
             raise ValueError("Layout recovery payload directory changed")
@@ -567,7 +570,7 @@ def read_layout_recovery_intent(
                 total > policy.max_total_bytes
                 or len(raw) != entry["size"]
                 or hashlib.sha256(raw).hexdigest() != entry["sha256"]
-                or physical != tuple(entry["physical"])
+                or physical != decode_stat_stamp(entry["physical"])
                 or stat.S_IMODE(physical[2]) != entry["mode"]
             ):
                 raise ValueError("Layout recovery metadata bytes or custody changed")
@@ -598,16 +601,17 @@ def read_layout_recovery_intent(
                 raise ValueError("Layout recovery payload changed during observation")
         if _names(descriptor, 2) != {"intent.json", "files"}:
             raise ValueError("Layout recovery journal membership changed")
-        if _node(os.stat("files", dir_fd=descriptor, follow_symlinks=False)) != tuple(
-            document["payload_directory_node"]
-        ):
+        if _node(
+            os.stat("files", dir_fd=descriptor, follow_symlinks=False)
+        ) != decode_stat_stamp(document["payload_directory_node"]):
             raise ValueError(
                 "Layout recovery payload directory changed during observation"
             )
         if (
             _private_directory(path.parent) != parent_node
             or _private_directory(path) != journal_node
-            or _node(root.lstat()) != tuple(document["source"]["root_stamp"])[:3]
+            or _node(root.lstat())
+            != decode_stat_stamp(document["source"]["root_stamp"])[:3]
         ):
             raise ValueError("Layout recovery directory changed during observation")
         access.directory(())

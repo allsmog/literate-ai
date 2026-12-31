@@ -14,6 +14,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai._lazy import load_symbol
 from literate_ai.contracts.identity import (
     ContentIdentity,
@@ -87,8 +88,8 @@ def _validate(document, root, reservation, store_node, record_node):
         or document["project_root"] != str(root)
         or document["reservation_path"] != str(reservation.path)
         or document["reservation_identity"] != reservation.identity
-        or document["store_node"] != list(store_node)
-        or document["record_node"] != list(record_node)
+        or document["store_node"] != encode_stat_stamp(store_node)
+        or document["record_node"] != encode_stat_stamp(record_node)
         or document["mutation_authorized"] is not False
     ):
         raise ValueError("Source recovery journal scope or physical binding differs")
@@ -224,7 +225,7 @@ def prepare_source_recovery_journal(
         "reviewed_plan": custody.plan.to_dict(),
         "initial_observation_identity": observation.identity,
         "initial_observation": observation.to_dict(),
-        "store_node": store_node,
+        "store_node": encode_stat_stamp(store_node),
         "record_node": (0, 0, stat.S_IFREG | 0o600),
         "mutation_authorized": False,
     }
@@ -246,7 +247,9 @@ def prepare_source_recovery_journal(
         )
         try:
             os.fchmod(descriptor, 0o600)
-            document["record_node"] = _file_stamp(os.fstat(descriptor))[:3]
+            document["record_node"] = encode_stat_stamp(
+                _file_stamp(os.fstat(descriptor))[:3]
+            )
             raw = canonical_json_bytes(document)
             if len(raw) > _RECORD_BYTES:
                 raise ValueError("Source recovery journal exceeds its record bound")

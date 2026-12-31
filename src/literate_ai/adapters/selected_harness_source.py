@@ -14,6 +14,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts import ProjectInitializationBaseline
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 from literate_ai.contracts.retained_project import (
@@ -224,7 +225,10 @@ class SelectedHarnessSource:
                 "layout_identity": self.layout.layout_identity,
                 "namespace_identity": self.namespace.identity,
                 "tree_identity": self.tree.identity,
-                "metadata_frames": self.metadata_frames,
+                "metadata_frames": [
+                    (name, encode_stat_stamp(frame), digest)
+                    for name, frame, digest in self.metadata_frames
+                ],
                 "runtime_origin_identity": self.runtime_origin.identity
                 if self.runtime_origin is not None
                 else None,

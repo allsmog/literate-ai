@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from literate_ai._filesystem import decode_stat_stamp
 from literate_ai.contracts.identity import canonical_identity
 
 from .retained_layout_source_observation import (
@@ -42,7 +43,9 @@ def recovery_graph(reservation, intent_data, document, progress):
     count, published = frontiers[progress]
     expected, digests, _ = _placement_graph(reservation, intent_data, count, published)
     initial = document["initial_observation"]
-    starting = {row["path"]: tuple(row["physical"]) for row in initial["nodes"]}
+    starting = {
+        row["path"]: decode_stat_stamp(row["physical"]) for row in initial["nodes"]
+    }
     _, current_place = _source_projection(moves, count)
     _, initial_place = _source_projection(moves, plan["initial_moved_count"])
     expected = {name: starting.get(name, node) for name, node in expected.items()}
@@ -50,7 +53,7 @@ def recovery_graph(reservation, intent_data, document, progress):
         expected[current_place(row["path"])] = starting[initial_place(row["path"])]
     staged = {}
     staged_start = {
-        row["path"]: tuple(row["physical"])
+        row["path"]: decode_stat_stamp(row["physical"])
         for row in initial.get("staged_forest_nodes", [])
     }
     if forest is not None:
@@ -59,7 +62,7 @@ def recovery_graph(reservation, intent_data, document, progress):
             physical = (
                 starting[name]
                 if plan["initial_forest_published"]
-                else staged_start.get(row["path"], tuple(row["physical"]))
+                else staged_start.get(row["path"], decode_stat_stamp(row["physical"]))
             )
             if published:
                 expected[name] = physical
@@ -108,7 +111,10 @@ def recovery_graph(reservation, intent_data, document, progress):
         changed_parent(step["target"])
     for row in source["physical"]["nodes"]:
         current = current_place(row["path"])
-        if row["path"] in moved_roots or tuple(row["physical"][:2]) in renamed_inodes:
+        if (
+            row["path"] in moved_roots
+            or decode_stat_stamp(row["physical"][:2]) in renamed_inodes
+        ):
             rules.setdefault(current, "renamed")
     return expected, digests, rules, staged, staged_rules, count, published
 
@@ -172,11 +178,11 @@ def validate_saved_recovery_observation(
                 or not isinstance(row["physical"], list)
                 or len(row["physical"]) != 9
                 or any(
-                    type(v) is not int or not -(2**63) <= v < 2**63
-                    for v in row["physical"]
+                    not -(2**63) <= v < 2**63
+                    for v in decode_stat_stamp(row["physical"])[2:]
                 )
                 or not _matches(
-                    tuple(row["physical"]),
+                    decode_stat_stamp(row["physical"]),
                     tuple(nodes[name]),
                     changes.get(name, "exact"),
                 )

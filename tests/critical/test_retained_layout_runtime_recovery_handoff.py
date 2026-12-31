@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, stat_identity_value
 from literate_ai.adapters import retained_layout_runtime_recovery_handoff as handoffs
 from literate_ai.adapters.lifecycle_lock import _project_lifecycle_custody
 from literate_ai.adapters.retained_layout import ResolvedRetainedLayout
@@ -34,6 +35,7 @@ from literate_ai.adapters.retained_layout_runtime_recovery_history import (
 )
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 from tests.critical import test_retained_layout_runtime_recovery as cases
+from tests.support.wide_stat_identifiers import wide_stat_identifiers
 
 
 @unittest.skipIf(os.name == "nt", "Native POSIX recovered-source runtime handoff")
@@ -162,6 +164,21 @@ class RecoveredRuntimeHandoffTests(unittest.TestCase):
         self.namespace(origin, ("framework.json",))
         self.assertEqual(self.case.source.read_bytes(), b"original source")
 
+    def test_wide_stat_ids_survive_runtime_handoff_and_hint_retirement(self):
+        with wide_stat_identifiers():
+            self.fixture()
+            with self.acquire() as owner:
+                owner.recover_all()
+                owner.handoff()
+                origin, saved, observation = (
+                    owner.origin,
+                    owner.saved,
+                    owner.observation,
+                )
+                self.assertIsInstance(origin.to_dict()["root_node"][0], str)
+            self.assertFalse(self.case.hint.exists())
+            self.assertEqual(self.read(saved, observation), origin)
+
     def test_existing_ordinary_owner_and_passive_origin_cannot_recover_source_authority(
         self,
     ):
@@ -211,8 +228,8 @@ class RecoveredRuntimeHandoffTests(unittest.TestCase):
                 recovery.publish_file_between_owned_parents_exclusive(
                     Path(side["path"]),
                     target,
-                    expected_source=tuple(side["physical"]),
-                    expected_source_parent=tuple(side["parent"][:3]),
+                    expected_source=decode_stat_stamp(side["physical"]),
+                    expected_source_parent=decode_stat_stamp(side["parent"][:3]),
                     expected_destination_parent=tuple(
                         recovery._file_stamp(target.parent.lstat())[:3]
                     ),
@@ -345,7 +362,8 @@ class RecoveredRuntimeHandoffTests(unittest.TestCase):
                     os.utime(path, ns=(node.st_atime_ns, node.st_mtime_ns))
                 else:
                     document = observed.to_dict()
-                    document["origin"]["runtime"][1]["physical"][1] += 1
+                    frame = document["origin"]["runtime"][1]["physical"]
+                    frame[1] = stat_identity_value(int(frame[1]) + 1)
                     raw = canonical_json_bytes(document)
                     observed.path.write_bytes(raw)
                     expected = StoredRuntimeObservation(

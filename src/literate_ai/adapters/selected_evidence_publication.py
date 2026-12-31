@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts import (
     ContentIdentity,
     ProjectInitializationBaseline,
@@ -227,16 +228,16 @@ def _move_metadata_step(saved, progress, *, forward, owner):
         before_parent, after_parent = after_parent, before_parent
     if _directory_identity(
         file_observation_stamp(before.parent.lstat())
-    ) != _directory_identity(before_parent) or _directory_identity(
+    ) != _directory_identity(decode_stat_stamp(before_parent)) or _directory_identity(
         file_observation_stamp(after.parent.lstat())
-    ) != _directory_identity(after_parent):
+    ) != _directory_identity(decode_stat_stamp(after_parent)):
         raise ValueError("Evidence publication move parent changed")
     publish_file_between_owned_parents_exclusive(
         before,
         after,
-        expected_source=tuple(physical),
-        expected_source_parent=tuple(before_parent[:3]),
-        expected_destination_parent=tuple(after_parent[:3]),
+        expected_source=decode_stat_stamp(physical),
+        expected_source_parent=decode_stat_stamp(before_parent[:3]),
+        expected_destination_parent=decode_stat_stamp(after_parent[:3]),
         expected_identity="sha256:" + digest,
         maximum_bytes=physical[3] or 1,
     )
@@ -398,7 +399,7 @@ def publish_initial_selected_evidence(
                         "path": name,
                         "old_physical": old["physical"],
                         "old_sha256": old["member"]["sha256"],
-                        "new_physical": list(physical),
+                        "new_physical": encode_stat_stamp(physical),
                         "new_sha256": hashlib.sha256(raw).hexdigest(),
                         "size": len(raw),
                     }
@@ -411,7 +412,7 @@ def publish_initial_selected_evidence(
                 "project_root": str(root),
                 "store_root": str(store),
                 "store_frames": {
-                    name: list(
+                    name: encode_stat_stamp(
                         file_observation_stamp(
                             os.fstat(
                                 access.directory(() if name == "." else (name,))[0]
@@ -430,7 +431,7 @@ def publish_initial_selected_evidence(
                 "source_content_identity": source.tree.identity,
                 "layout_identity": source.layout.layout_identity,
                 "evidence_identity": evidence.identity,
-                "evidence_frame": list(evidence_frame),
+                "evidence_frame": encode_stat_stamp(evidence_frame),
                 "evidence_sha256": hashlib.sha256(evidence.canonical_bytes).hexdigest(),
                 "qualified": False,
                 "mutation_authorized": False,
@@ -448,7 +449,9 @@ def publish_initial_selected_evidence(
             stack.callback(_release, descriptor)
             os.fchmod(descriptor, 0o600)
             node = file_observation_stamp(os.fstat(descriptor))
-            document["record_node"] = [node[i] for i in (0, 1, 2, 7, 8)]
+            document["record_node"] = encode_stat_stamp(
+                [node[i] for i in (0, 1, 2, 7, 8)]
+            )
             raw = canonical_json_bytes(document)
             if (
                 len(raw) > _RECORD_BYTES

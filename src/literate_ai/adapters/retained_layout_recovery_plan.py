@@ -14,6 +14,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -55,11 +56,8 @@ class InitialLayoutRecoveryPlan:
 
 
 def _physical(value, *, directory=False):
-    if (
-        not isinstance(value, list)
-        or len(value) != 9
-        or any(type(x) is not int or x < 0 for x in value)
-    ):
+    value = decode_stat_stamp(value)
+    if len(value) != 9 or any(type(x) is not int or x < 0 for x in value):
         raise ValueError("Recovery action has an invalid physical observation")
     if not (
         stat.S_ISDIR(value[2])
@@ -97,8 +95,8 @@ def _original(source):
         if source["manifest"] is None
         else RetainedProjectManifest.from_dict(source["manifest"]),
         tuple((name, mode) for name, mode in source["modes"]),
-        tuple((name, tuple(value)) for name, value in source["stamps"]),
-        tuple(source["root_stamp"]),
+        tuple((name, decode_stat_stamp(value)) for name, value in source["stamps"]),
+        decode_stat_stamp(source["root_stamp"]),
         source["layout_identity"],
         limits,
         tuple(source["empty_roots"]),
@@ -145,14 +143,16 @@ def _read_action(path, root, intent, before):
             != intent.to_dict()["reviewed_plan_identity"]
             or record["project_root"] != str(root)
             or record["original_observation_identity"] != before.namespace.identity
-            or tuple(record["action_node"]) != node
+            or decode_stat_stamp(record["action_node"]) != node
             or _names(descriptor, 2) != {"action.json", "files"}
         ):
             raise ValueError("Recovery action identity or custody differs")
         files_node = os.stat("files", dir_fd=descriptor, follow_symlinks=False)
-        if (files_node.st_dev, files_node.st_ino, files_node.st_mode) != tuple(
-            record["files_node"]
-        ):
+        if (
+            files_node.st_dev,
+            files_node.st_ino,
+            files_node.st_mode,
+        ) != decode_stat_stamp(record["files_node"]):
             raise ValueError("Recovery action staging directory changed")
         _validate_runtime_observations(root, record["runtime"])
         _validate_steps(record, intent.to_dict(), before)
@@ -162,7 +162,7 @@ def _read_action(path, root, intent, before):
         access.directory(())
     return record, {
         "identity": canonical_identity(record).uri,
-        "physical": physical,
+        "physical": tuple(encode_stat_stamp(physical)),
         "live_custody_checked": False,
     }
 
@@ -189,7 +189,7 @@ def _validate_steps(record, intent, before):
             or set(group) != {"path", "payload", "parent_node", "directories"}
             or group["path"] != name
             or group["payload"] != f"d{index:06d}"
-            or tuple(group["parent_node"]) != tuple(expected_parent)
+            or decode_stat_stamp(group["parent_node"]) != tuple(expected_parent)
             or not isinstance(group["directories"], list)
             or len(group["directories"]) != len(relative)
         ):
@@ -205,7 +205,7 @@ def _validate_steps(record, intent, before):
             if (
                 row["mode"] != 0o755
                 or stat.S_IMODE(physical[2]) != row["mode"]
-                or physical[0] != record["files_node"][0]
+                or physical[0] != decode_stat_stamp(record["files_node"])[0]
             ):
                 raise ValueError("Recovery action directory mode or filesystem differs")
         group_by_path[name] = group
@@ -244,8 +244,8 @@ def _validate_steps(record, intent, before):
             raise ValueError("Recovery action metadata differs from immutable intent")
         physical = _physical(entry["physical"])
         if (
-            physical[0] != record["files_node"][0]
-            or physical[:2] == tuple(archived["physical"][:2])
+            physical[0] != decode_stat_stamp(record["files_node"])[0]
+            or physical[:2] == decode_stat_stamp(archived["physical"][:2])
             or physical[3] != entry["size"]
             or stat.S_IMODE(physical[2]) != entry["mode"]
         ):
@@ -261,7 +261,7 @@ def _validate_steps(record, intent, before):
             expected = (
                 before.namespace.root_stamp[:3] if not parent else originals[parent][:3]
             )
-            if tuple(entry["parent_node"]) != tuple(expected):
+            if decode_stat_stamp(entry["parent_node"]) != tuple(expected):
                 raise ValueError("Recovery action parent identity differs")
 
 
@@ -271,21 +271,24 @@ def _side(path, expected_parent, entry, group, metadata, *, moved):
         with _directory_access(path.parent) as access:
             parent = access.directory(())[0]
             parent_stamp = _file_stamp(os.fstat(parent))
-            result["parent"] = parent_stamp
-            if expected_parent is not None and parent_stamp[:3] != tuple(
+            result["parent"] = encode_stat_stamp(parent_stamp)
+            if expected_parent is not None and parent_stamp[:3] != decode_stat_stamp(
                 expected_parent
             ):
-                return {"state": "parent-changed", "parent": parent_stamp}
+                return {
+                    "state": "parent-changed",
+                    "parent": encode_stat_stamp(parent_stamp),
+                }
             try:
                 observed = _file_stamp(
                     os.stat(path.name, dir_fd=parent, follow_symlinks=False)
                 )
             except FileNotFoundError:
-                return {"state": "absent", "parent": parent_stamp}
+                return {"state": "absent", "parent": encode_stat_stamp(parent_stamp)}
             result = {
                 "state": "different",
-                "parent": parent_stamp,
-                "physical": observed,
+                "parent": encode_stat_stamp(parent_stamp),
+                "physical": encode_stat_stamp(observed),
             }
             if group is not None:
                 files, directories = observe_directory_group(
@@ -293,11 +296,20 @@ def _side(path, expected_parent, entry, group, metadata, *, moved):
                 )
                 if directories[group["path"]] != observed:
                     raise ValueError("Group root changed during recovery inspection")
-                result.update(state="matching", files=files, directories=directories)
+                result.update(
+                    state="matching",
+                    files={
+                        name: encode_stat_stamp(node) for name, node in files.items()
+                    },
+                    directories={
+                        name: encode_stat_stamp(node)
+                        for name, node in directories.items()
+                    },
+                )
             else:
                 raw, actual = _read_file(parent, path.name, entry["size"])
                 result["sha256"] = hashlib.sha256(raw).hexdigest()
-                expected = tuple(entry["physical"])
+                expected = decode_stat_stamp(entry["physical"])
                 if (
                     actual == observed
                     and actual == expected
@@ -576,7 +588,9 @@ def _plan(root, intent, direction, action, source, runtime, steps, foreign):
         "source": source,
         "runtime": runtime,
         "steps": steps,
-        "uninspected_foreign_staging": foreign,
+        "uninspected_foreign_staging": {
+            name: encode_stat_stamp(node) for name, node in foreign.items()
+        },
         "unpublished_sibling_stages_inspected": False,
         "blocked_reasons": blocked,
         "live_custody_checked": False,

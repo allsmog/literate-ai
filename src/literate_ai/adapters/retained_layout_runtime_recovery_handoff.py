@@ -8,6 +8,7 @@ import os
 import stat
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 
 from .lifecycle_lock import (
@@ -69,7 +70,7 @@ def _read_recovered_evidence(root, publication, saved, expected_observation_iden
             or document["schema"] != _SCHEMA
             or document["recovery_identity"] != saved.identity
             or document["mutation_authorized"] is not False
-            or tuple(document["record_node"]) != physical[:3]
+            or decode_stat_stamp(document["record_node"]) != physical[:3]
             or tuple(document["source_record_physical"]) != tuple(frame["physical"])
             or physical[7] != os.getuid()
             or stat.S_IMODE(physical[2]) != 0o600
@@ -87,19 +88,19 @@ def _read_recovered_evidence(root, publication, saved, expected_observation_iden
             origin.original_observation_identity
             != publication.to_dict()["source"]["observation_identity"]
             or origin.root_node[:3]
-            != tuple(publication.to_dict()["source"]["root_stamp"][:3])
+            != decode_stat_stamp(publication.to_dict()["source"]["root_stamp"][:3])
             or origin.root_node != _directory_node(root.lstat())
             or primary.relative_path != metadata[0]["path"]
             or hint.relative_path != metadata[1]["path"]
             or not _same_node(
-                primary.physical,
+                encode_stat_stamp(primary.physical),
                 before["physical"],
                 primary.sha256,
                 before["sha256"],
                 moved=before["state"] == "staged" and metadata[0]["group"] is None,
             )
             or not _same_node(
-                hint.physical,
+                encode_stat_stamp(hint.physical),
                 record["fresh_physical"],
                 hint.sha256,
                 hashlib.sha256(record["diagnostic_content"].encode()).hexdigest(),

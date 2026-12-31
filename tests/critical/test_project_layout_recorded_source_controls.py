@@ -19,6 +19,7 @@ from literate_ai.adapters.component_locks import ComponentLockStoreError
 from literate_ai.adapters.project_layout_planning import ProjectLayoutPlanError
 from literate_ai.projects import ProjectConfigurationStore
 from tests.critical import test_project_layout_framework_cli as support
+from tests.support.wide_stat_identifiers import run_with_wide_stat_identifiers
 
 
 @unittest.skipUnless(
@@ -126,6 +127,13 @@ class RecordedSourceControlTests(unittest.TestCase):
         self.assertEqual(archive.stat().st_ino, before[coordinate])
         foreign.unlink()  # only this test's synthetic foreign leaf
         self.recover(project, public, original, before)
+
+    def test_wide_ids_survive_source_control_journal_and_restore(self):
+        result = run_with_wide_stat_identifiers(
+            f"{__name__}.{type(self).__name__}."
+            "test_actual_controls_close_restart_and_restore_without_app_directory_move"
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_new_source_git_boundary_refuses_before_control_archive_creation(self):
         project, public, endpoint, original, journal, intent, before = self.fixture()

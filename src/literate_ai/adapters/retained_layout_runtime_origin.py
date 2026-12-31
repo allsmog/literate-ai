@@ -13,6 +13,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import canonical_identity
 
 from .retained_project_inputs import _directory_access, _root
@@ -51,7 +52,7 @@ class InitialRuntimeOrigin:
         return {
             "schema": "literate-ai/initial-runtime-origin-observation@1",
             "project_root": str(self.root),
-            "root_node": list(self.root_node),
+            "root_node": encode_stat_stamp(self.root_node),
             "original_observation_identity": self.original_observation_identity,
             "runtime": [item.to_dict() for item in self.runtime],
             "mutation_authorized": False,
@@ -167,12 +168,8 @@ def _decode_runtime_origin(root, document):
         or document["mutation_authorized"] is not False
     ):
         raise ValueError("Runtime origin observation fields differ")
-    node = document["root_node"]
-    if (
-        not isinstance(node, list)
-        or len(node) != 5
-        or any(type(item) is not int or item < 0 for item in node)
-    ):
+    node = decode_stat_stamp(document["root_node"])
+    if len(node) != 5 or any(type(item) is not int or item < 0 for item in node):
         raise ValueError("Runtime origin root observation is invalid")
     _validate_runtime_observations(root, document["runtime"])
     original_identity = document["original_observation_identity"]
@@ -181,11 +178,11 @@ def _decode_runtime_origin(root, document):
     ContentIdentity.parse_uri(original_identity)
     runtime = tuple(
         _RuntimeRecoveryObservation(
-            item["path"], tuple(item["physical"]), item["sha256"]
+            item["path"], decode_stat_stamp(item["physical"]), item["sha256"]
         )
         for item in document["runtime"]
     )
-    return InitialRuntimeOrigin(_KEY, root, tuple(node), original_identity, runtime)
+    return InitialRuntimeOrigin(_KEY, root, node, original_identity, runtime)
 
 
 def _from_validated_publication_observation(root, document):

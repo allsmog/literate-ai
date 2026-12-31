@@ -15,6 +15,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -83,8 +84,8 @@ def _check_document(document, *, root, intent, store_node, record_node):
         or document["project_root"] != str(root)
         or document["intent_path"] != str(intent.path)
         or document["intent_identity"] != intent.identity
-        or document["store_node"] != list(store_node)
-        or document["record_node"] != list(record_node)
+        or document["store_node"] != encode_stat_stamp(store_node)
+        or document["record_node"] != encode_stat_stamp(record_node)
         or document["mutation_authorized"] is not False
     ):
         raise ValueError("Recovery journal identity or physical bindings differ")
@@ -185,7 +186,7 @@ def prepare_initial_recovery_journal(
         "project_root": str(custody.root),
         "intent_identity": intent.identity,
         "intent_path": str(intent.path),
-        "store_node": store_node,
+        "store_node": encode_stat_stamp(store_node),
         "record_node": (0, 0, stat.S_IFREG | 0o600),
         "reviewed_recovery_plan_identity": custody.plan.identity,
         "reviewed_recovery_plan": plan,
@@ -208,7 +209,9 @@ def prepare_initial_recovery_journal(
         )
         try:
             os.fchmod(descriptor, 0o600)
-            document["record_node"] = _file_stamp(os.fstat(descriptor))[:3]
+            document["record_node"] = encode_stat_stamp(
+                _file_stamp(os.fstat(descriptor))[:3]
+            )
             raw = canonical_json_bytes(document)
             if len(raw) > _RECORD_BYTES:
                 raise ValueError("Recovery journal exceeds its record bound")

@@ -15,6 +15,7 @@ from literate_ai.adapters import project_layout_framework_transaction as framewo
 from literate_ai.adapters.component_locks import ComponentLockStoreError
 from literate_ai.projects import ProjectConfigurationStore
 from tests.critical import test_project_layout_framework_producer_renewal as support
+from tests.support.wide_stat_identifiers import run_with_wide_stat_identifiers
 
 
 @unittest.skipUnless(
@@ -74,3 +75,10 @@ class FrameworkSourceFinalizationTests(unittest.TestCase):
 
     def test_actually_renewed_pair_closes_controls_and_recovers_original_history(self):
         self.journey(renew=True)
+
+    def test_wide_ids_survive_placement_renewal_source_closure_and_recovery(self):
+        result = run_with_wide_stat_identifiers(
+            f"{__name__}.{type(self).__name__}."
+            "test_actually_renewed_pair_closes_controls_and_recovers_original_history"
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

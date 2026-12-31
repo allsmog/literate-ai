@@ -29,8 +29,10 @@ from typing import Any
 
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    decode_stat_stamp,
     path_is_link_or_reparse,
     require_safe_directory,
+    stat_identity_value,
     stat_is_link_or_reparse,
 )
 from literate_ai.adapters.conversion_authority import (
@@ -266,7 +268,13 @@ def _directory_ancestry(directory: Path) -> list[dict[str, Any]]:
         st = ancestor.lstat()
         if not stat.S_ISDIR(st.st_mode) or stat_is_link_or_reparse(st):
             _fail("ancestry_unsafe", f"directory ancestry is redirected: {ancestor}")
-        nodes.append({"path": str(ancestor), "dev": st.st_dev, "ino": st.st_ino})
+        nodes.append(
+            {
+                "path": str(ancestor),
+                "dev": stat_identity_value(st.st_dev),
+                "ino": stat_identity_value(st.st_ino),
+            }
+        )
     return nodes
 
 
@@ -497,8 +505,8 @@ class _PlannedMove:
             "from": self.source_rel,
             "to": self.dest_rel,
             "kind": self.kind,
-            "dev": self.dev,
-            "ino": self.ino,
+            "dev": stat_identity_value(self.dev),
+            "ino": stat_identity_value(self.ino),
             "mode": self.mode,
             "sha256": self.sha256,
             "link_target": self.link_target,
@@ -758,8 +766,8 @@ def _inspect_retained_topology(
                     "kind": "symlink",
                     "mode": stat.S_IMODE(st.st_mode),
                     "link_target": raw_target,
-                    "dev": st.st_dev,
-                    "ino": st.st_ino,
+                    "dev": stat_identity_value(st.st_dev),
+                    "ino": stat_identity_value(st.st_ino),
                 }
             )
             return
@@ -769,8 +777,8 @@ def _inspect_retained_topology(
                     "path": rel_impl,
                     "kind": "dir",
                     "mode": stat.S_IMODE(st.st_mode),
-                    "dev": st.st_dev,
-                    "ino": st.st_ino,
+                    "dev": stat_identity_value(st.st_dev),
+                    "ino": stat_identity_value(st.st_ino),
                 }
             )
             with os.scandir(path) as entries:
@@ -801,8 +809,8 @@ def _inspect_retained_topology(
                     "mode": stat.S_IMODE(st.st_mode),
                     "size": st.st_size,
                     "sha256": _sha256_bytes(content),
-                    "dev": st.st_dev,
-                    "ino": st.st_ino,
+                    "dev": stat_identity_value(st.st_dev),
+                    "ino": stat_identity_value(st.st_ino),
                     "nlink": st.st_nlink,
                 }
             )
@@ -1542,6 +1550,19 @@ def _load_recovery_journal(root: Path) -> tuple[Path, dict[str, Any]]:
 
 def _rollback_from_journal(root: Path, journal: dict[str, Any]) -> list[dict[str, Any]]:
     """Restore still-owned nodes and metadata bytes; leave foreign files intact."""
+
+    def moves_with_nodes(key):
+        return [
+            (move, decode_stat_stamp((move["dev"], move["ino"])))
+            for move in journal.get(key, [])
+        ]
+
+    try:
+        wrapper_moves = moves_with_nodes("wrapper_moves")
+        source_moves = moves_with_nodes("source_moves")
+    except (KeyError, TypeError, ValueError):
+        _fail("recovery_invalid", "recovery journal move identity is invalid")
+
     unresolved: list[dict[str, Any]] = []
 
     # 1. Roll back metadata updates in reverse order.
@@ -1599,10 +1620,9 @@ def _rollback_from_journal(root: Path, journal: dict[str, Any]) -> list[dict[str
                 )
 
     # 2. Roll back wrapper file moves in reverse order.
-    for move in reversed(journal.get("wrapper_moves", [])):
+    for move, expected_node in reversed(wrapper_moves):
         src_path = root.joinpath(*PurePosixPath(move["from"]).parts)
         dst_path = root.joinpath(*PurePosixPath(move["to"]).parts)
-        expected_node = (move["dev"], move["ino"])
         if os.path.lexists(dst_path):
             dst_st = dst_path.lstat()
             if (dst_st.st_dev, dst_st.st_ino) != expected_node:
@@ -1656,10 +1676,9 @@ def _rollback_from_journal(root: Path, journal: dict[str, Any]) -> list[dict[str
         ):
             old_impl_path.mkdir(parents=True, exist_ok=True)
 
-    for move in reversed(journal.get("source_moves", [])):
+    for move, expected_node in reversed(source_moves):
         src_path = root.joinpath(*PurePosixPath(move["from"]).parts)
         dst_path = root.joinpath(*PurePosixPath(move["to"]).parts)
-        expected_node = (move["dev"], move["ino"])
         if os.path.lexists(dst_path):
             dst_st = dst_path.lstat()
             if (dst_st.st_dev, dst_st.st_ino) != expected_node:

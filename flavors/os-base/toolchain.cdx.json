@@ -126,10 +126,25 @@
         {"name": "literate-ai:base-toolchain:installer-kind", "value": "host-realization"},
         {"name": "literate-ai:base-toolchain:reason", "value": "OpenCode is one supported exact coding-agent realization."}
       ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "urn:literate-ai:capability:coding-agent:pi",
+      "name": "Pi coding agent",
+      "version": ">=1.11,<2",
+      "properties": [
+        {"name": "literate-ai:base-toolchain:capability", "value": "pi"},
+        {"name": "literate-ai:base-toolchain:group", "value": "coding-agent"},
+        {"name": "literate-ai:base-toolchain:probe-kind", "value": "command"},
+        {"name": "literate-ai:base-toolchain:probe-candidates", "value": "[\"pi\",\"pi.cmd\",\"pi.exe\"]"},
+        {"name": "literate-ai:base-toolchain:probe-arguments", "value": "[\"--version\"]"},
+        {"name": "literate-ai:base-toolchain:installer-kind", "value": "host-realization"},
+        {"name": "literate-ai:base-toolchain:reason", "value": "Pi is one supported exact coding-agent realization."}
+      ]
     }
   ],
   "dependencies": [
-    {"ref": "urn:literate-ai:toolchain:os-base", "dependsOn": ["urn:literate-ai:capability:python", "urn:literate-ai:capability:python-venv", "urn:literate-ai:capability:git", "urn:literate-ai:capability:git-lfs", "urn:literate-ai:capability:coding-agent:codex", "urn:literate-ai:capability:coding-agent:claude", "urn:literate-ai:capability:coding-agent:cursor-agent", "urn:literate-ai:capability:coding-agent:opencode"]},
+    {"ref": "urn:literate-ai:toolchain:os-base", "dependsOn": ["urn:literate-ai:capability:python", "urn:literate-ai:capability:python-venv", "urn:literate-ai:capability:git", "urn:literate-ai:capability:git-lfs", "urn:literate-ai:capability:coding-agent:codex", "urn:literate-ai:capability:coding-agent:claude", "urn:literate-ai:capability:coding-agent:cursor-agent", "urn:literate-ai:capability:coding-agent:opencode", "urn:literate-ai:capability:coding-agent:pi"]},
     {"ref": "urn:literate-ai:capability:python", "dependsOn": []},
     {"ref": "urn:literate-ai:capability:python-venv", "dependsOn": []},
     {"ref": "urn:literate-ai:capability:git", "dependsOn": []},
@@ -137,6 +152,7 @@
     {"ref": "urn:literate-ai:capability:coding-agent:codex", "dependsOn": []},
     {"ref": "urn:literate-ai:capability:coding-agent:claude", "dependsOn": []},
     {"ref": "urn:literate-ai:capability:coding-agent:cursor-agent", "dependsOn": []},
-    {"ref": "urn:literate-ai:capability:coding-agent:opencode", "dependsOn": []}
+    {"ref": "urn:literate-ai:capability:coding-agent:opencode", "dependsOn": []},
+    {"ref": "urn:literate-ai:capability:coding-agent:pi", "dependsOn": []}
   ]
 }

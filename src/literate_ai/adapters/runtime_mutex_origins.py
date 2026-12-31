@@ -15,7 +15,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
-from literate_ai._filesystem import ensure_safe_directory, require_safe_directory
+from literate_ai._filesystem import (
+    encode_stat_stamp,
+    ensure_safe_directory,
+    require_safe_directory,
+)
 from literate_ai.contracts import canonical_identity, canonical_json_bytes
 from literate_ai.contracts.paths import canonical_relative_posix_path
 from literate_ai.projects import discover_project
@@ -54,7 +58,9 @@ def _birth_node(node):
 
 def _bucket(root):
     identity = hashlib.sha256(
-        canonical_json_bytes({"root": str(root), "node": _root_node(root)})
+        canonical_json_bytes(
+            {"root": str(root), "node": encode_stat_stamp(_root_node(root))}
+        )
     ).hexdigest()
     base = Path(resolve_user_paths().runtime_mutex_origins)
     bucket = base / identity
@@ -130,11 +136,11 @@ def _document(root, path, physical, record_node):
     return {
         "schema": _SCHEMA,
         "project_root": str(root),
-        "root_node": list(_root_node(root)),
+        "root_node": encode_stat_stamp(_root_node(root)),
         "mutex_relative_path": path.relative_to(root).as_posix(),
-        "mutex_node": list(physical),
+        "mutex_node": encode_stat_stamp(physical),
         "mutex_sha256": hashlib.sha256(b"\0").hexdigest(),
-        "record_node": list(record_node),
+        "record_node": encode_stat_stamp(record_node),
         "mutation_authorized": False,
     }
 
@@ -219,7 +225,10 @@ class HostMutexOrigins:
             {
                 "schema": "literate-ai/host-mutex-observation@1",
                 "project_root": str(self.root),
-                "records": self.records,
+                "records": [
+                    (name, encode_stat_stamp(mutex), encode_stat_stamp(record), digest)
+                    for name, mutex, record, digest in self.records
+                ],
             }
         ).uri
 

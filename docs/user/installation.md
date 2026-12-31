@@ -86,7 +86,7 @@ or upgrading host compilers, package managers, and other toolchains. Completing
 | Python 3.11+ | Framework CLI | Honor explicit `PYTHON`; Make otherwise tries `python3` then `python` in each `PATH` directory, uses the first compatible interpreter to create the ignored `.venv`, and fails when none is compatible. |
 | CycloneDX and JSON Schema validators | Strict validation of every source/resolved SBOM and every migrated wire contract | Installed as `cyclonedx-python-lib[json-validation]==11.11.0` and `jsonschema==4.26.0`; absence or schema-validation failure stops admission or migration. |
 | Version and range libraries | Parse package versions and prove that each resolved version satisfies source intent | Installed as `packaging==26.3`, `semantic-version==2.10.0`, and `univers==32.0.1`; an unsupported ecosystem, invalid range, or out-of-range lock stops pre-build dependency admission. |
-| Codex, Claude, Cursor Agent, or OpenCode | Model generation | Honor `CODING_CLI` or select first on `PATH`; authenticate the same machine/user with login or supported environment tokens. Before model egress, OpenCode must pass the bounded `run --help` capability probe for v1 pure mode or v2 standalone mode; v2 also confirms the owned configuration through `debug config --standalone`. Unsupported interfaces or ambient v2 configuration fail as `coding_cli.incompatible`. Host-install manifests keep their v1 pin; an operator-selected v2 binary is also supported with process environment credentials and fresh provider state (saved OpenCode logins are not imported). Missing authentication is `coding_cli.authentication_required`; neither failure permits provider fallback. |
+| Codex, Claude, Cursor Agent, OpenCode, or Pi | Model generation | Honor `CODING_CLI` or select first on `PATH`; authenticate the same machine/user with login or supported environment tokens. Before model egress, OpenCode must pass the bounded `run --help` capability probe for v1 pure mode or v2 standalone mode; v2 also confirms the owned configuration through `debug config --standalone`. Unsupported interfaces or ambient v2 configuration fail as `coding_cli.incompatible`. Host-install manifests keep their v1 pin; an operator-selected v2 binary is also supported with process environment credentials and fresh provider state (saved OpenCode logins are not imported). Missing authentication is `coding_cli.authentication_required`; neither failure permits provider fallback. |
 | Git and Git LFS | Repository-source dependencies, Git source promotion, and worker checkout | Resolve both `git` and `git-lfs` on `PATH`. Exact revision, clean-tree, unchanged-source, recursive submodule, repository-local LFS setup, hydration, and unresolved-pointer checks fail closed. |
 | Node.js/npm | Contributor OpenSpec/docs and JavaScript Flavors | Honor typed toolchain constraints; otherwise discover compatible `node`/`npm`. It is not required merely to import the Python package. |
 | `uv` and NVIDIA SkillEvaluator | Admission of a new or modified skill | Install the source-pinned evaluator only for skill-authoring work with `make skill-evaluator-install`; `make skills-check` skips without the tool when no skill changed. |
@@ -131,9 +131,9 @@ Automation must opt in explicitly:
 LITAI_INSTALL_DEPENDENCIES=yes make install
 ```
 
-The FreeBSD x86-64 tuple uses native `pkg` packages, with Codex as its currently
-declared coding-agent alternative. Other coding agents remain unavailable in this
-tuple; an explicit unsupported `CODING_CLI` selection fails before installation.
+The FreeBSD x86-64 and arm64 tuples use native `pkg` packages, with Codex and Pi
+as their currently declared coding-agent alternatives. An explicit unsupported
+`CODING_CLI` selection fails before installation.
 GNU Make is provided and probed as `gmake`. Installed package provenance and the
 required runtime version must both pass; an older repository package is not ready
 merely because installation succeeded. Native worker alignment and offline wheel

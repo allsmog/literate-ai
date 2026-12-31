@@ -10,6 +10,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, stat_identity_value
 from literate_ai.adapters import retained_layout_source_recovery_direction as directions
 from literate_ai.adapters import retained_layout_source_recovery_execution as execution
 from literate_ai.adapters import retained_layout_source_recovery_history as history
@@ -27,6 +28,7 @@ from literate_ai.adapters.retained_layout_source_recovery_resume_plan import (
 )
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 from tests.critical import test_retained_layout_source_recovery_execution as fixtures
+from tests.support.wide_stat_identifiers import wide_stat_identifiers
 
 
 @unittest.skipIf(os.name == "nt", "Source direction renewal requires POSIX")
@@ -71,6 +73,21 @@ class SourceRecoveryDirectionTests(unittest.TestCase):
             expected_reservation_identity=reservation.identity,
             expected_identity=journal.identity,
         )
+
+    def test_wide_predecessor_stamp_survives_direction_history_validation(self):
+        with wide_stat_identifiers():
+            case, reservation, predecessor = self.fixture()
+            plan = plan_source_recovery_direction(
+                case.root, predecessor, direction="finish"
+            )
+            self.assertEqual(
+                plan.to_dict()["journal_physical"][:2],
+                [str(value) for value in predecessor.physical[:2]],
+            )
+            with self.acquire(case, plan) as owner:
+                successor = owner.journal
+                self.assertTrue(owner.execute_all().to_dict()["complete"])
+            self.assertEqual(self.read(case, reservation, successor), successor)
 
     def test_root_plain_nested_changes_preserve_topology_and_every_original_journal(
         self,
@@ -241,7 +258,8 @@ with changes.acquire_source_recovery_direction_execution(
             document = json.loads(json.dumps(base))
             observation = document["initial_observation"]
             if field == "inode":
-                observation["nodes"][-1]["physical"][1] += 1
+                frame = observation["nodes"][-1]["physical"]
+                frame[1] = stat_identity_value(int(frame[1]) + 1)
             elif field == "path":
                 observation["nodes"][-1]["path"] = "foreign"
             elif field == "ctime":
@@ -278,7 +296,7 @@ with changes.acquire_source_recovery_direction_execution(
                     forged,
                     case.root,
                     reservation,
-                    document["store_node"],
+                    decode_stat_stamp(document["store_node"]),
                     old,
                     base["history"],
                 )

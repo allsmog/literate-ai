@@ -22,8 +22,19 @@ from literate_ai.adapters.exclusive_directory import (
     move_file_between_owned_parents_exclusive,
 )
 from literate_ai.adapters.project_layout_lease import require_layout_lease
+from literate_ai.adapters.project_layout_native_identity import (
+    bind_native_identity_calls as _bind_native_identity_calls,
+)
+from literate_ai.adapters.project_layout_native_identity import (
+    framework_source_closure_wire,
+)
 from literate_ai.adapters.project_layout_planning import ProjectLayoutPlanError
 from literate_ai.contracts import canonical_identity, canonical_json_bytes
+
+globals().update(
+    _bind_native_identity_calls(globals(), ("framework_source_closure_wire",))
+)
+del _bind_native_identity_calls
 
 _SCHEMA = "literate-ai/framework-component-source-closure@1"
 
@@ -71,6 +82,13 @@ def _paths(root, journal, record):
     ).digest
     archive = journal / "retired-source" / slot
     return root / record["source_root"], archive, archive.with_suffix(".json")
+
+
+def _encode_record(record):
+    wire = framework_source_closure_wire(record)
+    return (
+        canonical_json_bytes({**wire, "identity": canonical_identity(wire).uri}) + b"\n"
+    )
 
 
 def _residual(path, record, *, live):
@@ -140,13 +158,7 @@ def records(root, journal, intent):
             if os.path.lexists(archive):
                 _fail("source archive has no original durable closure record")
             continue
-        if (
-            filesystem._file(path)[1]
-            != canonical_json_bytes(
-                {**record, "identity": canonical_identity(record).uri}
-            )
-            + b"\n"
-        ):
+        if filesystem._file(path)[1] != _encode_record(record):
             _fail("source closure differs from exact original framework facts")
         source_exists, archived = os.path.lexists(source), os.path.lexists(archive)
         if source_exists == archived:
@@ -249,10 +261,7 @@ def close_component_source(root, journal, intent, component, lease, namespace):
         _fail("source has no exact original control namespace")
     _residual(source, record, live=False)
     with _held(root, journal, intent, record, lease, namespace) as current:
-        encoded = (
-            canonical_json_bytes({**record, "identity": canonical_identity(record).uri})
-            + b"\n"
-        )
+        encoded = _encode_record(record)
         fd, name = tempfile.mkstemp(
             prefix="." + archive.name + ".pending-", dir=archive.parent
         )

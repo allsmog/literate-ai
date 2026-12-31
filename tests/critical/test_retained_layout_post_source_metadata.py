@@ -9,6 +9,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, stat_identity_value
 from literate_ai.adapters import retained_layout_post_source_metadata as plans
 from literate_ai.adapters import (
     retained_layout_post_source_metadata_execution as actions,
@@ -257,11 +258,13 @@ with se.acquire_source_recovery_resume_execution(root,plan=plan,
             for change in ("source-frame", "reservation-frame", "qualified", "future"):
                 document = plan.to_dict()
                 if change == "source-frame":
-                    document["origin"]["source_snapshot"]["nodes"][-1]["physical"][
-                        1
-                    ] += 1
+                    frame = document["origin"]["source_snapshot"]["nodes"][-1][
+                        "physical"
+                    ]
+                    frame[1] = stat_identity_value(int(frame[1]) + 1)
                 elif change == "reservation-frame":
-                    document["origin"]["reservation_physical"][1] += 1
+                    frame = document["origin"]["reservation_physical"]
+                    frame[1] = stat_identity_value(int(frame[1]) + 1)
                 else:
                     document[change] = True
                 forged = replace(
@@ -538,8 +541,10 @@ with se.acquire_source_recovery_resume_execution(root,plan=plan,
                             step = observed["steps"][0]
                             entry, group = plans._items(record)[step["path"]]
                             options = dict(
-                                expected_source_parent=tuple(step["source_parent"][:3]),
-                                expected_destination_parent=tuple(
+                                expected_source_parent=decode_stat_stamp(
+                                    step["source_parent"][:3]
+                                ),
+                                expected_destination_parent=decode_stat_stamp(
                                     step["target_parent"][:3]
                                 ),
                             )
@@ -547,7 +552,7 @@ with se.acquire_source_recovery_resume_execution(root,plan=plan,
                                 actions.publish_file_between_owned_parents_exclusive(
                                     root / step["path"],
                                     action_path / "files" / entry["payload"],
-                                    expected_source=tuple(step["physical"]),
+                                    expected_source=decode_stat_stamp(step["physical"]),
                                     expected_identity="sha256:" + entry["sha256"],
                                     maximum_bytes=entry["size"] or 1,
                                     **options,
@@ -556,7 +561,9 @@ with se.acquire_source_recovery_resume_execution(root,plan=plan,
                                 actions.publish_directory_between_owned_parents_exclusive(
                                     root / step["path"],
                                     action_path / "files" / entry["payload"],
-                                    expected_source=tuple(step["physical"][:3]),
+                                    expected_source=decode_stat_stamp(
+                                        step["physical"][:3]
+                                    ),
                                     **options,
                                 )
                             changed = True

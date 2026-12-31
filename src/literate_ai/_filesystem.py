@@ -61,6 +61,24 @@ def is_stat_identity_value(value: object) -> bool:
         return False
 
 
+def encode_stat_stamp(stamp: tuple[int, ...] | list[int]) -> list[int | str]:
+    """Encode the leading device and inode fields of a filesystem stamp."""
+    return [stat_identity_value(stamp[0]), stat_identity_value(stamp[1]), *stamp[2:]]
+
+
+def decode_stat_stamp(stamp: object) -> tuple[int, ...]:
+    """Recover native IDs from a canonical filesystem stamp."""
+    if (
+        not isinstance(stamp, (list, tuple))
+        or len(stamp) < 2
+        or not is_stat_identity_value(stamp[0])
+        or not is_stat_identity_value(stamp[1])
+        or any(type(value) is not int for value in stamp[2:])
+    ):
+        raise ValueError("invalid filesystem identity stamp")
+    return (int(stamp[0]), int(stamp[1]), *stamp[2:])
+
+
 def cross_api_ctime_ns(metadata: os.stat_result) -> int:
     """Return a ctime that pathname stat and descriptor fstat report alike.
 
@@ -325,6 +343,8 @@ __all__ = [
     "UnsafeFilesystemPathError",
     "cross_api_ctime_ns",
     "cross_api_mode",
+    "decode_stat_stamp",
+    "encode_stat_stamp",
     "ensure_safe_directory",
     "fsync_directory",
     "fsync_regular_file",

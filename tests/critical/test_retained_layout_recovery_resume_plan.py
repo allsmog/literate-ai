@@ -12,6 +12,7 @@ from contextlib import ExitStack, contextmanager
 from unittest.mock import patch
 
 from literate_ai._cache_lock import _acquire, _release
+from literate_ai._filesystem import decode_stat_stamp, stat_identity_value
 from literate_ai.adapters.exclusive_directory import (
     publish_directory_between_owned_parents_exclusive,
 )
@@ -115,21 +116,21 @@ class JournalRecoveryPlanningTests(unittest.TestCase):
         present = step["target" if rollback else "stage"]
         absent = step["stage" if rollback else "target"]
         arguments = dict(
-            expected_source_parent=tuple(present["parent"][:3]),
-            expected_destination_parent=tuple(absent["parent"][:3]),
+            expected_source_parent=decode_stat_stamp(present["parent"][:3]),
+            expected_destination_parent=decode_stat_stamp(absent["parent"][:3]),
         )
         if step["kind"] == "directory-group":
             publish_directory_between_owned_parents_exclusive(
                 source,
                 destination,
-                expected_source=tuple(present["physical"][:3]),
+                expected_source=decode_stat_stamp(present["physical"][:3]),
                 **arguments,
             )
         else:
             publish_file_between_owned_parents_exclusive(
                 source,
                 destination,
-                expected_source=tuple(present["physical"]),
+                expected_source=decode_stat_stamp(present["physical"]),
                 expected_identity="sha256:"
                 + hashlib.sha256(source.read_bytes()).hexdigest(),
                 maximum_bytes=4096,
@@ -251,7 +252,8 @@ class JournalRecoveryPlanningTests(unittest.TestCase):
         self.fixture("staged")
         document = copy.deepcopy(self.journal.to_dict())
         saved = document["reviewed_recovery_plan"]
-        saved["steps"][0]["stage"]["physical"][1] += 1
+        frame = saved["steps"][0]["stage"]["physical"]
+        frame[1] = stat_identity_value(int(frame[1]) + 1)
         document["reviewed_recovery_plan_identity"] = canonical_identity(saved).uri
         self.journal.path.write_bytes(canonical_json_bytes(document))
         forged_path = _journal_path(

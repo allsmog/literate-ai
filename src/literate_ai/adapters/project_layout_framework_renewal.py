@@ -33,6 +33,14 @@ from literate_ai.adapters.exclusive_directory import (
     publish_directory_between_owned_parents_exclusive,
 )
 from literate_ai.adapters.project_layout_lease import require_layout_lease
+from literate_ai.adapters.project_layout_native_identity import (
+    bind_native_identity_calls as _bind_native_identity_calls,
+)
+from literate_ai.adapters.project_layout_native_identity import (
+    framework_renewal_native,
+    framework_renewal_wire,
+    native_node,
+)
 from literate_ai.adapters.project_layout_planning import ProjectLayoutPlanError
 from literate_ai.contracts import (
     ContentIdentity,
@@ -41,6 +49,13 @@ from literate_ai.contracts import (
 )
 from literate_ai.contracts.paths import canonical_relative_posix_path
 from literate_ai.projects import ProjectConfigurationSnapshot, ProjectConfigurationStore
+
+globals().update(
+    _bind_native_identity_calls(
+        globals(), ("framework_renewal_native", "framework_renewal_wire", "native_node")
+    )
+)
+del _bind_native_identity_calls
 
 _SCHEMA = "literate-ai/project-layout-framework-producer-renewal@1"
 _MARKERS = {
@@ -111,19 +126,26 @@ def _state(root, journal, coordinate, row):
     _fail("normal producer has an ambiguous or foreign native state")
 
 
+def _intent_document(record):
+    wire = framework_renewal_wire(record)
+    return {**wire, "identity": canonical_identity(wire).uri}
+
+
 def _guard_journal(root, journal, record, frame_journal, frame, lease, namespace):
     _bindings()
     require_layout_lease(lease, root)
     framework._guard(root, frame["plan"], lease, namespace)
     framework._guard_intent(root, frame_journal, frame)
-    if record["framework_intent_identity"] != canonical_identity(frame).uri:
+    if (
+        record["framework_intent_identity"]
+        != framework._intent_document(frame)["identity"]
+    ):
         _fail("original framework intent differs from renewal")
     if list(directory_node(journal)) != record["journal_node"]:
         _fail("normal producer journal directory changed")
     if (
         filesystem._file(journal / "intent.json")[1]
-        != canonical_json_bytes({**record, "identity": canonical_identity(record).uri})
-        + b"\n"
+        != canonical_json_bytes(_intent_document(record)) + b"\n"
     ):
         _fail("normal producer intent changed")
     if not native._names(journal) <= {"intent.json", *_DIRECTORIES, *_MARKERS}:
@@ -208,6 +230,7 @@ def _decode(root, expected, component, target, frame):
             or canonical_identity(record).uri != identity
         ):
             _fail("unsupported or changed normal producer intent")
+        record = framework_renewal_native(record)
         selected = record["selection"]
         if (
             type(selected) is not dict
@@ -300,8 +323,8 @@ def _decode(root, expected, component, target, frame):
             ):
                 _fail("normal producer after mode differs from ordinary replacement")
         parents = {
-            ".": frame["plan"]["root_node"],
-            "litai": frame["plan"]["framework_node"],
+            ".": native_node(frame["plan"]["root_node"]),
+            "litai": native_node(frame["plan"]["framework_node"]),
         }
         for path in [
             root / "litai/.literate",
@@ -408,8 +431,8 @@ def _stage(
             "after_mode": after_mode,
         }
     parents = {
-        ".": frame["plan"]["root_node"],
-        "litai": frame["plan"]["framework_node"],
+        ".": native_node(frame["plan"]["root_node"]),
+        "litai": native_node(frame["plan"]["framework_node"]),
     }
     for path in [root / "litai/.literate", *((root / name).parent for name in rows)]:
         parents[path.relative_to(root).as_posix()] = list(
@@ -418,7 +441,7 @@ def _stage(
     record = {
         "schema": _SCHEMA,
         "plan_identity": expected,
-        "framework_intent_identity": canonical_identity(frame).uri,
+        "framework_intent_identity": framework._intent_document(frame)["identity"],
         "selection": {
             **component,
             "target": target,
@@ -443,8 +466,7 @@ def _stage(
     del record["selection"]["target_names"]
     filesystem._write(
         incoming / "intent.json",
-        canonical_json_bytes({**record, "identity": canonical_identity(record).uri})
-        + b"\n",
+        canonical_json_bytes(_intent_document(record)) + b"\n",
     )
     for path in [*(incoming / name for name in _DIRECTORIES), incoming]:
         filesystem._flush(path)
@@ -865,6 +887,7 @@ _ORIGINALS = tuple(
                 "_decode",
                 "_guard",
                 "_guard_intent",
+                "_intent_document",
                 "_state",
                 "_move",
                 "_parent_node",
@@ -919,6 +942,10 @@ def _bind_original_delegates():
             "require_layout_lease",
             "canonical_identity",
             "canonical_json_bytes",
+            "_intent_document",
+            "framework_renewal_native",
+            "framework_renewal_wire",
+            "native_node",
             "directory_node",
             "publish_directory_between_owned_parents_exclusive",
             "_fail",

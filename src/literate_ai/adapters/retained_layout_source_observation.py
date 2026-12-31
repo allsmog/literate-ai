@@ -14,6 +14,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import canonical_identity, canonical_json_bytes
 
 from .exclusive_file import file_observation_stamp as _stamp
@@ -255,9 +256,10 @@ def validate_saved_source_observation(stored, intent_data, observation):
             or row["path"] != name
             or not isinstance(row["physical"], list)
             or len(row["physical"]) != 9
-            or any(type(value) is not int for value in row["physical"])
             or not _matches(
-                tuple(row["physical"]), tuple(expected[name]), rules.get(name, "exact")
+                decode_stat_stamp(row["physical"]),
+                expected[name],
+                rules.get(name, "exact"),
             )
         ):
             raise ValueError("Saved source observation physical frame differs")
@@ -292,11 +294,15 @@ def _placement_graph(stored, intent_data, count, published):
         raise ValueError("Source observation prefix geometry is invalid")
     selected, placed = _source_projection(moves, count)
 
-    expected = {".": plan["physical"]["root"]}
-    original_nodes = {row["path"]: row["physical"] for row in plan["physical"]["nodes"]}
+    expected = {".": decode_stat_stamp(plan["physical"]["root"])}
+    original_nodes = {
+        row["path"]: decode_stat_stamp(row["physical"])
+        for row in plan["physical"]["nodes"]
+    }
     expected.update((placed(name), node) for name, node in original_nodes.items())
     expected.update(
-        (row["path"], row["physical"]) for row in record["extra_project_nodes"]
+        (row["path"], decode_stat_stamp(row["physical"]))
+        for row in record["extra_project_nodes"]
     )
     digests = {placed(member.path): member.sha256 for member in original.members}
     digests.update((row["path"], row["sha256"]) for row in intent_data["metadata"])
@@ -325,7 +331,7 @@ def _placement_graph(stored, intent_data, count, published):
             name = forest["target"] + ("" if row["path"] == "." else "/" + row["path"])
             if name in expected:
                 raise ValueError("Source observation forest overlaps original nodes")
-            expected[name] = row["physical"]
+            expected[name] = decode_stat_stamp(row["physical"])
             if row["path"] == ".":
                 rules[name] = "renamed"
     for row in moves[:count]:
@@ -389,7 +395,10 @@ def observe_source_placement(
     if forest is not None and not published:
         staged_observed = _scan_exact(
             stored.path / "forest",
-            {row["path"]: row["physical"] for row in forest["directories"]},
+            {
+                row["path"]: decode_stat_stamp(row["physical"])
+                for row in forest["directories"]
+            },
             {},
             {},
         )
@@ -413,7 +422,8 @@ def observe_source_placement(
         "moved_count": count,
         "complete": count == len(moves) and (forest is None or published),
         "nodes": [
-            {"path": name, "physical": node} for name, node in sorted(observed.items())
+            {"path": name, "physical": encode_stat_stamp(node)}
+            for name, node in sorted(observed.items())
         ],
         "live_custody_checked": False,
         "qualified": False,

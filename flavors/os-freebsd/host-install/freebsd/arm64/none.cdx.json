@@ -338,6 +338,30 @@
           "value": "[\"--version\"]"
         }
       ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "urn:literate-ai:host-install:freebsd:package:pi-coding-agent",
+      "name": "FreeBSD pi-coding-agent",
+      "version": ">=1.11,<2",
+      "properties": [
+        {
+          "name": "literate-ai:host-install:realization-kind",
+          "value": "native-package"
+        },
+        {
+          "name": "literate-ai:host-install:manager-package",
+          "value": "pi-coding-agent"
+        },
+        {
+          "name": "literate-ai:host-install:base-capabilities",
+          "value": "[\"pi\"]"
+        },
+        {
+          "name": "literate-ai:host-install:path-entries",
+          "value": "[\"/usr/local/bin\",\"/usr/local/sbin\"]"
+        }
+      ]
     }
   ],
   "dependencies": [
@@ -349,6 +373,7 @@
         "urn:literate-ai:host-install:freebsd:package:git",
         "urn:literate-ai:host-install:freebsd:package:git-lfs",
         "urn:literate-ai:host-install:freebsd:package:codex",
+        "urn:literate-ai:host-install:freebsd:package:pi-coding-agent",
         "urn:literate-ai:host-install:freebsd:package:gmake",
         "urn:literate-ai:host-install:freebsd:package:node24",
         "urn:literate-ai:host-install:freebsd:package:npm-node24",
@@ -375,6 +400,10 @@
     },
     {
       "ref": "urn:literate-ai:host-install:freebsd:package:codex",
+      "dependsOn": []
+    },
+    {
+      "ref": "urn:literate-ai:host-install:freebsd:package:pi-coding-agent",
       "dependsOn": []
     },
     {

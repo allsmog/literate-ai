@@ -22,8 +22,23 @@ from literate_ai.adapters.exclusive_directory import (
     publish_directory_between_owned_parents_exclusive,
 )
 from literate_ai.adapters.project_layout_lease import require_layout_lease
+from literate_ai.adapters.project_layout_native_identity import (
+    bind_native_identity_calls as _bind_native_identity_calls,
+)
+from literate_ai.adapters.project_layout_native_identity import (
+    framework_source_controls_native,
+    framework_source_controls_wire,
+)
 from literate_ai.adapters.project_layout_planning import ProjectLayoutPlanError
 from literate_ai.contracts import canonical_identity, canonical_json_bytes
+
+globals().update(
+    _bind_native_identity_calls(
+        globals(),
+        ("framework_source_controls_native", "framework_source_controls_wire"),
+    )
+)
+del _bind_native_identity_calls
 
 _SCHEMA = "literate-ai/framework-original-source-controls@1"
 _CLOSED = b"original source controls archived\n"
@@ -39,6 +54,8 @@ def is_recorded(intent, component):
 
 
 def _expected(root, intent, component):
+    from literate_ai.adapters import project_layout_framework_transaction as frame
+
     if not is_recorded(intent, component):
         _fail("original recorded Component required for control-only closure")
     coordinates = native._coordination_coordinates([component]).values()
@@ -46,7 +63,7 @@ def _expected(root, intent, component):
         "schema": _SCHEMA,
         "project": str(root),
         "plan_identity": intent["plan"]["plan_identity"],
-        "framework_intent_identity": canonical_identity(intent).uri,
+        "framework_intent_identity": frame._intent_document(intent)["identity"],
         "source_root": component["source_root"],
         "source_node": intent["original_directories"][component["source_root"]],
         "metadata_parent_node": intent["original_directories"]["litai/.literate"],
@@ -107,10 +124,10 @@ def records(root, journal, intent):
         }:
             _fail("original source control intent fields changed")
         identity = record.pop("identity")
-        if (
-            any(record[key] != value for key, value in expected.items())
-            or canonical_identity(record).uri != identity
-        ):
+        if canonical_identity(record).uri != identity:
+            _fail("source control intent differs from original framework facts")
+        record = framework_source_controls_native(record)
+        if any(record[key] != value for key, value in expected.items()):
             _fail("source control intent differs from original framework facts")
         for name in ("journal_node", "archive_node"):
             native._node(record[name], directory=True)
@@ -176,14 +193,10 @@ def _stage(root, journal, intent, component, lease, namespace):
         "journal_node": list(directory_node(incoming)),
         "archive_node": list(directory_node(incoming / "controls")),
     }
+    wire = framework_source_controls_wire(record)
     filesystem._write(
         incoming / "intent.json",
-        canonical_json_bytes(
-            {
-                **record,
-                "identity": canonical_identity(record).uri,
-            }
-        )
+        canonical_json_bytes({**wire, "identity": canonical_identity(wire).uri})
         + b"\n",
     )
     for member in (incoming / "controls", incoming):

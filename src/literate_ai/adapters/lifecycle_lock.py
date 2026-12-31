@@ -46,6 +46,7 @@ from literate_ai._cache_lock import (
 )
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    encode_stat_stamp,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
@@ -432,7 +433,7 @@ class _RuntimeRecoveryObservation:
     def to_dict(self):
         return {
             "path": self.relative_path,
-            "physical": self.physical,
+            "physical": tuple(encode_stat_stamp(self.physical)),
             "sha256": self.sha256,
         }
 

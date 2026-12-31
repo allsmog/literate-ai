@@ -15,6 +15,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -77,7 +78,7 @@ def _reference(saved):
     return {
         "path": str(saved.path),
         "identity": saved.identity,
-        "physical": list(saved.physical),
+        "physical": encode_stat_stamp(saved.physical),
     }
 
 
@@ -131,7 +132,7 @@ def _origin_document(root, reservation, journal, snapshot, action_frame, order):
         "project_root": str(root),
         "reservation_path": str(reservation.path),
         "reservation_identity": reservation.identity,
-        "reservation_physical": list(reservation.physical),
+        "reservation_physical": encode_stat_stamp(reservation.physical),
         "source_journal": _reference(journal),
         "source_snapshot_identity": snapshot.identity,
         "source_snapshot": snapshot.to_dict(),
@@ -171,9 +172,9 @@ def _validate_origin(root, origin):
         Path(origin["reservation_path"]),
         expected_identity=origin["reservation_identity"],
     )
-    if canonical_json_bytes(list(reservation.physical)) != canonical_json_bytes(
-        origin["reservation_physical"]
-    ):
+    if canonical_json_bytes(
+        encode_stat_stamp(reservation.physical)
+    ) != canonical_json_bytes(origin["reservation_physical"]):
         raise ValueError("Post-source reservation physical frame changed")
     reference = origin["source_journal"]
     if not isinstance(reference, dict) or set(reference) != {
@@ -242,7 +243,9 @@ def _item_names(record, entry, group):
 
 
 def _sides(root, action_path, record, order):
-    if _private_directory(action_path / "files") != tuple(record["files_node"]):
+    if _private_directory(action_path / "files") != decode_stat_stamp(
+        record["files_node"]
+    ):
         raise ValueError("Post-source metadata staging directory changed")
     items = _items(record)
     steps = []
@@ -304,7 +307,9 @@ def observe_post_source_metadata(root, origin):
     order = origin["step_order"]
     steps, progress = _sides(root, action_path, record, order)
     snapshot = origin["source_snapshot"]
-    expected = {row["path"]: tuple(row["physical"]) for row in snapshot["nodes"]}
+    expected = {
+        row["path"]: decode_stat_stamp(row["physical"]) for row in snapshot["nodes"]
+    }
     _, digests, _ = _placement_graph(reservation, intent.to_dict(), 0, False)
     originals = {row["path"] for row in reservation.plan.to_dict()["physical"]["nodes"]}
     rules = {}
@@ -323,7 +328,8 @@ def observe_post_source_metadata(root, origin):
         raise ValueError("Post-source Git administration changed")
     observed = _scan_exact(root, expected, digests, rules, git=git)
     staged = {
-        row["path"]: tuple(row["physical"]) for row in snapshot["staged_forest_nodes"]
+        row["path"]: decode_stat_stamp(row["physical"])
+        for row in snapshot["staged_forest_nodes"]
     }
     staged_observed = (
         _scan_exact(reservation.path / "forest", staged, {}, {}) if staged else {}
@@ -348,8 +354,12 @@ def observe_post_source_metadata(root, origin):
         "progress": progress,
         "complete": progress == len(order),
         "steps": steps,
-        "project_observation_identity": canonical_identity(observed).uri,
-        "staged_forest_identity": canonical_identity(staged_observed).uri,
+        "project_observation_identity": canonical_identity(
+            {name: encode_stat_stamp(node) for name, node in observed.items()}
+        ).uri,
+        "staged_forest_identity": canonical_identity(
+            {name: encode_stat_stamp(node) for name, node in staged_observed.items()}
+        ).uri,
         "qualified": False,
     }
     if len(canonical_json_bytes(result)) > _RECORD_BYTES:
@@ -389,7 +399,11 @@ def _stage_observation(root, origin, reservation):
         if physical[7] != os.getuid() or stat.S_IMODE(physical[2]) != 0o600:
             raise ValueError("Post-source metadata stage ownership differs")
         complete = canonical_json_bytes(
-            _journal_document(origin, _private_directory(path.parent), physical[:3])
+            _journal_document(
+                origin,
+                encode_stat_stamp(_private_directory(path.parent)),
+                encode_stat_stamp(physical[:3]),
+            )
         )
         if len(complete) > _RECORD_BYTES or not complete.startswith(raw):
             raise ValueError(
@@ -403,7 +417,7 @@ def _stage_observation(root, origin, reservation):
         access.require_current()
     return {
         "state": "prefix",
-        "physical": physical,
+        "physical": encode_stat_stamp(physical),
         "identity": "sha256:" + hashlib.sha256(raw).hexdigest(),
         "complete_identity": "sha256:" + hashlib.sha256(complete).hexdigest(),
     }
@@ -432,7 +446,11 @@ def plan_post_source_metadata(root, journal):
     if observed["progress"] != 0:
         raise ValueError("Post-source metadata already moved")
     stage = _stage_observation(root, origin, reservation)
-    document = _initial_plan_document(origin, canonical_identity(observed).uri, stage)
+    document = _initial_plan_document(
+        origin,
+        canonical_identity(observed).uri,
+        stage,
+    )
     raw = canonical_json_bytes(document)
     if len(raw) > _RECORD_BYTES:
         raise ValueError("Post-source metadata plan exceeds its bound")
@@ -489,8 +507,8 @@ def read_post_source_metadata_journal(path, *, project_root, expected_identity):
             or canonical_json_bytes(document) != raw
             or canonical_identity(document).uri != expected_identity
             or document["origin_identity"] != canonical_identity(document["origin"]).uri
-            or document["store_node"] != list(store_node)
-            or document["record_node"] != list(physical[:3])
+            or document["store_node"] != encode_stat_stamp(store_node)
+            or document["record_node"] != encode_stat_stamp(physical[:3])
             or physical[7] != os.getuid()
             or stat.S_IMODE(physical[2]) != 0o600
             or document["mutation_authorized"] is not False
