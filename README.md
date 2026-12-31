@@ -9,7 +9,7 @@ them, and locks and receipts record exactly what was selected and checked.
 [Current features and release posture](docs/user/current-features.md) ·
 [Visual labs](labs/README.md).
 
-The latest published release is **1.6.0**.
+The latest published release is **1.6.1**.
 
 The `main` branch develops **1.7.0**; its unfinished features and qualification
 are tracked in the [active work queue](docs/roadmap/active-work.md). Use the
@@ -19,21 +19,22 @@ to inspect upcoming work.
 <!-- litai-latest-release:begin -->
 ## Latest release
 
-[v1.6.0](https://github.com/jordanhubbard/literate-ai/releases/tag/v1.6.0) (`v1.6.0`)
+[v1.6.1](https://github.com/jordanhubbard/literate-ai/releases/tag/v1.6.1) (`v1.6.1`)
 
 | Asset | Bytes | SHA-256 |
 | --- | ---: | --- |
-| [literate\_ai-1.6.0-claude-plugin.zip](https://github.com/jordanhubbard/literate-ai/releases/download/v1.6.0/literate_ai-1.6.0-claude-plugin.zip) | 7202419 | `sha256:47a972573b42e88159ebf6e6c2c6b88746689308c51cf76ae80298cca12289f0` |
-| [literate\_ai-1.6.0-codex-plugin.zip](https://github.com/jordanhubbard/literate-ai/releases/download/v1.6.0/literate_ai-1.6.0-codex-plugin.zip) | 7202831 | `sha256:49ba147033e9d6397b81f2830eb99259fcdf976e774afd9c0bc169bca3951944` |
-| [literate\_ai-1.6.0-py3-none-any.whl](https://github.com/jordanhubbard/literate-ai/releases/download/v1.6.0/literate_ai-1.6.0-py3-none-any.whl) | 6215597 | `sha256:2de1caffc003773e303c4f1e21eb440ccf623344e74bb3dbe80a35a288284d5b` |
+| [literate\_ai-1.6.1-claude-plugin.zip](https://github.com/jordanhubbard/literate-ai/releases/download/v1.6.1/literate_ai-1.6.1-claude-plugin.zip) | 7222841 | `sha256:4896e93e6f3082fc28dd92919efcebf550c49216f87e004985a94f9d7144e6fd` |
+| [literate\_ai-1.6.1-codex-plugin.zip](https://github.com/jordanhubbard/literate-ai/releases/download/v1.6.1/literate_ai-1.6.1-codex-plugin.zip) | 7223253 | `sha256:0a6a7972c1ae3f608b08d4f5db16c733a40b646f1f2ba749c4cccb9d0baad033` |
+| [literate\_ai-1.6.1-py3-none-any.whl](https://github.com/jordanhubbard/literate-ai/releases/download/v1.6.1/literate_ai-1.6.1-py3-none-any.whl) | 6223066 | `sha256:a4410bcb1e83349e3762fc935842491e002c1adf1c534564a5b4913ff9a86d13` |
 <!-- litai-latest-release:end -->
 
-For v1.6.0, Linux, macOS, FreeBSD, and Windows all passed the complete Tier 3
-native release gate (41/41 executed checks green), and all three release
-artifacts (wheel, Claude plugin bundle, and Codex plugin bundle) passed
-fresh-download and smoke verification. Previous stable releases (including
-[v1.5.4](https://github.com/jordanhubbard/literate-ai/releases/tag/v1.5.4)) are
-available on the GitHub Releases page; for historical v1.3.1 records, see its
+For v1.6.1, Linux, macOS, FreeBSD, and Windows all passed the complete Tier 3
+native release gate (39 passed, 2 skipped, 0 failed across 41 checks), and all
+three release artifacts (wheel, Claude plugin bundle, and Codex plugin bundle)
+passed fresh-download and smoke verification. Previous stable releases
+(including [v1.6.0](https://github.com/jordanhubbard/literate-ai/releases/tag/v1.6.0)
+and [v1.5.4](https://github.com/jordanhubbard/literate-ai/releases/tag/v1.5.4))
+are available on the GitHub Releases page; for historical v1.3.1 records, see its
 [Windows exception](verification/1.3.1-windows-qualification-exception.json) and
 [publication verification](verification/1.3.1-release-publication.json).
 
@@ -61,7 +62,7 @@ durable talent.
 The following film was produced for 1.3.1 and remains available as that
 release's history alongside the refreshed 1.5.x labs, courses, overview, and
 conference kit. Use the [getting-started guide](docs/user/getting-started.md)
-for v1.6.0 and development commands.
+for v1.6.1 and development commands.
 
 **[Eight Hours to Make Coffee — watch the 12:04 animated onboarding film](https://github.com/jordanhubbard/literate-ai/releases/download/v1.3.1/eight-hours-to-make-coffee.mp4)**
 
