@@ -126,12 +126,16 @@ def _cid(label: str) -> ContentIdentity:
     return canonical_identity({"fixture": label})
 
 
+def _abs(*parts: str) -> Path:
+    return Path(tempfile.gettempdir()).resolve().joinpath(*parts)
+
+
 class RetainedUnitExecutionRuntimeTests(unittest.TestCase):
     def _selected(self, worker_id: str = "w1", params: tuple = ()):
         worker = ExecutionWorker(
             worker_id, ExecutionWorkerKind.LOCAL, target_profile="host"
         )
-        return SelectedExecutionWorker(worker, params, _cid("cat"), Path("/tmp/w.json"))
+        return SelectedExecutionWorker(worker, params, _cid("cat"), _abs("w.json"))
 
     def test_worker_selection_identity_and_prepared_preview(self) -> None:
         sel_a = self._selected("w1", (("arch", "arm64"),))
@@ -288,7 +292,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
             worker,
             (("os", "linux"),),
             _cid("catalog"),
-            Path("/tmp/workers.json") if explicit else None,
+            _abs("workers.json") if explicit else None,
         )
 
     def test_parameter_pairs_and_implicit_local_selection(self) -> None:
@@ -300,7 +304,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
 
         local = select_execution_worker(
             SimpleNamespace(worker=None, worker_param=()),
-            project_root=Path("/tmp"),
+            project_root=_abs(),
             target_profile="host",
         )
         self.assertTrue(local.implicit_local)
@@ -309,7 +313,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
         with self.assertRaises(CliFailure) as ctx:
             select_execution_worker(
                 SimpleNamespace(worker=None, worker_param=("a=1",)),
-                project_root=Path("/tmp"),
+                project_root=_abs(),
                 target_profile="host",
             )
         self.assertEqual(ctx.exception.code, "execution.worker_required")
@@ -318,6 +322,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
         job_id = _cid("job")
         explicit = self._selected(explicit=True)
         implicit = self._selected(explicit=False)
+        health_cfg = str(_abs("h.json"))
 
         self.assertIsNone(
             admit_execution_worker_health(
@@ -326,7 +331,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
         )
         with self.assertRaises(CliFailure) as ctx:
             admit_execution_worker_health(
-                SimpleNamespace(worker_health_config="/tmp/health.json"),
+                SimpleNamespace(worker_health_config=str(_abs("health.json"))),
                 implicit,
                 job_id,
             )
@@ -345,7 +350,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
             return ({"assessment": {"health": "healthy", "decision": "admit"}}, 0)
 
         res = admit_execution_worker_health(
-            SimpleNamespace(worker_health_config="/tmp/h.json"),
+            SimpleNamespace(worker_health_config=health_cfg),
             explicit,
             job_id,
             loader=lambda *_a, **_k: fake_inputs,
@@ -359,7 +364,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
 
         with self.assertRaises(CliFailure) as ctx:
             admit_execution_worker_health(
-                SimpleNamespace(worker_health_config="/tmp/h.json"),
+                SimpleNamespace(worker_health_config=health_cfg),
                 explicit,
                 job_id,
                 loader=lambda *_a, **_k: fake_inputs,
@@ -368,7 +373,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "execution.worker_health_hold")
 
         active = admit_execution_worker_health(
-            SimpleNamespace(worker_health_config="/tmp/h.json"),
+            SimpleNamespace(worker_health_config=health_cfg),
             explicit,
             job_id,
             loader=lambda *_a, **_k: fake_inputs,
@@ -379,7 +384,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
 
         with self.assertRaises(CliFailure) as ctx:
             admit_execution_worker_health(
-                SimpleNamespace(worker_health_config="/tmp/h.json"),
+                SimpleNamespace(worker_health_config=health_cfg),
                 explicit,
                 job_id,
                 loader=lambda *_a, **_k: (_ for _ in ()).throw(ValueError("bad")),
@@ -409,7 +414,7 @@ class ExecutionWorkersCliRuntimeTests(unittest.TestCase):
 
         value2, polls2 = dispatch_with_worker_health_poll(
             SimpleNamespace(
-                worker_health_config="/tmp/h.json", worker_health_poll_seconds=0.01
+                worker_health_config=health_cfg, worker_health_poll_seconds=0.01
             ),
             explicit,
             job_id,
@@ -492,7 +497,7 @@ class PythonWheelInstallRuntimeTests(unittest.TestCase):
         target = SimpleNamespace(identity=_cid("target-1"))
         obs = SimpleNamespace(marker="v1")
         installed = InstalledPythonWheels(
-            directory=Path("/tmp/inst/root"),
+            directory=_abs("inst", "root"),
             toolchain=SimpleNamespace(),
             target=target,
             installer_identity=_cid("inst"),
@@ -559,7 +564,7 @@ class RetainedUnitVerificationRuntimeTests(unittest.TestCase):
             receive_selected_unit_packages(
                 object(),
                 SimpleNamespace(require_current=lambda: None),
-                object_root=Path("/tmp"),
+                object_root=_abs(),
                 receiver_context=None,
             )
 
@@ -571,7 +576,7 @@ class RetainedUnitVerificationRuntimeTests(unittest.TestCase):
             receive_selected_unit_packages(
                 unbacked,
                 SimpleNamespace(require_current=lambda: None),
-                object_root=Path("/tmp"),
+                object_root=_abs(),
                 receiver_context=None,
             )
 
@@ -768,20 +773,23 @@ class StandardMixLifecycleRuntimeTests(unittest.TestCase):
         parts = tuple(int(x) for x in elixir_version.split("."))
         elixir_bindings = tuple(
             (
-                f"/opt/elixir/{elixir_version}/bin/f{i}",
+                str(_abs("opt", "elixir", elixir_version, "bin", f"f{i}")),
                 _cid(f"elx-{elixir_version}-{i}").uri,
             )
             for i in range(4)
         )
         elixir = ElixirToolchain(
-            command=("/usr/bin/elixir",),
+            command=(str(_abs("usr", "bin", "elixir")),),
             version=elixir_version,
             version_info=parts,
             otp_version="27",
             file_bindings=elixir_bindings,
         )
         mix_bindings = tuple(
-            (f"/opt/mix/{elixir_version}/f{i}", _cid(f"mix-{elixir_version}-{i}").uri)
+            (
+                str(_abs("opt", "mix", elixir_version, f"f{i}")),
+                _cid(f"mix-{elixir_version}-{i}").uri,
+            )
             for i in range(4)
         )
         mix = MixToolchain(
@@ -789,13 +797,14 @@ class StandardMixLifecycleRuntimeTests(unittest.TestCase):
             version=elixir_version,
             file_bindings=mix_bindings,
         )
+        hex_ebin = _abs("opt", "hex", "ebin")
         hex_bindings = tuple(
-            (f"/opt/hex/ebin/f{i}.beam", _cid(f"hex-{elixir_version}-{i}").uri)
+            (str(hex_ebin / f"f{i}.beam"), _cid(f"hex-{elixir_version}-{i}").uri)
             for i in range(12)
         )
         return HexToolchain(
             mix=mix,
-            ebin="/opt/hex/ebin",
+            ebin=str(hex_ebin),
             version="2.1.1",
             file_bindings=hex_bindings,
         )
@@ -806,14 +815,16 @@ class StandardMixLifecycleRuntimeTests(unittest.TestCase):
         self.assertEqual(t1.to_dict()["schema"], "literate-ai/standard-mix-target@1")
         self.assertEqual(t1.build_system_toolchain_identity.uri, hex_tc.identity)
 
+        rebar3_exe = str(_abs("usr", "bin", "rebar3"))
+        escript_exe = str(_abs("usr", "bin", "escript"))
         rebar_ok = Rebar3Toolchain(
             elixir=hex_tc.mix.elixir,
-            executable="/usr/bin/rebar3",
-            escript="/usr/bin/escript",
+            executable=rebar3_exe,
+            escript=escript_exe,
             version="3.24.0",
             file_bindings=(
-                ("/usr/bin/rebar3", _cid("r1").uri),
-                ("/usr/bin/escript", _cid("r2").uri),
+                (rebar3_exe, _cid("r1").uri),
+                (escript_exe, _cid("r2").uri),
             ),
         )
         t2 = StandardMixTarget(_cid("rev"), _cid("resolver"), hex_tc, rebar_ok)
@@ -823,12 +834,12 @@ class StandardMixLifecycleRuntimeTests(unittest.TestCase):
         other_hex = self._hex("1.18.0")
         rebar_mismatch = Rebar3Toolchain(
             elixir=other_hex.mix.elixir,
-            executable="/usr/bin/rebar3",
-            escript="/usr/bin/escript",
+            executable=rebar3_exe,
+            escript=escript_exe,
             version="3.24.0",
             file_bindings=(
-                ("/usr/bin/rebar3", _cid("r3").uri),
-                ("/usr/bin/escript", _cid("r4").uri),
+                (rebar3_exe, _cid("r3").uri),
+                (escript_exe, _cid("r4").uri),
             ),
         )
         with self.assertRaisesRegex(ValueError, "Rebar3 differs"):
@@ -971,7 +982,7 @@ class StandardPythonLifecycleRuntimeTests(unittest.TestCase):
             python_toolchain_identity=tc_id,
             manifest="pyproject.toml",
             lockfile="python-wheel-lock.json",
-            python_command=("/usr/bin/python3",),
+            python_command=(str(_abs("usr", "bin", "python3")),),
         )
         self.assertEqual(
             target.identity, canonical_identity(target.identity_document())
