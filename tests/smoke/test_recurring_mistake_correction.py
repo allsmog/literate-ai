@@ -270,6 +270,8 @@ class SyntheticDefectEnforcerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             files_to_copy = (
+                "src/literate_ai/contracts/coding_cli.py",
+                "src/literate_ai/adapters/models/providers.py",
                 "src/literate_ai/adapters/models/coding_cli.py",
                 "src/literate_ai/contracts/skills.py",
                 "src/literate_ai/contracts/model_scopes.py",
@@ -298,7 +300,11 @@ class SyntheticDefectEnforcerTests(unittest.TestCase):
             # Introduce drift in 1 Python file, 1 schema, and 1 script.
             skills_py = root / "src/literate_ai/contracts/skills.py"
             skills_py.write_text(
-                skills_py.read_text(encoding="utf-8").replace('"pi"', '"drifted"'),
+                skills_py.read_text(encoding="utf-8").replace(
+                    "_CODING_CLIS = CODING_CLI_NAME_SET",
+                    '_CODING_CLIS = frozenset({"codex", "claude", '
+                    '"cursor-agent", "opencode", "drifted"})',
+                ),
                 encoding="utf-8",
             )
             model_schema = root / "schemas/v2/model-scope.schema.json"

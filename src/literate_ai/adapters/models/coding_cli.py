@@ -90,6 +90,7 @@ from literate_ai.contracts import (
     index_backend_ecosystems,
     source_cache_model_selector,
 )
+from literate_ai.contracts.coding_cli import CODING_CLI_NAMES
 from literate_ai.contracts.model_scopes import RETAINED_SOURCE_PROVIDER
 from literate_ai.contracts.sbom import (
     LITERATE_LIBRARY_IMPORT_SURFACE_PROPERTY,
@@ -123,27 +124,23 @@ from .generated_source_validation import (
     validate_make_language_tool_quoting,
     validate_rust_bazel_source_closure,
 )
+from .providers import (
+    ALL_CODING_CLI_AUTH_ENVIRONMENT,
+    CODEX_WINDOWS_VM_ISOLATION,
+    PI_FLAGS,
+    PI_RESOURCE_FLAGS,
+    CodingCliIsolation,
+    build_provider_command,
+    coding_cli_provider_spec,
+)
 
 if TYPE_CHECKING:
     from literate_ai.adapters.retained_source import RetainedSourceInput
     from literate_ai.application import GenerationExecutionPlan
 
-CODING_CLIS = ("codex", "claude", "cursor-agent", "opencode", "pi")
-_PI_RESOURCE_FLAGS = (
-    "--no-extensions",
-    "--no-mcp",
-    "--no-approve",
-    "--no-context-files",
-    "--no-skills",
-    "--no-prompt-templates",
-)
-_PI_FLAGS = ("--print", "--no-session", *_PI_RESOURCE_FLAGS)
-_PI_CREDENTIALS = (
-    "OPENAI_API_KEY",
-    "ANTHROPIC_API_KEY",
-    "GEMINI_API_KEY",
-    "OPENROUTER_API_KEY",
-)
+CODING_CLIS = CODING_CLI_NAMES
+_PI_RESOURCE_FLAGS = PI_RESOURCE_FLAGS
+_PI_FLAGS = PI_FLAGS
 DEFAULT_MAXIMUM_GENERATED_FILES = 1_024
 DEFAULT_MAXIMUM_GENERATED_ENTRIES = 4_096
 DEFAULT_MAXIMUM_GENERATED_BYTES = 16 * 1024 * 1024
@@ -2514,93 +2511,6 @@ def _generation_safe_execution_contract(
     }
 
 
-@dataclass(frozen=True, slots=True)
-class CodingCliIsolation:
-    """Honest provider-specific isolation claim for one coding CLI invocation."""
-
-    profile: str
-    clean_configuration: bool
-    filesystem_boundary: str
-    hermetic: bool
-    limitations: tuple[str, ...]
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "profile": self.profile,
-            "clean_configuration": self.clean_configuration,
-            "filesystem_boundary": self.filesystem_boundary,
-            "hermetic": self.hermetic,
-            "limitations": list(self.limitations),
-        }
-
-
-_CODING_CLI_ISOLATION = {
-    "codex": CodingCliIsolation(
-        "codex-workspace-sandbox-clean-config",
-        True,
-        "provider-enforced-workspace-write",
-        False,
-        (
-            "network egress and provider internals are not attested",
-            "authentication state remains outside the generated workspace",
-        ),
-    ),
-    "claude": CodingCliIsolation(
-        "claude-safe-mode-tool-policy",
-        True,
-        "provider-tool-policy-only",
-        False,
-        (
-            "tool permissions are not an operating-system filesystem sandbox",
-            "network egress and provider internals are not attested",
-        ),
-    ),
-    "cursor-agent": CodingCliIsolation(
-        "cursor-provider-sandbox",
-        False,
-        "provider-sandbox-unattested",
-        False,
-        (
-            "the CLI exposes no clean mode that disables ambient user configuration",
-            "sandbox scope, network egress, and provider internals are not attested",
-        ),
-    ),
-    "pi": CodingCliIsolation(
-        "pi-detached-file-tools-v1",
-        False,
-        "provider-tool-policy-on-detached-workspace",
-        False,
-        (
-            "Pi user settings, models and authentication remain trusted",
-            "file tools are not an operating-system filesystem sandbox",
-            "network egress and provider internals are not attested",
-        ),
-    ),
-    "opencode": CodingCliIsolation(
-        "opencode-versioned-private-state-tools-v4",
-        True,
-        "provider-tool-policy-on-detached-workspace",
-        False,
-        (
-            "tool permissions are not an operating-system filesystem sandbox",
-            "private state uses version-specific supported credential profiles",
-            "network egress and provider internals are not attested",
-        ),
-    ),
-}
-
-_CODEX_WINDOWS_VM_ISOLATION = CodingCliIsolation(
-    "codex-danger-full-access-external-vm",
-    True,
-    "external-runner-vm",
-    False,
-    (
-        "Codex host filesystem sandboxing is disabled for this invocation",
-        "the caller must supply and attest the disposable VM boundary",
-        "network egress and provider internals are not attested",
-        "authentication state remains outside the generated workspace",
-    ),
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -2639,8 +2549,8 @@ class CodingCliSelection:
             self.name == "codex"
             and self.effective_codex_sandbox_mode == "danger-full-access"
         ):
-            return _CODEX_WINDOWS_VM_ISOLATION
-        return _CODING_CLI_ISOLATION[self.name]
+            return CODEX_WINDOWS_VM_ISOLATION
+        return coding_cli_provider_spec(self.name).isolation
 
     @property
     def identity(self) -> str:
@@ -2796,7 +2706,7 @@ class AcceptedSourceCodingCliSelection:
                     "candidate source remains untrusted until verifier-owned admission",
                 ),
             )
-        return _CODING_CLI_ISOLATION[self.name]
+        return coding_cli_provider_spec(self.name).isolation
 
     @property
     def tool_binding_identity(self) -> str:
@@ -3330,98 +3240,31 @@ def _coding_cli_command(
     runtime_state: Path | None = None,
 ) -> list[str]:
     executable = _coding_cli_argv0(selection)
-    if selection.name == "codex":
-        command = [
-            executable,
-            "--ask-for-approval",
-            "never",
-            *_codex_runtime_arguments(runtime_state),
-        ]
-        command.extend(
-            (
-                "exec",
-                "--ephemeral",
-                "--sandbox",
-                selection.effective_codex_sandbox_mode,
-                "--ignore-user-config",
-                "--ignore-rules",
-                "--skip-git-repo-check",
-                "-C",
-                str(workspace),
-            )
+    try:
+        return build_provider_command(
+            selection.name,
+            executable=executable,
+            workspace=workspace,
+            model=model,
+            prompt=prompt,
+            codex_sandbox_mode=(
+                selection.effective_codex_sandbox_mode
+                if selection.name == "codex"
+                else None
+            ),
+            codex_runtime_arguments=(
+                _codex_runtime_arguments(runtime_state)
+                if selection.name == "codex"
+                else ()
+            ),
+            opencode_interface=opencode_interface,
         )
-    elif selection.name == "claude":
-        command = [
-            executable,
-            "--print",
-            "--safe-mode",
-            "--no-session-persistence",
-            "--strict-mcp-config",
-            "--disable-slash-commands",
-            "--no-chrome",
-            "--permission-mode",
-            "acceptEdits",
-            "--tools",
-            "Read,Write,Edit",
-            "--output-format",
-            "text",
-        ]
-    elif selection.name == "cursor-agent":
-        command = [
-            executable,
-            "--print",
-            "--yolo",
-            "--output-format",
-            "text",
-            "--sandbox",
-            "enabled",
-            "--trust",
-            "--workspace",
-            str(workspace),
-        ]
-    elif selection.name == "pi":
-        command = [executable, *_PI_FLAGS, "--tools", "read,write,edit"]
-    elif selection.name == "opencode":
-        if opencode_interface == "v2":
-            # The subprocess cwd selects the project. A private server inherits
-            # this invocation's credentials/configuration and owns its log stream.
-            command = [
-                executable,
-                "run",
-                "--standalone",
-                "--print-logs",
-                "--log-level",
-                "error",
-                "--agent",
-                "build",
-                "--format",
-                "default",
-            ]
-        elif opencode_interface in (None, "v1"):
-            command = [
-                executable,
-                "--pure",
-                "run",
-                "--print-logs",
-                "--log-level",
-                "ERROR",
-                "--dir",
-                str(workspace),
-                "--agent",
-                "build",
-                "--format",
-                "default",
-                "--title",
-                "literate-ai",
-            ]
-        else:
-            raise _opencode_incompatible_error()
-    else:
-        raise CodingCliError("coding_cli.unsupported", "Unsupported coding CLI")
-    if model is not None:
-        command.extend(("--model", model))
-    command.append(prompt)
-    return command
+    except KeyError as exc:
+        raise CodingCliError(
+            "coding_cli.unsupported", "Unsupported coding CLI"
+        ) from exc
+    except ValueError as exc:
+        raise _opencode_incompatible_error() from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -3665,7 +3508,9 @@ class CodingCliSourceGenerator:
             attempt += 1
             _require_codex_linux_workspace_write_prerequisite(self.selection)
             try:
-                if self.selection.name in {"opencode", "pi"}:
+                if coding_cli_provider_spec(
+                    self.selection.name
+                ).uses_detached_workspace:
                     with tempfile.TemporaryDirectory(
                         prefix=f"literate-ai-{self.selection.name}-workspace-"
                     ) as temporary:
@@ -4135,6 +3980,11 @@ class CodingCliSourceGenerator:
                 )
         selection = getattr(self, "selection", None)
         selection_name = getattr(selection, "name", None)
+        provider_transient_dirs = (
+            coding_cli_provider_spec(selection_name).transient_root_directories
+            if isinstance(selection_name, str) and selection_name in CODING_CLIS
+            else ()
+        )
         transient_roots = tuple(
             path
             for path in paths
@@ -4145,9 +3995,8 @@ class CodingCliSourceGenerator:
                     and "source" in path.relative_to(root).parts
                 )
                 or (
-                    selection_name == "cursor-agent"
-                    and path.parent == root
-                    and path.name == ".vibe"
+                    path.parent == root
+                    and path.name in provider_transient_dirs
                 )
             )
         )
@@ -4309,109 +4158,10 @@ _COMMON_SUBPROCESS_ENVIRONMENT = frozenset(
         "no_proxy",
     }
 )
-_CODING_CLI_AUTH_ENVIRONMENT = {
-    "pi": frozenset((*_PI_CREDENTIALS, "PI_CODING_AGENT_DIR")),
-    "codex": frozenset(
-        {
-            "AZURE_OPENAI_API_KEY",
-            "AZURE_OPENAI_ENDPOINT",
-            "CODEX_ACCESS_TOKEN",
-            "CODEX_API_KEY",
-            "CODEX_CA_CERTIFICATE",
-            "CODEX_HOME",
-            "OPENAI_API_KEY",
-            "OPENAI_BASE_URL",
-            "OPENAI_ORGANIZATION",
-            "OPENAI_PROJECT",
-        }
-    ),
-    "claude": frozenset(
-        {
-            "ANTHROPIC_API_KEY",
-            "ANTHROPIC_AUTH_TOKEN",
-            "ANTHROPIC_BASE_URL",
-            "ANTHROPIC_BEDROCK_BASE_URL",
-            "ANTHROPIC_CUSTOM_HEADERS",
-            "ANTHROPIC_FOUNDRY_API_KEY",
-            "ANTHROPIC_FOUNDRY_BASE_URL",
-            "ANTHROPIC_VERTEX_BASE_URL",
-            "ANTHROPIC_VERTEX_PROJECT_ID",
-            "AWS_ACCESS_KEY_ID",
-            "AWS_BEARER_TOKEN_BEDROCK",
-            "AWS_CONFIG_FILE",
-            "AWS_DEFAULT_REGION",
-            "AWS_PROFILE",
-            "AWS_REGION",
-            "AWS_ROLE_ARN",
-            "AWS_SECRET_ACCESS_KEY",
-            "AWS_SESSION_TOKEN",
-            "AWS_SHARED_CREDENTIALS_FILE",
-            "AWS_WEB_IDENTITY_TOKEN_FILE",
-            "CLAUDE_CODE_API_KEY_HELPER_TTL_MS",
-            "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
-            "CLAUDE_CODE_OAUTH_SCOPES",
-            "CLAUDE_CODE_USE_BEDROCK",
-            "CLAUDE_CODE_USE_FOUNDRY",
-            "CLAUDE_CODE_USE_VERTEX",
-            "CLAUDE_CODE_OAUTH_TOKEN",
-            "CLAUDE_CONFIG_DIR",
-            "CLOUD_ML_REGION",
-            "GOOGLE_APPLICATION_CREDENTIALS",
-        }
-    ),
-    "cursor-agent": frozenset({"CURSOR_API_KEY"}),
-    "opencode": frozenset(
-        {
-            "AICORE_DEPLOYMENT_ID",
-            "AICORE_RESOURCE_GROUP",
-            "AICORE_SERVICE_KEY",
-            "ANTHROPIC_API_KEY",
-            "AWS_ACCESS_KEY_ID",
-            "AWS_BEARER_TOKEN_BEDROCK",
-            "AWS_CONFIG_FILE",
-            "AWS_DEFAULT_REGION",
-            "AWS_PROFILE",
-            "AWS_REGION",
-            "AWS_ROLE_ARN",
-            "AWS_SECRET_ACCESS_KEY",
-            "AWS_SESSION_TOKEN",
-            "AWS_SHARED_CREDENTIALS_FILE",
-            "AWS_WEB_IDENTITY_TOKEN_FILE",
-            "AZURE_API_KEY",
-            "AZURE_RESOURCE_NAME",
-            "CEREBRAS_API_KEY",
-            "CLOUDFLARE_ACCOUNT_ID",
-            "CLOUDFLARE_API_KEY",
-            "CLOUDFLARE_API_TOKEN",
-            "CLOUDFLARE_GATEWAY_ID",
-            "COHERE_API_KEY",
-            "DEEPSEEK_API_KEY",
-            "FIREWORKS_API_KEY",
-            "GEMINI_API_KEY",
-            "GOOGLE_APPLICATION_CREDENTIALS",
-            "GOOGLE_CLOUD_PROJECT",
-            "GOOGLE_CLOUD_REGION",
-            "GOOGLE_GENERATIVE_AI_API_KEY",
-            "GROQ_API_KEY",
-            "MISTRAL_API_KEY",
-            "NVIDIA_API_KEY",
-            "OPENCODE_API_KEY",
-            "OPENCODE_AUTH_CONTENT",
-            "OPENAI_API_KEY",
-            "OPENROUTER_API_KEY",
-            "PERPLEXITY_API_KEY",
-            "SNOWFLAKE_ACCOUNT",
-            "SNOWFLAKE_CORTEX_PAT",
-            "SNOWFLAKE_CORTEX_TOKEN",
-            "XAI_API_KEY",
-        }
-    ),
-}
-
 LIFECYCLE_DRIVER_ENVIRONMENT_KEYS = frozenset(
     {
         *_COMMON_SUBPROCESS_ENVIRONMENT,
-        *(key for keys in _CODING_CLI_AUTH_ENVIRONMENT.values() for key in keys),
+        *ALL_CODING_CLI_AUTH_ENVIRONMENT,
         "BAZEL",
         "BAZEL_SH",
         "BUILD_DIR",
@@ -4450,35 +4200,6 @@ _INHERITED_SESSION_ENVIRONMENT = frozenset(
     }
 )
 
-_CODING_CLI_INTERACTIVE_LOGIN = {
-    "codex": "codex login",
-    "claude": "claude auth login",
-    "cursor-agent": "cursor-agent login",
-    "opencode": "opencode auth login",
-    "pi": "pi (then /login)",
-}
-_CODING_CLI_DIRECT_CREDENTIAL_ENVIRONMENT = {
-    "pi": _PI_CREDENTIALS,
-    "codex": ("OPENAI_API_KEY", "CODEX_ACCESS_TOKEN", "CODEX_API_KEY"),
-    "claude": (
-        "CLAUDE_CODE_OAUTH_TOKEN",
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-    ),
-    "cursor-agent": ("CURSOR_API_KEY",),
-    "opencode": (
-        "OPENCODE_API_KEY",
-        "OPENAI_API_KEY",
-        "ANTHROPIC_API_KEY",
-        "GEMINI_API_KEY",
-        "OPENROUTER_API_KEY",
-    ),
-}
-_CODING_CLI_AUTHENTICATION_STATUS_ARGUMENTS = {
-    "codex": ("login", "status"),
-}
-
-
 def inspect_coding_cli_authentication(
     environment: Mapping[str, str] | None = None,
     *,
@@ -4493,21 +4214,22 @@ def inspect_coding_cli_authentication(
 
     configured = dict(os.environ if environment is None else environment)
     selection = select_coding_cli(configured)
+    spec = coding_cli_provider_spec(selection.name)
     credential_names = tuple(
         name
-        for name in _CODING_CLI_DIRECT_CREDENTIAL_ENVIRONMENT[selection.name]
+        for name in spec.direct_credential_environment
         if configured.get(name, "").strip()
     )
     base: dict[str, object] = {
         "name": selection.name,
         "executable": selection.executable,
         "executable_identity": selection.executable_identity,
-        "login_command": _CODING_CLI_INTERACTIVE_LOGIN[selection.name],
+        "login_command": spec.interactive_login_command,
         "credential_environment": list(credential_names),
     }
     if credential_names:
         return {**base, "state": "configured-direct-credential"}
-    arguments = _CODING_CLI_AUTHENTICATION_STATUS_ARGUMENTS.get(selection.name)
+    arguments = spec.authentication_status_arguments
     if arguments is None:
         return {**base, "state": "unknown-provider-managed"}
     try:
@@ -4553,71 +4275,6 @@ _COMMON_AUTHENTICATION_FAILURE_PHRASES = (
     "oauth token is invalid",
     "you must be logged in",
 )
-_CODING_CLI_AUTHENTICATION_FAILURE_PHRASES = {
-    "codex": (
-        "responses_websocket: failed to connect to websocket: "
-        "http error: 401 unauthorized",
-        "run codex login",
-        "run `codex login`",
-        "run 'codex login'",
-        "codex_api_key is missing",
-        "codex_api_key is invalid",
-        "missing codex_api_key",
-        "codex_access_token is invalid",
-        "openai_api_key is missing",
-        "missing openai_api_key",
-        "refresh token was already used",
-    ),
-    "claude": (
-        "please run /login",
-        "run claude auth login",
-        "run `claude auth login`",
-        "run 'claude auth login'",
-        "anthropic_api_key is missing",
-        "anthropic_api_key is invalid",
-        "missing anthropic_api_key",
-        "claude_code_oauth_token is missing",
-        "claude_code_oauth_token is invalid",
-        "missing claude_code_oauth_token",
-    ),
-    "cursor-agent": (
-        "run cursor-agent login",
-        "run `cursor-agent login`",
-        "run 'cursor-agent login'",
-        "cursor_api_key is missing",
-        "cursor_api_key is invalid",
-        "missing cursor_api_key",
-    ),
-    "pi": (
-        "use /login to log into a provider",
-        "no api key found for",
-        "no auth found for",
-    ),
-    "opencode": (
-        "run opencode auth login",
-        "run `opencode auth login`",
-        "run 'opencode auth login'",
-        "missing api key",
-        "no api key found",
-        # The AI SDK's provider loader: "<Provider> API key is missing. Pass it
-        # using the 'apiKey' parameter or the <NAME>_API_KEY environment
-        # variable." Remote gates rely on this, not on a key precheck.
-        "api key is missing",
-    ),
-}
-_CODING_CLI_QUOTA_DENIAL_PHRASES = {
-    # Only phrases observed verbatim during real release cuts are admitted.
-    # Unevidenced CLIs remain empty rather than guessing; an empty tuple never
-    # matches, so they get no automatic fallback until a denial is observed
-    # (GENERATION-008).
-    "codex": ("you hit your spend cap",),
-    "claude": ("you've hit your individual spend limit",),
-    "cursor-agent": (),
-    "opencode": (),
-    "pi": (),
-}
-
-
 def _coding_cli_quota_denied(coding_cli: str, output: str) -> bool:
     """Detect a fail-closed usage/quota denial distinguishable from flakiness.
 
@@ -4630,7 +4287,8 @@ def _coding_cli_quota_denied(coding_cli: str, output: str) -> bool:
     normalized = _ANSI_CONTROL_SEQUENCE.sub("", output).casefold()
     normalized = " ".join(normalized.split())
     return any(
-        phrase in normalized for phrase in _CODING_CLI_QUOTA_DENIAL_PHRASES[coding_cli]
+        phrase in normalized
+        for phrase in coding_cli_provider_spec(coding_cli).quota_denial_phrases
     )
 
 
@@ -4736,32 +4394,13 @@ def _coding_cli_authentication_required(coding_cli: str, output: str) -> bool:
         phrase in normalized
         for phrase in (
             *_COMMON_AUTHENTICATION_FAILURE_PHRASES,
-            *_CODING_CLI_AUTHENTICATION_FAILURE_PHRASES[coding_cli],
+            *coding_cli_provider_spec(coding_cli).authentication_failure_phrases,
         )
     )
 
 
 def _coding_cli_authentication_message(coding_cli: str) -> str:
-    if coding_cli == "opencode":
-        return (
-            "opencode authentication is required. Configure the selected model "
-            "provider on this machine with `opencode auth login` for v1; "
-            "isolated v2 requires one of the selected provider's documented "
-            "process environment credentials (for example OPENCODE_API_KEY, "
-            "OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, or OPENROUTER_API_KEY)."
-        )
-    credentials = ", ".join(_CODING_CLI_DIRECT_CREDENTIAL_ENVIRONMENT[coding_cli])
-    login = (
-        "by starting `pi` and running `/login` to select the model provider"
-        if coding_cli == "pi"
-        else f"with `{_CODING_CLI_INTERACTIVE_LOGIN[coding_cli]}`"
-    )
-    return (
-        f"{coding_cli} authentication is required. Log in interactively on this "
-        f"machine {login} before using "
-        "Literate AI, or pass a supported access token/API key through the "
-        f"environment ({credentials})."
-    )
+    return coding_cli_provider_spec(coding_cli).authentication_required_message()
 
 
 def _coding_cli_status_requires_authentication(
@@ -4772,10 +4411,11 @@ def _coding_cli_status_requires_authentication(
 ) -> bool:
     """Ask a provider's stable status command after an opaque failed invocation."""
 
-    arguments = _CODING_CLI_AUTHENTICATION_STATUS_ARGUMENTS.get(selection.name)
+    spec = coding_cli_provider_spec(selection.name)
+    arguments = spec.authentication_status_arguments
     if arguments is None or any(
         configured_environment.get(name, "").strip()
-        for name in _CODING_CLI_DIRECT_CREDENTIAL_ENVIRONMENT[selection.name]
+        for name in spec.direct_credential_environment
     ):
         return False
     try:
@@ -4836,13 +4476,11 @@ def _coding_cli_environment(
 ) -> dict[str, str]:
     """Retain only launch, transport, certificate, and documented auth inputs."""
 
-    allowed = (
-        _COMMON_SUBPROCESS_ENVIRONMENT | _CODING_CLI_AUTH_ENVIRONMENT[selection.name]
-    )
+    spec = coding_cli_provider_spec(selection.name)
+    allowed = _COMMON_SUBPROCESS_ENVIRONMENT | spec.auth_environment
     scrubbed = _selected_environment(environment, allowed)
-    if selection.name == "pi":
-        # Disable automatic catalog refresh, not explicit inference requests.
-        scrubbed["PI_OFFLINE"] = "1"
+    for key, value in spec.extra_process_environment:
+        scrubbed[key] = value
     scrubbed["PWD"] = str(workspace)
     return scrubbed
 
@@ -4972,15 +4610,14 @@ def lifecycle_driver_environment(
                 selected = name
                 break
     provider_credentials = (
-        frozenset(key for keys in _CODING_CLI_AUTH_ENVIRONMENT.values() for key in keys)
-        | _INHERITED_SESSION_ENVIRONMENT
+        ALL_CODING_CLI_AUTH_ENVIRONMENT | _INHERITED_SESSION_ENVIRONMENT
     )
     allowed = set(requested_keys) - provider_credentials
     if coding_provider == "inherited-session":
         allowed.update(_INHERITED_SESSION_ENVIRONMENT)
         allowed.discard("CODING_CLI")
     elif selected:
-        allowed.update(_CODING_CLI_AUTH_ENVIRONMENT[selected])
+        allowed.update(coding_cli_provider_spec(selected).auth_environment)
     scrubbed = _selected_environment(environment, allowed)
     if selected and coding_provider != "inherited-session":
         scrubbed["CODING_CLI"] = selected
@@ -5157,7 +4794,8 @@ def _require_coding_cli_compatible(
         return
     command = [_coding_cli_argv0(selection), *_OPENCODE_PREFLIGHT_COMMAND]
     credential_names = {
-        key.casefold() for key in _CODING_CLI_AUTH_ENVIRONMENT["opencode"]
+        key.casefold()
+        for key in coding_cli_provider_spec("opencode").auth_environment
     }
     probe_environment = {
         key: value
@@ -5322,7 +4960,9 @@ def _configure_opencode_private_state(environment: dict[str, str]) -> None:
 def _require_opencode_v1_configuration(
     selection: CodingCliSelection, workspace: Path, environment: Mapping[str, str]
 ) -> None:
-    credentials = {k.casefold() for k in _CODING_CLI_AUTH_ENVIRONMENT["opencode"]}
+    credentials = {
+        k.casefold() for k in coding_cli_provider_spec("opencode").auth_environment
+    }
     probe = {k: v for k, v in environment.items() if k.casefold() not in credentials}
     selection.require_unchanged()
     try:
@@ -5379,7 +5019,10 @@ def _require_opencode_v2_configuration(
     Confirm the native configuration contract without loading ambient sessions,
     saved credentials, or integration/plugin documents.
     """
-    credentials = {name.casefold() for name in _CODING_CLI_AUTH_ENVIRONMENT["opencode"]}
+    credentials = {
+        name.casefold()
+        for name in coding_cli_provider_spec("opencode").auth_environment
+    }
     probe_environment = {
         key: value
         for key, value in environment.items()

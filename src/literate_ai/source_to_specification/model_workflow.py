@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from literate_ai.contracts._validation import ContractValidationError
+from literate_ai.contracts.coding_cli import CODING_CLI_NAME_SET
 from literate_ai.contracts.component_locking.authoring import ComponentAssetSelector
 from literate_ai.contracts.executable_components._common import portable_name
 from literate_ai.contracts.library_imports import AuthoredLibraryImport
@@ -854,8 +855,7 @@ class ModelCallJournal:
             )
         if (
             self.language not in SUPPORTED_INVERSE_LANGUAGES
-            or self.coding_cli
-            not in {"codex", "claude", "cursor-agent", "opencode", "pi"}
+            or self.coding_cli not in CODING_CLI_NAME_SET
             or not self.command
             or any(not isinstance(item, str) or not item for item in self.command)
             or not self.skill_refs

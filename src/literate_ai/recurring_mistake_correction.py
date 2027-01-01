@@ -1509,6 +1509,24 @@ def _format_set_drift(
     return f"{label} drifted from authority ({', '.join(parts)})"
 
 
+def _imported_coding_cli_constants(
+    tree: ast.AST, canonical: frozenset[str]
+) -> dict[str, frozenset[str]]:
+    """Return canonical set bindings explicitly imported from contracts.coding_cli."""
+
+    bindings: dict[str, frozenset[str]] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        module = node.module or ""
+        if module not in {"literate_ai.contracts.coding_cli", "coding_cli"}:
+            continue
+        for alias in node.names:
+            if alias.name in {"CODING_CLI_NAMES", "CODING_CLI_NAME_SET"}:
+                bindings[alias.asname or alias.name] = canonical
+    return bindings
+
+
 def check_coding_cli_provider_enum_parity(
     repo_root: Path, *, revision: str | None = None
 ) -> EnforcerResult:
@@ -1519,7 +1537,7 @@ def check_coding_cli_provider_enum_parity(
     target = revision or "working-tree"
     findings: list[StructuralFinding] = []
 
-    authority_path = "src/literate_ai/adapters/models/coding_cli.py"
+    authority_path = "src/literate_ai/contracts/coding_cli.py"
     authority_source = reader.read_text(authority_path)
     if authority_source is None:
         return EnforcerResult(
@@ -1545,7 +1563,7 @@ def check_coding_cli_provider_enum_parity(
                 ),
             ),
         )
-    authority_node = _extract_top_level_assignment(authority_tree, "CODING_CLIS")
+    authority_node = _extract_top_level_assignment(authority_tree, "CODING_CLI_NAMES")
     canonical = (
         _eval_string_set_expr(authority_node, {}, {})
         if authority_node is not None
@@ -1560,13 +1578,19 @@ def check_coding_cli_provider_enum_parity(
                 StructuralFinding(
                     enforcer_id,
                     authority_path,
-                    "CODING_CLIS constant is missing or non-literal",
+                    "CODING_CLI_NAMES constant is missing or non-literal",
                 ),
             ),
         )
+    canonical_frozen = frozenset(canonical)
 
     # 1. Top-level Python provider constants.
     for py_path, symbol, allowed_extra in (
+        (
+            "src/literate_ai/adapters/models/coding_cli.py",
+            "CODING_CLIS",
+            frozenset(),
+        ),
         ("src/literate_ai/contracts/skills.py", "_CODING_CLIS", frozenset()),
         (
             "src/literate_ai/contracts/model_scopes.py",
@@ -1593,7 +1617,10 @@ def check_coding_cli_provider_enum_parity(
             )
             continue
         node = _extract_top_level_assignment(tree, symbol)
-        values = _eval_string_set_expr(node, {}, {}) if node is not None else None
+        imported = _imported_coding_cli_constants(tree, canonical_frozen)
+        values = (
+            _eval_string_set_expr(node, {}, imported) if node is not None else None
+        )
         if values is None:
             findings.append(
                 StructuralFinding(
@@ -1608,7 +1635,50 @@ def check_coding_cli_provider_enum_parity(
         if drift is not None:
             findings.append(StructuralFinding(enforcer_id, py_path, drift))
 
-    # 2. Function-local Python provider literals in source_to_specification.
+    # 1b. Provider specification registry keys in adapters/models/providers.py.
+    providers_path = "src/literate_ai/adapters/models/providers.py"
+    providers_src = reader.read_text(providers_path)
+    if providers_src is None:
+        findings.append(
+            StructuralFinding(
+                enforcer_id, providers_path, f"{providers_path} is missing"
+            )
+        )
+    else:
+        try:
+            providers_tree = ast.parse(providers_src, filename=providers_path)
+        except SyntaxError as exc:
+            findings.append(
+                StructuralFinding(enforcer_id, providers_path, f"syntax error: {exc}")
+            )
+        else:
+            specs_node = _extract_top_level_assignment(
+                providers_tree, "_RAW_PROVIDER_SPECS"
+            )
+            if isinstance(specs_node, ast.Dict) and all(
+                isinstance(key, ast.Constant) and isinstance(key.value, str)
+                for key in specs_node.keys
+            ):
+                spec_keys = {
+                    key.value
+                    for key in specs_node.keys
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str)
+                }
+                drift = _format_set_drift("_RAW_PROVIDER_SPECS", spec_keys, canonical)
+                if drift is not None:
+                    findings.append(
+                        StructuralFinding(enforcer_id, providers_path, drift)
+                    )
+            else:
+                findings.append(
+                    StructuralFinding(
+                        enforcer_id,
+                        providers_path,
+                        "_RAW_PROVIDER_SPECS literal dict is missing or non-literal",
+                    )
+                )
+
+    # 2. Function-local Python provider sets in source_to_specification.
     s2s_contracts_path = "src/literate_ai/source_to_specification/contracts.py"
     s2s_contracts_src = reader.read_text(s2s_contracts_path)
     if s2s_contracts_src is None:
@@ -1627,6 +1697,7 @@ def check_coding_cli_provider_enum_parity(
                 )
             )
         else:
+            s2s_imported = _imported_coding_cli_constants(s2s_tree, canonical_frozen)
             found_providers: set[str] | None = None
             for node in ast.walk(s2s_tree):
                 if isinstance(node, ast.FunctionDef) and node.name == "_freeze_models":
@@ -1637,7 +1708,9 @@ def check_coding_cli_provider_enum_parity(
                             and isinstance(stmt.targets[0], ast.Name)
                             and stmt.targets[0].id == "providers"
                         ):
-                            found_providers = _eval_string_set_expr(stmt.value, {}, {})
+                            found_providers = _eval_string_set_expr(
+                                stmt.value, {}, s2s_imported
+                            )
                             break
             if found_providers is None:
                 findings.append(
@@ -1674,6 +1747,7 @@ def check_coding_cli_provider_enum_parity(
                 )
             )
         else:
+            wf_imported = _imported_coding_cli_constants(wf_tree, canonical_frozen)
             wf_sets: list[set[str]] = []
             for node in ast.walk(wf_tree):
                 if (
@@ -1684,7 +1758,9 @@ def check_coding_cli_provider_enum_parity(
                     and isinstance(node.ops[0], (ast.In, ast.NotIn))
                     and len(node.comparators) == 1
                 ):
-                    evaluated = _eval_string_set_expr(node.comparators[0], {}, {})
+                    evaluated = _eval_string_set_expr(
+                        node.comparators[0], {}, wf_imported
+                    )
                     if evaluated is not None:
                         wf_sets.append(evaluated)
             if not wf_sets:

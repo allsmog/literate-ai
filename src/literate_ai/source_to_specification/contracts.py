@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import Any, ClassVar
 
 from literate_ai.contracts import semantic_version
+from literate_ai.contracts.coding_cli import CODING_CLI_NAME_SET
 from literate_ai.contracts.component_locking.authoring import ComponentAssetSelector
 from literate_ai.contracts.library_imports import (
     AuthoredLibraryImport,
@@ -67,7 +68,7 @@ def _freeze_mapping(value: Mapping[str, str]) -> Mapping[str, str]:
 
 
 def _freeze_models(value: Mapping[str, str]) -> Mapping[str, str]:
-    providers = {"codex", "claude", "cursor-agent", "opencode", "pi"}
+    providers = CODING_CLI_NAME_SET
     normalized = _freeze_mapping(value)
     if any(provider not in providers for provider in normalized):
         raise SourceToSpecificationError(

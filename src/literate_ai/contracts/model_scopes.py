@@ -14,6 +14,7 @@ from ._validation import (
     parse_tuple,
     string_value,
 )
+from .coding_cli import CODING_CLI_NAME_SET
 from .generation_cache import (
     CLI_CONFIGURED_DEFAULT_MODEL_SELECTOR,
     source_cache_model_selector,
@@ -23,9 +24,7 @@ from .identity import ContentIdentity, contract_identity
 MODEL_SCOPE_BINDING_SCHEMA = "urn:literate-ai:schema:v2:model-scope-binding"
 RETAINED_SOURCE_PROVIDER = "operator-retained-source"
 RETAINED_SOURCE_NO_MODEL_SELECTOR = "retained-source-no-model"
-_GENERATION_PROVIDERS = frozenset(
-    {"codex", "claude", "cursor-agent", "opencode", "pi", "inherited-session"}
-)
+_GENERATION_PROVIDERS = CODING_CLI_NAME_SET | frozenset({"inherited-session"})
 
 
 class ModelScopeKind(StrEnum):

@@ -10,6 +10,7 @@ from literate_ai.contracts import (
     canonical_json_bytes,
     source_cache_model_selector,
 )
+from literate_ai.contracts.coding_cli import CODING_CLI_NAME_SET
 
 PORTABLE_APPLICATION_SCHEMA = "literate-ai/portable-application@2"
 SUPPORTED_IMPLEMENTATION_LANGUAGES = (
@@ -30,7 +31,7 @@ _SOURCE_ENTRYPOINTS = {
     "rust": "source/main.rs",
     "swift": "source/main.swift",
 }
-_CODING_CLIS = {"codex", "claude", "cursor-agent", "opencode", "pi"}
+_CODING_CLIS = CODING_CLI_NAME_SET
 
 
 class PortableApplicationError(ValueError):

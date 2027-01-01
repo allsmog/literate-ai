@@ -15,13 +15,14 @@ from ._validation import (
     string_value,
     unique,
 )
+from .coding_cli import CODING_CLI_NAME_SET
 from .generation_cache import source_cache_model_selector
 from .identity import SCHEMA_PREFIX, ContentIdentity, ContentReference
 from .versioning import semantic_version
 
 SPECIFICATION_TO_SOURCE_SKILL_SCHEMA = f"{SCHEMA_PREFIX}specification-to-source-skill"
 SKILL_REFERENCE_SCHEMA = f"{SCHEMA_PREFIX}skill-reference"
-_CODING_CLIS = frozenset({"codex", "claude", "cursor-agent", "opencode", "pi"})
+_CODING_CLIS = CODING_CLI_NAME_SET
 
 
 def _output_tree(value: str, path: str) -> str:
