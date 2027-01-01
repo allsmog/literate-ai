@@ -9,12 +9,197 @@ argument parser.
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from typing import Any
 
 from .errors import JsonArgumentParser
 
 _SHADOW_DEFAULT_TIMEOUT_SECONDS = 30.0
 _REVIEW_AUTHORITIES = ("human", "authorized-policy")
+
+
+@dataclass(frozen=True, slots=True)
+class CommandExecutionPolicy:
+    """Declarative post-parse execution policy bound to CLI subparsers."""
+
+    scoped_orchestration: bool = False
+    read_only_options_code: str = "orchestration.read_only_options"
+    read_only_options_message: str = (
+        "read-only inspection does not admit MCP discovery or debug-file output"
+    )
+    allow_user_mcp_catalog: bool = True
+    allow_operator_mcp_discovery: bool = True
+    allow_performance_span: bool = True
+    allow_mutagenic_journal: bool = True
+    deferred_retained_frontdoor: bool = False
+    repository_lock_scoping: bool = False
+    check_host_self_update_now: bool = False
+
+
+DEFAULT_EXECUTION_POLICY = CommandExecutionPolicy()
+SCOPED_ORCHESTRATION_POLICY = CommandExecutionPolicy(
+    scoped_orchestration=True,
+    allow_user_mcp_catalog=False,
+    allow_operator_mcp_discovery=False,
+    allow_performance_span=False,
+    allow_mutagenic_journal=False,
+)
+LAYOUT_POLICY = CommandExecutionPolicy(
+    scoped_orchestration=True,
+    read_only_options_code="project.layout.read_only_options",
+    allow_user_mcp_catalog=False,
+    allow_operator_mcp_discovery=False,
+    allow_performance_span=False,
+    allow_mutagenic_journal=False,
+)
+NATIVE_CI_POLICY = CommandExecutionPolicy(
+    scoped_orchestration=True,
+    read_only_options_code="project.native_ci.read_only_options",
+    allow_user_mcp_catalog=False,
+    allow_operator_mcp_discovery=False,
+    allow_performance_span=False,
+    allow_mutagenic_journal=False,
+)
+AGENT_ENTRYPOINTS_POLICY = CommandExecutionPolicy(
+    scoped_orchestration=True,
+    read_only_options_code="project.agent_entrypoints_read_only_options",
+    allow_user_mcp_catalog=False,
+    allow_operator_mcp_discovery=False,
+    allow_performance_span=False,
+    allow_mutagenic_journal=False,
+)
+AUTHORED_QUALIFICATION_POLICY = CommandExecutionPolicy(
+    scoped_orchestration=True,
+    read_only_options_code="qualification.authored.scoped_options",
+    read_only_options_message=(
+        "qualification does not admit MCP discovery or debug-file output"
+    ),
+    allow_user_mcp_catalog=False,
+    allow_operator_mcp_discovery=False,
+    allow_performance_span=False,
+    allow_mutagenic_journal=False,
+)
+WORKER_HEALTH_POLICY = CommandExecutionPolicy(
+    scoped_orchestration=True,
+    read_only_options_code="worker.health_read_only_options",
+    allow_user_mcp_catalog=False,
+    allow_operator_mcp_discovery=False,
+    allow_performance_span=False,
+    allow_mutagenic_journal=False,
+)
+TREE_RENDER_POLICY = CommandExecutionPolicy(
+    scoped_orchestration=True,
+    read_only_options_code="render.tree.scoped_options",
+    allow_user_mcp_catalog=False,
+    allow_operator_mcp_discovery=False,
+    allow_performance_span=False,
+    allow_mutagenic_journal=False,
+)
+DEFERRED_RETAINED_FRONTDOOR_POLICY = CommandExecutionPolicy(
+    deferred_retained_frontdoor=True,
+)
+REPOSITORY_LOCK_POLICY = CommandExecutionPolicy(
+    repository_lock_scoping=True,
+)
+VERIFY_POLICY = CommandExecutionPolicy(
+    allow_user_mcp_catalog=False,
+    allow_performance_span=False,
+    repository_lock_scoping=True,
+)
+UPDATE_POLICY = CommandExecutionPolicy(
+    check_host_self_update_now=True,
+)
+SHADOW_POLICY = CommandExecutionPolicy(
+    allow_user_mcp_catalog=False,
+    allow_operator_mcp_discovery=False,
+    allow_performance_span=False,
+    allow_mutagenic_journal=False,
+)
+NO_MCP_CATALOG_POLICY = CommandExecutionPolicy(
+    allow_user_mcp_catalog=False,
+)
+NO_PERF_SPAN_POLICY = CommandExecutionPolicy(
+    allow_performance_span=False,
+)
+
+
+def add_repository_fetch_deadline_arguments(parser: Any) -> None:
+    parser.add_argument(
+        "--repository-fetch-total-seconds",
+        type=int,
+        metavar="SECONDS",
+        help=(
+            "bounded total Git-fetch deadline (30..14400; default: 3600); "
+            "the selected policy is identified in command evidence"
+        ),
+    )
+    parser.add_argument(
+        "--repository-fetch-no-progress-seconds",
+        type=int,
+        metavar="SECONDS",
+        help=("bounded interval without forced Git progress (15..1800; default: 600)"),
+    )
+    parser.add_argument(
+        "--repository-fetch-connect-seconds",
+        type=int,
+        metavar="SECONDS",
+        help="bounded SSH connection attempt (5..120; default: 30)",
+    )
+
+
+def add_promotion_budget_arguments(parser: Any) -> None:
+    for name in (
+        "maximum-metadata-bytes",
+        "maximum-memory-bytes",
+        "maximum-document-bytes",
+        "maximum-payload-bytes",
+        "max-closure-steps",
+        "timeout-seconds",
+    ):
+        parser.add_argument(
+            "--promotion-" + name,
+            type=int,
+            help="finite promotion capture/verification budget",
+        )
+
+
+def add_retained_project_arguments(
+    parser: Any, *, execution_options: bool = False
+) -> None:
+    parser.add_argument(
+        "--retained-project",
+        help="complete retained input manifest; explicit original-source authority",
+    )
+    parser.add_argument(
+        "--retained-project-profile",
+        help="manifest-owned locked build/test/docs action profile",
+    )
+    parser.add_argument(
+        "--retained-project-plan",
+        action="store_true",
+        help="validate retained project and inputs read-only; grants no admission",
+    )
+    parser.add_argument(
+        "--retain-promotion-evidence",
+        action="store_true",
+        help=(
+            "capture additive historical receipt-promotion facts "
+            "during the authorized live run"
+        ),
+    )
+    parser.add_argument(
+        "--authorize-retained-project",
+        help="exact reviewed retained-project plan identity",
+    )
+    if execution_options:
+        add_promotion_budget_arguments(parser)
+        parser.add_argument(
+            "--allow-host-execution",
+            action="store_true",
+            help="authorize host execution of the reviewed retained lifecycle",
+        )
+        parser.add_argument("--build-dir", help="retained product/custody cache root")
+        parser.add_argument("--obj-dir", help="retained object and diagnostic root")
 
 
 def add_execution_worker_arguments(parser: Any) -> None:
@@ -194,7 +379,11 @@ def add_retained_project_package_parser(commands) -> None:
     parser.add_argument("--build-dir")
     parser.add_argument("--obj-dir")
     add_execution_worker_arguments(parser)
-    parser.set_defaults(specification=".", force_regeneration=False)
+    parser.set_defaults(
+        specification=".",
+        force_regeneration=False,
+        _execution_policy=DEFERRED_RETAINED_FRONTDOOR_POLICY,
+    )
 
 
 def add_package_parser(commands: argparse._SubParsersAction) -> None:
@@ -345,6 +534,7 @@ def add_shadow_parser(commands: argparse._SubParsersAction) -> None:
     shadow = commands.add_parser(
         "shadow", help="plan a separate upstream shadow repository"
     )
+    shadow.set_defaults(_execution_policy=SHADOW_POLICY)
     actions = shadow.add_subparsers(dest="shadow_command", required=True)
     plan = actions.add_parser(
         "plan", help="inspect exact local Git refs without fetching or writing"
@@ -791,8 +981,27 @@ def add_spec_parser(commands: argparse._SubParsersAction) -> None:
 
 
 __all__ = [
+    "AGENT_ENTRYPOINTS_POLICY",
+    "AUTHORED_QUALIFICATION_POLICY",
+    "CommandExecutionPolicy",
+    "DEFAULT_EXECUTION_POLICY",
+    "DEFERRED_RETAINED_FRONTDOOR_POLICY",
+    "LAYOUT_POLICY",
+    "NATIVE_CI_POLICY",
+    "NO_MCP_CATALOG_POLICY",
+    "NO_PERF_SPAN_POLICY",
+    "REPOSITORY_LOCK_POLICY",
+    "SCOPED_ORCHESTRATION_POLICY",
+    "SHADOW_POLICY",
+    "TREE_RENDER_POLICY",
+    "UPDATE_POLICY",
+    "VERIFY_POLICY",
+    "WORKER_HEALTH_POLICY",
     "add_execution_worker_arguments",
     "add_package_parser",
+    "add_promotion_budget_arguments",
+    "add_repository_fetch_deadline_arguments",
+    "add_retained_project_arguments",
     "add_retained_project_package_parser",
     "add_retained_unit_package_parser",
     "add_shadow_lifecycle_parsers",

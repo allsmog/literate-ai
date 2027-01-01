@@ -149,10 +149,13 @@ def register_task_parser(
 ) -> None:
     """Register the ``litai task`` subcommand tree."""
 
+    from ._parsers import SCOPED_ORCHESTRATION_POLICY
+
     task = commands.add_parser(
         "task",
         help="roadmap-backed task queue, claim, checkpoint, and recovery commands",
     )
+    task.set_defaults(_execution_policy=SCOPED_ORCHESTRATION_POLICY)
     task_commands = task.add_subparsers(
         dest="task_command", required=True, parser_class=parser_class
     )
