@@ -499,6 +499,8 @@ class DependencyChainIsolationTests(unittest.TestCase):
             "literate_ai.project_releases",
             "literate_ai.adapters.release_evidence",
             "literate_ai.adapters.release_conformance",
+            "literate_ai.adapters.release_github_transport",
+            "literate_ai.adapters.release_worker_execution",
         }
         self.assertTrue(release_modules <= self.nodes)
         # release_policy must remain a leaf relative to release orchestration/evidence.

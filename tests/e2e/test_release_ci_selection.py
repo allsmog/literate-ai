@@ -7,7 +7,6 @@ import json
 import os
 import platform
 import struct
-import subprocess
 import sys
 import tempfile
 import time
@@ -101,19 +100,17 @@ class ReleaseCISelectionTests(ReleaseFixture):
         self.publications = []
         self.run_observations = 0
         self.on_runs = lambda: None
-        original_run = subprocess.run
 
-        def external(argv, **kwargs):
-            if argv[0] != "gh":
-                return original_run(argv, **kwargs)
-            if tuple(argv[1:3]) == ("api", "user"):
-                output = "release-admin\n"
-            elif tuple(argv[1:3]) == ("release", "create"):
-                self.publications.append(tuple(argv))
-                output = ""
+        def external(arguments, **_kwargs):
+            args = tuple(arguments)
+            if args[:2] == ("api", "user"):
+                output = b"release-admin\n"
+            elif args[:2] == ("release", "create"):
+                self.publications.append(("gh", *args))
+                output = b""
             else:
-                raise AssertionError(f"unexpected external command: {argv}")
-            return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
+                raise AssertionError(f"unexpected external command: {args}")
+            return BoundedProcessResult(0, output, b"")
 
         host_os = {
             "Darwin": "macos",
@@ -126,7 +123,7 @@ class ReleaseCISelectionTests(ReleaseFixture):
         )
 
         for patcher in (
-            patch.object(releases.subprocess, "run", side_effect=external),
+            patch.object(releases, "run_gh", side_effect=external),
             patch.object(releases, "run_bounded_process", side_effect=self.provider),
             patch.object(releases, "_host_platform", return_value=host_platform),
         ):

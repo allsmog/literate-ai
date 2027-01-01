@@ -10,19 +10,16 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
-from collections import Counter
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext, suppress
-from contextvars import ContextVar, copy_context
+from contextvars import ContextVar
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
 from typing import Any
 
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
 from literate_ai.adapters._git import (
     BuildError,
@@ -31,44 +28,84 @@ from literate_ai.adapters._git import (
 )
 from literate_ai.adapters._github_cli import (
     GitHubCliError,
-    parse_github_json,
     run_gh,
     run_gh_json,
 )
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.execution_dispatch import (
-    ExecutionDispatchAdapterError,
-    load_execution_worker_catalog,
-)
 from literate_ai.adapters.live_test_selection import (
-    remote_live_gate_overlay,
     try_resolve_live_test_selection,
+)
+from literate_ai.adapters.release_github_transport import (
+    _GITHUB_POLL_INTERVAL_SECONDS,
+    _expected_wheel_prefix,
+    _github_run_identity,
+    _optional_github_success,
+    _require_supported_ci_promotion,
+    _strict_ci_coverage,
+)
+from literate_ai.adapters.release_github_transport import (
+    _close_release_ci_coverage as _github_close_release_ci_coverage,
+)
+from literate_ai.adapters.release_github_transport import (
+    _github_release_evidence as _github_transport_release_evidence,
+)
+from literate_ai.adapters.release_github_transport import (
+    _github_release_url as _github_transport_release_url,
+)
+from literate_ai.adapters.release_github_transport import (
+    _github_run_matches as _github_transport_run_matches,
+)
+from literate_ai.adapters.release_github_transport import (
+    _observe_release_ci_coverage as _github_observe_release_ci_coverage,
+)
+from literate_ai.adapters.release_github_transport import (
+    _require_published_github_release as _github_require_published_release,
+)
+from literate_ai.adapters.release_github_transport import (
+    _run_release_gate_via_github as _github_run_release_gate,
+)
+from literate_ai.adapters.release_github_transport import (
+    _strict_ci_source as _github_strict_ci_source,
+)
+from literate_ai.adapters.release_github_transport import (
+    _upload_wheel_asset as _github_upload_wheel_asset,
+)
+from literate_ai.adapters.release_github_transport import (
+    merge_release_pull_request as _github_merge_release_pull_request,
 )
 from literate_ai.adapters.release_readme import (
     ReleaseReadmeError,
     verify_remote_release_readme,
 )
-from literate_ai.adapters.release_worker_checkout import (
-    BUSY_CHECKOUT,
-    DIRTY_CHECKOUT,
-    UNSAFE_CHECKOUT,
-    ReleaseWorkerCheckout,
-    release_worker_origin,
+from literate_ai.adapters.release_worker_checkout import ReleaseWorkerCheckout
+from literate_ai.adapters.release_worker_execution import (
+    WORKERS_CATALOG_FILE,
+    _host_platform,
+    _qualification_workers,
+    _select_release_workers,
+)
+from literate_ai.adapters.release_worker_execution import (
+    _remote_live_gate_overlay as _worker_remote_live_gate_overlay,
+)
+from literate_ai.adapters.release_worker_execution import (
+    _run_release_gate_on_one_worker as _worker_run_release_gate_on_one_worker,
+)
+from literate_ai.adapters.release_worker_execution import (
+    _run_release_gate_on_workers as _worker_run_release_gate_on_workers,
+)
+from literate_ai.adapters.release_worker_execution import (
+    _run_tiered_qualification as _worker_run_tiered_qualification,
+)
+from literate_ai.adapters.release_worker_execution import (
+    _sync_worker_checkout as _worker_sync_worker_checkout,
 )
 from literate_ai.adapters.remote_transport import (
     BoundedRemoteProcessRunner,
     RemoteWorkerTransport,
     remote_execute_arguments,
 )
-from literate_ai.adapters.ssh_transport import SshTransportError
-from literate_ai.adapters.user_assets import (
-    UserAssetPathError,
-    resolve_worker_config_path,
-)
-from literate_ai.application.project_tracker import exact_git_revision
 from literate_ai.contracts import (
     ExecutionWorker,
-    ExecutionWorkerKind,
     SemanticVersion,
     canonical_identity,
 )
@@ -128,16 +165,11 @@ from literate_ai.release_policy import (
 )
 from literate_ai.release_qualification import (
     QUALIFICATION_RECORD_SCHEMA,
-    QualificationRunner,
     ReleaseQualificationError,
-    coverage_cells,
-    plan_qualification,
     require_qualification_record,
 )
 
 RELEASE_TARGETS = frozenset({"local", "github", "gitlab", "tiered"})
-WORKERS_CATALOG_FILE = "workers.json"
-_GITHUB_POLL_INTERVAL_SECONDS = 15
 
 RELEASE_PLAN_SCHEMA = "literate-ai/release-plan@1"
 PREPARED_RELEASE_SCHEMA = "literate-ai/prepared-release@2"
@@ -2290,84 +2322,10 @@ def _resolve_release_target(root: Path, explicit: str | None) -> str:
     return "legacy-local"
 
 
-def _select_release_workers(
-    root: Path,
-) -> tuple[tuple[ExecutionWorker, ...], tuple[dict[str, object], ...]]:
-    """Select every SSH worker in the fleet the local target can dispatch to.
-
-    Fails closed when the catalog is missing/invalid or declares no eligible
-    worker. The declared gate command (``make release-check``) has no
-    Windows-native equivalent today, so Windows SSH workers are recognized
-    but excluded rather than attempted; each exclusion is returned with an
-    explicit reason instead of silently vanishing from the fleet. POSIX
-    workers are dispatched to in parallel, not ranked or subsetted, since
-    a release gate that only some configured machines proved is incomplete
-    evidence.
-    """
-
-    try:
-        configured = resolve_worker_config_path(project_root=root)
-        catalog = load_execution_worker_catalog(configured)
-    except (ExecutionDispatchAdapterError, UserAssetPathError) as exc:
-        raise ProjectReleaseError(
-            "release.target_unconfigured",
-            "the local target requires a configured private worker fleet "
-            f"({WORKERS_CATALOG_FILE} in the user configuration root): {exc.message}",
-        ) from exc
-    ssh_workers = tuple(worker for worker in catalog.workers if worker.is_remote)
-    if not ssh_workers:
-        raise ProjectReleaseError(
-            "release.target_unconfigured",
-            "the local target requires at least one SSH worker declared in "
-            f"{WORKERS_CATALOG_FILE}",
-        )
-    posix_workers = tuple(
-        worker for worker in ssh_workers if worker.requirements.os_family != "windows"
-    )
-    excluded = tuple(
-        {
-            "worker_id": worker.worker_id,
-            "endpoint": worker.endpoint,
-            "reason": "release.windows_gate_unsupported",
-        }
-        for worker in ssh_workers
-        if worker.requirements.os_family == "windows"
-    )
-    if not posix_workers:
-        raise ProjectReleaseError(
-            "release.target_unconfigured",
-            "the local target requires at least one non-Windows SSH worker "
-            f"declared in {WORKERS_CATALOG_FILE}; the declared gate has no "
-            "Windows-native equivalent yet",
-        )
-    return posix_workers, excluded
-
-
-def _redact_worker_dialog(text: str, endpoint: str | None) -> str:
-    return text.replace(endpoint, "<worker-endpoint>") if endpoint else text
-
-
 def _remote_live_gate_overlay(root: Path) -> dict[str, str]:
-    """The live-test environment every worker gate runs with, or a release error."""
-
-    from literate_ai.adapters.models.coding_cli import CodingCliError
-
-    try:
-        return remote_live_gate_overlay(
-            try_resolve_live_test_selection(
-                project_root=root,
-                ignore_environment_pins=True,
-                require_opencode=True,
-            )
-        )
-    except CodingCliError as exc:
-        raise ProjectReleaseError(
-            "release.live_selection_unavailable",
-            f"worker release gates need a remote live-test selection: {exc}",
-        ) from exc
-
-
-_WORKER_SYNC_TIMEOUT_SECONDS = 1800
+    return _worker_remote_live_gate_overlay(
+        root, resolve_live_selection_fn=try_resolve_live_test_selection
+    )
 
 
 def _sync_worker_checkout(
@@ -2380,142 +2338,18 @@ def _sync_worker_checkout(
     windows: bool,
     evidence_node: EvidenceNode | None,
 ) -> ReleaseWorkerCheckout:
-    """Verify ownership and transfer exactly the missing committed source."""
-    assert worker.is_remote and worker.workspace is not None
-    try:
-        revision = exact_git_revision(revision)
-        remote_origin = _git(
-            root, "remote", "get-url", policy.remote, check=False
-        ).stdout.strip()
-        origin = release_worker_origin(root, remote_origin)
-        identity_origin = release_worker_origin(
-            root, remote_origin, include_ssh_user=True
-        )
-    except (OSError, ValueError) as exc:
-        raise ProjectReleaseError(
-            "release.worker_checkout_unsafe", "worker release provenance is invalid"
-        ) from exc
-    identity = canonical_identity(
-        {
-            "provider": policy.provider_kind,
-            "repository": (policy.provider_repository or "").casefold(),
-            "origin": identity_origin,
-            "local_root": str(root.resolve()) if not origin else None,
-        }
-    ).digest
-    checkout = ReleaseWorkerCheckout.create(worker.workspace, identity, windows=windows)
-    if evidence_node is not None:
-        evidence_node.add_pins(
-            release_checkout=checkout.directory,
-            checkout_identity=identity,
-            checkout_reservation=checkout.token,
-            checkout_state="uncertain",
-        )
-    timeout = min(_WORKER_SYNC_TIMEOUT_SECONDS, policy.gate_timeout_seconds)
-    transcript: list[str] = []
-
-    def remote(command: str, step: str) -> str:
-        try:
-            completed = runner.run(
-                remote_execute_arguments(
-                    worker,
-                    command,
-                    timeout,
-                    login_shell=not windows,
-                ),
-                cwd=root,
-                timeout_seconds=timeout,
-            )
-        except SshTransportError as exc:
-            transcript.append(f"{step}: {exc.message}")
-            raise ProjectReleaseError(
-                "release.worker_unreachable",
-                f"worker {worker.worker_id!r} is unreachable: {exc.message}",
-            ) from exc
-        stdout = completed.stdout.decode("utf-8", errors="replace")
-        stderr = completed.stderr.decode("utf-8", errors="replace")
-        transcript.append(f"{step} exit={completed.returncode}\n{stdout}{stderr}")
-        custody_error = {
-            UNSAFE_CHECKOUT: "release.worker_checkout_unsafe",
-            BUSY_CHECKOUT: "release.worker_checkout_busy",
-            DIRTY_CHECKOUT: "release.worker_checkout_dirty",
-        }.get(completed.returncode)
-        if custody_error is not None:
-            if step == "prepare" and evidence_node is not None:
-                evidence_node.add_pins(checkout_state="refused")
-            raise ProjectReleaseError(
-                custody_error,
-                f"worker {worker.worker_id!r} checkout custody requires review",
-            )
-        if completed.returncode:
-            raise ProjectReleaseError(
-                "release.worker_sync_failed",
-                f"worker {worker.worker_id!r} could not {step} its release checkout",
-            )
-        lines = [line.strip() for line in stdout.splitlines() if line.strip()]
-        return lines[-1] if lines else ""
-
-    try:
-        known = remote(checkout.prepare(), "prepare")
-        if known != revision:
-            local_head = _git(root, "rev-parse", "HEAD").stdout.strip()
-            if local_head != revision:
-                raise ProjectReleaseError(
-                    "release.check_dirty", "HEAD moved before worker sync"
-                )
-            exclusions = (
-                (f"^{known}",)
-                if re.fullmatch(r"[0-9a-f]{40,64}", known)
-                and _git(
-                    root, "cat-file", "-e", f"{known}^{{commit}}", check=False
-                ).returncode
-                == 0
-                else ()
-            )
-            with tempfile.TemporaryDirectory(prefix="litai-release-sync-") as raw:
-                bundle = Path(raw) / "sync.bundle"
-                _git(root, "bundle", "create", "-q", str(bundle), "HEAD", *exclusions)
-                destination = f"{checkout.directory}/{checkout.bundle}"
-                if destination.startswith(("~/", "~\\")):
-                    destination = destination[2:]
-                try:
-                    uploaded = RemoteWorkerTransport(worker).upload(
-                        bundle,
-                        destination,
-                        cwd=root,
-                        timeout_seconds=timeout,
-                        runner=runner,
-                    )
-                except SshTransportError as exc:
-                    raise ProjectReleaseError(
-                        "release.worker_sync_failed",
-                        f"worker {worker.worker_id!r} rejected the revision bundle",
-                    ) from exc
-                transcript.append(f"upload exit={uploaded.returncode}")
-                if uploaded.returncode:
-                    raise ProjectReleaseError(
-                        "release.worker_sync_failed",
-                        f"worker {worker.worker_id!r} rejected the revision bundle",
-                    )
-        observed = remote(
-            checkout.apply(revision, origin, uploaded=known != revision), "check out"
-        )
-        if observed != revision:
-            raise ProjectReleaseError(
-                "release.worker_revision_mismatch",
-                f"worker {worker.worker_id!r} release checkout is not at the "
-                f"prepared revision {revision}",
-            )
-    finally:
-        if evidence_node is not None:
-            evidence_node.attach_text(
-                "sync.log",
-                _redact_worker_dialog("\n".join(transcript), worker.endpoint),
-                role="sync",
-            )
-    if evidence_node is not None:
-        evidence_node.add_pins(checkout_state="reserved")
-    return checkout
+    return _worker_sync_worker_checkout(
+        root,
+        policy,
+        worker,
+        revision,
+        runner,
+        windows=windows,
+        evidence_node=evidence_node,
+        git_runner=_git,
+        remote_execute_args_fn=remote_execute_arguments,
+        remote_transport_cls=RemoteWorkerTransport,
+    )
 
 
 def _run_release_gate_on_one_worker(
@@ -2529,137 +2363,21 @@ def _run_release_gate_on_one_worker(
     argv: tuple[str, ...] | None = None,
     path: str | None = None,
 ) -> dict[str, object]:
-    """Run the declared gate on one POSIX worker; raise on any failure.
-
-    Returns a per-worker record (worker id/endpoint, gate evidence, wall-clock
-    duration) so a fan-out caller can aggregate several of these without
-    re-running the probe/dispatch sequence per worker.
-    """
-
-    assert worker.is_remote and worker.workspace is not None
-    argv = policy.gate_argv if argv is None else argv
-    context = (
-        evidence_run.node(
-            path or f"release/target/local/{worker.worker_id}",
-            operation="release.target.local.worker",
-            parent=evidence_parent,
-            host={"kind": "ssh", "worker_id": worker.worker_id},
-            pins={
-                "worker_id": worker.worker_id,
-                **(
-                    {"endpoint_digest": _digest_text(worker.endpoint)}
-                    if worker.endpoint is not None
-                    else {"worker_identity": worker.identity.uri}
-                ),
-                "workspace": worker.workspace,
-            },
-        )
-        if evidence_run is not None
-        else None
+    return _worker_run_release_gate_on_one_worker(
+        root,
+        policy,
+        snapshot,
+        worker,
+        evidence_run=evidence_run,
+        evidence_parent=evidence_parent,
+        argv=argv,
+        path=path,
+        runner_cls=BoundedRemoteProcessRunner,
+        remote_execute_args_fn=remote_execute_arguments,
+        live_gate_overlay_fn=_remote_live_gate_overlay,
+        sync_checkout_fn=_sync_worker_checkout,
+        failure_detail_fn=_release_gate_failure_detail,
     )
-    with context if context is not None else nullcontext() as evidence_node:
-        runner = BoundedRemoteProcessRunner()
-        revision = str(snapshot["head"])
-        # Windows OpenSSH workers have no POSIX shell; they run PowerShell.
-        windows = worker.requirements.os_family == "windows"
-        started = time.monotonic()
-        overlay = _remote_live_gate_overlay(root)
-        checkout = _sync_worker_checkout(
-            root,
-            policy,
-            worker,
-            revision,
-            runner,
-            windows=windows,
-            evidence_node=(
-                evidence_node if isinstance(evidence_node, EvidenceNode) else None
-            ),
-        )
-        gate_command = checkout.gate(revision, argv, overlay)
-        if isinstance(evidence_node, EvidenceNode):
-            evidence_node.add_pins(checkout_state="uncertain")
-        try:
-            completed = runner.run(
-                remote_execute_arguments(
-                    worker,
-                    gate_command,
-                    policy.gate_timeout_seconds,
-                    login_shell=not windows,
-                ),
-                cwd=root,
-                timeout_seconds=policy.gate_timeout_seconds,
-            )
-        except SshTransportError as exc:
-            if isinstance(evidence_node, EvidenceNode):
-                evidence_node.attach_text(
-                    "gate-error.txt",
-                    _redact_worker_dialog(exc.message, worker.endpoint),
-                    role="gate-error",
-                )
-            # A gate that started and then hung or flooded its output failed;
-            # only a gate that never started leaves the runner unavailable.
-            started = exc.code in {
-                "execution.ssh_timed_out",
-                "execution.ssh_output_too_large",
-            }
-            raise ProjectReleaseError(
-                "release.gate_failed" if started else "release.gate_unavailable",
-                f"release gate dispatch to worker {worker.worker_id!r} failed: "
-                f"{exc.message}",
-            ) from exc
-        stdout_text = completed.stdout.decode("utf-8", errors="replace")
-        receipt = checkout.terminal_receipt
-        released = completed.stderr.endswith(receipt)
-        stderr = completed.stderr.removesuffix(receipt)
-        stderr_text = stderr.decode("utf-8", errors="replace")
-        if isinstance(evidence_node, EvidenceNode):
-            evidence_node.attach_text(
-                "gate-stdout.log",
-                _redact_worker_dialog(stdout_text, worker.endpoint),
-                role="stdout",
-            )
-            evidence_node.attach_text(
-                "gate-stderr.log",
-                _redact_worker_dialog(stderr_text, worker.endpoint),
-                role="stderr",
-            )
-            evidence_node.add_pins(
-                control_envelope_bytes=len(completed.stdout) + len(completed.stderr),
-                checkout_state="released" if released else "uncertain",
-            )
-        if not released:
-            raise ProjectReleaseError(
-                "release.worker_checkout_uncertain",
-                f"worker {worker.worker_id!r} did not confirm the reservation closed",
-            )
-        duration_ms = round((time.monotonic() - started) * 1000)
-        if completed.returncode:
-            raise ProjectReleaseError(
-                "release.gate_failed",
-                f"release gate on worker {worker.worker_id!r} failed with exit "
-                f"status {completed.returncode}: "
-                + _release_gate_failure_detail(
-                    subprocess.CompletedProcess(
-                        gate_command, completed.returncode, stdout_text, stderr_text
-                    )
-                ),
-            )
-        return {
-            "worker_id": worker.worker_id,
-            "endpoint": worker.endpoint,
-            "duration_ms": duration_ms,
-            "evidence_node_id": (
-                evidence_node.node_id
-                if isinstance(evidence_node, EvidenceNode)
-                else None
-            ),
-            "gate": {
-                "argv": list(argv),
-                "exit_status": completed.returncode,
-                "stdout_digest": _digest_text(stdout_text),
-                "stderr_digest": _digest_text(stderr_text),
-            },
-        }
 
 
 def _run_release_gate_on_workers(
@@ -2670,158 +2388,15 @@ def _run_release_gate_on_workers(
     evidence_run: EvidenceRun | None = None,
     evidence_parent: str | None = None,
 ) -> tuple[dict[str, object], dict[str, object]]:
-    """Fan the declared gate out to every configured POSIX worker in parallel.
-
-    Every dispatched worker must pass; the gate is only as strong as its
-    weakest configured machine. Failures are reported deterministically by
-    worker id so a flaky rerun always names the same first offender.
-    """
-
-    try:
-        workers, excluded = _select_release_workers(root)
-    except ProjectReleaseError as exc:
-        if evidence_run is not None:
-            context = evidence_run.node(
-                "release/target/local",
-                operation="release.target.local",
-                parent=evidence_parent,
-                pins={"target": "local"},
-            )
-            with context as unavailable:
-                unavailable.mark_unavailable(exc.message)
-        raise
-    if evidence_run is not None:
-        for item in excluded:
-            context = evidence_run.node(
-                f"release/target/local/{item['worker_id']}",
-                operation="release.target.local.worker",
-                parent=evidence_parent,
-                host={"kind": "ssh", "worker_id": item["worker_id"]},
-                pins={
-                    "worker_id": item["worker_id"],
-                    "endpoint_digest": _digest_text(str(item["endpoint"])),
-                },
-            )
-            with context as evidence_node:
-                evidence_node.skip(str(item["reason"]))
-    recorder = PerformanceRecorder(
-        build_root=_release_perf_build_root(root), project_root=root
-    )
-
-    def dispatch(worker: ExecutionWorker) -> dict[str, object]:
-        with recorder.span(
-            "release.check.worker",
-            target_kind="worker",
-            target_id=worker.worker_id,
-        ):
-            return _run_release_gate_on_one_worker(
-                root,
-                policy,
-                snapshot,
-                worker,
-                evidence_run=evidence_run,
-                evidence_parent=evidence_parent,
-            )
-
-    outcomes: dict[str, dict[str, object] | ProjectReleaseError] = {}
-    with ThreadPoolExecutor(max_workers=len(workers)) as executor:
-        future_to_worker = {
-            executor.submit(copy_context().run, dispatch, worker): worker
-            for worker in workers
-        }
-        for future in as_completed(future_to_worker):
-            worker = future_to_worker[future]
-            try:
-                outcomes[worker.worker_id] = future.result()
-            except ProjectReleaseError as exc:
-                outcomes[worker.worker_id] = exc
-    failures = {
-        worker_id: outcome
-        for worker_id, outcome in outcomes.items()
-        if isinstance(outcome, ProjectReleaseError)
-    }
-    if failures:
-        first = failures[min(failures)]
-        if evidence_run is None:
-            raise first
-        checkout_states = Counter(
-            node.get("pins", {}).get("checkout_state", "unavailable")
-            for node in evidence_run.reduced()["nodes"]
-            if isinstance(node, dict)
-            and node.get("operation") == "release.target.local.worker"
-            and node.get("parent_id") == evidence_parent
-            and node.get("state") != "skipped"
-        )
-        summary = ", ".join(
-            f"{state}={count}" for state, count in sorted(checkout_states.items())
-        )
-        raise ProjectReleaseError(
-            first.code,
-            f"Worker evidence run {evidence_run.run_id} "
-            f"records all checkout states ({summary}). {first.message}",
-        ) from first
-    per_worker = [outcomes[worker.worker_id] for worker in workers]
-    gate = {
-        "argv": list(policy.gate_argv),
-        "exit_status": 0,
-        "worker_count": len(per_worker),
-    }
-    target: dict[str, object] = {
-        "kind": "local",
-        "workers": per_worker,
-        "excluded_workers": list(excluded),
-    }
-    return gate, target
-
-
-# Runner failures that mean "this runner cannot provide the platform", so the
-# platform falls through to the next tier. A failed action never falls through.
-_RUNNER_UNAVAILABLE = frozenset(
-    {
-        "release.worker_unreachable",
-        "release.worker_revision_mismatch",
-        "release.worker_sync_failed",
-        "release.gate_unavailable",
-    }
-)
-
-
-def _host_platform() -> tuple[str | None, str | None] | None:
-    """Probe the host running the coding CLI as a worker probe would."""
-
-    from literate_ai.adapters.worker_capabilities import probe_worker_capabilities
-
-    try:
-        observed = probe_worker_capabilities(
-            ExecutionWorker("release-host", ExecutionWorkerKind.LOCAL)
-        )
-    except Exception:  # noqa: BLE001 - an unprovable host is simply not a tier
-        return None
-    return observed.os_family, observed.cpu_architecture
-
-
-def _qualification_workers(
-    root: Path,
-) -> tuple[tuple[ExecutionWorker, ...], tuple[dict[str, object], ...]]:
-    """Every configured SSH worker, or none when no usable fleet is configured.
-
-    Unlike the POSIX-only ``local`` target, Windows workers take part: the
-    planner admits them only for actions that declare a ``windows_argv``.
-    """
-
-    try:
-        catalog = load_execution_worker_catalog(
-            resolve_worker_config_path(project_root=root)
-        )
-    except (ExecutionDispatchAdapterError, UserAssetPathError):
-        return (), ()
-    return (
-        tuple(
-            worker
-            for worker in catalog.workers
-            if worker.is_remote and worker.workspace is not None
-        ),
-        (),
+    return _worker_run_release_gate_on_workers(
+        root,
+        policy,
+        snapshot,
+        evidence_run=evidence_run,
+        evidence_parent=evidence_parent,
+        select_workers_fn=_select_release_workers,
+        run_one_worker_fn=_run_release_gate_on_one_worker,
+        perf_build_root_fn=_release_perf_build_root,
     )
 
 
@@ -2833,195 +2408,22 @@ def _run_tiered_qualification(
     evidence_run: EvidenceRun | None = None,
     evidence_parent: str | None = None,
 ) -> tuple[dict[str, object], dict[str, object]]:
-    """Cover every required platform x action, preferring local, then workers.
-
-    CI runs only when a platform has no left tier or the policy mandates it.
-    """
-
-    qualification = policy.qualification
-    if _strict_ci_coverage(policy):
-        _strict_ci_source(root, policy, snapshot)
-    assert qualification is not None
-    host = _host_platform()
-    workers, excluded = _qualification_workers(root)
-    by_id = {worker.worker_id: worker for worker in workers}
-    runners = tuple(
-        QualificationRunner(
-            worker.worker_id,
-            worker.requirements.os_family,
-            worker.requirements.cpu_architecture,
-        )
-        for worker in workers
+    return _worker_run_tiered_qualification(
+        root,
+        policy,
+        snapshot,
+        evidence_run=evidence_run,
+        evidence_parent=evidence_parent,
+        strict_ci_coverage_fn=_strict_ci_coverage,
+        strict_ci_source_fn=_strict_ci_source,
+        host_platform_fn=_host_platform,
+        qualification_workers_fn=_qualification_workers,
+        live_gate_overlay_fn=_remote_live_gate_overlay,
+        run_local_gate_fn=_run_release_gate,
+        run_one_worker_fn=_run_release_gate_on_one_worker,
+        run_github_gate_fn=_run_release_gate_via_github,
+        failure_detail_fn=_release_gate_failure_detail,
     )
-    try:
-        plan = plan_qualification(qualification, host=host, workers=runners)
-    except ReleaseQualificationError as exc:
-        raise ProjectReleaseError(exc.code, str(exc)) from exc
-    if plan.workers:
-        # Fail before any long host gate when no worker gate could start.
-        _remote_live_gate_overlay(root)
-    covered: dict[str, dict[str, object]] = {}
-    digests: list[str] = []
-    runs: list[dict[str, object]] = []
-
-    # One host run covers every required platform the host provides.
-    def qualify_locally() -> tuple[list[str], list[dict[str, object]]]:
-        assert host is not None
-        local_digests: list[str] = []
-        local_runs: list[dict[str, object]] = []
-        for action in qualification.actions:
-            argv = action.argv_for(host[0])
-            assert argv is not None
-            completed, node_id = _run_release_gate(
-                root,
-                policy,
-                run=evidence_run,
-                parent=evidence_parent,
-                argv=argv,
-                path=f"release/qualification/local/{action.name}",
-            )
-            if completed.returncode:
-                raise ProjectReleaseError(
-                    "release.gate_failed",
-                    f"{action.name} failed locally with exit status "
-                    f"{completed.returncode}: "
-                    + _release_gate_failure_detail(completed),
-                )
-            local_digests.extend(
-                (_digest_text(completed.stdout), _digest_text(completed.stderr))
-            )
-            local_runs.append(
-                {
-                    "tier": "local",
-                    "action": action.name,
-                    "argv": list(argv),
-                    "evidence_node_id": node_id,
-                }
-            )
-        return local_digests, local_runs
-
-    def qualify_on_workers(platform: str) -> dict[str, object] | None:
-        for worker_id in plan.workers.get(platform, ()):
-            worker = by_id[worker_id]
-            results = []
-            try:
-                for action in qualification.actions:
-                    results.append(
-                        _run_release_gate_on_one_worker(
-                            root,
-                            policy,
-                            snapshot,
-                            worker,
-                            evidence_run=evidence_run,
-                            evidence_parent=evidence_parent,
-                            argv=action.argv_for(worker.requirements.os_family),
-                            path=(
-                                f"release/qualification/worker/{worker_id}/"
-                                f"{action.name}"
-                            ),
-                        )
-                    )
-            except ProjectReleaseError as exc:
-                if exc.code in _RUNNER_UNAVAILABLE:
-                    continue
-                raise
-            return {"worker_id": worker_id, "results": results}
-        return None
-
-    # The host and every worker platform run concurrently; each is a separate
-    # machine, so serializing them only adds wall-clock time. The host gate
-    # stays on the calling thread: only the main thread receives
-    # KeyboardInterrupt, which is what tears down the host gate's process tree.
-    # A failure on any tier still fails the qualification, the host's first:
-    # leaving the executor waits for the workers, then re-raises it.
-    pending = [
-        platform for platform in qualification.platforms if platform not in plan.local
-    ]
-    with ThreadPoolExecutor(max_workers=max(1, len(pending))) as executor:
-        worker_futures = {
-            platform: executor.submit(copy_context().run, qualify_on_workers, platform)
-            for platform in pending
-        }
-        if plan.local:
-            local_digests, local_runs = qualify_locally()
-            digests.extend(local_digests)
-            runs.extend(local_runs)
-            for platform in plan.local:
-                covered[platform] = {"tier": "local"}
-    outcomes = {
-        platform: future.result() for platform, future in worker_futures.items()
-    }
-    for platform in pending:
-        outcome = outcomes[platform]
-        if outcome is None:
-            continue
-        covered[platform] = {"tier": "worker", "worker_id": outcome["worker_id"]}
-        for action, result in zip(
-            qualification.actions, outcome["results"], strict=True
-        ):
-            gate = result["gate"]
-            assert isinstance(gate, dict)
-            digests.extend((str(gate["stdout_digest"]), str(gate["stderr_digest"])))
-            runs.append(
-                {
-                    "tier": "worker",
-                    "action": action.name,
-                    "worker_id": outcome["worker_id"],
-                    "argv": gate["argv"],
-                    "evidence_node_id": result.get("evidence_node_id"),
-                }
-            )
-    remaining = [
-        platform for platform in qualification.platforms if platform not in covered
-    ]
-    ci_required = qualification.ci_mandatory or bool(remaining)
-    ci: dict[str, object] | None = None
-    if ci_required:
-        missing = [item for item in remaining if item not in qualification.ci_platforms]
-        if missing:
-            raise ProjectReleaseError(
-                "release.qualification_incomplete",
-                "no available local host, worker or declared CI platform can "
-                "provide " + ", ".join(missing),
-            )
-        _, ci = _run_release_gate_via_github(
-            root,
-            policy,
-            snapshot,
-            **(
-                {"ci_platforms": tuple(remaining)}
-                if _strict_ci_coverage(policy)
-                else {}
-            ),
-        )
-        if _strict_ci_coverage(policy):
-            ci["coverage"] = ci.pop("ci")["coverage"]
-        for platform in remaining:
-            covered[platform] = {"tier": "ci", "run_id": ci.get("run_id")}
-    try:
-        cells = coverage_cells(qualification, covered)
-    except ReleaseQualificationError as exc:
-        raise ProjectReleaseError(exc.code, str(exc)) from exc
-    gate = {
-        "argv": list(policy.gate_argv),
-        "exit_status": 0,
-        # Aggregate of every left-tier run's output digests, in run order.
-        "stdout_digest": canonical_identity(digests).uri,
-        "stderr_digest": canonical_identity(
-            [item["evidence_node_id"] for item in runs]
-        ).uri,
-    }
-    target: dict[str, object] = {
-        "kind": "tiered",
-        "qualification_identity": qualification.identity,
-        "host_platform": None if host is None else list(host),
-        "ci_required": ci_required,
-        "coverage": cells,
-        "runs": runs,
-        "excluded_workers": list(excluded),
-        "ci": ci,
-    }
-    return gate, target
 
 
 def _github_run_matches(
@@ -3033,124 +2435,26 @@ def _github_run_matches(
     *,
     timeout_seconds: float = 60,
 ) -> list[dict[str, object]]:
-    from literate_ai.adapters.github_observation import (
-        GitHubObservationError,
-        workflow_runs,
+    return _github_transport_run_matches(
+        root,
+        repository,
+        branch,
+        revision,
+        workflow,
+        timeout_seconds=timeout_seconds,
+        execute=run_bounded_process,
     )
-
-    try:
-        return workflow_runs(
-            root,
-            repository,
-            branch,
-            revision,
-            workflow,
-            timeout_seconds=timeout_seconds,
-            execute=run_bounded_process,
-        )
-    except GitHubObservationError as exc:
-        code = {
-            "timeout": "release.gate_timeout",
-            "invalid": "release.provider_response_invalid",
-            "unavailable": "release.provider_unavailable",
-        }[exc.code]
-        raise ProjectReleaseError(code, str(exc)) from exc
-
-
-def _github_run_identity(run: dict[str, object]) -> tuple[object, ...]:
-    from literate_ai.adapters.github_observation import run_identity
-
-    return run_identity(run)
-
-
-def _strict_ci_coverage(policy: ReleasePolicy) -> bool:
-    return (
-        policy.qualification is not None
-        and policy.qualification.ci_coverage is not None
-    )
-
-
-def _require_supported_ci_promotion(policy: ReleasePolicy, operation: str) -> None:
-    if _strict_ci_coverage(policy):
-        raise ProjectReleaseError(
-            "release.ci_coverage_promotion_unsupported",
-            "strict CI coverage currently supports qualification/check preparation, "
-            f"not {operation}",
-        )
 
 
 def _strict_ci_source(root: Path, policy: ReleasePolicy, snapshot: dict) -> str:
-    """Bind committed policy semantics and the actual Git tree, without fetching.
-
-    JSON whitespace/line-ending conversion is not a policy change. Duplicate keys,
-    replacement refs, missing objects and hidden policy changes are not accepted.
-    """
-    from literate_ai.projects import ProjectConfigurationStore
-
-    def git(*arguments):
-        return _git(
-            root,
-            "--no-optional-locks",
-            "--no-replace-objects",
-            "--no-lazy-fetch",
-            *arguments,
-        ).stdout
-
-    def unique_object(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("duplicate policy field")
-            result[key] = value
-        return result
-
-    try:
-        _git_snapshot(root, read_only=True)
-        if (
-            Path(git("rev-parse", "--show-toplevel").strip()).resolve()
-            != root.resolve()
-            or git("rev-parse", "HEAD^{commit}").strip() != snapshot["head"]
-            or git("symbolic-ref", "--short", "HEAD").strip() != snapshot["branch"]
-            or git("status", "--porcelain=v1", "--untracked-files=all").strip()
-            or not snapshot["clean"]
-        ):
-            raise ValueError("source/branch/clean state changed")
-        tree = git("rev-parse", f"{snapshot['head']}^{{tree}}").strip()
-        paths = [root / RELEASE_POLICY_FILE]
-        configuration = ProjectConfigurationStore.discover(root)
-        if configuration is not None:
-            if configuration.root.resolve() != root.resolve():
-                raise ValueError("repository policy belongs to another root")
-            paths.append(configuration.manifest_path)
-        for path in paths:
-            relative = path.relative_to(root).as_posix()
-            entry = git("ls-tree", "-z", str(snapshot["head"]), "--", relative)
-            if (
-                path.is_symlink()
-                or path.resolve() != root.resolve() / relative
-                or not entry.endswith("\0")
-                or entry.count("\0") != 1
-                or entry.split(" ", 2)[:2]
-                not in (["100644", "blob"], ["100755", "blob"])
-            ):
-                raise ValueError("policy must be a committed regular file")
-            committed = json.loads(
-                git("show", f"{snapshot['head']}:{relative}"),
-                object_pairs_hook=unique_object,
-            )
-            current = json.loads(
-                path.read_text(encoding="utf-8"), object_pairs_hook=unique_object
-            )
-            if canonical_identity(committed) != canonical_identity(current):
-                raise ValueError("working policy differs from its committed source")
-        if load_release_policy(root)[1].identity != policy.identity:
-            raise ValueError("effective release policy changed")
-        return tree
-    except (OSError, ValueError) as exc:
-        raise ProjectReleaseError(
-            "release.ci_coverage_source_stale",
-            "strict CI source/policy cannot be bound to this clean commit",
-        ) from exc
+    return _github_strict_ci_source(
+        root,
+        policy,
+        snapshot,
+        git_runner=_git,
+        git_snapshot_fn=_git_snapshot,
+        load_policy_fn=load_release_policy,
+    )
 
 
 def _observe_release_ci_coverage(
@@ -3162,69 +2466,17 @@ def _observe_release_ci_coverage(
     deadline: float,
     expected_run: dict | None = None,
 ) -> dict:
-    from literate_ai.adapters.github_observation import GitHubObservationError
-    from literate_ai.adapters.release_ci_coverage import observe_ci_coverage
-    from literate_ai.release_ci_coverage import CICoverageError
-
-    qualification = policy.qualification
-    assert qualification is not None and qualification.ci_coverage is not None
-    if policy.provider_kind != "github" or not policy.provider_repository:
-        raise ProjectReleaseError(
-            "release.target_unconfigured",
-            "strict CI coverage requires the configured GitHub provider",
-        )
-    tree = _strict_ci_source(root, policy, snapshot)
-    workflow = getattr(_repository_policy(root), "release_ci_workflow", "CI")
-    required = {
-        (platform, action.name)
-        for platform in platforms
-        for action in qualification.actions
-    }
-    try:
-        proof = observe_ci_coverage(
-            root,
-            repository=policy.provider_repository,
-            branch=str(snapshot["branch"]),
-            revision=str(snapshot["head"]),
-            tree=tree,
-            policy_identity=policy.identity,
-            workflow=workflow,
-            qualification=qualification,
-            required_cells=required,
-            deadline=deadline,
-            expected_run=expected_run,
-            execute=run_bounded_process,
-        )
-    except (GitHubObservationError, CICoverageError) as exc:
-        raise ProjectReleaseError(f"release.ci_coverage_{exc.code}", str(exc)) from exc
-    if (
-        _strict_ci_source(root, policy, snapshot) != tree
-        or getattr(_repository_policy(root), "release_ci_workflow", "CI") != workflow
-    ):
-        raise ProjectReleaseError(
-            "release.ci_coverage_source_stale",
-            "source or workflow policy changed during coverage observation",
-        )
-    return proof
-
-
-def _optional_github_success(runs: list[dict[str, object]]) -> dict[str, object] | None:
-    """Optional CI cannot hide an unresolved failure behind a pending retry."""
-    for run in runs:
-        if run["status"] == "completed":
-            if run["conclusion"] == "success":
-                return run
-            if run["conclusion"] not in {"neutral", "skipped"}:
-                raise ProjectReleaseError(
-                    "release.rc_ci_failed", "an unresolved exact-head GitHub run failed"
-                )
-        if run["attempt"] > 1:
-            raise ProjectReleaseError(
-                "release.rc_ci_unavailable",
-                "an unfinished or non-successful retry cannot establish "
-                "its prior outcome",
-            )
-    return None
+    return _github_observe_release_ci_coverage(
+        root,
+        policy,
+        snapshot,
+        platforms=platforms,
+        deadline=deadline,
+        expected_run=expected_run,
+        execute=run_bounded_process,
+        repository_policy_fn=_repository_policy,
+        strict_ci_source_fn=_strict_ci_source,
+    )
 
 
 def _run_release_gate_via_github(
@@ -3235,202 +2487,32 @@ def _run_release_gate_via_github(
     evidence_node: EvidenceNode | None = None,
     ci_platforms: tuple[str, ...] | None = None,
 ) -> tuple[dict[str, object], dict[str, object]]:
-    if policy.provider_kind != "github" or not policy.provider_repository:
-        raise ProjectReleaseError(
-            "release.target_unconfigured",
-            "the github target requires release_policy.provider.kind == "
-            '"github" with a configured repository',
-        )
-    revision = str(snapshot["head"])
-    branch = str(snapshot["branch"])
-    workflow = getattr(_repository_policy(root), "release_ci_workflow", "CI")
-    deadline = time.monotonic() + policy.gate_timeout_seconds
-    run: dict[str, object] | None = None
-    observed: dict[str, object] | None = None
-    observed_numbers: dict[object, tuple[object, object]] = {}
-    while True:
-        matches = _github_run_matches(
-            root,
-            policy.provider_repository,
-            branch,
-            revision,
-            workflow,
-            timeout_seconds=max(0, deadline - time.monotonic()),
-        )
-        selected = matches[0] if matches else None
-        for current in matches:
-            immutable = (current["workflowDatabaseId"], current["number"])
-            if (
-                observed_numbers.setdefault(current["databaseId"], immutable)
-                != immutable
-            ):
-                raise ProjectReleaseError(
-                    "release.provider_response_invalid",
-                    "GitHub changed the workflow or number of an observed run",
-                )
-        if len(observed_numbers) > 50:
-            raise ProjectReleaseError(
-                "release.provider_response_invalid",
-                "GitHub observation history exceeds the exact-head run bound",
-            )
-        if observed is not None and (
-            selected is None
-            or selected["workflowDatabaseId"] != observed["workflowDatabaseId"]
-            or (selected["number"], selected["attempt"])
-            < (observed["number"], observed["attempt"])
-            or (
-                selected["number"] == observed["number"]
-                and selected["databaseId"] != observed["databaseId"]
-            )
-        ):
-            raise ProjectReleaseError(
-                "release.provider_response_invalid",
-                "GitHub observation lost or regressed the selected run",
-            )
-        if selected is not None:
-            observed = selected
-        if selected is not None and selected["status"] == "completed":
-            run = selected
-            break
-        if time.monotonic() >= deadline:
-            raise ProjectReleaseError(
-                "release.gate_timeout",
-                f"no completed GitHub Actions run for {revision} within "
-                f"{policy.gate_timeout_seconds} seconds",
-            )
-        time.sleep(
-            max(0, min(_GITHUB_POLL_INTERVAL_SECONDS, deadline - time.monotonic()))
-        )
-    conclusion = run.get("conclusion")
-    target: dict[str, object] = {
-        "kind": "github",
-        "run_id": run.get("databaseId"),
-        "run_url": run.get("url"),
-        "conclusion": conclusion,
-        "repository": policy.provider_repository,
-        "workflow_id": run["workflowDatabaseId"],
-        "run_number": run["number"],
-        "attempt": run["attempt"],
-        "revision": revision,
-        "branch": branch,
-        "policy_identity": policy.identity,
-    }
-    if conclusion != "success":
-        if evidence_node is not None:
-            run_id = run.get("databaseId")
-            try:
-                if run_id is None:
-                    raise ValueError("GitHub run omitted databaseId")
-                failed_jobs = run_gh(
-                    ("run", "view", str(run_id), "--log-failed"),
-                    cwd=root,
-                    timeout_seconds=max(1, int(deadline - time.monotonic())),
-                    stdout_limit_bytes=4 * 1024 * 1024,
-                    stderr_limit_bytes=64 * 1024,
-                    error_prefix="release_failed_jobs",
-                    check=False,
-                )
-                if failed_jobs.returncode:
-                    stderr_text = failed_jobs.stderr.decode("utf-8", errors="replace")
-                    stdout_text = failed_jobs.stdout.decode("utf-8", errors="replace")
-                    raise RuntimeError(
-                        (stderr_text or stdout_text).strip()
-                        or f"gh exited with status {failed_jobs.returncode}"
-                    )
-                output = failed_jobs.stdout.decode("utf-8", errors="replace")
-                limit = 256 * 1024
-                if len(output.encode("utf-8")) > 2 * limit:
-                    encoded = output.encode("utf-8")
-                    output = (
-                        encoded[:limit].decode("utf-8", errors="replace")
-                        + "\n...[failed-job log elided]...\n"
-                        + encoded[-limit:].decode("utf-8", errors="replace")
-                    )
-                evidence_node.attach_text(
-                    "failed-jobs.log",
-                    output,
-                    role="failed-jobs",
-                    media_type="text/plain",
-                )
-            except Exception as exc:
-                evidence_node.add_pins(
-                    failed_jobs_log_unavailable=type(exc).__name__ + ": " + str(exc)
-                )
-        raise ProjectReleaseError(
-            "release.gate_failed",
-            f"GitHub Actions run {run.get('url')} concluded {conclusion!r}",
-        )
-    gate = {
-        "argv": list(policy.gate_argv),
-        "exit_status": 0,
-        "stdout_digest": _digest_text(json.dumps(run, sort_keys=True)),
-        "stderr_digest": _digest_text(""),
-    }
-    if _strict_ci_coverage(policy):
-        qualification = policy.qualification
-        assert qualification is not None
-        platforms = qualification.platforms if ci_platforms is None else ci_platforms
-        if qualification.ci_mandatory:
-            platforms = tuple(dict.fromkeys((*platforms, *qualification.ci_platforms)))
-        target["ci"] = {
-            "coverage": _observe_release_ci_coverage(
-                root,
-                policy,
-                snapshot,
-                platforms=platforms,
-                deadline=deadline,
-                expected_run=run,
-            )
-        }
-    return gate, target
+    return _github_run_release_gate(
+        root,
+        policy,
+        snapshot,
+        evidence_node=evidence_node,
+        ci_platforms=ci_platforms,
+        execute=run_bounded_process,
+        run_gh_fn=run_gh,
+        poll_interval_seconds=_GITHUB_POLL_INTERVAL_SECONDS,
+        repository_policy_fn=_repository_policy,
+        strict_ci_source_fn=_strict_ci_source,
+        observe_ci_coverage_fn=_observe_release_ci_coverage,
+    )
 
 
 def _close_release_ci_coverage(
     root: Path, policy: ReleasePolicy, snapshot: dict, target: dict
 ) -> None:
-    if not _strict_ci_coverage(policy):
-        return
-    qualification = policy.qualification
-    assert qualification is not None
-    _strict_ci_source(root, policy, snapshot)
-    ci = target.get("ci")
-    if ci is None:
-        if qualification.ci_mandatory or any(
-            cell.get("tier") == "ci" for cell in target.get("coverage", [])
-        ):
-            raise ProjectReleaseError(
-                "release.ci_coverage_incomplete", "strict CI proof is required"
-            )
-        return
-    if not isinstance(ci, dict) or not isinstance(ci.get("coverage"), dict):
-        raise ProjectReleaseError(
-            "release.ci_coverage_incomplete", "strict CI proof is missing"
-        )
-    platforms = (
-        qualification.platforms
-        if target.get("kind") == "github"
-        else tuple(
-            dict.fromkeys(
-                cell["platform"]
-                for cell in target.get("coverage", [])
-                if cell["tier"] == "ci"
-            )
-        )
-    )
-    if qualification.ci_mandatory:
-        platforms = tuple(dict.fromkeys((*platforms, *qualification.ci_platforms)))
-    current = _observe_release_ci_coverage(
+    _github_close_release_ci_coverage(
         root,
         policy,
         snapshot,
-        platforms=platforms,
-        deadline=time.monotonic() + min(300, policy.gate_timeout_seconds),
+        target,
+        strict_ci_source_fn=_strict_ci_source,
+        observe_ci_coverage_fn=_observe_release_ci_coverage,
     )
-    if current["identity"] != ci["coverage"].get("identity"):
-        raise ProjectReleaseError(
-            "release.ci_coverage_stale",
-            "CI proof changed before recording qualification",
-        )
 
 
 def _release_record_destination(root: Path, output: Path) -> Path:
@@ -4223,134 +3305,20 @@ def merge_release_pull_request(
     authorize_external_write: bool,
     qualification: Path | None = None,
 ) -> dict[str, object]:
-    if not authorize_external_write:
-        raise ProjectReleaseError(
-            "release.external_authorization_required",
-            "release-line PR merge requires --authorize-external-write",
-        )
-    root, policy = load_release_policy(project)
-    _require_supported_ci_promotion(policy, "release-line merge")
-    _require_semver_release(policy)
-    if policy.provider_kind != "github" or not policy.provider_repository:
-        raise ProjectReleaseError(
-            "release.target_unconfigured", "release-line PR merge requires GitHub"
-        )
-    authorization = _authorize(
-        root, policy, actor=actor, operation="release-line pull request merge"
+    return _github_merge_release_pull_request(
+        project,
+        number=number,
+        actor=actor,
+        authorize_external_write=authorize_external_write,
+        qualification=qualification,
+        load_policy_fn=load_release_policy,
+        require_semver_fn=_require_semver_release,
+        authorize_fn=_authorize,
+        left_tier_qualification_fn=_left_tier_qualification,
+        repository_policy_fn=_repository_policy,
+        run_gh_fn=run_gh,
+        run_gh_json_fn=run_gh_json,
     )
-    try:
-        metadata = run_gh_json(
-            (
-                "pr",
-                "view",
-                str(number),
-                "--repo",
-                policy.provider_repository,
-                "--json",
-                "number,state,isDraft,baseRefName,headRefOid,body,statusCheckRollup",
-            ),
-            cwd=root,
-            timeout_seconds=60,
-            error_prefix="release_pr_view",
-        )
-    except GitHubCliError as exc:
-        raise ProjectReleaseError(
-            "release.provider_unavailable",
-            "cannot inspect immutable GitHub PR metadata",
-        ) from exc
-    if not isinstance(metadata, dict):
-        raise ProjectReleaseError(
-            "release.provider_unavailable",
-            "cannot inspect immutable GitHub PR metadata",
-        )
-    base = metadata.get("baseRefName")
-    if not isinstance(base, str) or not _RELEASE_LINE.fullmatch(base):
-        raise ProjectReleaseError(
-            "release.pr_base_invalid",
-            "release merge command only accepts release-line PRs",
-        )
-    body = metadata.get("body")
-    trailer = f"Release-Line: {base}"
-    if not isinstance(body, str) or trailer not in body.splitlines():
-        raise ProjectReleaseError(
-            "release.pr_trailer_invalid",
-            f"PR body must contain exact trailer {trailer!r}",
-        )
-    checks = metadata.get("statusCheckRollup")
-    if metadata.get("state") != "OPEN" or metadata.get("isDraft") is not False:
-        raise ProjectReleaseError(
-            "release.pr_not_mergeable", "PR must be open and non-draft"
-        )
-    head = metadata.get("headRefOid")
-    if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40,64}", head):
-        raise ProjectReleaseError(
-            "release.provider_response_invalid", "PR head is invalid"
-        )
-    left_tiers = _left_tier_qualification(root, policy, qualification, revision=head)
-    if not isinstance(checks, list) or any(
-        not isinstance(check, dict) for check in checks
-    ):
-        raise ProjectReleaseError(
-            "release.provider_response_invalid", "PR checks are invalid"
-        )
-    if left_tiers is not None:
-        # CI is optional here, but a check that completed and failed is still
-        # evidence against this head; only pending or absent checks are waived.
-        if any(
-            check.get("conclusion") not in {None, "", "SUCCESS", "NEUTRAL", "SKIPPED"}
-            for check in checks
-        ):
-            raise ProjectReleaseError(
-                "release.pr_checks_not_green", "a release-line PR check failed"
-            )
-    elif not checks or any(
-        check.get("conclusion") not in {"SUCCESS", "NEUTRAL", "SKIPPED"}
-        for check in checks
-    ):
-        raise ProjectReleaseError(
-            "release.pr_checks_not_green", "all release-line PR checks must be green"
-        )
-    method = getattr(
-        getattr(_repository_policy(root), "merge_method", None), "value", "merge"
-    )
-    try:
-        merged = run_gh(
-            (
-                "pr",
-                "merge",
-                str(number),
-                "--repo",
-                policy.provider_repository,
-                f"--{method}",
-                "--match-head-commit",
-                head,
-            ),
-            cwd=root,
-            timeout_seconds=120,
-            error_prefix="release_pr_merge",
-            check=False,
-        )
-    except GitHubCliError as exc:
-        raise ProjectReleaseError(
-            "release.pr_merge_failed", "GitHub rejected the guarded release-line merge"
-        ) from exc
-    if merged.returncode:
-        raise ProjectReleaseError(
-            "release.pr_merge_failed", "GitHub rejected the guarded release-line merge"
-        )
-    return {
-        "schema": "literate-ai/release-line-merge-receipt@1",
-        "pull_request": number,
-        "base": base,
-        "head_revision": head,
-        "merge_method": method,
-        **(
-            {"qualification_identity": left_tiers["identity"]}
-            if left_tiers is not None
-            else {}
-        ),
-        "authorization": authorization,
-    }
 
 
 def _changelog_release_notes(text: str, version: str) -> str:
@@ -4565,169 +3533,19 @@ def _build_wheel(root: Path) -> Path | None:
 
 
 def _upload_wheel_asset(root: Path, repository: str, tag: str, wheel: Path) -> None:
-    """Upload a wheel as a GitHub Release asset, idempotently.
-
-    ``--clobber`` makes a re-run or resumed publish overwrite an identical
-    already-attached asset instead of failing ``release.wheel_upload_failed``
-    after the wheel is already present (RELEASE-018-IDEMPOTENT).
-    """
-
-    try:
-        run_gh(
-            (
-                "release",
-                "upload",
-                tag,
-                str(wheel),
-                "--repo",
-                repository,
-                "--clobber",
-            ),
-            cwd=root,
-            timeout_seconds=120,
-            error_prefix="release_asset_upload",
-        )
-    except GitHubCliError as exc:
-        raise ProjectReleaseError(
-            "release.wheel_upload_failed",
-            f"GitHub Release asset upload failed: {exc}",
-        ) from exc
+    _github_upload_wheel_asset(root, repository, tag, wheel, run_gh_fn=run_gh)
 
 
 def _github_release_evidence(
     root: Path, repository: str, tag: str
 ) -> dict[str, object] | None:
-    """Observe the externally meaningful GitHub release, not only its URL."""
-
-    try:
-        completed = run_gh(
-            (
-                "release",
-                "view",
-                tag,
-                "--repo",
-                repository,
-                "--json",
-                "url,isDraft,isPrerelease,body,assets",
-            ),
-            cwd=root,
-            timeout_seconds=120,
-            error_prefix="release_view",
-            check=False,
-        )
-    except GitHubCliError as exc:
-        if exc.code == "invalid":
-            raise ProjectReleaseError(
-                "release.provider_response_invalid",
-                "GitHub release response exceeded bounded size limit",
-            ) from exc
-        raise ProjectReleaseError(
-            "release.provider_unavailable",
-            "GitHub publication requires an authenticated gh command",
-        ) from exc
-    if completed.returncode != 0:
-        return None
-    try:
-        payload = parse_github_json(completed.stdout)
-    except GitHubCliError as exc:
-        raise ProjectReleaseError(
-            "release.provider_response_invalid",
-            "GitHub release response is not valid JSON",
-        ) from exc
-    if not isinstance(payload, dict):
-        raise ProjectReleaseError(
-            "release.provider_response_invalid",
-            "GitHub release response must be an object",
-        )
-    url = payload.get("url")
-    body = payload.get("body")
-    draft = payload.get("isDraft")
-    prerelease = payload.get("isPrerelease")
-    assets = payload.get("assets")
-    if (
-        not isinstance(url, str)
-        or not url.strip()
-        or not isinstance(body, str)
-        or not isinstance(draft, bool)
-        or not isinstance(prerelease, bool)
-        or not isinstance(assets, list)
-    ):
-        raise ProjectReleaseError(
-            "release.provider_response_invalid",
-            "GitHub release response omits URL, state, notes, or assets",
-        )
-    observed_assets: list[dict[str, object]] = []
-    for index, asset in enumerate(assets):
-        if not isinstance(asset, dict):
-            raise ProjectReleaseError(
-                "release.provider_response_invalid",
-                f"GitHub release asset {index} must be an object",
-            )
-        name = asset.get("name")
-        size = asset.get("size")
-        state = asset.get("state", "uploaded")
-        digest = asset.get("digest")
-        if (
-            not isinstance(name, str)
-            or not name
-            or not isinstance(size, int)
-            or isinstance(size, bool)
-            or size < 0
-            or not isinstance(state, str)
-            or (digest is not None and not isinstance(digest, str))
-        ):
-            raise ProjectReleaseError(
-                "release.provider_response_invalid",
-                f"GitHub release asset {index} has invalid name, size, state, "
-                "or digest",
-            )
-        observed_assets.append(
-            {
-                "name": name,
-                "size": size,
-                "state": state,
-                **({"digest": digest} if digest is not None else {}),
-            }
-        )
-    return {
-        "url": url.strip(),
-        "draft": draft,
-        "prerelease": prerelease,
-        "notes_present": bool(body.strip()),
-        "assets": observed_assets,
-    }
+    return _github_transport_release_evidence(root, repository, tag, run_gh_fn=run_gh)
 
 
 def _github_release_url(root: Path, repository: str, tag: str) -> str | None:
-    evidence = _github_release_evidence(root, repository, tag)
-    return None if evidence is None else str(evidence["url"])
-
-
-def _expected_wheel_prefix(root: Path, version: str) -> str | None:
-    pyproject = root / "pyproject.toml"
-    if not pyproject.is_file() or pyproject.is_symlink():
-        return None
-    try:
-        data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as exc:
-        raise ProjectReleaseError(
-            "release.package_metadata_invalid",
-            "pyproject.toml cannot be read while deriving the required wheel asset",
-        ) from exc
-    project = data.get("project")
-    name = project.get("name") if isinstance(project, dict) else None
-    if not isinstance(name, str) or not name.strip():
-        return None
-    distribution = re.sub(r"[-_.]+", "_", name.strip())
-    try:
-        normalized_version = str(Version(version))
-    except InvalidVersion as exc:
-        raise ProjectReleaseError(
-            "release.package_metadata_invalid",
-            f"release version {version!r} has no PEP 440 form for the required "
-            "wheel asset",
-        ) from exc
-    return f"{distribution}-{normalized_version}-"
+    return _github_transport_release_url(
+        root, repository, tag, evidence_fn=_github_release_evidence
+    )
 
 
 def _require_published_github_release(
@@ -4739,44 +3557,15 @@ def _require_published_github_release(
     require_wheel: bool,
     prerelease: bool,
 ) -> dict[str, object]:
-    evidence = _github_release_evidence(root, repository, tag)
-    if evidence is None:
-        raise ProjectReleaseError(
-            "release.published_provider_missing",
-            f"GitHub release for {tag} is missing; Git publication may be complete",
-        )
-    if evidence["draft"] or evidence["prerelease"] != prerelease:
-        raise ProjectReleaseError(
-            "release.published_provider_unstable",
-            f"GitHub release for {tag} is unpublished or has "
-            "a mismatched prerelease status",
-        )
-    if not evidence["notes_present"]:
-        raise ProjectReleaseError(
-            "release.published_notes_missing",
-            f"GitHub release for {tag} has no release notes",
-        )
-    wheel_prefix = _expected_wheel_prefix(root, version) if require_wheel else None
-    if wheel_prefix is not None:
-        assets = evidence["assets"]
-        assert isinstance(assets, list)
-        wheel_assets = [
-            asset
-            for asset in assets
-            if isinstance(asset, dict)
-            and str(asset.get("name", "")).startswith(wheel_prefix)
-            and str(asset.get("name", "")).endswith(".whl")
-            and asset.get("state") == "uploaded"
-            and isinstance(asset.get("size"), int)
-            and int(asset["size"]) > 0
-        ]
-        if not wheel_assets:
-            raise ProjectReleaseError(
-                "release.published_asset_missing",
-                f"GitHub release for {tag} lacks a nonempty uploaded "
-                f"{wheel_prefix}*.whl asset",
-            )
-    return evidence
+    return _github_require_published_release(
+        root,
+        repository,
+        tag,
+        version=version,
+        require_wheel=require_wheel,
+        prerelease=prerelease,
+        evidence_fn=_github_release_evidence,
+    )
 
 
 def _version_at_most(a: str, b: str, *, scheme: str) -> bool:
