@@ -14,7 +14,7 @@ from literate_ai._cache_lock import (
     _windows_identity_matches,
     exclusive_cache_lock,
 )
-from literate_ai._filesystem import stat_is_link_or_reparse
+from literate_ai._filesystem import atomic_write_bytes, stat_is_link_or_reparse
 from literate_ai._retained_coordinates import CONVERSION_AUTHORITY_FILE
 from literate_ai.adapters._flavor_registry import load_module_symbol
 from literate_ai.adapters.authority import (
@@ -429,18 +429,7 @@ class FilesystemConversionAuthorityStore:
 
     @staticmethod
     def _atomic_write(path: Path, content: bytes) -> None:
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{path.name}.", dir=path.parent
-        )
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        atomic_write_bytes(path, content)
 
 
 def _current_receipt_identity(project: LoadedProject) -> ContentIdentity:

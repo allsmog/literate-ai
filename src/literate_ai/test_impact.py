@@ -19,13 +19,13 @@ import os
 import sqlite3
 import subprocess
 import sys
-import tempfile
-import time
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+
+from literate_ai._filesystem import atomic_write_bytes
 
 PIN_SCHEMA = "literate-ai/test-module-pin@2"
 PIN_CACHE_SCHEMA = "literate-ai/test-pin-cache@2"
@@ -244,31 +244,8 @@ class ImpactPlan:
 
 
 def _atomic_write_json(path: Path, payload: Mapping[str, object]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
     encoded = json.dumps(payload, separators=(",", ":"), sort_keys=True) + "\n"
-    descriptor, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(encoded)
-            stream.flush()
-            os.fsync(stream.fileno())
-        if os.name == "nt":
-            deadline = time.monotonic() + 2.0
-            delay = 0.005
-            while True:
-                try:
-                    os.replace(tmp_path, path)
-                    break
-                except PermissionError:
-                    if time.monotonic() >= deadline:
-                        raise
-                    time.sleep(delay)
-                    delay = min(delay * 2, 0.05)
-        else:
-            os.replace(tmp_path, path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+    atomic_write_bytes(path, encoded.encode("utf-8"), create_parents=True)
 
 
 class TestPinCache:

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import os
 import stat
+import tempfile
+import time
 from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
 
 _WINDOWS_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+_WINDOWS_REPLACE_RETRY_WINERRORS = frozenset({None, 5, 32})
 _NATIVE_OR_WASM_SUFFIXES = (
     ".a",
     ".dll",
@@ -339,8 +342,131 @@ def sync_directories_before_files(
         fsync_regular_file(resolved)
 
 
+def replace_file_atomically(
+    source: Path,
+    destination: Path,
+    *,
+    windows_retry_seconds: float = 2.0,
+    fsync_parent: bool = False,
+    _platform_name: str | None = None,
+) -> None:
+    """Atomically replace ``destination`` with ``source``.
+
+    On Windows, retries transient ``PermissionError`` (``ERROR_ACCESS_DENIED``
+    or ``ERROR_SHARING_VIOLATION``) with bounded exponential backoff while a
+    concurrent reader momentarily holds ``destination`` open without
+    ``FILE_SHARE_DELETE``. Optionally flushes the parent directory entry on
+    POSIX using ``O_NOFOLLOW``-safe ``fsync_directory``.
+    """
+
+    src = Path(source)
+    dst = Path(destination)
+    platform = os.name if _platform_name is None else _platform_name
+    if platform == "nt":
+        deadline = time.monotonic() + max(0.0, windows_retry_seconds)
+        delay = 0.005
+        while True:
+            try:
+                os.replace(src, dst)
+                break
+            except PermissionError as exc:
+                winerror = getattr(exc, "winerror", None)
+                if (
+                    winerror not in _WINDOWS_REPLACE_RETRY_WINERRORS
+                    or time.monotonic() >= deadline
+                ):
+                    raise
+                time.sleep(delay)
+                delay = min(delay * 2, 0.05)
+    else:
+        os.replace(src, dst)
+    if fsync_parent:
+        fsync_directory(dst.parent)
+
+
+def atomic_write_bytes(
+    path: Path,
+    content: bytes,
+    *,
+    prefix: str | None = None,
+    mode: int | None = None,
+    preserve_mode: bool = False,
+    fsync_file: bool = True,
+    fsync_parent: bool = False,
+    refuse_link_or_reparse: bool = True,
+    create_parents: bool = False,
+    exclusive: bool = False,
+    windows_retry_seconds: float = 2.0,
+) -> None:
+    """Write ``content`` to a same-directory temporary file and publish atomically.
+
+    Guarantees unique ``mkstemp`` staging, ``BaseException``-safe cleanup of the
+    temporary file, optional ``O_NOFOLLOW``-safe parent directory ``fsync``,
+    optional link/reparse target refusal, and Windows ``PermissionError``
+    replacement retry.
+    """
+
+    target = Path(path)
+    if refuse_link_or_reparse and path_is_link_or_reparse(target):
+        raise UnsafeFilesystemPathError(
+            f"refusing to overwrite symlink or reparse target: {target}"
+        )
+    if create_parents:
+        target.parent.mkdir(parents=True, exist_ok=True)
+
+    resolved_mode = mode
+    if preserve_mode:
+        try:
+            resolved_mode = stat.S_IMODE(target.lstat().st_mode)
+        except FileNotFoundError:
+            if resolved_mode is None:
+                resolved_mode = 0o644
+
+    temp_prefix = f".{target.name[:120]}." if prefix is None else prefix
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=temp_prefix, dir=str(target.parent)
+    )
+    temporary = Path(temporary_name)
+    fd_owned = True
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            fd_owned = False
+            if resolved_mode is not None and os.name != "nt":
+                fchmod = getattr(os, "fchmod", None)
+                if fchmod is not None:
+                    fchmod(stream.fileno(), resolved_mode)
+            stream.write(content)
+            stream.flush()
+            if fsync_file:
+                os.fsync(stream.fileno())
+        if resolved_mode is not None and (
+            os.name == "nt" or getattr(os, "fchmod", None) is None
+        ):
+            os.chmod(temporary, resolved_mode)
+        if exclusive:
+            os.link(temporary, target)
+            temporary.unlink()
+            if fsync_parent:
+                fsync_directory(target.parent)
+        else:
+            replace_file_atomically(
+                temporary,
+                target,
+                windows_retry_seconds=windows_retry_seconds,
+                fsync_parent=fsync_parent,
+            )
+    except BaseException:
+        if fd_owned:
+            with suppress(OSError):
+                os.close(descriptor)
+        with suppress(OSError):
+            temporary.unlink(missing_ok=True)
+        raise
+
+
 __all__ = [
     "UnsafeFilesystemPathError",
+    "atomic_write_bytes",
     "cross_api_ctime_ns",
     "cross_api_mode",
     "decode_stat_stamp",
@@ -351,6 +477,7 @@ __all__ = [
     "is_stat_identity_value",
     "name_or_magic_is_native_or_wasm",
     "path_is_link_or_reparse",
+    "replace_file_atomically",
     "require_safe_directory",
     "stat_identity_value",
     "stat_is_link_or_reparse",

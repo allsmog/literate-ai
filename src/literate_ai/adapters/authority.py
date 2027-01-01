@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import stat
-import tempfile
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -15,7 +14,7 @@ from errno import EEXIST
 from pathlib import Path
 
 from literate_ai._cache_lock import _is_windows, _windows_identity_matches
-from literate_ai._filesystem import fsync_directory
+from literate_ai._filesystem import atomic_write_bytes, fsync_directory
 from literate_ai.application.locked_generation_authority import (
     LockedGenerationAuthority,
 )
@@ -465,30 +464,20 @@ class FileAuthorityProjectionStore:
 
     @staticmethod
     def _atomic_write(path: Path, content: bytes, *, exclusive: bool = False) -> None:
-        descriptor, temporary = tempfile.mkstemp(
-            prefix=f".{path.name}.", dir=path.parent
-        )
         try:
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-            if exclusive:
-                try:
-                    os.link(temporary, path)
-                except OSError as exc:
-                    if exc.errno == EEXIST:
-                        raise AuthorityProjectionStoreError(
-                            "refusing to overwrite immutable projection"
-                        ) from exc
-                    raise
-                os.unlink(temporary)
-            else:
-                os.replace(temporary, path)
-            fsync_directory(path.parent)
-        finally:
-            if os.path.exists(temporary):
-                os.unlink(temporary)
+            atomic_write_bytes(
+                path,
+                content,
+                fsync_file=True,
+                fsync_parent=True,
+                exclusive=exclusive,
+            )
+        except OSError as exc:
+            if exclusive and exc.errno == EEXIST:
+                raise AuthorityProjectionStoreError(
+                    "refusing to overwrite immutable projection"
+                ) from exc
+            raise
 
 
 __all__ = ["AuthorityProjectionStoreError", "FileAuthorityProjectionStore"]

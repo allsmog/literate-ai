@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import platform
 import re
 import shutil
@@ -15,6 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from literate_ai._filesystem import atomic_write_bytes
 from literate_ai.adapters.conan_packaging import ConanPackageAdapter, ConanToolBinding
 from literate_ai.adapters.debian_packaging import (
     DebianPackageAdapter,
@@ -285,19 +285,7 @@ def _safe_name(value: str, *, lowercase: bool = False) -> str:
 
 
 def _write_atomic(path: Path, content: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", dir=path.parent
-    )
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write_bytes(path, content, create_parents=True)
 
 
 def _component_specification_file(specification: Path) -> Path:

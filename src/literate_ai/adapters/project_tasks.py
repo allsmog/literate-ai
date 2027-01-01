@@ -7,7 +7,6 @@ import json
 import os
 import re
 import subprocess
-import tempfile
 import urllib.parse
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -19,6 +18,7 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None  # type: ignore[assignment]
 
+from literate_ai._filesystem import atomic_write_bytes
 from literate_ai.adapters._git import sanitized_git_environment
 from literate_ai.adapters._github_cli import (
     GitHubCliError,
@@ -124,20 +124,7 @@ def _require_safe_project_path(root: Path, relative: str) -> Path:
 
 
 def _write_atomic_text(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
-    )
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp_path, path)
-    finally:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
+    atomic_write_bytes(path, text.encode("utf-8"), create_parents=True)
 
 
 def encode_provider_task_event(event: TaskEvent) -> str:

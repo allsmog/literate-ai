@@ -7,7 +7,6 @@ import json
 import os
 import re
 import stat
-import tempfile
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ from pathlib import Path
 from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    atomic_write_bytes,
     ensure_safe_directory,
     path_is_link_or_reparse,
     require_safe_directory,
@@ -583,19 +583,7 @@ class LocalSharedArtifactCache:
 
     @staticmethod
     def _atomic_write(path: Path, content: bytes, mode: int) -> None:
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=".publish-", dir=path.parent
-        )
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.chmod(temporary, mode)
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        atomic_write_bytes(path, content, prefix=".publish-", mode=mode)
 
 
 __all__ = [

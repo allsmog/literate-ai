@@ -8,14 +8,17 @@ import os
 import re
 import shutil
 import stat
-import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit, urlunsplit
 
 from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
-from literate_ai._filesystem import path_is_link_or_reparse, stat_is_link_or_reparse
+from literate_ai._filesystem import (
+    atomic_write_bytes,
+    path_is_link_or_reparse,
+    stat_is_link_or_reparse,
+)
 from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import (
     BoundedProcessResult,
@@ -351,19 +354,7 @@ class FilesystemRepositoryLineageStore:
 
     @staticmethod
     def _atomic_write(path: Path, content: bytes) -> None:
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{path.name}.", dir=path.parent
-        )
-        temporary = Path(temporary_name)
-        try:
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-        finally:
-            if temporary.exists():
-                temporary.unlink()
+        atomic_write_bytes(path, content)
 
     @classmethod
     def _restore(cls, path: Path, content: bytes | None) -> None:

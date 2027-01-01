@@ -20,7 +20,6 @@ import json
 import os
 import stat
 import sys
-import tempfile
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -29,6 +28,7 @@ from typing import Any
 
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    atomic_write_bytes,
     decode_stat_stamp,
     fsync_directory,
     path_is_link_or_reparse,
@@ -117,21 +117,14 @@ def _recovery_journal_path(root: Path) -> Path:
 
 
 def _atomic_write_bytes(path: Path, content: bytes, *, mode: int = 0o644) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".litai-relocate-", dir=path.parent)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(content)
-            handle.flush()
-            if os.name != "nt":
-                os.fchmod(handle.fileno(), mode)
-            os.fsync(handle.fileno())
-        os.replace(tmp_path, path)
-        fsync_directory(path.parent)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
+    atomic_write_bytes(
+        path,
+        content,
+        prefix=".litai-relocate-",
+        mode=mode,
+        fsync_parent=True,
+        create_parents=True,
+    )
 
 
 def _device_id(path: Path) -> int:

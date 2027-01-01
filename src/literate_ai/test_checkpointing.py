@@ -11,7 +11,6 @@ import os
 import shlex
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from collections import Counter
@@ -22,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
+from literate_ai._filesystem import atomic_write_bytes, replace_file_atomically
 from literate_ai.application.pinned_test_dispatch import (
     DispatchAction,
     MemoryTestedTagStore,
@@ -74,40 +74,12 @@ def _replace_with_windows_retry(
     *,
     platform_name: str | None = None,
 ) -> None:
-    if (os.name if platform_name is None else platform_name) != "nt":
-        os.replace(temporary, state_path)
-        return
-    # On Windows, MoveFileExW fails with ERROR_ACCESS_DENIED (5) or
-    # ERROR_SHARING_VIOLATION (32) when a concurrent reader briefly holds
-    # state_path open without FILE_SHARE_DELETE.
-    deadline = time.monotonic() + 2.0
-    delay = 0.005
-    while True:
-        try:
-            os.replace(temporary, state_path)
-            return
-        except PermissionError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(delay)
-            delay = min(delay * 2, 0.05)
+    replace_file_atomically(temporary, state_path, _platform_name=platform_name)
 
 
 def _atomic_write_json(state_path: Path, value: dict[str, object]) -> None:
-    state_path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n"
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{state_path.name}.", dir=state_path.parent
-    )
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        _replace_with_windows_retry(temporary, state_path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write_bytes(state_path, payload.encode("utf-8"), create_parents=True)
 
 
 class CheckpointMarkerStore:

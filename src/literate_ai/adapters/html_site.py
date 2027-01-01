@@ -14,13 +14,16 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from literate_ai._cache_lock import exclusive_cache_lock
-from literate_ai._filesystem import ensure_safe_directory, path_is_link_or_reparse
+from literate_ai._filesystem import (
+    atomic_write_bytes,
+    ensure_safe_directory,
+    path_is_link_or_reparse,
+)
 from literate_ai.adapters.html_site_app import APP_CSS, APP_JS, INDEX_HTML
 from literate_ai.adapters.html_site_data import (
     SITE_SCHEMA_PREFIX,
@@ -48,22 +51,7 @@ def _atomic_write_bytes(target: Path, content: bytes) -> None:
     if path_is_link_or_reparse(target):
         raise ValueError(f"refusing to overwrite symlink/reparse target: {target}")
     ensure_safe_directory(target.parent)
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
-    )
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(content)
-            stream.flush()
-        os.chmod(tmp_path, 0o644)
-        os.replace(tmp_path, target)
-    except BaseException:
-        try:
-            tmp_path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
+    atomic_write_bytes(target, content, mode=0o644, fsync_file=False)
 
 
 def _site_data_dir(site_root: Path) -> Path:

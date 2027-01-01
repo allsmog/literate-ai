@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import os
 import stat
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from literate_ai._filesystem import (
+    atomic_write_bytes,
     path_is_link_or_reparse,
     require_safe_directory,
 )
@@ -144,20 +144,7 @@ def _verify_file_matches_blob(
 def _write_atomic_file(path: Path, data: bytes, *, mode: int = 0o644) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     require_safe_directory(path.parent)
-    fd, tmp_name = tempfile.mkstemp(prefix=".litai-py-", dir=path.parent)
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            if os.name != "nt":
-                os.fchmod(handle.fileno(), mode)
-            os.fsync(handle.fileno())
-        os.replace(tmp_path, path)
-    except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
+    atomic_write_bytes(path, data, prefix=".litai-py-", mode=mode)
 
 
 def _check_destination_safe(project: LoadedProject, destination_root: Path) -> Path:

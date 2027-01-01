@@ -16,7 +16,6 @@ import posixpath
 import re
 import shutil
 import stat
-import tempfile
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
@@ -24,6 +23,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from literate_ai._filesystem import (
+    atomic_write_bytes,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
@@ -147,20 +147,13 @@ def _sha256_uri(content: bytes) -> str:
 
 
 def _atomic_write_bytes(path: Path, content: bytes, *, mode: int | None = None) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".litai-mig-", dir=path.parent)
-    tmp = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        if os.name != "nt" and mode is not None:
-            os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
+    atomic_write_bytes(
+        path,
+        content,
+        prefix=".litai-mig-",
+        mode=mode,
+        create_parents=True,
+    )
 
 
 def _journal_dir(root: Path) -> Path:

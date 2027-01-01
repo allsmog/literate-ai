@@ -21,6 +21,7 @@ from typing import Any
 
 from packaging.version import Version
 
+from literate_ai._filesystem import atomic_write_bytes
 from literate_ai.adapters._git import (
     BuildError,
     ambient_git_scope_overrides,
@@ -1894,23 +1895,13 @@ def _render_binding(
 
 
 def _atomic_write_bytes(path: Path, content: bytes) -> None:
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.release-", dir=path.parent
+    atomic_write_bytes(
+        path,
+        content,
+        prefix=f".{path.name}.release-",
+        mode=0o644,
+        preserve_mode=True,
     )
-    temporary = Path(temporary_name)
-    try:
-        mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
-        with os.fdopen(descriptor, "wb") as output:
-            fchmod = getattr(os, "fchmod", None)
-            if fchmod is not None:
-                fchmod(output.fileno(), mode)
-            output.write(content)
-            output.flush()
-            os.fsync(output.fileno())
-        os.replace(temporary, path)
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 def _atomic_write_text(path: Path, text: str) -> None:

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
+from literate_ai._filesystem import atomic_write_bytes
 from literate_ai.adapters._processes import (
     create_process_tree_ownership,
     run_with_tree_kill,
@@ -283,10 +284,7 @@ def _venv_python(environment: Path) -> Path:
 
 
 def _atomic_write(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_bytes(data)
-    os.replace(temporary, path)
+    atomic_write_bytes(path, data, fsync_file=False, create_parents=True)
 
 
 def _read_cache(path: Path) -> dict[str, object]:

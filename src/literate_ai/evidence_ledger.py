@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from ._cache_lock import cache_lock_path, exclusive_cache_lock
+from ._filesystem import atomic_write_bytes
 from .adapters._processes import (
     create_process_tree_ownership,
     terminate_process_tree,
@@ -100,16 +101,7 @@ def _json_text(value: object, environment: Mapping[str, str] | None = None) -> s
 
 
 def _atomic_bytes(path: Path, content: bytes) -> None:
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        temporary.write_bytes(content)
-        os.replace(temporary, path)
-    except BaseException:
-        try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise
+    atomic_write_bytes(path, content, fsync_file=False)
 
 
 def _safe_name(value: str) -> str:

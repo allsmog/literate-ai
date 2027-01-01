@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePath
@@ -13,6 +12,7 @@ from typing import Any
 from cyclonedx.schema import SchemaVersion
 from cyclonedx.validation.json import JsonStrictValidator
 
+from literate_ai._filesystem import atomic_write_bytes
 from literate_ai.contracts import (
     CYCLONEDX_SCHEMA_URI,
     CYCLONEDX_SPEC_VERSION,
@@ -320,15 +320,7 @@ def _yaml(contract: Mapping[str, Any]) -> str:
 
 
 def _atomic_write(path: Path, content: bytes) -> None:
-    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        with temporary.open("xb") as handle:
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write_bytes(path, content)
 
 
 __all__ = [
