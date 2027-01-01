@@ -253,6 +253,21 @@ class _StandardLocalBuildMixin:
                 f"locked {phase.value} command roles cannot be materialized"
             ) from exc
         binding.require_unchanged()
+        handler = self.target_handler_for(contract.component_revision)
+        if handler is not None:
+            return handler.prepare_runtime_argv(
+                argv,
+                contract,
+                phase,
+                source_root=source_root,
+                object_root=object_root,
+                artifact_root=artifact_root,
+                export_path=export_path,
+                providers=providers,
+                entrypoint_contract=entrypoint_contract,
+                native_sdk_manifest=native_sdk_manifest,
+                provider_roots=provider_roots,
+            )
         return argv
 
     def _run_sdk_locked(
@@ -584,6 +599,9 @@ class _StandardLocalBuildMixin:
         provider_artifacts: tuple[ArtifactExport, ...],
         contract: ComponentCommandContract,
     ) -> StandardBuildOutput:
+        handler = self.target_handler_for(plan.component_revision)
+        if handler is not None:
+            return handler.build_component(plan, provider_artifacts, contract)
         if plan.component_revision.uri in self.python_targets:
             return self._build_python_target(plan, provider_artifacts, contract)
         npm_target = self.npm_targets.get(plan.component_revision.uri)

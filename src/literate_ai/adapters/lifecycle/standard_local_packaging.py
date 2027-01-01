@@ -55,7 +55,7 @@ class _StandardLocalPackagingMixin:
 
     def _project_export_destinations(self, closure, root_export, grouped_roots):
         """Default package coordinates; specialized native layouts stay explicit."""
-        return {
+        destinations = {
             item.identity.uri: (
                 f"root/{item.export_id}"
                 if item.identity in grouped_roots
@@ -65,6 +65,12 @@ class _StandardLocalPackagingMixin:
             )
             for item in closure
         }
+        handler = self.target_handler_for(root_export.component_revision)
+        if handler is not None:
+            return handler.adjust_project_export_destinations(
+                destinations, closure, root_export, grouped_roots
+            )
+        return destinations
 
     def assemble_project_artifacts(
         self,
@@ -189,6 +195,18 @@ class _StandardLocalPackagingMixin:
     ) -> tuple[PackagePlan, PackageResult]:
         """Create a verified directory package and immutable local package custody."""
 
+        handler = self.target_handler_for(component_lock.root_revision)
+        handler_state = (
+            None
+            if handler is None
+            else handler.before_create_project_package(
+                component_lock,
+                execution_plan,
+                project_build_plan,
+                artifact_graph,
+                link_plan,
+            )
+        )
         del execution_plan, project_build_plan
         exports = {
             item.identity.uri: item
@@ -499,6 +517,8 @@ class _StandardLocalPackagingMixin:
             python_artifact_tree,
         )
         self._project_packages[result.identity.uri] = custody
+        if handler is not None:
+            handler.after_create_project_package(handler_state, plan, result)
         return plan, result
 
     def project_package_custody(

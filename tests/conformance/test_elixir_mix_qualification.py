@@ -354,9 +354,6 @@ class ElixirMixQualificationTests(unittest.TestCase):
         from types import SimpleNamespace
 
         from literate_ai.adapters.lifecycle import LocalSourceTreeRegistry
-        from literate_ai.adapters.lifecycle.standard_mix import (
-            StandardMixLifecyclePorts,
-        )
         from literate_ai.adapters.standard_project import (
             assemble_filesystem_standard_project_runtime,
             project_locked_standard_toolchain_closure,
@@ -390,7 +387,20 @@ class ElixirMixQualificationTests(unittest.TestCase):
                 toolchain_closure=closure,
                 source_trees=registry,
             )
-            self.assertIsInstance(runtime.lifecycle_ports, StandardMixLifecyclePorts)
+            from literate_ai.adapters.lifecycle.standard_local import (
+                LocalStandardLifecyclePorts,
+            )
+            from literate_ai.adapters.lifecycle.standard_mix import (
+                StandardMixTargetHandler,
+            )
+
+            self.assertIsInstance(runtime.lifecycle_ports, LocalStandardLifecyclePorts)
+            self.assertTrue(
+                any(
+                    isinstance(handler, StandardMixTargetHandler)
+                    for handler in runtime.lifecycle_ports.target_handlers
+                )
+            )
             source = root / "generated"
             (source / "source").mkdir(parents=True)
             project = MixProjectIntent(

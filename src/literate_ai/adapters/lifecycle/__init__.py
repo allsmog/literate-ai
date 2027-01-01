@@ -35,10 +35,12 @@ if TYPE_CHECKING:
     from .standard_bazel import (
         StandardBazelLifecyclePorts,
         StandardBazelTarget,
+        StandardBazelTargetHandler,
     )
     from .standard_cargo import (
         StandardCargoLifecyclePorts,
         StandardCargoTarget,
+        StandardCargoTargetHandler,
     )
     from .standard_local import (
         LocalComponentToolBinding,
@@ -55,12 +57,17 @@ if TYPE_CHECKING:
     from .standard_mix import (
         StandardMixLifecyclePorts,
         StandardMixTarget,
+        StandardMixTargetHandler,
     )
     from .standard_npm import (
         StandardNpmDependencyEvidence,
         StandardNpmLifecycleError,
         StandardNpmSourceAuthority,
         StandardNpmTarget,
+    )
+    from .standard_target_handler import (
+        StandardTargetHandler,
+        StandardTargetHandlerBase,
     )
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
@@ -115,14 +122,22 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "RustJavaScriptBuildAdapter": (".local", "RustJavaScriptBuildAdapter"),
     "StandardBazelLifecyclePorts": (".standard_bazel", "StandardBazelLifecyclePorts"),
     "StandardBazelTarget": (".standard_bazel", "StandardBazelTarget"),
+    "StandardBazelTargetHandler": (".standard_bazel", "StandardBazelTargetHandler"),
     "StandardCargoLifecyclePorts": (".standard_cargo", "StandardCargoLifecyclePorts"),
     "StandardCargoTarget": (".standard_cargo", "StandardCargoTarget"),
+    "StandardCargoTargetHandler": (".standard_cargo", "StandardCargoTargetHandler"),
     "StandardMixLifecyclePorts": (".standard_mix", "StandardMixLifecyclePorts"),
     "StandardMixTarget": (".standard_mix", "StandardMixTarget"),
+    "StandardMixTargetHandler": (".standard_mix", "StandardMixTargetHandler"),
     "StandardNpmDependencyEvidence": (".standard_npm", "StandardNpmDependencyEvidence"),
     "StandardNpmLifecycleError": (".standard_npm", "StandardNpmLifecycleError"),
     "StandardNpmSourceAuthority": (".standard_npm", "StandardNpmSourceAuthority"),
     "StandardNpmTarget": (".standard_npm", "StandardNpmTarget"),
+    "StandardTargetHandler": (".standard_target_handler", "StandardTargetHandler"),
+    "StandardTargetHandlerBase": (
+        ".standard_target_handler",
+        "StandardTargetHandlerBase",
+    ),
     "SwiftBuildAdapter": (".local", "SwiftBuildAdapter"),
     "WorkspaceTreeAdapter": (".local", "WorkspaceTreeAdapter"),
     "local_generated_source_tree_identity": (
@@ -163,14 +178,19 @@ __all__ = [
     "SwiftBuildAdapter",
     "StandardBazelLifecyclePorts",
     "StandardBazelTarget",
+    "StandardBazelTargetHandler",
     "StandardCargoLifecyclePorts",
     "StandardCargoTarget",
+    "StandardCargoTargetHandler",
     "StandardMixLifecyclePorts",
     "StandardMixTarget",
+    "StandardMixTargetHandler",
     "StandardNpmDependencyEvidence",
     "StandardNpmLifecycleError",
     "StandardNpmSourceAuthority",
     "StandardNpmTarget",
+    "StandardTargetHandler",
+    "StandardTargetHandlerBase",
     "RegisteredSourceGenerationRunner",
     "WorkspaceTreeAdapter",
     "local_generated_source_tree_identity",

@@ -193,6 +193,17 @@ class _StandardLocalPlanningMixin:
         provider_artifacts: tuple[ArtifactExport, ...],
         package_artifacts: tuple[ArtifactExport, ...],
     ) -> StandardComponentBuildIntent:
+        handler = self.target_handler_for(generation_plan.component_revision)
+        if handler is not None:
+            custom = handler.create_build_intent(
+                execution_plan,
+                generation_plan,
+                source_candidate,
+                provider_artifacts,
+                package_artifacts,
+            )
+            if custom is not None:
+                return custom
         inputs = self.build_intent_inputs(
             execution_plan,
             generation_plan,
@@ -211,6 +222,18 @@ class _StandardLocalPlanningMixin:
         package_artifacts: tuple[ArtifactExport, ...],
         intent: StandardComponentBuildIntent,
     ) -> StandardComponentBuildIntent:
+        handler = self.target_handler_for(generation_plan.component_revision)
+        if handler is not None:
+            custom = handler.accept_build_intent(
+                execution_plan,
+                generation_plan,
+                source_candidate,
+                provider_artifacts,
+                package_artifacts,
+                intent,
+            )
+            if custom is not None:
+                return custom
         inputs = self.build_intent_inputs(
             execution_plan,
             generation_plan,
@@ -322,7 +345,11 @@ class _StandardLocalPlanningMixin:
         self, intent: StandardComponentBuildIntent, index: ContentIdentity
     ) -> StandardBuildAuthorization:
         inputs = self.authorization_inputs(intent, index)
-        return self.accept_build_authorization(inputs, inputs.authorize())
+        authorization = self.accept_build_authorization(inputs, inputs.authorize())
+        handler = self.target_handler_for(intent.component_revision)
+        if handler is not None:
+            handler.on_authorized(intent, authorization)
+        return authorization
 
     def authorization_inputs(self, intent, index) -> StandardAuthorizationInputs:
         self._require_intent_sdk_inputs(intent)
@@ -362,7 +389,7 @@ class _StandardLocalPlanningMixin:
         contract = self._contract(intent.component_revision)
         providers = self._intent_artifacts[intent.identity.uri]
         package_artifacts = self._intent_package_artifacts[intent.identity.uri]
-        return StandardPlanFinalizationInputs(
+        inputs = StandardPlanFinalizationInputs(
             intent,
             authorization,
             contract,
@@ -376,11 +403,21 @@ class _StandardLocalPlanningMixin:
                 else "none"
             ),
         )
+        handler = self.target_handler_for(intent.component_revision)
+        if handler is not None:
+            return handler.plan_finalization_inputs(inputs, intent, authorization)
+        return inputs
 
     def finalize(self, intent, authorization) -> StandardComponentBuildPlan:
+        handler = self.target_handler_for(intent.component_revision)
+        if handler is not None:
+            handler.before_finalize(intent, authorization)
         inputs = self.plan_finalization_inputs(intent, authorization)
         plan = inputs.finalize()
-        return self._register_finalized_plan(inputs, plan)
+        registered = self._register_finalized_plan(inputs, plan)
+        if handler is not None:
+            handler.on_finalized(intent, authorization, registered)
+        return registered
 
     def accept_finalized_plan(
         self, intent, authorization, plan

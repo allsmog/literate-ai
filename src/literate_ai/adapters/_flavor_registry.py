@@ -64,6 +64,11 @@ FLAVOR_SYMBOL_REGISTRY: dict[str, tuple[str, str, str]] = {
         "literate_ai.adapters.lifecycle.standard_bazel",
         "StandardBazelTarget",
     ),
+    "StandardBazelTargetHandler": (
+        "flavor-cpp",
+        "literate_ai.adapters.lifecycle.standard_bazel",
+        "StandardBazelTargetHandler",
+    ),
     # Elixir / Mix / Hex / OTP
     "ElixirToolchain": (
         "flavor-elixir",
@@ -99,6 +104,11 @@ FLAVOR_SYMBOL_REGISTRY: dict[str, tuple[str, str, str]] = {
         "flavor-elixir",
         "literate_ai.adapters.lifecycle.standard_mix",
         "StandardMixTarget",
+    ),
+    "StandardMixTargetHandler": (
+        "flavor-elixir",
+        "literate_ai.adapters.lifecycle.standard_mix",
+        "StandardMixTargetHandler",
     ),
     "is_mix_request": (
         "flavor-elixir",
@@ -160,6 +170,11 @@ FLAVOR_SYMBOL_REGISTRY: dict[str, tuple[str, str, str]] = {
         "flavor-rust",
         "literate_ai.adapters.lifecycle.standard_cargo",
         "StandardCargoTarget",
+    ),
+    "StandardCargoTargetHandler": (
+        "flavor-rust",
+        "literate_ai.adapters.lifecycle.standard_cargo",
+        "StandardCargoTargetHandler",
     ),
     "_retain_rust_harness_compilers": (
         "flavor-rust",

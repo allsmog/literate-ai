@@ -160,7 +160,8 @@
       "src/literate_ai/adapters/lifecycle/standard_local_service_acceptance.py",
       "src/literate_ai/adapters/lifecycle/standard_local_testing.py",
       "src/literate_ai/adapters/lifecycle/standard_local_types.py",
-      "src/literate_ai/adapters/lifecycle/standard_runtime.py"
+      "src/literate_ai/adapters/lifecycle/standard_runtime.py",
+      "src/literate_ai/adapters/lifecycle/standard_target_handler.py"
     ]
   }
 }

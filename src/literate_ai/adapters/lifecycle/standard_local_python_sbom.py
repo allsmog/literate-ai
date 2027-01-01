@@ -74,6 +74,15 @@ class _StandardLocalPythonSbomMixin:
             Mapping[str, Sequence[tuple[str, str]]] | None
         ) = None,
     ) -> CycloneDxBomBinding:
+        handler = self.target_handler_for(plan.component_revision)
+        if handler is not None:
+            resolved = handler.write_resolved_sbom(
+                plan,
+                artifact_root,
+                managed_component_properties=managed_component_properties,
+            )
+            if resolved is not None:
+                return resolved
         if plan.component_revision.uri in self.python_targets:
             observer = self._python_observers[str(artifact_root.resolve())]
             return self._resolve_and_write_sbom(
@@ -131,8 +140,16 @@ class _StandardLocalPythonSbomMixin:
 
     def _source_bytes_exact(self, component_revision: ContentIdentity) -> bool:
         """Whether this Component's source admission binds exact bytes."""
+        handler = self.target_handler_for(component_revision)
+        if handler is not None and handler.source_bytes_exact(component_revision):
+            return True
         target = self.python_targets.get(component_revision.uri)
         return target is not None and target.source_projection is not None
+
+    def _allow_missing_cargo_lock(self, plan: StandardComponentBuildPlan) -> bool:
+        """Whether resolved SBOM admission permits a derived Cargo.lock."""
+        handler = self.target_handler_for(plan.component_revision)
+        return handler is not None and handler.allow_missing_cargo_lock(plan)
 
     def _resolve_and_write_sbom(
         self,

@@ -62,6 +62,7 @@ from .standard_local import (
 if TYPE_CHECKING:
     from .standard_npm import StandardNpmTarget
 from .standard_python import StandardPythonTarget
+from .standard_target_handler import StandardTargetHandler, StandardTargetHandlerBase
 
 _BAZEL_NAME_CHARACTERS = frozenset(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-"
@@ -263,51 +264,15 @@ def _copy_cpp_library_outputs(
     _copy_regular_file(source / target.cpp_test_output, test_export)
 
 
-class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
-    """Local Standard ports whose selected build nodes are produced by Bazel."""
+class StandardBazelTargetHandler(StandardTargetHandlerBase):
+    """Composable Bazel target handler for ``LocalStandardLifecyclePorts``."""
 
     def __init__(
         self,
         *,
-        source_trees: LocalSourceTreeRegistry,
-        object_root: Path,
-        contracts: tuple[ComponentCommandContract, ...],
-        command_phases: tuple[ComponentCommandPhase, ...] = tuple(
-            ComponentCommandPhase
-        ),
-        tool_bindings: tuple[LocalComponentToolBinding, ...] = (),
         bazel_targets: tuple[StandardBazelTarget, ...],
-        npm_targets: tuple[StandardNpmTarget, ...] = (),
-        python_targets: tuple[StandardPythonTarget, ...] = (),
-        python_wheelhouse: Path | None = None,
-        provider_environment: Mapping[str, tuple[str, str]] | None = None,
-        execution_plan: ComponentExecutionPlan | None = None,
-        dependency_observation: HostDependencyObservation | None = None,
-        independent_acceptance_oracle: LocalIndependentAcceptanceOracle | None = None,
-        browser_driver: object | None = None,
-        native_sdk_inputs: object | None = None,
         bazel_cache_arguments: tuple[str, ...] = (),
-        shared_cache: BoundSharedCache | None = None,
-        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
-        super().__init__(
-            source_trees=source_trees,
-            object_root=object_root,
-            contracts=contracts,
-            command_phases=command_phases,
-            tool_bindings=tool_bindings,
-            npm_targets=npm_targets,
-            python_targets=python_targets,
-            python_wheelhouse=python_wheelhouse,
-            provider_environment=provider_environment,
-            execution_plan=execution_plan,
-            dependency_observation=dependency_observation,
-            independent_acceptance_oracle=independent_acceptance_oracle,
-            browser_driver=browser_driver,
-            native_sdk_inputs=native_sdk_inputs,
-            clock=clock,
-        )
-        self._bazel_resolution_builds: dict[str, dict[str, object]] = {}
         if not isinstance(bazel_cache_arguments, tuple) or any(
             not isinstance(item, str)
             or not item.startswith("--")
@@ -323,16 +288,21 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
         ):
             raise ValueError("Bazel cache arguments cannot change output custody")
         self.bazel_cache_arguments = bazel_cache_arguments
-        if shared_cache is not None and not isinstance(shared_cache, BoundSharedCache):
-            raise TypeError("shared cache must bind private configuration")
-        self.shared_cache = shared_cache
         self.bazel_targets = {
             item.component_revision.uri: item for item in bazel_targets
         }
         if len(self.bazel_targets) != len(bazel_targets):
             raise ValueError("Standard Bazel targets must name unique Components")
+        self._bazel_resolution_builds: dict[str, dict[str, object]] = {}
+
+    @property
+    def target_uris(self) -> frozenset[str]:
+        return frozenset(self.bazel_targets)
+
+    def bind(self, ports: LocalStandardLifecyclePorts) -> None:
+        super().bind(ports)
         for revision, target in self.bazel_targets.items():
-            contract = self.contracts.get(revision)
+            contract = ports.contracts.get(revision)
             if contract is None:
                 raise ValueError("Bazel target names an unplanned Component")
             build_binding = contract.tool_binding(ComponentCommandPhase.BUILD)
@@ -452,20 +422,17 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
             + hashlib.sha256(manifest_bytes).hexdigest(),
         }
 
-    def _write_resolved_sbom(
+    def write_resolved_sbom(
         self,
         plan: StandardComponentBuildPlan,
         artifact_root: Path,
         *,
         managed_component_properties=None,
-    ) -> CycloneDxBomBinding:
+    ) -> CycloneDxBomBinding | None:
+        del managed_component_properties
         evidence = self._bazel_resolution_builds.get(plan.identity.uri)
         if evidence is None:
-            return super()._write_resolved_sbom(
-                plan,
-                artifact_root,
-                managed_component_properties=managed_component_properties,
-            )
+            return None
         observation = evidence["dependency_observation"]
         if not isinstance(observation, BuildDependencyObservation):
             raise LocalStandardLifecycleError(
@@ -481,7 +448,7 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
             for key, value in evidence.items()
             if key not in {"artifact_digest", "dependency_observation"}
         }
-        return self._resolve_and_write_sbom(
+        return self.ports._resolve_and_write_sbom(
             plan,
             artifact_root,
             dependency_observation=observation,
@@ -489,15 +456,13 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
             additional_build_evidence=additional,
         )
 
-    def _build_locked(
+    def build_component(
         self,
         plan: StandardComponentBuildPlan,
         provider_artifacts: tuple[ArtifactExport, ...],
         contract: ComponentCommandContract,
     ) -> StandardBuildOutput:
-        target = self.bazel_targets.get(plan.component_revision.uri)
-        if target is None:
-            return super()._build_locked(plan, provider_artifacts, contract)
+        target = self.bazel_targets[plan.component_revision.uri]
         return self._build_bazel_target(
             plan, provider_artifacts, contract=contract, target=target
         )
@@ -510,6 +475,7 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
         contract: ComponentCommandContract,
         target: StandardBazelTarget,
     ) -> StandardBuildOutput:
+        ports = self.ports
         declaration = plan.manifest.export_declarations[0]
         shape = contract.artifact_export
         if (
@@ -541,9 +507,9 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                 "Bazel builder received different provider artifacts"
             )
 
-        source = self.source_trees.resolve(plan.request.source_tree_identity)
+        source = ports.source_trees.resolve(plan.request.source_tree_identity)
         source_identity = local_generated_source_tree_identity(source)
-        provider_materials = self._provider_materials(
+        provider_materials = ports._provider_materials(
             provider_artifacts, consumer_plan=plan
         )
         cache_identity = canonical_identity(
@@ -555,10 +521,10 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                 "provider_materials": provider_materials,
             }
         )
-        artifact = self.object_root / cache_identity.digest
+        artifact = ports.object_root / cache_identity.digest
         started = time.monotonic()
         if artifact.exists():
-            reused = self._reuse_cached_artifact(
+            reused = ports._reuse_cached_artifact(
                 plan,
                 provider_artifacts,
                 provider_materials,
@@ -566,11 +532,13 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                 artifact,
             )
             if reused is not None:
-                self.build_cache_hits += 1
-                self.build_cache_hit_seconds += time.monotonic() - started
+                ports.build_cache_hits += 1
+                ports.build_cache_hit_seconds += time.monotonic() - started
                 return reused
 
-        staging = Path(tempfile.mkdtemp(prefix="standard-bazel-", dir=self.object_root))
+        staging = Path(
+            tempfile.mkdtemp(prefix="standard-bazel-", dir=ports.object_root)
+        )
         workspace = staging / "workspace"
         bazel_workspace = workspace / "source"
         object_workspace = staging / "objects"
@@ -591,7 +559,7 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
             binding_identity = contract.tool_binding(
                 ComponentCommandPhase.BUILD
             ).toolchain_identity
-            binding = self.tool_bindings[binding_identity.uri]
+            binding = ports.tool_bindings[binding_identity.uri]
             binding.require_unchanged()
             startup = [
                 "--batch",
@@ -608,7 +576,7 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                     )
                 startup.insert(4, f"--bazelrc={project_rc}")
 
-            compiler_binding = self.tool_bindings.get(
+            compiler_binding = ports.tool_bindings.get(
                 contract.language_compiler_identity.uri
             )
 
@@ -618,15 +586,15 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                     compiler_binding.require_unchanged()
                 try:
                     credentials = (
-                        self.shared_cache.bazel_credentials(object_workspace)
-                        if self.shared_cache is not None
+                        ports.shared_cache.bazel_credentials(object_workspace)
+                        if ports.shared_cache is not None
                         else nullcontext(())
                     )
                     with credentials as private_startup:
                         token = (
-                            self.shared_cache.credential() if private_startup else None
+                            ports.shared_cache.credential() if private_startup else None
                         )
-                        result = self._run(
+                        result = ports._run(
                             (*binding.command, *startup, *private_startup, *arguments),
                             cwd=bazel_workspace,
                             providers=provider_artifacts,
@@ -647,8 +615,8 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                             result.stderr = result.stderr.replace(token, "<redacted>")
                         return result
                 finally:
-                    if self.shared_cache is not None:
-                        self.shared_cache.require_unchanged()
+                    if ports.shared_cache is not None:
+                        ports.shared_cache.require_unchanged()
                     binding.require_unchanged()
                     if compiler_binding is not None:
                         compiler_binding.require_unchanged()
@@ -678,8 +646,8 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                     *self.bazel_cache_arguments,
                     *target.build_options,
                     *(
-                        self.shared_cache.bazel_arguments(workspace=staging)
-                        if self.shared_cache is not None
+                        ports.shared_cache.bazel_arguments(workspace=staging)
+                        if ports.shared_cache is not None
                         else ()
                     ),
                     target.target_label,
@@ -755,12 +723,12 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
             process_observation = canonical_identity(
                 {
                     "schema": "literate-ai/local-bazel-build-observation@1",
-                    "build": self._process_observation(
+                    "build": ports._process_observation(
                         build_result,
                         phase="bazel-build",
                         plan_identity=plan.identity,
                     ).uri,
-                    "output_query": self._process_observation(
+                    "output_query": ports._process_observation(
                         info,
                         phase="bazel-info",
                         plan_identity=plan.identity,
@@ -786,12 +754,12 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                 "dependency_observation": dependency_evidence.observation,
             }
             try:
-                self._write_artifact_manifest(
+                ports._write_artifact_manifest(
                     plan, artifact_workspace, provider_materials, process_observation
                 )
             finally:
                 self._bazel_resolution_builds.pop(plan.identity.uri, None)
-            self._install_sealed_artifact(
+            ports._install_sealed_artifact(
                 cache_identity,
                 artifact,
                 artifact_workspace,
@@ -803,15 +771,77 @@ class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
                 _remove_bazel_directory(staging)
             raise
         sealed = local_tree_identity(artifact)
-        output = self._build_output(plan, artifact)
+        output = ports._build_output(plan, artifact)
         if local_tree_identity(artifact) != sealed:
             raise LocalStandardLifecycleError(
                 "Bazel-addressed local artifact changed before checkpoint publication"
             )
-        self._publish_artifact_checkpoint(cache_identity, plan, artifact)
-        self.build_cache_misses += 1
-        self.build_seconds += time.monotonic() - started
+        ports._publish_artifact_checkpoint(cache_identity, plan, artifact)
+        ports.build_cache_misses += 1
+        ports.build_seconds += time.monotonic() - started
         return output
 
 
-__all__ = ["StandardBazelLifecyclePorts", "StandardBazelTarget"]
+class StandardBazelLifecyclePorts(LocalStandardLifecyclePorts):
+    """Backward-compatible wrapper composing ``StandardBazelTargetHandler``."""
+
+    def __init__(
+        self,
+        *,
+        source_trees: LocalSourceTreeRegistry,
+        object_root: Path,
+        contracts: tuple[ComponentCommandContract, ...],
+        command_phases: tuple[ComponentCommandPhase, ...] = tuple(
+            ComponentCommandPhase
+        ),
+        tool_bindings: tuple[LocalComponentToolBinding, ...] = (),
+        bazel_targets: tuple[StandardBazelTarget, ...],
+        npm_targets: tuple[StandardNpmTarget, ...] = (),
+        python_targets: tuple[StandardPythonTarget, ...] = (),
+        python_wheelhouse: Path | None = None,
+        provider_environment: Mapping[str, tuple[str, str]] | None = None,
+        execution_plan: ComponentExecutionPlan | None = None,
+        dependency_observation: HostDependencyObservation | None = None,
+        independent_acceptance_oracle: LocalIndependentAcceptanceOracle | None = None,
+        browser_driver: object | None = None,
+        native_sdk_inputs: object | None = None,
+        bazel_cache_arguments: tuple[str, ...] = (),
+        target_handlers: tuple[StandardTargetHandler, ...] = (),
+        shared_cache: BoundSharedCache | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        if shared_cache is not None and not isinstance(shared_cache, BoundSharedCache):
+            raise TypeError("shared cache must bind private configuration")
+        self._bazel_handler = StandardBazelTargetHandler(
+            bazel_targets=bazel_targets,
+            bazel_cache_arguments=bazel_cache_arguments,
+        )
+        super().__init__(
+            source_trees=source_trees,
+            object_root=object_root,
+            contracts=contracts,
+            command_phases=command_phases,
+            tool_bindings=tool_bindings,
+            npm_targets=npm_targets,
+            python_targets=python_targets,
+            python_wheelhouse=python_wheelhouse,
+            provider_environment=provider_environment,
+            execution_plan=execution_plan,
+            dependency_observation=dependency_observation,
+            independent_acceptance_oracle=independent_acceptance_oracle,
+            browser_driver=browser_driver,
+            native_sdk_inputs=native_sdk_inputs,
+            target_handlers=(self._bazel_handler, *target_handlers),
+            shared_cache=shared_cache,
+            clock=clock,
+        )
+        self.bazel_targets = self._bazel_handler.bazel_targets
+        self.bazel_cache_arguments = self._bazel_handler.bazel_cache_arguments
+        self._bazel_resolution_builds = self._bazel_handler._bazel_resolution_builds
+
+
+__all__ = [
+    "StandardBazelLifecyclePorts",
+    "StandardBazelTarget",
+    "StandardBazelTargetHandler",
+]

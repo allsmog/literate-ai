@@ -169,6 +169,7 @@ from .standard_local_types import (
 from .standard_local_types import (
     required_command_toolchains as required_command_toolchains,
 )
+from .standard_target_handler import StandardTargetHandler
 
 _GENERATED_TEST_PROTOCOL_FAILURE_PREFIXES = (
     _standard_local_types._GENERATED_TEST_PROTOCOL_FAILURE_PREFIXES
@@ -212,6 +213,7 @@ class LocalStandardLifecyclePorts(
         independent_acceptance_oracle: object | None = None,
         browser_driver: object | None = None,
         ipc_surface_probe: object | None = None,
+        target_handlers: tuple[StandardTargetHandler, ...] = (),
         shared_cache: BoundSharedCache | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
@@ -399,6 +401,50 @@ class LocalStandardLifecyclePorts(
         self.build_cache_misses = 0
         self.build_cache_hit_seconds = 0.0
         self.build_seconds = 0.0
+        if not isinstance(target_handlers, tuple) or any(
+            not isinstance(handler, StandardTargetHandler)
+            for handler in target_handlers
+        ):
+            raise TypeError(
+                "target_handlers must be a tuple of StandardTargetHandler instances"
+            )
+        handlers_by_uri: dict[str, StandardTargetHandler] = {}
+        for handler in target_handlers:
+            uris = handler.target_uris
+            if not isinstance(uris, frozenset) or any(
+                not isinstance(uri, str) or not uri for uri in uris
+            ):
+                raise TypeError("target handler target_uris must be a frozenset of str")
+            for uri in uris:
+                if (
+                    uri in handlers_by_uri
+                    or uri in self.npm_targets
+                    or uri in self.python_targets
+                ):
+                    raise ValueError(
+                        "Standard target handlers must own unique, disjoint Components"
+                    )
+                handlers_by_uri[uri] = handler
+        self._target_handlers: tuple[StandardTargetHandler, ...] = target_handlers
+        self._handlers_by_uri: dict[str, StandardTargetHandler] = handlers_by_uri
+        for handler in self._target_handlers:
+            handler.bind(self)
+
+    @property
+    def target_handlers(self) -> tuple[StandardTargetHandler, ...]:
+        """Return the ordered tuple of composed ecosystem target handlers."""
+        return self._target_handlers
+
+    def target_handler_for(
+        self, component_revision: ContentIdentity | str
+    ) -> StandardTargetHandler | None:
+        """Return the handler owning ``component_revision``, if any."""
+        uri = (
+            component_revision
+            if isinstance(component_revision, str)
+            else component_revision.uri
+        )
+        return self._handlers_by_uri.get(uri)
 
 
 __all__ = [

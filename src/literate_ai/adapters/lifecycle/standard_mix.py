@@ -54,6 +54,7 @@ from .standard_local import (
     _RecordedHostDependencyObserver,
     local_tree_identity,
 )
+from .standard_target_handler import StandardTargetHandler, StandardTargetHandlerBase
 
 
 @dataclass(frozen=True)
@@ -130,11 +131,8 @@ class _MixObserver:
         return observed
 
 
-_COMPOSITE_MIX_CARGO_CLASS: type | None = None
-
-
-class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
-    """Mix target execution bound to actual Standard intent, source and grant.
+class StandardMixTargetHandler(StandardTargetHandlerBase):
+    """Composable Mix target handler for ``LocalStandardLifecyclePorts``.
 
     The shared native producer never fabricates a second build grant. A live
     verifier and the exact finalized Standard authorization are checked at each
@@ -145,40 +143,12 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
     worker-built Mix intents rather than transferring Hex acquisition authority.
     """
 
-    def __new__(cls, *args, cargo_targets=(), **kwargs):
-        global _COMPOSITE_MIX_CARGO_CLASS
-        if cargo_targets and cls is StandardMixLifecyclePorts:
-            if _COMPOSITE_MIX_CARGO_CLASS is None:
-                cargo_cls = load_flavor_symbol("StandardCargoLifecyclePorts")
-                _COMPOSITE_MIX_CARGO_CLASS = type(
-                    "StandardMixCargoLifecyclePorts",
-                    (StandardMixLifecyclePorts, cargo_cls),
-                    {},
-                )
-            return super().__new__(_COMPOSITE_MIX_CARGO_CLASS)
-        return super().__new__(cls)
-
     def __init__(
         self,
         *,
         mix_targets: tuple[StandardMixTarget, ...],
         mix_authorization_verifier: BuildAuthorizationVerifier | None = None,
-        cargo_targets: tuple = (),
-        rust_harness_compilers=None,
-        shared_cache=None,
-        **kwargs,
-    ):
-        if cargo_targets:
-            super().__init__(
-                cargo_targets=cargo_targets,
-                rust_harness_compilers=rust_harness_compilers,
-                shared_cache=shared_cache,
-                **kwargs,
-            )
-        else:
-            super().__init__(shared_cache=shared_cache, **kwargs)
-            self.cargo_targets: dict[str, object] = {}
-            self._rust_harness_compilers = rust_harness_compilers
+    ) -> None:
         if not isinstance(mix_targets, tuple) or any(
             not isinstance(target, StandardMixTarget) for target in mix_targets
         ):
@@ -186,23 +156,30 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
         self.mix_targets = {
             target.component_revision.uri: target for target in mix_targets
         }
-        if len(self.mix_targets) != len(mix_targets) or set(self.mix_targets) & (
-            set(self.python_targets) | set(self.npm_targets) | set(self.cargo_targets)
-        ):
+        if len(self.mix_targets) != len(mix_targets):
             raise ValueError("Mix targets must own unique, disjoint Components")
         self.mix_authorization_verifier = (
             mix_authorization_verifier or FailClosedBuildAuthorizationVerifier()
         )
-        self._mix_intents = {}
-        self._mix_grants = {}
-        self._mix_plan_authorities = {}
-        self._mix_finalized_plans = {}
-        self._mix_observers = {}
-        self._mix_execution_trees = {}
-        self._mix_provider_sources = {}
-        self._mix_package_observers = {}
+        self._mix_intents: dict[str, object] = {}
+        self._mix_grants: dict[str, object] = {}
+        self._mix_plan_authorities: dict[str, tuple[object, object]] = {}
+        self._mix_finalized_plans: dict[str, object] = {}
+        self._mix_observers: dict[str, _MixObserver] = {}
+        self._mix_execution_trees: dict[str, ContentIdentity] = {}
+        self._mix_provider_sources: dict[str, tuple[object, ...]] = {}
+        self._mix_package_observers: dict[
+            str, tuple[_MixObserver, ContentIdentity]
+        ] = {}
+
+    @property
+    def target_uris(self) -> frozenset[str]:
+        return frozenset(self.mix_targets)
+
+    def bind(self, ports: LocalStandardLifecyclePorts) -> None:
+        super().bind(ports)
         for revision, target in self.mix_targets.items():
-            contract = self.contracts.get(revision)
+            contract = ports.contracts.get(revision)
             if contract is None or (
                 contract.locked_build_authority_identity != target.identity
                 or contract.build_system_resolver_identity
@@ -216,16 +193,16 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             ):
                 raise ValueError("Mix target differs from locked command authority")
             # Phase-scoped ports bind only the selected phases' tools.
-            if ComponentCommandPhase.BUILD in self._command_phases:
-                binding = self.tool_bindings[
+            if ComponentCommandPhase.BUILD in ports._command_phases:
+                binding = ports.tool_bindings[
                     contract.build_system_toolchain_identity.uri
                 ]
                 if binding.command != target.hex_toolchain.command:
                     raise ValueError("Mix target differs from its bound native command")
             for phase in (ComponentCommandPhase.TEST, ComponentCommandPhase.EXECUTE):
-                if phase not in self._command_phases:
+                if phase not in ports._command_phases:
                     continue
-                runtime = self.tool_bindings[
+                runtime = ports.tool_bindings[
                     contract.tool_binding(phase).toolchain_identity.uri
                 ]
                 if contract.is_library:
@@ -270,18 +247,13 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             ):
                 raise ValueError("Mix runtime identity differs from selected compiler")
 
-    def _source_bytes_exact(self, component_revision):
+    def source_bytes_exact(self, component_revision: ContentIdentity) -> bool:
         # Mix source authority is compared with retained native source bytes.
-        return (
-            component_revision.uri in self.mix_targets
-            or super()._source_bytes_exact(component_revision)
-        )
+        return component_revision.uri in self.mix_targets
 
-    def plan_finalization_inputs(self, intent, authorization):
-        inputs = super().plan_finalization_inputs(intent, authorization)
-        target = self.mix_targets.get(intent.component_revision.uri)
-        if target is None:
-            return inputs
+    def plan_finalization_inputs(self, inputs, intent, authorization):
+        del authorization
+        target = self.mix_targets[intent.component_revision.uri]
         # Mix resolves its locked Hex closure (network) and binds the issued
         # request to the Mix target and Hex toolchain instead of the generic
         # SDK-bound builder and language compiler.
@@ -291,7 +263,7 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             build_binding=(target.identity.uri, target.hex_toolchain.identity),
         )
 
-    def create(
+    def create_build_intent(
         self,
         execution_plan,
         generation_plan,
@@ -299,40 +271,33 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
         provider_artifacts,
         package_artifacts,
     ):
-        target = self.mix_targets.get(generation_plan.component_revision.uri)
-        if target is None:
-            return super().create(
-                execution_plan,
-                generation_plan,
-                source_candidate,
-                provider_artifacts,
-                package_artifacts,
-            )
-        if package_artifacts or self._sdk_input_identities(
-            self._contract(generation_plan.component_revision)
+        ports = self.ports
+        target = self.mix_targets[generation_plan.component_revision.uri]
+        if package_artifacts or ports._sdk_input_identities(
+            ports._contract(generation_plan.component_revision)
         ):
             raise LocalStandardLifecycleError(
                 "Mix package and SDK integration is not yet configured"
             )
-        root = self.source_trees.resolve(source_candidate.tree_identity)
+        root = ports.source_trees.resolve(source_candidate.tree_identity)
         source = prepare_mix_source_authority(
-            self._source_text_files(root, exact_bytes=True)
+            ports._source_text_files(root, exact_bytes=True)
         )
-        custody = self.source_trees.evidence(source_candidate.tree_identity)
+        custody = ports.source_trees.evidence(source_candidate.tree_identity)
         resolver = CycloneDxLifecycleResolver(
             managed_graph=custody.managed_graph,
-            observer=_RecordedHostDependencyObserver(self.dependency_observation),
-            evidence_path=self.object_root / "unused-mix-admission.json",
+            observer=_RecordedHostDependencyObserver(ports.dependency_observation),
+            evidence_path=ports.object_root / "unused-mix-admission.json",
             mix_source_authority=source,
         )
         resolver.validate_source(
             {
-                "files": self._source_text_files(root, exact_bytes=True),
+                "files": ports._source_text_files(root, exact_bytes=True),
                 "effective_revision_digest": generation_plan.component_revision.uri,
                 "source_bundle_digest": source_candidate.source_bundle_identity.uri,
             }
         )
-        inputs = self.build_intent_inputs(
+        inputs = ports.build_intent_inputs(
             execution_plan,
             generation_plan,
             source_candidate,
@@ -348,7 +313,7 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             toolchain_digest=target.hex_toolchain.identity,
             requested_privileges=("execute-build-tools", "network-access"),
         )
-        intent = self._register_build_intent(
+        intent = ports._register_build_intent(
             generation_plan, replace(generic, build_request=request), inputs
         )
         self._mix_provider_sources[intent.identity.uri] = self._select_provider_sources(
@@ -369,15 +334,10 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
         """Refuse worker-transferred Mix intents: Mix builds are local-only in 1.2.
 
         The generic acceptance path would recreate an SDK-bound request and never
-        match the Mix-bound request, so it already fails closed. This override
+        match the Mix-bound request, so it already fails closed. This hook
         makes that boundary explicit instead of reporting a misleading mismatch.
         """
-        if generation_plan.component_revision.uri in self.mix_targets:
-            raise LocalStandardLifecycleError(
-                "Mix builds are local-only in this release; worker-built Mix "
-                "intents are not accepted"
-            )
-        return super().accept_build_intent(
+        del (
             execution_plan,
             generation_plan,
             source_candidate,
@@ -385,11 +345,16 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             package_artifacts,
             intent,
         )
+        raise LocalStandardLifecycleError(
+            "Mix builds are local-only in this release; worker-built Mix "
+            "intents are not accepted"
+        )
 
     def _select_provider_sources(self, intent, providers):
         """Admit only registered, published Elixir library closures and exact edges."""
-        consumer = self._contract(intent.component_revision)
-        bindings = self.library_consumer_bindings(intent)
+        ports = self.ports
+        consumer = ports._contract(intent.component_revision)
+        bindings = ports.library_consumer_bindings(intent)
         for item in providers:
             if not any(
                 binding.artifact_identity == item.identity for binding in bindings
@@ -403,11 +368,11 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             item = pending.pop()
             if item.identity.uri in closure:
                 continue
-            if self._exports_by_identity.get(item.identity.uri) != item:
+            if ports._exports_by_identity.get(item.identity.uri) != item:
                 raise LocalStandardLifecycleError(
                     "Mix provider is not a registered published export"
                 )
-            contract = self._contract(item.component_revision)
+            contract = ports._contract(item.component_revision)
             if (
                 not contract.is_library
                 or contract.library_import_surface.language != "elixir"
@@ -418,9 +383,9 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
                 raise LocalStandardLifecycleError(
                     "Mix provider differs from its locked library authority"
                 )
-            root = self._artifact_paths[item.identity.uri]
+            root = ports._artifact_paths[item.identity.uri]
             require_safe_directory(root)
-            checkpoint = self._artifact_checkpoints.get("sha256:" + root.name)
+            checkpoint = ports._artifact_checkpoints.get("sha256:" + root.name)
             if checkpoint is None or local_tree_identity(root) != checkpoint:
                 raise LocalStandardLifecycleError(
                     "Mix provider lacks intact publication custody"
@@ -513,7 +478,7 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
                 )
             closure[item.identity.uri] = (item, selected)
             for identity in item.dependency_artifact_identities:
-                dependency = self._exports_by_identity.get(identity.uri)
+                dependency = ports._exports_by_identity.get(identity.uri)
                 if dependency is None:
                     raise LocalStandardLifecycleError(
                         "Mix provider dependency lacks publication custody"
@@ -554,32 +519,28 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             )
         return current
 
-    def authorize(self, intent, index):
-        authorization = super().authorize(intent, index)
-        if intent.component_revision.uri in self.mix_targets:
-            if self._mix_intents.get(intent.identity.uri) != intent:
-                raise LocalStandardLifecycleError(
-                    "Mix authorization requires its issued intent"
-                )
-            self._mix_grants[intent.identity.uri] = authorization
-        return authorization
+    def on_authorized(self, intent, authorization) -> None:
+        if self._mix_intents.get(intent.identity.uri) != intent:
+            raise LocalStandardLifecycleError(
+                "Mix authorization requires its issued intent"
+            )
+        self._mix_grants[intent.identity.uri] = authorization
 
-    def finalize(self, intent, authorization):
-        is_mix = intent.component_revision.uri in self.mix_targets
-        if is_mix and self._mix_grants.get(intent.identity.uri) != authorization:
+    def before_finalize(self, intent, authorization) -> None:
+        if self._mix_grants.get(intent.identity.uri) != authorization:
             raise LocalStandardLifecycleError(
                 "Mix finalization requires its exact issued grant"
             )
-        plan = super().finalize(intent, authorization)
-        if is_mix:
-            self._mix_plan_authorities[plan.identity.uri] = (intent, authorization)
-            self._mix_finalized_plans[plan.identity.uri] = plan
-        return plan
+
+    def on_finalized(self, intent, authorization, plan) -> None:
+        self._mix_plan_authorities[plan.identity.uri] = (intent, authorization)
+        self._mix_finalized_plans[plan.identity.uri] = plan
 
     def _require_mix_authority(self, plan, *, require_source=True, require_live=True):
+        ports = self.ports
         if self._mix_finalized_plans.get(plan.identity.uri) != plan or (
             require_live
-            and self._plans_by_revision.get(plan.component_revision.uri) != plan
+            and ports._plans_by_revision.get(plan.component_revision.uri) != plan
         ):
             raise LocalStandardLifecycleError(
                 "Mix build requires its exact finalized plan"
@@ -608,15 +569,16 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
                 "Mix plan/grant differs from selected authority"
             )
         if require_source:
-            self.source_trees.resolve(intent.source_tree_identity)
+            ports.source_trees.resolve(intent.source_tree_identity)
         if require_live:
-            authorization.grant.require_valid(request, now=self.clock())
+            authorization.grant.require_valid(request, now=ports.clock())
             self.mix_authorization_verifier.require_build_valid(
-                authorization.grant, request, now=self.clock()
+                authorization.grant, request, now=ports.clock()
             )
         return intent, authorization
 
     def _history_verifier(self, plan, document, *, require_live=True):
+        ports = self.ports
         intent, _ = self._require_mix_authority(
             plan, require_source=False, require_live=require_live
         )
@@ -651,8 +613,8 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             ]
             or document.get("library_import_surface")
             != (
-                self._contract(plan.component_revision).library_import_surface.to_dict()
-                if self._contract(plan.component_revision).is_library
+                ports._contract(plan.component_revision).library_import_surface.to_dict()
+                if ports._contract(plan.component_revision).is_library
                 else None
             )
         ):
@@ -679,9 +641,10 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             )
 
     def _attach_observer(self, plan, root, native=None):
+        ports = self.ports
         target = self.mix_targets[plan.component_revision.uri]
         export = (
-            root / self._contract(plan.component_revision).artifact_export.export_id
+            root / ports._contract(plan.component_revision).artifact_export.export_id
         )
         if native is None:
             # The caller has already verified the outer artifact against its
@@ -701,8 +664,8 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
         else:
             native = replace(native, artifact_path=export)
         source = prepare_mix_source_authority(
-            self._source_text_files(
-                self.source_trees.resolve(plan.request.source_tree_identity),
+            ports._source_text_files(
+                ports.source_trees.resolve(plan.request.source_tree_identity),
                 exact_bytes=True,
             )
         )
@@ -716,31 +679,25 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
         observer()
         self._mix_observers[str(root.resolve())] = observer
 
-    def _write_resolved_sbom(
+    def write_resolved_sbom(
         self, plan, artifact_root, *, managed_component_properties=None
     ):
-        if plan.component_revision.uri not in self.mix_targets:
-            return super()._write_resolved_sbom(
-                plan,
-                artifact_root,
-                managed_component_properties=managed_component_properties,
-            )
+        del managed_component_properties
         observer = self._mix_observers.get(str(artifact_root.resolve()))
         if observer is None:
             raise LocalStandardLifecycleError(
                 "Mix resolution lacks independently sealed evidence"
             )
-        return self._resolve_and_write_sbom(
+        return self.ports._resolve_and_write_sbom(
             plan,
             artifact_root,
             artifact_digest=observer.artifact.artifact_digest,
             mix_observer=observer,
         )
 
-    def _build_locked(self, plan, provider_artifacts, contract):
-        target = self.mix_targets.get(plan.component_revision.uri)
-        if target is None:
-            return super()._build_locked(plan, provider_artifacts, contract)
+    def build_component(self, plan, provider_artifacts, contract):
+        ports = self.ports
+        target = self.mix_targets[plan.component_revision.uri]
         intent, authorization = self._require_mix_authority(plan)
         if contract.is_multi_entrypoint or len(plan.manifest.export_declarations) != 1:
             raise LocalStandardLifecycleError(
@@ -757,8 +714,8 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             raise LocalStandardLifecycleError(
                 "Mix export differs from locked command shape"
             )
-        source_root = self.source_trees.resolve(plan.request.source_tree_identity)
-        providers = self._provider_materials(provider_artifacts, consumer_plan=plan)
+        source_root = ports.source_trees.resolve(plan.request.source_tree_identity)
+        providers = ports._provider_materials(provider_artifacts, consumer_plan=plan)
         cache = canonical_identity(
             {
                 "schema": "literate-ai/standard-mix-cache@1",
@@ -769,10 +726,10 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
                 "providers": providers,
             }
         )
-        artifact = self.object_root / cache.digest
+        artifact = ports.object_root / cache.digest
         started = time.monotonic()
         if artifact.exists():
-            reused = self._reuse_cached_artifact(
+            reused = ports._reuse_cached_artifact(
                 plan,
                 provider_artifacts,
                 providers,
@@ -782,11 +739,11 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             )
             if reused is not None:
                 self._mix_execution_trees[str(artifact.resolve())] = (
-                    self._artifact_checkpoints[cache.uri]
+                    ports._artifact_checkpoints[cache.uri]
                 )
-                self.build_cache_hits += 1
+                ports.build_cache_hits += 1
                 return reused
-        staging = Path(tempfile.mkdtemp(prefix="mix-standard-", dir=self.object_root))
+        staging = Path(tempfile.mkdtemp(prefix="mix-standard-", dir=ports.object_root))
         workspace = staging / "artifact"
         workspace.mkdir()
         try:
@@ -806,7 +763,7 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
                 if isinstance(source, MixProviderLibrary):
                     compiled[source.artifact_identity.uri] = source
                     continue
-                export = self._exports_by_identity[source.artifact_identity.uri]
+                export = ports._exports_by_identity[source.artifact_identity.uri]
                 dependencies = set()
                 pending = list(export.dependency_artifact_identities)
                 while pending:
@@ -815,7 +772,7 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
                         continue
                     dependencies.add(dependency.uri)
                     pending.extend(
-                        self._exports_by_identity[
+                        ports._exports_by_identity[
                             dependency.uri
                         ].dependency_artifact_identities
                     )
@@ -833,7 +790,7 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             native = GuardedMixBuilder(
                 target.hex_toolchain,
                 rebar3_toolchain=target.rebar3_toolchain,
-                clock=self.clock,
+                clock=ports.clock,
             )._build_authorized(
                 intent.build_request,
                 authorization.grant,
@@ -866,10 +823,10 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
                     plan, document
                 ),
             )
-            process = self._record_evidence(history)
+            process = ports._record_evidence(history)
             require_build_authority()
-            self._write_artifact_manifest(plan, workspace, providers, process)
-            self._install_sealed_artifact(
+            ports._write_artifact_manifest(plan, workspace, providers, process)
+            ports._install_sealed_artifact(
                 cache,
                 artifact,
                 workspace,
@@ -877,19 +834,19 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             )
             self._attach_observer(plan, artifact, native)
             sealed = local_tree_identity(artifact)
-            output = self._build_output(plan, artifact)
-            if self._publish_artifact_checkpoint(cache, plan, artifact) != sealed:
+            output = ports._build_output(plan, artifact)
+            if ports._publish_artifact_checkpoint(cache, plan, artifact) != sealed:
                 raise LocalStandardLifecycleError(
                     "Mix artifact changed before publication"
                 )
             self._mix_execution_trees[str(artifact.resolve())] = sealed
-            self.build_cache_misses += 1
-            self.build_seconds += time.monotonic() - started
+            ports.build_cache_misses += 1
+            ports.build_seconds += time.monotonic() - started
             return output
         finally:
             shutil.rmtree(staging)
 
-    def create_project_package(
+    def before_create_project_package(
         self,
         component_lock,
         execution_plan,
@@ -897,78 +854,64 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
         artifact_graph,
         link_plan,
     ):
-        if component_lock.root_revision.uri not in self.mix_targets:
-            return super().create_project_package(
-                component_lock,
-                execution_plan,
-                project_build_plan,
-                artifact_graph,
-                link_plan,
-            )
-        plan = self._plans_by_revision[component_lock.root_revision.uri]
+        del execution_plan, project_build_plan, artifact_graph
+        ports = self.ports
+        plan = ports._plans_by_revision[component_lock.root_revision.uri]
         self._require_mix_authority(plan, require_source=False)
-        export = self._exports_by_identity[link_plan.root_artifact_identity.uri]
+        export = ports._exports_by_identity[link_plan.root_artifact_identity.uri]
         if export.component_revision != plan.component_revision:
             raise LocalStandardLifecycleError("Mix package selected a foreign root")
-        original_root = self._artifact_paths[export.identity.uri].resolve()
+        original_root = ports._artifact_paths[export.identity.uri].resolve()
         template = self._mix_observers.get(str(original_root))
         expected = self._mix_execution_trees.get(str(original_root))
         if template is None or local_tree_identity(original_root) != expected:
             raise LocalStandardLifecycleError("Mix package lacks sealed build custody")
         template()
-        package_plan, result = super().create_project_package(
-            component_lock,
-            execution_plan,
-            project_build_plan,
-            artifact_graph,
-            link_plan,
-        )
-        custody = self.project_package_custody(package_plan, result)
+        return (export, template)
+
+    def after_create_project_package(self, state, package_plan, package_result) -> None:
+        export, template = state
+        custody = self.ports.project_package_custody(package_plan, package_result)
         copied_export = custody.artifact_paths[export.identity.uri]
         observer = replace(
             template, artifact=replace(template.artifact, artifact_path=copied_export)
         )
         observer()
-        self._mix_package_observers[result.identity.uri] = (
+        self._mix_package_observers[package_result.identity.uri] = (
             observer,
             local_tree_identity(copied_export.parent),
         )
-        return package_plan, result
 
-    def _packaged_argv(self, custody, phase, package_entrypoint=None, **kwargs):
-        if custody.root_plan.component_revision.uri in self.mix_targets:
-            if (
-                self.project_package_custody(
-                    custody.package_plan, custody.package_result
-                )
-                != custody
-            ):
-                raise LocalStandardLifecycleError(
-                    "Mix package differs from issued custody"
-                )
-            record = self._mix_package_observers.get(
-                custody.package_result.identity.uri
-            )
-            if record is None:
-                raise LocalStandardLifecycleError(
-                    "Mix package lacks its issued observer"
-                )
-            observer, expected = record
-            root = observer.artifact.artifact_path.parent.resolve()
-            if local_tree_identity(root) != expected:
-                raise LocalStandardLifecycleError("Mix packaged artifact changed")
-            observer()
-            self._mix_observers[str(root)] = observer
-            self._mix_execution_trees[str(root)] = expected
-        return super()._packaged_argv(custody, phase, package_entrypoint, **kwargs)
-
-    def _locked_argv(self, contract, phase, **kwargs):
-        argv = super()._locked_argv(contract, phase, **kwargs)
+    def prepare_packaged_argv(
+        self, custody, phase, package_entrypoint=None, *, native_sdk_manifest=None
+    ) -> None:
+        del phase, package_entrypoint, native_sdk_manifest
         if (
-            contract.component_revision.uri not in self.mix_targets
-            or phase is ComponentCommandPhase.BUILD
+            self.ports.project_package_custody(
+                custody.package_plan, custody.package_result
+            )
+            != custody
         ):
+            raise LocalStandardLifecycleError(
+                "Mix package differs from issued custody"
+            )
+        record = self._mix_package_observers.get(custody.package_result.identity.uri)
+        if record is None:
+            raise LocalStandardLifecycleError(
+                "Mix package lacks its issued observer"
+            )
+        observer, expected = record
+        root = observer.artifact.artifact_path.parent.resolve()
+        if local_tree_identity(root) != expected:
+            raise LocalStandardLifecycleError("Mix packaged artifact changed")
+        observer()
+        self._mix_observers[str(root)] = observer
+        self._mix_execution_trees[str(root)] = expected
+
+    def prepare_runtime_argv(self, argv, contract, phase, **kwargs):
+        if phase is ComponentCommandPhase.BUILD:
             return argv
+        ports = self.ports
         root = kwargs["artifact_root"].resolve()
         expected = self._mix_execution_trees.get(str(root))
         observer = self._mix_observers.get(str(root))
@@ -982,7 +925,7 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             )
         evidence = observer()
         export = root / contract.artifact_export.export_id
-        plan = self._plans_by_revision[contract.component_revision.uri]
+        plan = ports._plans_by_revision[contract.component_revision.uri]
         intent, _ = self._require_mix_authority(plan, require_source=False)
         document = json.loads(_read(export / ".literate/mix/evidence-manifest.json"))
         provider_roots = [
@@ -1012,7 +955,7 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
                     provider_root / "applications" / app.name / "ebin"
                     for app in source.applications[1:]
                 )
-        prefix = self.tool_bindings[
+        prefix = ports.tool_bindings[
             contract.tool_binding(phase).toolchain_identity.uri
         ].command
         if argv[: len(prefix)] != prefix:
@@ -1042,3 +985,87 @@ class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
             *(token for path in paths for token in ("-pa", str(path))),
             *argv[len(prefix) :],
         )
+
+
+class StandardMixLifecyclePorts(LocalStandardLifecyclePorts):
+    """Backward-compatible wrapper composing ``StandardMixTargetHandler``.
+
+    When ``cargo_targets`` is provided, composes a lazily loaded
+    ``StandardCargoTargetHandler`` alongside ``StandardMixTargetHandler`` via
+    ``LocalStandardLifecyclePorts(target_handlers=...)`` with zero dynamic
+    ``type()`` MRO synthesis.
+    """
+
+    def __init__(
+        self,
+        *,
+        mix_targets: tuple[StandardMixTarget, ...],
+        mix_authorization_verifier: BuildAuthorizationVerifier | None = None,
+        cargo_targets: tuple = (),
+        rust_harness_compilers=None,
+        target_handlers: tuple[StandardTargetHandler, ...] = (),
+        shared_cache=None,
+        **kwargs,
+    ):
+        self._mix_handler = StandardMixTargetHandler(
+            mix_targets=mix_targets,
+            mix_authorization_verifier=mix_authorization_verifier,
+        )
+        handlers: list[StandardTargetHandler] = [self._mix_handler]
+        if cargo_targets:
+            cargo_handler_cls = load_flavor_symbol("StandardCargoTargetHandler")
+            handlers.append(
+                cargo_handler_cls(
+                    cargo_targets=cargo_targets,
+                    rust_harness_compilers=rust_harness_compilers,
+                )
+            )
+        handlers.extend(target_handlers)
+        super().__init__(
+            target_handlers=tuple(handlers),
+            shared_cache=shared_cache,
+            **kwargs,
+        )
+        if not cargo_targets:
+            self.cargo_targets: dict[str, object] = {}
+            self._rust_harness_compilers = rust_harness_compilers
+        self.mix_targets = self._mix_handler.mix_targets
+        self._mix_intents = self._mix_handler._mix_intents
+        self._mix_grants = self._mix_handler._mix_grants
+        self._mix_plan_authorities = self._mix_handler._mix_plan_authorities
+        self._mix_finalized_plans = self._mix_handler._mix_finalized_plans
+        self._mix_observers = self._mix_handler._mix_observers
+        self._mix_execution_trees = self._mix_handler._mix_execution_trees
+        self._mix_provider_sources = self._mix_handler._mix_provider_sources
+        self._mix_package_observers = self._mix_handler._mix_package_observers
+
+    @property
+    def mix_authorization_verifier(self) -> BuildAuthorizationVerifier:
+        return self._mix_handler.mix_authorization_verifier
+
+    @mix_authorization_verifier.setter
+    def mix_authorization_verifier(self, value: BuildAuthorizationVerifier) -> None:
+        self._mix_handler.mix_authorization_verifier = value
+
+    def _select_provider_sources(self, intent, providers):
+        return self._mix_handler._select_provider_sources(intent, providers)
+
+    def _require_mix_authority(self, plan, *, require_source=True, require_live=True):
+        return self._mix_handler._require_mix_authority(
+            plan, require_source=require_source, require_live=require_live
+        )
+
+    def _history_verifier(self, plan, document, *, require_live=True):
+        return self._mix_handler._history_verifier(
+            plan, document, require_live=require_live
+        )
+
+    def _attach_observer(self, plan, root, native=None):
+        return self._mix_handler._attach_observer(plan, root, native=native)
+
+
+__all__ = [
+    "StandardMixLifecyclePorts",
+    "StandardMixTarget",
+    "StandardMixTargetHandler",
+]

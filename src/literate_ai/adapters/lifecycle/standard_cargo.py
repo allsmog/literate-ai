@@ -63,6 +63,7 @@ from .standard_local import (
 if TYPE_CHECKING:
     from .standard_npm import StandardNpmTarget
 from .standard_python import StandardPythonTarget
+from .standard_target_handler import StandardTargetHandler, StandardTargetHandlerBase
 
 _CARGO_EVIDENCE_MANIFEST = ".literate/cargo/evidence-manifest.json"
 _MAX_CARGO_EVIDENCE_BYTES = 16 * 1024 * 1024
@@ -352,63 +353,35 @@ def _retain_rust_harness_compilers(compilers):
     return observation
 
 
-class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
-    """Local Standard ports that derive Cargo resolution after authorization."""
+class StandardCargoTargetHandler(StandardTargetHandlerBase):
+    """Composable Cargo target handler for ``LocalStandardLifecyclePorts``."""
 
     def __init__(
         self,
         *,
-        source_trees: LocalSourceTreeRegistry,
-        object_root: Path,
-        contracts: tuple[ComponentCommandContract, ...],
-        command_phases: tuple[ComponentCommandPhase, ...] = tuple(
-            ComponentCommandPhase
-        ),
-        tool_bindings: tuple[LocalComponentToolBinding, ...] = (),
         cargo_targets: tuple[StandardCargoTarget, ...],
         rust_harness_compilers: _RustHarnessCompilerObservations | None = None,
-        npm_targets: tuple[StandardNpmTarget, ...] = (),
-        python_targets: tuple[StandardPythonTarget, ...] = (),
-        python_wheelhouse: Path | None = None,
-        provider_environment: Mapping[str, tuple[str, str]] | None = None,
-        execution_plan: ComponentExecutionPlan | None = None,
-        dependency_observation: HostDependencyObservation | None = None,
-        independent_acceptance_oracle: object | None = None,
-        browser_driver: object | None = None,
-        native_sdk_inputs: object | None = None,
-        shared_cache: BoundSharedCache | None = None,
-        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         if rust_harness_compilers is not None:
             if type(rust_harness_compilers) is not _RustHarnessCompilerObservations:
                 raise TypeError("original Rust compiler observations required")
             rust_harness_compilers.require_targets(cargo_targets)
-        super().__init__(
-            source_trees=source_trees,
-            object_root=object_root,
-            contracts=contracts,
-            command_phases=command_phases,
-            tool_bindings=tool_bindings,
-            npm_targets=npm_targets,
-            python_targets=python_targets,
-            python_wheelhouse=python_wheelhouse,
-            provider_environment=provider_environment,
-            execution_plan=execution_plan,
-            dependency_observation=dependency_observation,
-            independent_acceptance_oracle=independent_acceptance_oracle,
-            browser_driver=browser_driver,
-            native_sdk_inputs=native_sdk_inputs,
-            clock=clock,
-        )
-        self.shared_cache = shared_cache
         self.cargo_targets = {
             item.component_revision.uri: item for item in cargo_targets
         }
         if len(self.cargo_targets) != len(cargo_targets):
             raise ValueError("Standard Cargo targets must name unique Components")
+        self._rust_harness_compilers = rust_harness_compilers
         self._cargo_resolution_builds: dict[str, dict[str, object]] = {}
+
+    @property
+    def target_uris(self) -> frozenset[str]:
+        return frozenset(self.cargo_targets)
+
+    def bind(self, ports: LocalStandardLifecyclePorts) -> None:
+        super().bind(ports)
         for revision, target in self.cargo_targets.items():
-            contract = self.contracts.get(revision)
+            contract = ports.contracts.get(revision)
             if contract is None:
                 raise ValueError("Cargo target names an unplanned Component")
             if (
@@ -425,15 +398,16 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 raise ValueError(
                     "Standard Cargo target does not match locked build authority"
                 )
-        self._rust_harness_compilers = rust_harness_compilers
+        ports.cargo_targets = self.cargo_targets
+        ports._rust_harness_compilers = self._rust_harness_compilers
 
-    def _allow_missing_cargo_lock(self, plan: StandardComponentBuildPlan) -> bool:
+    def allow_missing_cargo_lock(self, plan: StandardComponentBuildPlan) -> bool:
         return plan.component_revision.uri in self.cargo_targets
 
-    def _project_export_destinations(self, closure, root_export, grouped_roots):
-        destinations = super()._project_export_destinations(
-            closure, root_export, grouped_roots
-        )
+    def adjust_project_export_destinations(
+        self, destinations, closure, root_export, grouped_roots
+    ):
+        del grouped_roots
         root_target = self.cargo_targets.get(root_export.component_revision.uri)
         if root_target is not None and root_target.package_layout == "shared-siblings":
             for export in closure:
@@ -445,30 +419,32 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         return destinations
 
     def _current_native_cargo_inputs(self, plan, providers):
+        ports = self.ports
         if not any(
-            self._contract(item.component_revision).is_library for item in providers
+            ports._contract(item.component_revision).is_library for item in providers
         ):
             return None
-        inputs = self.build_execution_inputs(plan)
+        inputs = ports.build_execution_inputs(plan)
         native = bind_native_cargo_inputs(
             consumer_revision=plan.component_revision,
-            target_identity=self._contract(
+            target_identity=ports._contract(
                 plan.component_revision
             ).artifact_export.target_identity,
             providers=providers,
-            available_exports=self._exports_by_identity,
-            contracts=self.contracts,
+            available_exports=ports._exports_by_identity,
+            contracts=ports.contracts,
             manifest_paths={
                 revision: target.manifest
                 for revision, target in self.cargo_targets.items()
             },
-            current_bindings=self.library_consumer_bindings(inputs.intent),
-            read_blob=self.read_artifact_blob,
+            current_bindings=ports.library_consumer_bindings(inputs.intent),
+            read_blob=ports.read_artifact_blob,
         )
         validate_native_cargo_provider_locks(graph=native[0], sources=native[1])
         return native
 
     def _cargo_workspace_identity(self, plan, providers, contract, native):
+        ports = self.ports
         compatibility = self.cargo_targets[
             plan.component_revision.uri
         ].identity_document()
@@ -479,9 +455,9 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 "cargo": compatibility,
                 "target": contract.artifact_export.target_identity.uri,
                 "abi": contract.artifact_export.abi_identity.uri,
-                "providers": self._provider_materials(providers, consumer_plan=plan),
-                "compiler_cache": self.shared_cache.identity.uri
-                if self.shared_cache
+                "providers": ports._provider_materials(providers, consumer_plan=plan),
+                "compiler_cache": ports.shared_cache.identity.uri
+                if ports.shared_cache
                 else None,
                 **(
                     {"native_provider_projection_v1": native[0].identity.uri}
@@ -501,18 +477,19 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         *,
         workspace_root: Path | None = None,
     ):
+        ports = self.ports
         graph, sources = native
         target = self.cargo_targets[plan.component_revision.uri]
-        root = self.source_trees.resolve(plan.request.source_tree_identity)
+        root = ports.source_trees.resolve(plan.request.source_tree_identity)
         original = self._read_bounded(
             root / target.manifest, label="original native manifest"
         )
         if workspace_root is None:
             workspace = self._cargo_workspace_identity(
-                plan, providers, self._contract(plan.component_revision), native
+                plan, providers, ports._contract(plan.component_revision), native
             )
             workspace_root = _existing_cargo_workspace_path(
-                self.object_root, workspace.digest
+                ports.object_root, workspace.digest
             )
         binding = validate_native_cargo_metadata(
             graph=graph,
@@ -545,13 +522,14 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         }
 
     def _cargo_build_environment(self, providers):
+        ports = self.ports
         # Native library imports are represented by the admitted manifest graph,
         # not by an otherwise unused process-runtime environment binding.
-        return self._environment(
+        return ports._environment(
             tuple(
                 item
                 for item in providers
-                if not self._contract(item.component_revision).is_library
+                if not ports._contract(item.component_revision).is_library
             )
         )
 
@@ -572,7 +550,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         for path in sorted(root.iterdir()):
             if path.name == "evidence-manifest.json":
                 continue
-            content = StandardCargoLifecyclePorts._read_bounded(
+            content = StandardCargoTargetHandler._read_bounded(
                 path, label="dependency evidence"
             )
             records.append(
@@ -593,6 +571,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         metadata_bytes: bytes,
         native_evidence: Mapping[str, object] | None = None,
     ) -> dict[str, object]:
+        ports = self.ports
         evidence_root = artifact_root / ".literate" / "cargo"
         if evidence_root.exists() or evidence_root.is_symlink():
             raise LocalStandardLifecycleError(
@@ -621,12 +600,12 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         }
         manifest_bytes = canonical_json_bytes(manifest)
         (evidence_root / "evidence-manifest.json").write_bytes(manifest_bytes)
-        if self._evidence_recorder is not None:
+        if ports._evidence_recorder is not None:
             for payload in (lock_bytes, metadata_bytes, manifest_bytes):
-                self._evidence_recorder.remember_bytes(payload)
+                ports._evidence_recorder.remember_bytes(payload)
             if native_bytes is not None:
-                self._evidence_recorder.remember_bytes(native_bytes)
-            self._record_evidence(target.identity_document())
+                ports._evidence_recorder.remember_bytes(native_bytes)
+            ports._record_evidence(target.identity_document())
         return {
             "authorization_id": plan.request.authorization_identity.uri,
             "builder_id": "literate-ai/standard-cargo-lifecycle@1",
@@ -646,6 +625,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
     def _validated_cargo_evidence(
         self, plan: StandardComponentBuildPlan, artifact_root: Path
     ) -> dict[str, object]:
+        ports = self.ports
         evidence = self._cargo_resolution_builds.get(plan.identity.uri)
         manifest_path = artifact_root.joinpath(*Path(_CARGO_EVIDENCE_MANIFEST).parts)
         manifest_bytes = self._read_bounded(manifest_path, label="evidence manifest")
@@ -736,7 +716,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             )
         target = self.cargo_targets[plan.component_revision.uri]
         providers = tuple(
-            self._exports_by_identity[identity.uri]
+            ports._exports_by_identity[identity.uri]
             for identity in plan.provider_artifact_identities
         )
         native = self._current_native_cargo_inputs(plan, providers)
@@ -770,19 +750,15 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             "evidence_manifest_digest": actual_digest,
         }
 
-    def _write_resolved_sbom(
+    def write_resolved_sbom(
         self,
         plan: StandardComponentBuildPlan,
         artifact_root: Path,
         *,
         managed_component_properties=None,
-    ) -> CycloneDxBomBinding:
-        if plan.component_revision.uri not in self.cargo_targets:
-            return super()._write_resolved_sbom(
-                plan,
-                artifact_root,
-                managed_component_properties=managed_component_properties,
-            )
+    ) -> CycloneDxBomBinding | None:
+        del managed_component_properties
+        ports = self.ports
         evidence = self._validated_cargo_evidence(plan, artifact_root)
         manifest_digest = evidence["evidence_manifest_digest"]
         assert isinstance(manifest_digest, str)
@@ -793,11 +769,11 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         }
         additional["cargo_lifecycle_profile"] = True
         providers = tuple(
-            self._exports_by_identity[identity.uri]
+            ports._exports_by_identity[identity.uri]
             for identity in plan.provider_artifact_identities
         )
         native = self._current_native_cargo_inputs(plan, providers)
-        return self._resolve_and_write_sbom(
+        return ports._resolve_and_write_sbom(
             plan,
             artifact_root,
             artifact_digest=manifest_digest,
@@ -810,15 +786,13 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             else None,
         )
 
-    def _build_locked(
+    def build_component(
         self,
         plan: StandardComponentBuildPlan,
         provider_artifacts: tuple[ArtifactExport, ...],
         contract: ComponentCommandContract,
     ) -> StandardBuildOutput:
-        target = self.cargo_targets.get(plan.component_revision.uri)
-        if target is None:
-            return self._build_cargo_locked(plan, provider_artifacts, contract)
+        ports = self.ports
         # Without native providers, Cargo invalidates changed consumer inputs.
         # Native graph identity also includes the consumer revision, so native
         # workspaces remain conservatively partitioned by that revision.
@@ -827,10 +801,10 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             plan, provider_artifacts, contract, native
         )
         with exclusive_cache_lock(
-            self.object_root / ".cargo-locks" / workspace_key.digest
+            ports.object_root / ".cargo-locks" / workspace_key.digest
         ):
             stable, workspace_key_path = cargo_workspace_paths(
-                self.object_root, workspace_key.digest
+                ports.object_root, workspace_key.digest
             )
             seal = stable.with_suffix(".seal")
             require_safe_directory(stable, allow_missing=True)
@@ -871,9 +845,8 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
         *,
         stable_staging: Path | None = None,
     ) -> StandardBuildOutput:
-        target = self.cargo_targets.get(plan.component_revision.uri)
-        if target is None:
-            return super()._build_locked(plan, provider_artifacts, contract)
+        ports = self.ports
+        target = self.cargo_targets[plan.component_revision.uri]
         declaration = plan.manifest.export_declarations[0]
         shape = contract.artifact_export
         if (
@@ -905,7 +878,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 "Cargo builder received different provider artifacts"
             )
 
-        source = self.source_trees.resolve(plan.request.source_tree_identity)
+        source = ports.source_trees.resolve(plan.request.source_tree_identity)
         source_identity = local_generated_source_tree_identity(source)
         # Even a provider-free leaf must not manufacture framework provenance.
         # Check before cache reuse as well as before any native command/export.
@@ -933,7 +906,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             raise LocalStandardLifecycleError(
                 "generated Cargo source requires its locked Cargo.toml path"
             )
-        provider_materials = self._provider_materials(
+        provider_materials = ports._provider_materials(
             provider_artifacts, consumer_plan=plan
         )
         native = self._current_native_cargo_inputs(plan, provider_artifacts)
@@ -951,16 +924,16 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                     else {}
                 ),
                 **(
-                    {"compiler_cache_identity": self.shared_cache.identity.uri}
-                    if self.shared_cache is not None
+                    {"compiler_cache_identity": ports.shared_cache.identity.uri}
+                    if ports.shared_cache is not None
                     else {}
                 ),
             }
         )
-        artifact = self.object_root / cache_identity.digest
+        artifact = ports.object_root / cache_identity.digest
         started = time.monotonic()
         if artifact.exists():
-            reused = self._reuse_cached_artifact(
+            reused = ports._reuse_cached_artifact(
                 plan,
                 provider_artifacts,
                 provider_materials,
@@ -969,8 +942,8 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 extra_validate=lambda: self._validated_cargo_evidence(plan, artifact),
             )
             if reused is not None:
-                self.build_cache_hits += 1
-                self.build_cache_hit_seconds += time.monotonic() - started
+                ports.build_cache_hits += 1
+                ports.build_cache_hit_seconds += time.monotonic() - started
                 return reused
 
         if stable_staging is None:
@@ -1033,7 +1006,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             binding_identity = contract.tool_binding(
                 ComponentCommandPhase.BUILD
             ).toolchain_identity
-            binding = self.tool_bindings[binding_identity.uri]
+            binding = ports.tool_bindings[binding_identity.uri]
             binding.require_unchanged()
             cargo_binding = LocalComponentToolBinding(
                 binding.executable,
@@ -1051,7 +1024,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
 
             def run(arguments: tuple[str, ...], *, cache_environment=None):
                 binding.require_unchanged()
-                environment = self._binding_environment(
+                environment = ports._binding_environment(
                     self._cargo_build_environment(provider_artifacts), cargo_binding
                 )
                 if cache_environment is not None:
@@ -1072,8 +1045,8 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                     ) from exc
                 finally:
                     binding.require_unchanged()
-                if self.shared_cache is not None:
-                    token = self.shared_cache.credential()
+                if ports.shared_cache is not None:
+                    token = ports.shared_cache.credential()
                     if token is not None:
                         result = replace(
                             result,
@@ -1170,12 +1143,12 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             )
             cache_observation = None
             if (
-                self.shared_cache is not None
-                and self.shared_cache.compiler_tool is not None
+                ports.shared_cache is not None
+                and ports.shared_cache.compiler_tool is not None
             ):
                 with compiler_cache_session(
-                    self.shared_cache,
-                    environment=self._binding_environment(
+                    ports.shared_cache,
+                    environment=ports._binding_environment(
                         self._cargo_build_environment(provider_artifacts), cargo_binding
                     ),
                     workspace=projected_manifest.parent,
@@ -1229,10 +1202,10 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             )
 
             def process_identity(result, phase: str) -> str:
-                if self._evidence_recorder is not None:
-                    self._evidence_recorder.remember_bytes(result.stdout)
-                    self._evidence_recorder.remember_bytes(result.stderr)
-                return self._record_evidence(
+                if ports._evidence_recorder is not None:
+                    ports._evidence_recorder.remember_bytes(result.stdout)
+                    ports._evidence_recorder.remember_bytes(result.stderr)
+                return ports._record_evidence(
                     {
                         "schema": "literate-ai/local-cargo-process-observation@1",
                         "phase": phase,
@@ -1245,7 +1218,7 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                     }
                 ).uri
 
-            process_observation = self._record_evidence(
+            process_observation = ports._record_evidence(
                 {
                     "schema": "literate-ai/local-cargo-build-observation@1",
                     "generate_lockfile": process_identity(
@@ -1263,12 +1236,12 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
             )
             self._cargo_resolution_builds[plan.identity.uri] = evidence
             try:
-                self._write_artifact_manifest(
+                ports._write_artifact_manifest(
                     plan, artifact_workspace, provider_materials, process_observation
                 )
             finally:
                 self._cargo_resolution_builds.pop(plan.identity.uri, None)
-            self._install_sealed_artifact(
+            ports._install_sealed_artifact(
                 cache_identity,
                 artifact,
                 artifact_workspace,
@@ -1281,15 +1254,80 @@ class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
                 shutil.rmtree(staging)
             raise
         sealed = local_tree_identity(artifact)
-        output = self._build_output(plan, artifact)
+        output = ports._build_output(plan, artifact)
         if local_tree_identity(artifact) != sealed:
             raise LocalStandardLifecycleError(
                 "Cargo-addressed local artifact changed before checkpoint publication"
             )
-        self._publish_artifact_checkpoint(cache_identity, plan, artifact)
-        self.build_cache_misses += 1
-        self.build_seconds += time.monotonic() - started
+        ports._publish_artifact_checkpoint(cache_identity, plan, artifact)
+        ports.build_cache_misses += 1
+        ports.build_seconds += time.monotonic() - started
         return output
 
 
-__all__ = ["StandardCargoLifecyclePorts", "StandardCargoTarget"]
+class StandardCargoLifecyclePorts(LocalStandardLifecyclePorts):
+    """Backward-compatible wrapper composing ``StandardCargoTargetHandler``."""
+
+    def __init__(
+        self,
+        *,
+        source_trees: LocalSourceTreeRegistry,
+        object_root: Path,
+        contracts: tuple[ComponentCommandContract, ...],
+        command_phases: tuple[ComponentCommandPhase, ...] = tuple(
+            ComponentCommandPhase
+        ),
+        tool_bindings: tuple[LocalComponentToolBinding, ...] = (),
+        cargo_targets: tuple[StandardCargoTarget, ...],
+        rust_harness_compilers: _RustHarnessCompilerObservations | None = None,
+        npm_targets: tuple[StandardNpmTarget, ...] = (),
+        python_targets: tuple[StandardPythonTarget, ...] = (),
+        python_wheelhouse: Path | None = None,
+        provider_environment: Mapping[str, tuple[str, str]] | None = None,
+        execution_plan: ComponentExecutionPlan | None = None,
+        dependency_observation: HostDependencyObservation | None = None,
+        independent_acceptance_oracle: object | None = None,
+        browser_driver: object | None = None,
+        native_sdk_inputs: object | None = None,
+        target_handlers: tuple[StandardTargetHandler, ...] = (),
+        shared_cache: BoundSharedCache | None = None,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._cargo_handler = StandardCargoTargetHandler(
+            cargo_targets=cargo_targets,
+            rust_harness_compilers=rust_harness_compilers,
+        )
+        super().__init__(
+            source_trees=source_trees,
+            object_root=object_root,
+            contracts=contracts,
+            command_phases=command_phases,
+            tool_bindings=tool_bindings,
+            npm_targets=npm_targets,
+            python_targets=python_targets,
+            python_wheelhouse=python_wheelhouse,
+            provider_environment=provider_environment,
+            execution_plan=execution_plan,
+            dependency_observation=dependency_observation,
+            independent_acceptance_oracle=independent_acceptance_oracle,
+            browser_driver=browser_driver,
+            native_sdk_inputs=native_sdk_inputs,
+            target_handlers=(self._cargo_handler, *target_handlers),
+            shared_cache=shared_cache,
+            clock=clock,
+        )
+        self._cargo_resolution_builds = self._cargo_handler._cargo_resolution_builds
+
+    @staticmethod
+    def _read_bounded(path: Path, *, label: str) -> bytes:
+        return StandardCargoTargetHandler._read_bounded(path, label=label)
+
+    def _current_native_cargo_inputs(self, plan, providers):
+        return self._cargo_handler._current_native_cargo_inputs(plan, providers)
+
+
+__all__ = [
+    "StandardCargoLifecyclePorts",
+    "StandardCargoTarget",
+    "StandardCargoTargetHandler",
+]

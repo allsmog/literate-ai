@@ -3166,10 +3166,6 @@ def project_standard_toolchain_closure(
         raise ValueError(
             "command contracts must cover every and only planned Component"
         )
-    if bazel_targets and (cargo_targets or mix_targets):
-        raise ValueError(
-            "one Standard project cannot mix Bazel with Cargo or Mix lifecycle targets"
-        )
     all_targets = (
         *bazel_targets,
         *cargo_targets,
@@ -3888,33 +3884,35 @@ def assemble_standard_lifecycle_ports(
         "native_sdk_inputs": native_sdk_inputs,
         "clock": clock,
     }
+    target_handlers: list[object] = []
     if toolchain_closure.bazel_targets:
-        ports = _flavor("StandardBazelLifecyclePorts")(
-            **port_arguments,
-            bazel_targets=toolchain_closure.bazel_targets,
-            bazel_cache_arguments=bazel_cache_arguments,
-            shared_cache=shared_cache,
+        target_handlers.append(
+            _flavor("StandardBazelTargetHandler")(
+                bazel_targets=toolchain_closure.bazel_targets,
+                bazel_cache_arguments=bazel_cache_arguments,
+            )
         )
-    elif toolchain_closure.mix_targets:
+    if toolchain_closure.mix_targets:
         from literate_ai.security import AuthorizationRevocationSet
 
-        ports = _flavor("StandardMixLifecyclePorts")(
-            **port_arguments,
-            mix_targets=toolchain_closure.mix_targets,
-            cargo_targets=toolchain_closure.cargo_targets,
-            rust_harness_compilers=toolchain_closure.rust_harness_compilers,
-            mix_authorization_verifier=AuthorizationRevocationSet(),
-            shared_cache=shared_cache,
+        target_handlers.append(
+            _flavor("StandardMixTargetHandler")(
+                mix_targets=toolchain_closure.mix_targets,
+                mix_authorization_verifier=AuthorizationRevocationSet(),
+            )
         )
-    elif toolchain_closure.cargo_targets:
-        ports = _flavor("StandardCargoLifecyclePorts")(
-            **port_arguments,
-            cargo_targets=toolchain_closure.cargo_targets,
-            rust_harness_compilers=toolchain_closure.rust_harness_compilers,
-            shared_cache=shared_cache,
+    if toolchain_closure.cargo_targets:
+        target_handlers.append(
+            _flavor("StandardCargoTargetHandler")(
+                cargo_targets=toolchain_closure.cargo_targets,
+                rust_harness_compilers=toolchain_closure.rust_harness_compilers,
+            )
         )
-    else:
-        ports = LocalStandardLifecyclePorts(**port_arguments, shared_cache=shared_cache)
+    ports = LocalStandardLifecyclePorts(
+        **port_arguments,
+        target_handlers=tuple(target_handlers),
+        shared_cache=shared_cache,
+    )
     return StandardLifecyclePortComposition(ports, toolchain_closure)
 
 

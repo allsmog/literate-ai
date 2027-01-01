@@ -125,6 +125,14 @@ class _StandardLocalPackagedRunMixin:
         *,
         native_sdk_manifest: Path | None = None,
     ) -> tuple[str, ...]:
+        handler = self.target_handler_for(custody.root_plan.component_revision)
+        if handler is not None:
+            handler.prepare_packaged_argv(
+                custody,
+                phase,
+                package_entrypoint,
+                native_sdk_manifest=native_sdk_manifest,
+            )
         plan = custody.root_plan
         contract = self._contract(plan.component_revision)
         entrypoint_contract = None

@@ -28,6 +28,7 @@ from literate_ai.adapters.directory_artifacts import encode_directory_export
 from literate_ai.adapters.generation_preparation import PreparedLockedGeneration
 from literate_ai.adapters.lifecycle.standard_local import (
     LocalComponentToolBinding,
+    LocalStandardLifecyclePorts,
     _child_process_environment,
 )
 from literate_ai.adapters.rust_library_acceptance import (
@@ -52,10 +53,23 @@ from literate_ai.storage.cas import FileSystemCAS
 _MISMATCH = "component_acceptance.rust_harness_result_mismatch"
 
 
+def _is_cargo_lifecycle_ports(ports: object) -> bool:
+    """Return True iff *ports* is a local/Cargo ports owner with Cargo targets."""
+    if not (
+        type(ports) is LocalStandardLifecyclePorts
+        or is_loaded_flavor_exact_type(ports, "StandardCargoLifecyclePorts")
+    ):
+        return False
+    return any(
+        is_loaded_flavor_exact_type(handler, "StandardCargoTargetHandler")
+        for handler in ports.target_handlers
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class _NativeCandidateVerifier:
     prepared: PreparedLockedGeneration
-    ports: StandardCargoLifecyclePorts
+    ports: LocalStandardLifecyclePorts | StandardCargoLifecyclePorts
     oracle: RustLibraryAcceptance = field(init=False, repr=False)
     lock: ComponentLock = field(init=False, repr=False)
     lock_identity: ContentIdentity = field(init=False)
@@ -63,10 +77,9 @@ class _NativeCandidateVerifier:
 
     def __post_init__(self):
         prepared, ports = self.prepared, self.ports
-        if type(
-            prepared
-        ) is not PreparedLockedGeneration or not is_loaded_flavor_exact_type(
-            ports, "StandardCargoLifecyclePorts"
+        if (
+            type(prepared) is not PreparedLockedGeneration
+            or not _is_cargo_lifecycle_ports(ports)
         ):
             raise TypeError(
                 "native candidate verification needs original prepared and Cargo owners"
@@ -310,7 +323,7 @@ def _native_candidate_verifier(prepared, ports):
     """Opt in only the single local Rust-v2 root; never infer broader authority."""
     if (
         type(prepared) is not PreparedLockedGeneration
-        or not is_loaded_flavor_exact_type(ports, "StandardCargoLifecyclePorts")
+        or not _is_cargo_lifecycle_ports(ports)
         or type(ports.independent_acceptance_oracle) is not RustLibraryAcceptance
         or prepared.native_sdk_inputs is not None
         or ports._command_phases != tuple(ComponentCommandPhase)
