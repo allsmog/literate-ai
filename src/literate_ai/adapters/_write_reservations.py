@@ -15,13 +15,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
 
-from literate_ai._cache_lock import CacheLockError, _acquire, _identity_matches
+from literate_ai._cache_lock import CacheLockError
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    file_identity_matches,
     fsync_directory,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
+from literate_ai._portable_lock import acquire_file_lock
 from literate_ai.contracts.paths import canonical_relative_posix_path
 
 from .repository_orchestration import OrchestrationInventoryError, _read_document
@@ -148,18 +150,18 @@ class WriteReservationSet:
         if marker.descriptor < 0:
             return _read_document(target.path, maximum_bytes=256) == marker.content
         opened = os.fstat(marker.descriptor)
-        if not _identity_matches(target.path, named, marker.descriptor, opened):
+        if not file_identity_matches(target.path, named, marker.descriptor, opened):
             return False
         os.lseek(marker.descriptor, 0, os.SEEK_SET)
         content = os.read(marker.descriptor, len(marker.content) + 1)
-        return content == marker.content and _identity_matches(
+        return content == marker.content and file_identity_matches(
             target.path,
             target.path.lstat(),
             marker.descriptor,
             os.fstat(marker.descriptor),
         )
 
-    def _acquire(self, target: WriteReservationTarget) -> None:
+    def acquire_file_lock(self, target: WriteReservationTarget) -> None:
         self._guard(target)
         self._parents(target)
         self._no_alias(target.path)
@@ -185,7 +187,7 @@ class WriteReservationSet:
             self._markers.append(marker)
             if not self._matches(marker):
                 _fail("changed", "advisory lock changed during acquisition")
-            _acquire(descriptor, target.path, timeout_seconds=0.0)
+            acquire_file_lock(descriptor, target.path, timeout_seconds=0.0)
             marker.advisory_locked = True
             if not self._matches(marker):
                 _fail("changed", "advisory lock changed while acquiring ownership")
@@ -210,7 +212,7 @@ class WriteReservationSet:
         if not self._matches(marker):
             _fail("changed", "write reservation changed while recording ownership")
         if target.advisory:
-            _acquire(descriptor, target.path, timeout_seconds=0.0)
+            acquire_file_lock(descriptor, target.path, timeout_seconds=0.0)
             marker.advisory_locked = True
 
     def owns(self, path: Path) -> bool:
@@ -388,7 +390,7 @@ def acquire_write_reservations(
     try:
         try:
             for path in sorted(unique, key=str):
-                owned._acquire(unique[path])
+                owned.acquire_file_lock(unique[path])
             owned._complete = True
             owned.verify_all()
         except OrchestrationInventoryError:

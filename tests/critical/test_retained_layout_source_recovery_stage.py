@@ -9,7 +9,9 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._cache_lock import CacheLockError
+from literate_ai._portable_lock import acquire_file_lock as _acquire
+from literate_ai._portable_lock import release_file_lock as _release
 from literate_ai.adapters import retained_layout_source_capacity as capacities
 from literate_ai.adapters import retained_layout_source_recovery_direction as directions
 from literate_ai.adapters import retained_layout_source_recovery_stage as recovery

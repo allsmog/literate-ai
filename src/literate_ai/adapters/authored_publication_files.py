@@ -151,9 +151,9 @@ class AuthoredPublicationFiles:
         # Pin Windows leaves as well as parents: CRT O_NOFOLLOW is unavailable.
         with ExitStack() as leaves:
             if os.name == "nt":
-                from literate_ai._cache_lock import _Kernel32Windows
+                from literate_ai._filesystem import WindowsKernel32
 
-                kernel = _Kernel32Windows()
+                kernel = WindowsKernel32()
                 handle = kernel.open_reparse_aware(
                     str(self.root.joinpath(*parts)),
                     share_delete=False,

@@ -16,8 +16,11 @@ from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from literate_ai._cache_lock import _default_windows_kernel32
-from literate_ai._filesystem import require_safe_directory, stat_is_link_or_reparse
+from literate_ai._filesystem import (
+    default_windows_kernel32,
+    require_safe_directory,
+    stat_is_link_or_reparse,
+)
 from literate_ai.contracts.paths import canonical_relative_posix_path
 
 from .exclusive_directory import _native_rename
@@ -101,7 +104,7 @@ def _entry_node(path: Path, *, directory_identity_only: bool) -> LayoutEntryNode
             raise ValueError("layout.move.link-limit")
     native = None
     if os.name == "nt":
-        kernel = _default_windows_kernel32()
+        kernel = default_windows_kernel32()
         handle = kernel.open_reparse_aware(str(path))
         try:
             native = kernel.file_identity(handle)
@@ -181,7 +184,7 @@ def move_layout_entry_exclusive(
 
     with ExitStack() as stack:
         pinned = {}
-        kernel = _default_windows_kernel32() if os.name == "nt" else None
+        kernel = default_windows_kernel32() if os.name == "nt" else None
         flags = (
             os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
         )

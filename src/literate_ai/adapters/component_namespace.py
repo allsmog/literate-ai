@@ -14,9 +14,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    file_identity_matches,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
@@ -77,17 +77,17 @@ def _file_witness(path, *, maximum_bytes=2 * 1024 * 1024):
     descriptor = os.open(path, flags)
     try:
         opened = os.fstat(descriptor)
-        if not _identity_matches(path, before, descriptor, opened):
+        if not file_identity_matches(path, before, descriptor, opened):
             raise ComponentNamespaceError("Component metadata changed before open")
         if opened.st_size > maximum_bytes:
             raise ComponentNamespaceError("Component metadata exceeds its byte bound")
         if os.name == "nt":
             import msvcrt
 
-            from literate_ai._cache_lock import _Kernel32Windows
+            from literate_ai._filesystem import WindowsKernel32
 
             native = tuple(
-                _Kernel32Windows().file_identity(msvcrt.get_osfhandle(descriptor))
+                WindowsKernel32().file_identity(msvcrt.get_osfhandle(descriptor))
             )
         else:
             native = (opened.st_dev, opened.st_ino)
@@ -117,7 +117,7 @@ def _file_witness(path, *, maximum_bytes=2 * 1024 * 1024):
             stat_is_link_or_reparse(closing)
             or signature(opened) != signature(after)
             or signature(before) != signature(closing)
-            or not _identity_matches(path, closing, descriptor, after)
+            or not file_identity_matches(path, closing, descriptor, after)
         ):
             raise ComponentNamespaceError("Component metadata changed while closing")
         return native, closing.st_mode, digest.digest()

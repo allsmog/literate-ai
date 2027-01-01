@@ -30,9 +30,9 @@ def _hold_marker(root):
         return
     if not stat.S_ISREG(observed.st_mode) or observed.st_nlink != 1:
         raise ValueError("migration Git marker unsafe")
-    from literate_ai._cache_lock import _Kernel32Windows
+    from literate_ai._filesystem import WindowsKernel32
 
-    kernel = _Kernel32Windows()
+    kernel = WindowsKernel32()
     handle = kernel.open_reparse_aware(
         str(marker), share_delete=False, share_write=False
     )

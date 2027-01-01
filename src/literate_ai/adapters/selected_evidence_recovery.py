@@ -8,8 +8,8 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _release
 from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.contracts import canonical_identity, canonical_json_bytes
 
 from .exclusive_file import (
@@ -128,8 +128,8 @@ def _pin_ancestor(stack, saved, access, entry):
         or file_observation_stamp(os.fstat(descriptor)) != physical
     ):
         raise ValueError("Evidence history changed before its lease")
-    _acquire(descriptor, saved.path.parent / entry["name"], timeout_seconds=0)
-    stack.callback(_release, descriptor)
+    acquire_file_lock(descriptor, saved.path.parent / entry["name"], timeout_seconds=0)
+    stack.callback(release_file_lock, descriptor)
     return access, descriptor, entry["name"], physical, raw
 
 
@@ -154,8 +154,8 @@ def _direction_lease(stack, saved, observed, raw, *, name="direction.json"):
         dir_fd=parent,
     )
     stack.callback(os.close, descriptor)
-    _acquire(descriptor, saved.path.parent / name, timeout_seconds=0)
-    stack.callback(_release, descriptor)
+    acquire_file_lock(descriptor, saved.path.parent / name, timeout_seconds=0)
+    stack.callback(release_file_lock, descriptor)
     if existing is None:
         os.fchmod(descriptor, 0o600)
         document = json.loads(raw)

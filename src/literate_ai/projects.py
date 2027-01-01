@@ -24,15 +24,13 @@ from literate_ai._atomic_publication import (
     _scoped_atomic_writer,
     publish_atomic_file_if_scoped,
 )
-from literate_ai._cache_lock import (
-    _is_windows,
-    _lock_cleanup_allowed,
-    _windows_identity_matches,
-)
+from literate_ai._cache_lock import _lock_cleanup_allowed
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    is_windows,
     path_is_link_or_reparse,
     require_safe_directory,
+    windows_identity_matches,
 )
 from literate_ai.adapters.initialized_records import (
     ProjectUpdateError as _InitializedRecordError,
@@ -838,10 +836,10 @@ class ProjectConfigurationStore:
         regular-file checks are enforced by the callers regardless.
         """
 
-        if _is_windows() and (
+        if is_windows() and (
             path_metadata.st_ino == 0 or descriptor_metadata.st_ino == 0
         ):
-            return _windows_identity_matches(path, descriptor)
+            return windows_identity_matches(path, descriptor)
         return (path_metadata.st_dev, path_metadata.st_ino) == (
             descriptor_metadata.st_dev,
             descriptor_metadata.st_ino,
@@ -1120,7 +1118,7 @@ class ProjectConfigurationStore:
             # path-vs-descriptor identity is verified through the reliable helper.
             expected_still_matches = (
                 self._same_file(expected, opened)
-                if not (_is_windows() and expected.st_ino == 0)
+                if not (is_windows() and expected.st_ino == 0)
                 else self._lock_identity_matches(path, observed, descriptor, opened)
             )
             if (
@@ -1165,7 +1163,7 @@ class ProjectConfigurationStore:
                     not stat.S_ISLNK(observed.st_mode)
                     and (
                         self._same_file(expected, observed)
-                        if not (_is_windows() and expected.st_ino == 0)
+                        if not (is_windows() and expected.st_ino == 0)
                         else True
                     )
                     and _lock_cleanup_allowed(path, require_path)

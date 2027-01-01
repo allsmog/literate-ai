@@ -12,7 +12,7 @@ import tempfile
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _release
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.adapters import component_namespace_closing as physical
 from literate_ai.adapters import project_layout_continuation as native
 from literate_ai.adapters import project_layout_migration as filesystem
@@ -241,8 +241,8 @@ def _held(root, journal, intent, record, path, lease, namespace):
             stack.callback(os.close, fd)
             if not native._coord_matches(physical._file_record(fd), row):
                 _fail("source control changed before independent data hold")
-            _acquire(fd, actual, timeout_seconds=0)
-            stack.callback(_release, fd)
+            acquire_file_lock(fd, actual, timeout_seconds=0)
+            stack.callback(release_file_lock, fd)
             held[coordinate] = fd
 
         def current():

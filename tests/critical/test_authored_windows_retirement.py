@@ -81,7 +81,7 @@ class WindowsRetirementControlFlowTests(unittest.TestCase):
 
             error = None
             with (
-                patch("literate_ai._cache_lock._Kernel32Windows", KernelFixture),
+                patch("literate_ai._filesystem.WindowsKernel32", KernelFixture),
                 patch.object(
                     ctypes,
                     "WinDLL",

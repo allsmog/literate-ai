@@ -13,7 +13,8 @@ import tempfile
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _identity_matches, _release
+from literate_ai._filesystem import file_identity_matches
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.adapters import component_namespace_closing as physical
 from literate_ai.adapters import project_layout_continuation as native
 from literate_ai.adapters import project_layout_migration as filesystem
@@ -206,8 +207,8 @@ def _held(root, journal, intent, record, lease, namespace):
             stack.callback(os.close, fd)
             if physical._file_record(fd) != expected:
                 _fail("source control changed before independent closing hold")
-            _acquire(fd, actual / name, timeout_seconds=0)
-            stack.callback(_release, fd)
+            acquire_file_lock(fd, actual / name, timeout_seconds=0)
+            stack.callback(release_file_lock, fd)
             held[name] = fd
 
         def current():
@@ -225,7 +226,7 @@ def _held(root, journal, intent, record, lease, namespace):
             for name, fd in held.items():
                 target = path / name
                 if (
-                    not _identity_matches(target, target.lstat(), fd, os.fstat(fd))
+                    not file_identity_matches(target, target.lstat(), fd, os.fstat(fd))
                     or physical._file_record(fd) != record["coordination"][name]
                 ):
                     _fail("held original source control changed")

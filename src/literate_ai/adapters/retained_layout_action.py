@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 
-from literate_ai._cache_lock import _acquire, _release
 from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_json_bytes,
@@ -514,7 +514,7 @@ def acquire_initial_metadata_action(
             dir_fd=descriptor,
         )
         stack.callback(os.close, lease)
-        _acquire(lease, destination / "action.json", timeout_seconds=0.0)
+        acquire_file_lock(lease, destination / "action.json", timeout_seconds=0.0)
         owner = InitialLayoutMetadataAction(
             _KEY,
             root=root,
@@ -534,4 +534,4 @@ def acquire_initial_metadata_action(
             yield owner
         finally:
             owner._state.active = False
-            _release(lease)
+            release_file_lock(lease)

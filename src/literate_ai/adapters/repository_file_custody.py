@@ -9,9 +9,9 @@ import unicodedata
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 
-from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    file_identity_matches,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
@@ -181,7 +181,7 @@ def _node(root, relative, transitions, maximum_bytes, *, single_link=True):
         if (
             not stat.S_ISREG(opened.st_mode)
             or (single_link and opened.st_nlink != 1)
-            or not _identity_matches(path, before, descriptor, opened)
+            or not file_identity_matches(path, before, descriptor, opened)
         ):
             _fail("changed", "physical file identity changed while opening")
         with os.fdopen(descriptor, "rb", closefd=False) as stream:
@@ -191,7 +191,7 @@ def _node(root, relative, transitions, maximum_bytes, *, single_link=True):
         if (
             _signature(after) != signature
             or _signature(os.fstat(descriptor)) != _signature(opened)
-            or not _identity_matches(path, after, descriptor, os.fstat(descriptor))
+            or not file_identity_matches(path, after, descriptor, os.fstat(descriptor))
             or len(content) != before.st_size
         ):
             _fail("changed", "physical file changed during capture")

@@ -38,19 +38,18 @@ from pathlib import Path
 
 from literate_ai._cache_lock import (
     CacheLockError,
-    _acquire,
-    _identity_matches,
     _lock_cleanup_allowed,
-    _release,
     exclusive_cache_lock,
 )
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
     encode_stat_stamp,
+    file_identity_matches,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
 from literate_ai._lazy import load_symbol
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.projects import ProjectConfigurationStore
 
 # Reject a contended mutation quickly rather than blocking the caller for the
@@ -255,7 +254,7 @@ class _OwnedDiagnostic:
             or not stat.S_ISREG(opened.st_mode)
             or named.st_nlink != 1
             or opened.st_nlink != 1
-            or not _identity_matches(self.path, named, self.descriptor, opened)
+            or not file_identity_matches(self.path, named, self.descriptor, opened)
         ):
             raise ValueError("owner diagnostic changed during creation")
         # Keep the lease byte outside the JSON payload. Windows byte-range locks
@@ -269,7 +268,7 @@ class _OwnedDiagnostic:
             written += count
         os.fsync(self.descriptor)
         os.lseek(self.descriptor, len(self.content) - 1, os.SEEK_SET)
-        _acquire(
+        acquire_file_lock(
             self.descriptor,
             self.path,
             timeout_seconds=0.0,
@@ -291,7 +290,7 @@ class _OwnedDiagnostic:
             or _stamp(opened) != self.opened_stamp
             or named.st_nlink != 1
             or opened.st_nlink != 1
-            or not _identity_matches(self.path, named, self.descriptor, opened)
+            or not file_identity_matches(self.path, named, self.descriptor, opened)
         ):
             return False
         matches = (
@@ -302,7 +301,7 @@ class _OwnedDiagnostic:
             matches
             and _stamp(self._metadata()) == self.named_stamp
             and _stamp(os.fstat(self.descriptor)) == self.opened_stamp
-            and _identity_matches(
+            and file_identity_matches(
                 self.path, self._metadata(), self.descriptor, os.fstat(self.descriptor)
             )
         )
@@ -321,7 +320,7 @@ class _OwnedDiagnostic:
                 if self.leased:
                     with suppress(OSError):
                         os.lseek(self.descriptor, len(self.content) - 1, os.SEEK_SET)
-                        _release(self.descriptor, offset=len(self.content) - 1)
+                        release_file_lock(self.descriptor, offset=len(self.content) - 1)
                 os.close(self.descriptor)
                 self.descriptor = -1
                 self.leased = False
@@ -360,7 +359,7 @@ def _read_holder(lock_path: Path) -> LifecycleLockHolder | None:
             )
         os.set_inheritable(descriptor, False)
         opened = os.fstat(descriptor)
-        if not stat.S_ISREG(opened.st_mode) or not _identity_matches(
+        if not stat.S_ISREG(opened.st_mode) or not file_identity_matches(
             path, before, descriptor, opened
         ):
             return None
@@ -372,14 +371,16 @@ def _read_holder(lock_path: Path) -> LifecycleLockHolder | None:
         if (
             _stamp(path.lstat()) != _stamp(before)
             or _stamp(os.fstat(descriptor)) != _stamp(opened)
-            or not _identity_matches(
+            or not file_identity_matches(
                 path, path.lstat(), descriptor, os.fstat(descriptor)
             )
         ):
             return None
         os.lseek(descriptor, before.st_size - 1, os.SEEK_SET)
         try:
-            _acquire(descriptor, path, timeout_seconds=0.0, offset=before.st_size - 1)
+            acquire_file_lock(
+                descriptor, path, timeout_seconds=0.0, offset=before.st_size - 1
+            )
         except CacheLockError as error:
             if not isinstance(
                 error.__cause__, OSError
@@ -390,7 +391,7 @@ def _read_holder(lock_path: Path) -> LifecycleLockHolder | None:
                 return None
             # Another live descriptor still owns this diagnostic.
         else:
-            _release(descriptor, offset=before.st_size - 1)
+            release_file_lock(descriptor, offset=before.st_size - 1)
             return None
         return LifecycleLockHolder(
             operation=str(data["operation"]),
@@ -496,7 +497,7 @@ class _LifecycleRuntimeCustody:
             or opened.st_nlink != 1
             or _stamp(named) != self.lock_stamp
             or _stamp(opened) != self.lock_stamp
-            or not _identity_matches(self.lock_path, named, self.descriptor, opened)
+            or not file_identity_matches(self.lock_path, named, self.descriptor, opened)
             or opened.st_size != 1
             or _read_prefix(self.descriptor, 1) != b"\0"
         ):

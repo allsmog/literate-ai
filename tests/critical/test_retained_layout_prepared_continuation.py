@@ -12,7 +12,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._cache_lock import CacheLockError
+from literate_ai._portable_lock import acquire_file_lock as _acquire
+from literate_ai._portable_lock import release_file_lock as _release
 from literate_ai.adapters import retained_layout_action as actions
 from literate_ai.adapters import retained_layout_prepared_continuation as continuation
 from literate_ai.adapters.retained_layout_recovery import (

@@ -17,8 +17,8 @@ import weakref
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _identity_matches, _release
-from literate_ai._filesystem import stat_is_link_or_reparse
+from literate_ai._filesystem import file_identity_matches, stat_is_link_or_reparse
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.adapters.component_namespace import original_component_physical_binding
 from literate_ai.adapters.exclusive_directory import (
     directory_node,
@@ -461,7 +461,7 @@ def require_source_closing_current(owner):
         path = current / name
         observed = path.lstat()
         if (
-            not _identity_matches(path, observed, descriptor, os.fstat(descriptor))
+            not file_identity_matches(path, observed, descriptor, os.fstat(descriptor))
             or _file_record(descriptor) != record["coordination"][name]
         ):
             _fail("original held source coordination changed")
@@ -614,8 +614,8 @@ def source_namespace_closing(
             stack.callback(os.close, descriptor)
             if _file_record(descriptor) != expected:
                 _fail("original source coordination preimage changed")
-            _acquire(descriptor, source / name, timeout_seconds=0)
-            stack.callback(_release, descriptor)
+            acquire_file_lock(descriptor, source / name, timeout_seconds=0)
+            stack.callback(release_file_lock, descriptor)
             descriptors[name] = descriptor
         owner = _Owner(_KEY)
         state = {

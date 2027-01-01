@@ -13,9 +13,9 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    file_identity_matches,
     fsync_directory,
     fsync_regular_file,
     require_safe_directory,
@@ -224,7 +224,7 @@ def _observe(path: Path, expected: _State | None = None) -> _ObservedState:
         if (
             not stat.S_ISREG(opened.st_mode)
             or opened.st_nlink != 1
-            or not _identity_matches(path, after, descriptor, opened_after)
+            or not file_identity_matches(path, after, descriptor, opened_after)
             or _signature(opened) != _signature(opened_after)
             or len(content) != opened.st_size
         ):
@@ -417,7 +417,7 @@ def _remove_owned(path: Path, observed: _ObservedState) -> _OwnedNode:
         opened = os.fstat(descriptor)
         named = custody.lstat()
         if (
-            not _identity_matches(custody, named, descriptor, opened)
+            not file_identity_matches(custody, named, descriptor, opened)
             or _signature(opened) != moved.signature
         ):
             os.close(descriptor)
@@ -435,7 +435,7 @@ def _owned_current(owned: _OwnedNode) -> bool:
         named = owned.path.lstat()
         opened = os.fstat(owned.descriptor)
         return (
-            _identity_matches(owned.path, named, owned.descriptor, opened)
+            file_identity_matches(owned.path, named, owned.descriptor, opened)
             and _signature(opened) == owned.observed.signature
         )
     except OSError:

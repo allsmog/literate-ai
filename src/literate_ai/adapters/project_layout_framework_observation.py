@@ -57,9 +57,9 @@ def _identity(value):
 @contextmanager
 def _windows_directory(path, expected):
     """Original native no-reparse/delete-denial directory chain, read only."""
-    from literate_ai._cache_lock import _default_windows_kernel32
+    from literate_ai._filesystem import default_windows_kernel32
 
-    kernel = _default_windows_kernel32()
+    kernel = default_windows_kernel32()
     handles = []
     primary = None
     try:
@@ -157,9 +157,9 @@ def _read(cursor, name, path, before):
     kernel = handle = descriptor = None
     try:
         if os.name == "nt":
-            from literate_ai._cache_lock import _default_windows_kernel32
+            from literate_ai._filesystem import default_windows_kernel32
 
-            kernel = _default_windows_kernel32()
+            kernel = default_windows_kernel32()
             handle = kernel.open_reparse_aware(
                 str(path), share_delete=False, share_write=True
             )

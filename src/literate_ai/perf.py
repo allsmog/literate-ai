@@ -24,9 +24,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     ensure_safe_directory,
+    file_identity_matches,
     path_is_link_or_reparse,
     require_safe_directory,
     stat_is_link_or_reparse,
@@ -215,7 +215,7 @@ class PerformanceRecorder:
                     stat_is_link_or_reparse(current)
                     or not stat.S_ISREG(observed.st_mode)
                     or observed.st_nlink != 1
-                    or not _identity_matches(
+                    or not file_identity_matches(
                         log_path, current, handle.fileno(), observed
                     )
                 ):

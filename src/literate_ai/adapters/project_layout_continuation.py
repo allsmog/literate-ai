@@ -765,18 +765,17 @@ def _native_descriptor(descriptor):
     if os.name == "nt":
         import msvcrt
 
-        from literate_ai._cache_lock import _Kernel32Windows
+        from literate_ai._filesystem import WindowsKernel32
 
         return "nt", list(
-            _Kernel32Windows().file_identity(msvcrt.get_osfhandle(descriptor))
+            WindowsKernel32().file_identity(msvcrt.get_osfhandle(descriptor))
         )
     node = os.fstat(descriptor)
     return "posix", [node.st_dev, node.st_ino]
 
 
 def _coordination_view(path):
-    from literate_ai._cache_lock import _identity_matches
-    from literate_ai._filesystem import stat_is_link_or_reparse
+    from literate_ai._filesystem import file_identity_matches, stat_is_link_or_reparse
 
     require_safe_directory(path.parent, allow_missing=True)
     if not os.path.lexists(path):
@@ -799,7 +798,7 @@ def _coordination_view(path):
     try:
         opened = os.fstat(descriptor)
         current = path.lstat()
-        if stat_is_link_or_reparse(current) or not _identity_matches(
+        if stat_is_link_or_reparse(current) or not file_identity_matches(
             path, current, descriptor, opened
         ):
             _fail("recovery_conflict", "coordination endpoint changed before read")
@@ -809,7 +808,7 @@ def _coordination_view(path):
         after = os.fstat(descriptor)
         closing = path.lstat()
         if (
-            not _identity_matches(path, closing, descriptor, after)
+            not file_identity_matches(path, closing, descriptor, after)
             or stat_is_link_or_reparse(closing)
             or len(payload) != opened.st_size
             or len(payload) > 1024 * 1024
@@ -1622,8 +1621,7 @@ def _guard_component_inventory(selection, records):
 def _component_fences(
     root, records, namespace, *, destinations=False, intent=None, journal=None
 ):
-    from literate_ai._cache_lock import _identity_matches
-    from literate_ai._filesystem import stat_is_link_or_reparse
+    from literate_ai._filesystem import file_identity_matches, stat_is_link_or_reparse
     from literate_ai.adapters.component_locks import ComponentLockStore
     from literate_ai.adapters.component_resolution_audits import (
         ComponentResolutionAuditStore,
@@ -1644,7 +1642,7 @@ def _component_fences(
                     or not stat.S_ISREG(observed.st_mode)
                     or observed.st_nlink != 1
                     or _native_descriptor(descriptor) != native
-                    or not _identity_matches(path, observed, descriptor, now)
+                    or not file_identity_matches(path, observed, descriptor, now)
                     or (now.st_dev, now.st_ino, now.st_mode)
                     != (original.st_dev, original.st_ino, original.st_mode)
                 ):

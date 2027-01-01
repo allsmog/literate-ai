@@ -16,12 +16,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from literate_ai._cache_lock import _is_windows, _windows_identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    is_windows,
     path_is_link_or_reparse,
     require_safe_directory,
     stat_is_link_or_reparse,
+    windows_identity_matches,
 )
 from literate_ai.adapters._git import BuildError, run_git
 from literate_ai.adapters.repository_catalogs import _component_file_is_inheritable
@@ -401,8 +402,8 @@ def _provenance_file_matches(
         or descriptor_metadata.st_size != path_metadata.st_size
     ):
         return False
-    if _is_windows():
-        return _windows_identity_matches(selected, descriptor)
+    if is_windows():
+        return windows_identity_matches(selected, descriptor)
     return _file_stamp(descriptor_metadata) == _file_stamp(path_metadata)
 
 

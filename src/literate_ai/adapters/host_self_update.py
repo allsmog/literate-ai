@@ -387,28 +387,32 @@ def _is_newer(candidate: str, installed: str) -> bool:
 def try_exclusive_lock(path: Path) -> int | None:
     """Return a lock fd when acquired; None when the lock is busy."""
 
-    from literate_ai._portable_lock import acquire_descriptor_lock
+    from literate_ai._portable_lock import FileLockError, acquire_file_lock
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(
-        path, os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0), 0o600
+    flags = (
+        os.O_CREAT
+        | os.O_RDWR
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
     )
+    descriptor = os.open(path, flags, 0o600)
     if os.fstat(descriptor).st_size == 0:
         os.write(descriptor, b"\0")
         os.lseek(descriptor, 0, os.SEEK_SET)
     try:
-        acquire_descriptor_lock(descriptor, path, nonblocking=True)
-    except OSError:
+        acquire_file_lock(descriptor, path, nonblocking=True)
+    except (FileLockError, OSError):
         os.close(descriptor)
         return None
     return descriptor
 
 
 def release_exclusive_lock(descriptor: int) -> None:
-    from literate_ai._portable_lock import release_descriptor_lock
+    from literate_ai._portable_lock import release_file_lock
 
     try:
-        release_descriptor_lock(descriptor)
+        release_file_lock(descriptor)
     finally:
         os.close(descriptor)
 

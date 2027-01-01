@@ -2112,12 +2112,9 @@ def _remove_new_destination(
 def _native_filesystem_path(path: Path) -> str:
     """Return a path suitable for native calls, including long Windows paths."""
 
-    native = os.fspath(path)
-    if os.name != "nt" or native.startswith("\\\\?\\"):
-        return native
-    if native.startswith("\\\\"):
-        return "\\\\?\\UNC\\" + native[2:]
-    return "\\\\?\\" + native
+    from literate_ai._filesystem import windows_extended_path
+
+    return windows_extended_path(path)
 
 
 __all__ = [

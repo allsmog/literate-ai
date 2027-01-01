@@ -10,11 +10,14 @@ from pathlib import Path, PurePosixPath
 
 from literate_ai._cache_lock import (
     CacheLockError,
-    _is_windows,
-    _windows_identity_matches,
     exclusive_cache_lock,
 )
-from literate_ai._filesystem import atomic_write_bytes, stat_is_link_or_reparse
+from literate_ai._filesystem import (
+    atomic_write_bytes,
+    is_windows,
+    stat_is_link_or_reparse,
+    windows_identity_matches,
+)
 from literate_ai._retained_coordinates import CONVERSION_AUTHORITY_FILE
 from literate_ai.adapters._flavor_registry import load_module_symbol
 from literate_ai.adapters.authority import (
@@ -284,8 +287,8 @@ def _named_file_matches(path: Path, descriptor: int, opened: os.stat_result) -> 
     named = os.stat(path, follow_symlinks=False)
     if not stat.S_ISREG(named.st_mode):
         return False
-    if _is_windows() and opened.st_ino == 0:
-        return _windows_identity_matches(path, descriptor)
+    if is_windows() and opened.st_ino == 0:
+        return windows_identity_matches(path, descriptor)
     return (named.st_dev, named.st_ino) == (opened.st_dev, opened.st_ino)
 
 

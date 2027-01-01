@@ -250,7 +250,7 @@ class FrameworkSourceObservationTests(unittest.TestCase):
         self.assertEqual(opened, set())
 
     def test_windows_directory_protocol_uses_no_reparse_delete_denial_and_closes(self):
-        from literate_ai import _cache_lock
+        from literate_ai import _filesystem
 
         project = self.fixture()
         opened, closed = [], []
@@ -268,14 +268,14 @@ class FrameworkSourceObservationTests(unittest.TestCase):
         self_test = self
         expected = production._identity(project.root.lstat())
         with patch.object(
-            _cache_lock, "_default_windows_kernel32", return_value=Kernel()
+            _filesystem, "default_windows_kernel32", return_value=Kernel()
         ):
             with production._windows_directory(project.root, expected):
                 self.assertTrue(opened)
         self.assertEqual(closed, list(reversed(range(1, len(opened) + 1))))
 
     def test_windows_cleanup_refusal_preserves_original_body_error(self):
-        from literate_ai import _cache_lock
+        from literate_ai import _filesystem
 
         project = self.fixture()
         primary = RuntimeError("original source refused")
@@ -290,7 +290,7 @@ class FrameworkSourceObservationTests(unittest.TestCase):
                 raise OSError("modeled native close refusal")
 
         with patch.object(
-            _cache_lock, "_default_windows_kernel32", return_value=Kernel()
+            _filesystem, "default_windows_kernel32", return_value=Kernel()
         ):
             with self.assertRaises(RuntimeError) as raised:
                 with production._windows_directory(

@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import stat
-import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from errno import EEXIST
 from pathlib import Path
 
-from literate_ai._cache_lock import _is_windows, _windows_identity_matches
-from literate_ai._filesystem import atomic_write_bytes, fsync_directory
+from literate_ai._filesystem import (
+    atomic_write_bytes,
+    fsync_directory,
+    is_windows,
+)
+from literate_ai._portable_lock import exclusive_file_lock
 from literate_ai.application.locked_generation_authority import (
     LockedGenerationAuthority,
 )
@@ -36,57 +38,7 @@ class AuthorityProjectionStoreError(RuntimeError):
     pass
 
 
-# Windows ``msvcrt.locking`` has no blocking-with-clean-error mode: ``LK_LOCK``
-# retries internally for ~10s and then raises a bare ``OSError``. We poll
-# ``LK_NBLCK`` on a bounded deadline instead so transient contention is retried
-# while a genuine failure raises promptly. POSIX keeps its blocking ``flock``.
 _APPEND_LOCK_TIMEOUT_SECONDS = 30.0
-_APPEND_LOCK_RETRY_SECONDS = 0.01
-
-
-def _append_lock_identity_matches(
-    path: Path,
-    path_metadata: os.stat_result,
-    descriptor: int,
-    descriptor_metadata: os.stat_result,
-) -> bool:
-    """Whether ``path`` and the held descriptor name the same file.
-
-    POSIX uses the exact ``(st_dev, st_ino)`` compare. On Windows ``os.fstat``
-    frequently reports ``st_ino == 0`` (CPython issue #76), so the bare inode
-    compare is unreliable; fall back to ``GetFileInformationByHandle`` identity.
-    """
-
-    if _is_windows() and (path_metadata.st_ino == 0 or descriptor_metadata.st_ino == 0):
-        return _windows_identity_matches(path, descriptor)
-    return (path_metadata.st_dev, path_metadata.st_ino) == (
-        descriptor_metadata.st_dev,
-        descriptor_metadata.st_ino,
-    )
-
-
-def _acquire_exclusive(descriptor: int) -> None:
-    """Take an exclusive advisory lock on byte 0, blocking until acquired.
-
-    POSIX uses ``flock(LOCK_EX)`` with automatic NFS fallback (``fcntl.lockf``
-    -> atomic ``O_CREAT | O_EXCL`` lease). Windows polls non-blocking
-    ``LK_NBLCK`` on a bounded deadline.
-    """
-
-    from literate_ai._portable_lock import acquire_descriptor_lock
-
-    acquire_descriptor_lock(
-        descriptor,
-        timeout_seconds=_APPEND_LOCK_TIMEOUT_SECONDS if os.name == "nt" else None,
-        retry_seconds=_APPEND_LOCK_RETRY_SECONDS,
-    )
-
-
-def _release_exclusive(descriptor: int) -> None:
-    from literate_ai._portable_lock import release_descriptor_lock
-
-    os.lseek(descriptor, 0, os.SEEK_SET)
-    release_descriptor_lock(descriptor)
 
 
 class FileAuthorityProjectionStore:
@@ -339,76 +291,12 @@ class FileAuthorityProjectionStore:
 
     @contextmanager
     def _append_lock(self, root: Path) -> Iterator[None]:
-        path = root / ".append.lock"
-        # WINDOWS-LOCK-001: converge on the byte-for-byte open flags of the
-        # proven-on-Windows ``_cache_lock.exclusive_cache_lock`` path
-        # (``O_RDWR | O_CREAT | O_BINARY | O_NOFOLLOW``) — never pass
-        # ``O_CLOEXEC`` and never call ``os.fsync`` on the scratch lock file.
-        flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
-        flags |= getattr(os, "O_NOFOLLOW", 0)
-        deadline = time.monotonic() + _APPEND_LOCK_TIMEOUT_SECONDS
-        while True:
-            try:
-                descriptor = os.open(path, flags, 0o600)
-                break
-            except PermissionError as exc:
-                if os.name == "nt" and time.monotonic() < deadline:
-                    time.sleep(_APPEND_LOCK_RETRY_SECONDS)
-                    continue
-                raise AuthorityProjectionStoreError(
-                    "authority append lock is unsafe or unavailable"
-                ) from exc
-            except OSError as exc:
-                raise AuthorityProjectionStoreError(
-                    "authority append lock is unsafe or unavailable"
-                ) from exc
-        locked = False
-        try:
-            opened = os.fstat(descriptor)
-            observed = path.lstat()
-            if (
-                not stat.S_ISREG(opened.st_mode)
-                or stat.S_ISLNK(observed.st_mode)
-                or not _append_lock_identity_matches(path, observed, descriptor, opened)
-            ):
-                raise AuthorityProjectionStoreError("authority append lock is unsafe")
-            # Windows msvcrt.locking locks a byte range that must exist in the
-            # file: locking byte 0 of a 0-byte file returns EACCES permanently.
-            # Write the placeholder byte on the fresh, not-yet-locked file first
-            # (it cannot collide with a holder that does not exist yet), then take
-            # the exclusive lock. Skip the write when the file already has content.
-            # WINDOWS-LOCK-001: write the placeholder byte and seek back to 0,
-            # without calling os.fsync on advisory-lock scratch state.
-            if opened.st_size == 0:
-                os.write(descriptor, b"\0")
-                os.lseek(descriptor, 0, os.SEEK_SET)
-            from literate_ai._portable_lock import bind_descriptor_path
-
-            with bind_descriptor_path(descriptor, path):
-                _acquire_exclusive(descriptor)
-            locked = True
-            opened = os.fstat(descriptor)
-            observed = path.lstat()
-            if (
-                not stat.S_ISREG(opened.st_mode)
-                or stat.S_ISLNK(observed.st_mode)
-                or not _append_lock_identity_matches(path, observed, descriptor, opened)
-            ):
-                raise AuthorityProjectionStoreError(
-                    "authority append lock changed while it was acquired"
-                )
+        with exclusive_file_lock(
+            root / ".append.lock",
+            timeout_seconds=_APPEND_LOCK_TIMEOUT_SECONDS if is_windows() else None,
+            error_type=AuthorityProjectionStoreError,
+        ):
             yield
-        except AuthorityProjectionStoreError:
-            raise
-        except OSError as exc:
-            raise AuthorityProjectionStoreError("authority append lock failed") from exc
-        finally:
-            if locked:
-                try:
-                    _release_exclusive(descriptor)
-                except OSError:
-                    pass
-            os.close(descriptor)
 
     def _read_current(
         self, root: Path, *, required: bool

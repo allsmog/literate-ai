@@ -322,7 +322,7 @@ class InitialSourcePlacementPlanTests(unittest.TestCase):
                 patch("os.mkdir", side_effect=AssertionError("mkdir")),
                 patch("os.fsync", side_effect=AssertionError("fsync")),
                 patch(
-                    "literate_ai._cache_lock._acquire",
+                    "literate_ai._portable_lock.acquire_file_lock",
                     side_effect=AssertionError("lease"),
                 ),
             ):

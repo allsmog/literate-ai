@@ -6,8 +6,8 @@ import stat
 from contextlib import contextmanager
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _release
 from literate_ai._filesystem import decode_stat_stamp
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -77,7 +77,7 @@ def _publish_placement_review(plan):
         leased = False
         try:
             os.fchmod(descriptor, 0o600)
-            _acquire(descriptor, store / _REVIEW_NAME, timeout_seconds=0)
+            acquire_file_lock(descriptor, store / _REVIEW_NAME, timeout_seconds=0)
             leased = True
             physical = _fill_file(
                 descriptor, parent, _REVIEW_NAME, plan.canonical_bytes, 0o600
@@ -98,6 +98,6 @@ def _publish_placement_review(plan):
         finally:
             try:
                 if leased:
-                    _release(descriptor)
+                    release_file_lock(descriptor)
             finally:
                 os.close(descriptor)

@@ -12,7 +12,12 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from literate_ai._filesystem import fsync_directory, require_safe_directory
+from literate_ai._filesystem import (
+    fsync_directory,
+    is_windows,
+    require_safe_directory,
+    windows_extended_path,
+)
 from literate_ai.contracts.blobs import BlobRef
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -49,16 +54,12 @@ def canonical_json_bytes(value: Any) -> bytes:
 
 def _native_cas_path(path: Path) -> str | Path:
     """Use the Win32 extended namespace consistently at the CAS blob I/O boundary."""
-    if os.name != "nt":
+    if not is_windows():
         return path
     value = os.fspath(path)
-    if value.startswith("\\\\?\\"):
-        return value
-    if not path.is_absolute():
+    if not value.startswith("\\\\?\\") and not path.is_absolute():
         raise StorageSafetyError("CAS native paths must be absolute")
-    if value.startswith("\\\\"):
-        return "\\\\?\\UNC\\" + value[2:]
-    return "\\\\?\\" + value
+    return windows_extended_path(path)
 
 
 class FileSystemCAS:

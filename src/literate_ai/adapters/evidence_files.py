@@ -99,10 +99,10 @@ class _PosixAccess:
 
 class _WindowsAccess:
     def __init__(self, root, stack):
-        from literate_ai._cache_lock import _Kernel32Windows
+        from literate_ai._filesystem import WindowsKernel32
 
         self.root, self.stack = root, stack
-        self.kernel = _Kernel32Windows()
+        self.kernel = WindowsKernel32()
         self.held = {}
         # Pin each ancestor against rename/delete before inspection/descent.
         # Directory write sharing permits the destination-parent FILE_ADD_FILE

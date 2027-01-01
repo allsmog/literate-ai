@@ -499,7 +499,7 @@ def _bind_retained_metadata_reader():
     import builtins
     from types import CodeType, FunctionType, ModuleType
 
-    from literate_ai import _cache_lock as windows
+    from literate_ai import _filesystem as windows
     from literate_ai.adapters import project_layout_framework_observation as cursors
 
     namespace = globals()
@@ -525,10 +525,10 @@ def _bind_retained_metadata_reader():
         pending.extend(
             (
                 cursors._windows_directory,
-                windows._default_windows_kernel32,
-                windows._Kernel32Windows.__init__,
-                windows._Kernel32Windows.open_reparse_aware,
-                windows._Kernel32Windows.close,
+                windows.default_windows_kernel32,
+                windows.WindowsKernel32.__init__,
+                windows.WindowsKernel32.open_reparse_aware,
+                windows.WindowsKernel32.close,
             )
         )
     functions, slots = {}, {}
@@ -585,9 +585,9 @@ def _bind_retained_metadata_reader():
     for name in ("O_RDONLY", "O_DIRECTORY", "O_NOFOLLOW", "O_CLOEXEC"):
         slot(vars(os), name)
     if os.name == "nt":
-        slot(vars(windows), "_default_windows_kernel32")
+        slot(vars(windows), "default_windows_kernel32")
         for name in ("__init__", "open_reparse_aware", "close"):
-            slot(vars(windows._Kernel32Windows), name)
+            slot(vars(windows.WindowsKernel32), name)
     function_rows = tuple((fn, *row) for fn, row in functions.items())
     slot_rows, exports = tuple(slots.values()), {}
     size, some, exact, text, failure, mapping = len, any, type, str, ValueError, vars

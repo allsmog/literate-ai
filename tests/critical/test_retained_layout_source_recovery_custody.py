@@ -4,7 +4,9 @@ import os
 import pickle
 import unittest
 
-from literate_ai._cache_lock import CacheLockError, _acquire, _release
+from literate_ai._cache_lock import CacheLockError
+from literate_ai._portable_lock import acquire_file_lock as _acquire
+from literate_ai._portable_lock import release_file_lock as _release
 from literate_ai.adapters.retained_layout_source_recovery_custody import (
     acquire_initial_source_recovery_custody,
 )

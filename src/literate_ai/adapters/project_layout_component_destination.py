@@ -7,7 +7,6 @@ all checks; even a current result is not future write authority.
 
 from __future__ import annotations
 
-from literate_ai import _cache_lock as cache_lock
 from literate_ai import _filesystem as filesystem
 from literate_ai.adapters import component_lock_operations as operations
 from literate_ai.adapters import exclusive_directory as exclusive
@@ -81,7 +80,6 @@ def _build_classifier(*, framework=False):
             "exclusive",
             "planning",
             "namespace",
-            "cache_lock",
             "_fail",
             "ProjectLayoutPlanError",
             "lease_module",
@@ -144,17 +142,23 @@ def _build_classifier(*, framework=False):
                     "Path",
                 ),
             ),
-            (filesystem, ("require_safe_directory", "stat_is_link_or_reparse")),
+            (
+                filesystem,
+                (
+                    "require_safe_directory",
+                    "stat_is_link_or_reparse",
+                    "WindowsKernel32",
+                ),
+            ),
             (
                 exclusive,
                 ("directory_node", "require_safe_directory", "stat_is_link_or_reparse"),
             ),
             (planning, ("_stamp", "_git_state", "_fail")),
             (namespace, ("hold_qualification_workspace_namespace",)),
-            (cache_lock, ("_Kernel32Windows",)),
             (
                 lease_module,
-                ("_git_marker", "native_directory_identity", "_identity_matches"),
+                ("_git_marker", "native_directory_identity", "file_identity_matches"),
             ),
             (
                 operations,
@@ -172,7 +176,7 @@ def _build_classifier(*, framework=False):
         )
         for cls in dict.fromkeys(
             (
-                cache_lock._Kernel32Windows,
+                filesystem.WindowsKernel32,
                 *leaf.Path.__mro__,
                 *type(leaf.Path()).__mro__,
             )

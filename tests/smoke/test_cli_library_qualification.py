@@ -498,10 +498,10 @@ class PublicLibraryQualificationTests(unittest.TestCase):
                 "lstat",
                 return_value=windows_path_metadata,
             ),
-            patch.object(source_cli, "_is_windows", return_value=True),
+            patch.object(source_cli, "is_windows", return_value=True),
             patch.object(
                 source_cli,
-                "_windows_identity_matches",
+                "windows_identity_matches",
                 return_value=True,
             ) as identity_matches,
         ):
@@ -517,10 +517,10 @@ class PublicLibraryQualificationTests(unittest.TestCase):
                 "lstat",
                 return_value=windows_path_metadata,
             ),
-            patch.object(source_cli, "_is_windows", return_value=True),
+            patch.object(source_cli, "is_windows", return_value=True),
             patch.object(
                 source_cli,
-                "_windows_identity_matches",
+                "windows_identity_matches",
                 return_value=False,
             ),
             self.assertRaises(CliFailure) as raised,

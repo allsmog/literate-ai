@@ -162,12 +162,9 @@ def _remove_bazel_read_only(
 def _bazel_removal_path(root: Path) -> str:
     """Use Win32's extended-length namespace for derived Bazel teardown only."""
 
-    value = str(root.absolute())
-    if sys.platform != "win32" or value.startswith("\\\\?\\"):
-        return value
-    if value.startswith("\\\\"):
-        return "\\\\?\\UNC\\" + value.lstrip("\\")
-    return "\\\\?\\" + value
+    from literate_ai._filesystem import windows_extended_path
+
+    return windows_extended_path(root.absolute())
 
 
 def _remove_bazel_directory(root: Path) -> None:

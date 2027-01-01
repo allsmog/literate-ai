@@ -9,9 +9,9 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    file_identity_matches,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
@@ -80,7 +80,7 @@ def observe_hydrated_lfs_entry(
         descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
         try:
             opened = os.fstat(descriptor)
-            if not _identity_matches(path, before, descriptor, opened):
+            if not file_identity_matches(path, before, descriptor, opened):
                 return None
             with os.fdopen(descriptor, "rb", closefd=False) as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -90,7 +90,7 @@ def observe_hydrated_lfs_entry(
             if (
                 _signature(before) == _signature(after)
                 and _signature(opened) == _signature(os.fstat(descriptor))
-                and _identity_matches(path, after, descriptor, opened)
+                and file_identity_matches(path, after, descriptor, opened)
                 and digest == match[1].decode("ascii")
             ):
                 return HydratedLfsObservation(
@@ -124,7 +124,7 @@ def require_hydrated_lfs_unchanged(
     descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     try:
         opened = os.fstat(descriptor)
-        if not _identity_matches(path, before, descriptor, opened):
+        if not file_identity_matches(path, before, descriptor, opened):
             raise OSError("hydrated LFS node identity changed")
         with os.fdopen(descriptor, "rb", closefd=False) as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -134,7 +134,7 @@ def require_hydrated_lfs_unchanged(
             digest != observation.digest
             or _signature(after) != observation.signature
             or _signature(opened_after) != _signature(opened)
-            or not _identity_matches(path, after, descriptor, opened_after)
+            or not file_identity_matches(path, after, descriptor, opened_after)
         ):
             raise OSError("hydrated LFS payload changed")
     finally:

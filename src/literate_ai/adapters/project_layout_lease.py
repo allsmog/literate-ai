@@ -12,9 +12,9 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    file_identity_matches,
     require_safe_directory,
     stat_is_link_or_reparse,
 )
@@ -39,9 +39,9 @@ def native_directory_identity(path):
         ) from error
     before = path.lstat()
     if os.name == "nt":
-        from literate_ai._cache_lock import _Kernel32Windows
+        from literate_ai._filesystem import WindowsKernel32
 
-        kernel = _Kernel32Windows()
+        kernel = WindowsKernel32()
         handle = kernel.open_reparse_aware(str(path))
         try:
             native = kernel.file_identity(handle)
@@ -77,7 +77,7 @@ def _git_marker(root):
     )
     try:
         opened = os.fstat(descriptor)
-        if not _identity_matches(marker, before, descriptor, opened):
+        if not file_identity_matches(marker, before, descriptor, opened):
             raise ProjectLayoutLeaseError("original Git marker changed")
         digest, remaining = hashlib.sha256(), opened.st_size
         while remaining:
@@ -93,7 +93,7 @@ def _git_marker(root):
             stat_is_link_or_reparse(closing)
             or (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns)
             != (after.st_size, after.st_mtime_ns, after.st_ctime_ns)
-            or not _identity_matches(marker, closing, descriptor, after)
+            or not file_identity_matches(marker, closing, descriptor, after)
         ):
             raise ProjectLayoutLeaseError("original Git marker changed")
         return (
@@ -156,7 +156,9 @@ def require_layout_lease(lease, root):
         stat_is_link_or_reparse(observed)
         or not stat.S_ISREG(observed.st_mode)
         or observed.st_nlink != 1
-        or not _identity_matches(state.lock_path, observed, state.descriptor, opened)
+        or not file_identity_matches(
+            state.lock_path, observed, state.descriptor, opened
+        )
     ):
         raise ProjectLayoutLeaseError("original layout lock descriptor changed")
 

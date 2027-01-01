@@ -89,9 +89,9 @@ class _WindowsMetadataAccess(_WindowsAccess):
 
 class _WindowsDeletion:
     def __init__(self):
-        from literate_ai._cache_lock import _Kernel32Windows
+        from literate_ai._filesystem import WindowsKernel32
 
-        self.kernel = _Kernel32Windows()
+        self.kernel = WindowsKernel32()
         try:
             self.set_information = ctypes.WinDLL(
                 "kernel32", use_last_error=True

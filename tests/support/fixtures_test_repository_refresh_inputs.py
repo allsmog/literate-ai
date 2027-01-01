@@ -214,7 +214,7 @@ class RepositoryRefreshInputTests(unittest.TestCase):
         git(child, "commit", "-qm", "LFS identity")
         asset.write_bytes(payload)
         entry = b" M asset.dat"
-        with patch.object(repository_lfs, "_identity_matches", return_value=False):
+        with patch.object(repository_lfs, "file_identity_matches", return_value=False):
             self.assertIsNone(repository_lfs.observe_hydrated_lfs_entry(child, entry))
             self.assertFalse(repository_lfs.hydrated_lfs_entry(child, entry))
             self.assert_refuses_without_writes("refresh_child_dirty")

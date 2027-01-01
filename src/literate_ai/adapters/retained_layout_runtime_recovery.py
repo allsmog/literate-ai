@@ -20,8 +20,8 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _release
 from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -212,8 +212,8 @@ def _pin_moving_file(stack, frame, *, primary=False):
             or (primary and raw != b"\0")
         ):
             raise ValueError("Runtime recovery moving lease node differs")
-        _acquire(descriptor, path, timeout_seconds=0)
-        stack.callback(_release, descriptor)
+        acquire_file_lock(descriptor, path, timeout_seconds=0)
+        stack.callback(release_file_lock, descriptor)
         if _read_file(parent, path.name, 16385) != (raw, physical):
             raise ValueError("Runtime recovery moving lease changed during acquisition")
     return None, descriptor, path.name, physical, raw
@@ -981,8 +981,10 @@ def acquire_initial_runtime_recovery(
         )
         stack.callback(os.close, fresh)
         fresh_physical = _fill_file(fresh, descriptor, "fresh", content, 0o600)
-        _acquire(fresh, bucket / "fresh", timeout_seconds=0, offset=len(content) - 1)
-        stack.callback(_release, fresh, offset=len(content) - 1)
+        acquire_file_lock(
+            fresh, bucket / "fresh", timeout_seconds=0, offset=len(content) - 1
+        )
+        stack.callback(release_file_lock, fresh, offset=len(content) - 1)
         record_fd = os.open(
             "recovery.json",
             os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -1012,8 +1014,8 @@ def acquire_initial_runtime_recovery(
         if len(raw) > _MAXIMUM:
             raise ValueError("Runtime recovery exceeds its record bound")
         physical = _fill_file(record_fd, descriptor, "recovery.json", raw, 0o600)
-        _acquire(record_fd, bucket / "recovery.json", timeout_seconds=0)
-        stack.callback(_release, record_fd)
+        acquire_file_lock(record_fd, bucket / "recovery.json", timeout_seconds=0)
+        stack.callback(release_file_lock, record_fd)
         os.fsync(descriptor)
         os.fsync(parent)
         _fresh(root, saved, plan)

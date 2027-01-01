@@ -50,7 +50,7 @@ def read_migration_file(path: Path, *, maximum_bytes, fail, stamp):
     path = Path(path)
     if not _windows():
         return _read(path, maximum_bytes=maximum_bytes, fail=fail, stamp=stamp)
-    from literate_ai._cache_lock import _Kernel32Windows
+    from literate_ai._filesystem import WindowsKernel32
     from literate_ai.adapters.qualification_workspace_namespace import (
         hold_qualification_workspace_namespace,
     )
@@ -59,7 +59,7 @@ def read_migration_file(path: Path, *, maximum_bytes, fail, stamp):
     # original leaf handle with no-write/no-delete sharing also excludes a
     # same-size, restored-timestamp writer, not merely name substitution.
     with hold_qualification_workspace_namespace(path.parent, read_only=True) as current:
-        kernel = _Kernel32Windows()
+        kernel = WindowsKernel32()
         handle = kernel.open_reparse_aware(
             str(path), share_delete=False, share_write=False
         )
@@ -97,7 +97,7 @@ def write_migration_file(path: Path, content: bytes, mode: int = 0o600) -> None:
         return
     import msvcrt
 
-    from literate_ai._cache_lock import _Kernel32Windows
+    from literate_ai._filesystem import WindowsKernel32
     from literate_ai.adapters.qualification_workspace_namespace import (
         hold_qualification_workspace_namespace,
     )
@@ -107,7 +107,7 @@ def write_migration_file(path: Path, content: bytes, mode: int = 0o600) -> None:
     with hold_qualification_workspace_namespace(path.parent) as current:
         current()
         with path.open("xb") as stream:
-            kernel = _Kernel32Windows()
+            kernel = WindowsKernel32()
             original = kernel.file_identity(msvcrt.get_osfhandle(stream.fileno()))
             handle = kernel.open_reparse_aware(str(path), share_delete=False)
             try:

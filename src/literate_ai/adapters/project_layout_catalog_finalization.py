@@ -12,7 +12,8 @@ import uuid
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _identity_matches, _release
+from literate_ai._filesystem import file_identity_matches
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.adapters import component_lock_operations as operations
 from literate_ai.adapters import component_namespace_closing as physical
 from literate_ai.adapters import project_layout_catalog_renewal as renewal
@@ -182,8 +183,8 @@ def _held(root, journal, intent, lease, namespace, successor, record):
             stack.callback(os.close, fd)
             if physical._file_record(fd) != expected:
                 _fail("original source control changed before independent hold")
-            _acquire(fd, actual / name, timeout_seconds=0)
-            stack.callback(_release, fd)
+            acquire_file_lock(fd, actual / name, timeout_seconds=0)
+            stack.callback(release_file_lock, fd)
             descriptors[name] = fd
 
         def current():
@@ -207,7 +208,7 @@ def _held(root, journal, intent, lease, namespace, successor, record):
             for name, fd in descriptors.items():
                 path = actual / name
                 if (
-                    not _identity_matches(path, path.lstat(), fd, os.fstat(fd))
+                    not file_identity_matches(path, path.lstat(), fd, os.fstat(fd))
                     or physical._file_record(fd) != record["coordination"][name]
                 ):
                     _fail("held source coordination inode changed")
@@ -365,9 +366,9 @@ def _bind():
             "directory_node",
             "move_file_between_owned_parents_exclusive",
             "publish_directory_between_owned_parents_exclusive",
-            "_acquire",
-            "_identity_matches",
-            "_release",
+            "acquire_file_lock",
+            "file_identity_matches",
+            "release_file_lock",
         )
     )
     delegates = tuple(

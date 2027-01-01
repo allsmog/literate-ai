@@ -13,12 +13,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-try:
-    import fcntl
-except ImportError:  # pragma: no cover - non-POSIX fallback
-    fcntl = None  # type: ignore[assignment]
-
 from literate_ai._filesystem import atomic_write_bytes
+from literate_ai._portable_lock import exclusive_file_lock
 from literate_ai.adapters._git import sanitized_git_environment
 from literate_ai.adapters._github_cli import (
     GitHubCliError,
@@ -225,35 +221,8 @@ class LocalProjectTaskStore:
 
     @contextlib.contextmanager
     def exclusive_lock(self) -> Iterator[None]:
-        from literate_ai._portable_lock import (
-            acquire_descriptor_lock,
-            release_descriptor_lock,
-        )
-
-        lock_file = self.lock_path
-        lock_file.parent.mkdir(parents=True, exist_ok=True)
-        flags = (
-            os.O_CREAT
-            | os.O_RDWR
-            | getattr(os, "O_BINARY", 0)
-            | getattr(os, "O_CLOEXEC", 0)
-        )
-        descriptor = os.open(lock_file, flags, 0o600)
-        locked = False
-        try:
-            if os.fstat(descriptor).st_size == 0:
-                os.write(descriptor, b"\0")
-                os.lseek(descriptor, 0, os.SEEK_SET)
-            acquire_descriptor_lock(descriptor, lock_file)
-            locked = True
+        with exclusive_file_lock(self.lock_path, timeout_seconds=None):
             yield
-        finally:
-            if locked:
-                try:
-                    release_descriptor_lock(descriptor)
-                except OSError:
-                    pass
-            os.close(descriptor)
 
     def load(self) -> TaskLedger:
         path = self.ledger_path

@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from literate_ai._cache_lock import _Kernel32Windows
+from literate_ai._filesystem import WindowsKernel32
 from literate_ai.adapters import evidence_files
 from literate_ai.adapters import remote_cleanup as cleanup
 from tests.critical import test_remote_cleanup_native as fixtures
@@ -72,9 +72,9 @@ class WindowsFacade:
         class Kernel:
             _file_information_struct = Info
             _invalid_handle = -1
-            file_identity = _Kernel32Windows.file_identity
-            open_reparse_aware = _Kernel32Windows.open_reparse_aware
-            close = _Kernel32Windows.close
+            file_identity = WindowsKernel32.file_identity
+            open_reparse_aware = WindowsKernel32.open_reparse_aware
+            close = WindowsKernel32.close
 
             def __init__(self):
                 self._ctypes = SimpleNamespace(
@@ -228,7 +228,7 @@ class WindowsFacade:
             stack.enter_context(patch.object(os, "open", opening))
             stack.enter_context(
                 patch(
-                    "literate_ai._cache_lock._Kernel32Windows", side_effect=self.kernel
+                    "literate_ai._filesystem.WindowsKernel32", side_effect=self.kernel
                 )
             )
             stack.enter_context(

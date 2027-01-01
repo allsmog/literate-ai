@@ -26,9 +26,9 @@ class _WindowsOutput:
         import ctypes
         from ctypes import wintypes
 
-        from literate_ai._cache_lock import _Kernel32Windows
+        from literate_ai._filesystem import WindowsKernel32
 
-        self.kernel = _Kernel32Windows()
+        self.kernel = WindowsKernel32()
         self.ctypes = ctypes
         dll = ctypes.WinDLL("kernel32", use_last_error=True)
         self.rename = dll.SetFileInformationByHandle

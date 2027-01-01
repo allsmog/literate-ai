@@ -6,12 +6,19 @@ import os
 import stat
 import tempfile
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from pathlib import Path
 
 _WINDOWS_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 _WINDOWS_REPLACE_RETRY_WINERRORS = frozenset({None, 5, 32})
+_GENERIC_READ = 0x80000000
+_FILE_SHARE_READ = 0x00000001
+_FILE_SHARE_WRITE = 0x00000002
+_FILE_SHARE_DELETE = 0x00000004
+_OPEN_EXISTING = 3
+_FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
+_FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 _NATIVE_OR_WASM_SUFFIXES = (
     ".a",
     ".dll",
@@ -464,17 +471,202 @@ def atomic_write_bytes(
         raise
 
 
+def is_windows() -> bool:
+    """Indirection over ``os.name`` so tests can select the Windows identity path
+    without patching the real ``os.name`` (which pathlib also consults, and which
+    breaks ``Path`` construction when patched to ``"nt"`` on a non-Windows host)."""
+
+    return os.name == "nt"
+
+
+def windows_extended_path(path: Path | str) -> str:
+    """Return a Win32 extended-length path on Windows, unchanged elsewhere."""
+
+    value = os.fspath(path)
+    if not is_windows() or value.startswith("\\\\?\\"):
+        return value
+    if value.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + value.lstrip("\\")
+    return "\\\\?\\" + value
+
+
+class WindowsKernel32:
+    """Thin wrapper over the Win32 APIs used for reliable Windows file identity.
+
+    ``GetFileInformationByHandle``'s ``nFileIndexHigh``/``nFileIndexLow`` plus the
+    volume serial number are Microsoft's documented reliable per-volume file
+    identity. Python's ``st_ino``/``st_dev`` are not a stable unique file identity
+    across every Windows volume and Python version (issue #76), so this wrapper --
+    not a bare ``stat()`` comparison -- backs the Windows TOCTOU swap check.
+
+    Wrapped in a class, and invoked through it rather than inline, so tests on
+    non-Windows hosts can substitute a fake without touching ``ctypes.WinDLL``,
+    which does not exist off Windows.
+    """
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        self._ctypes = ctypes
+
+        class _FileTime(ctypes.Structure):
+            _fields_ = [("low", wintypes.DWORD), ("high", wintypes.DWORD)]
+
+        class _ByHandleFileInformation(ctypes.Structure):
+            _fields_ = [
+                ("attributes", wintypes.DWORD),
+                ("creation_time", _FileTime),
+                ("last_access_time", _FileTime),
+                ("last_write_time", _FileTime),
+                ("volume_serial_number", wintypes.DWORD),
+                ("file_size_high", wintypes.DWORD),
+                ("file_size_low", wintypes.DWORD),
+                ("number_of_links", wintypes.DWORD),
+                ("file_index_high", wintypes.DWORD),
+                ("file_index_low", wintypes.DWORD),
+            ]
+
+        self._file_information_struct = _ByHandleFileInformation
+        dll = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._create_file = dll.CreateFileW
+        self._create_file.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            wintypes.HANDLE,
+        ]
+        self._create_file.restype = wintypes.HANDLE
+        self._close_handle = dll.CloseHandle
+        self._close_handle.argtypes = [wintypes.HANDLE]
+        self._close_handle.restype = wintypes.BOOL
+        self._get_file_information = dll.GetFileInformationByHandle
+        self._get_file_information.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(_ByHandleFileInformation),
+        ]
+        self._get_file_information.restype = wintypes.BOOL
+        self._invalid_handle = wintypes.HANDLE(-1).value
+
+    def open_reparse_aware(
+        self, path: str, *, share_delete: bool = True, share_write: bool = True
+    ) -> int:
+        """Open ``path`` without following a trailing symlink or reparse point."""
+
+        if type(share_delete) is not bool or type(share_write) is not bool:
+            raise TypeError("native sharing selections must be boolean")
+        handle = self._create_file(
+            path,
+            _GENERIC_READ,
+            _FILE_SHARE_READ
+            | (_FILE_SHARE_WRITE if share_write else 0)
+            | (_FILE_SHARE_DELETE if share_delete else 0),
+            None,
+            _OPEN_EXISTING,
+            _FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT,
+            None,
+        )
+        if not handle or handle == self._invalid_handle:
+            raise OSError(
+                self._ctypes.get_last_error(), "file path could not be opened"
+            )
+        return handle
+
+    def close(self, handle: int) -> None:
+        self._close_handle(handle)
+
+    def file_identity(self, handle: int) -> tuple[int, int, int]:
+        info = self._file_information_struct()
+        if not self._get_file_information(handle, self._ctypes.byref(info)):
+            raise OSError(
+                self._ctypes.get_last_error(),
+                "file identity inspection failed",
+            )
+        return (
+            int(info.volume_serial_number),
+            int(info.file_index_high),
+            int(info.file_index_low),
+        )
+
+
+def default_windows_kernel32() -> WindowsKernel32:
+    return WindowsKernel32()
+
+
+def _default_get_osfhandle(descriptor: int) -> int:
+    import msvcrt
+
+    return msvcrt.get_osfhandle(descriptor)
+
+
+def windows_identity_matches(
+    path: Path,
+    descriptor: int,
+    *,
+    kernel32: object | None = None,
+    get_osfhandle: Callable[[int], int] | None = None,
+) -> bool:
+    """Compare path vs. descriptor identity via ``GetFileInformationByHandle``.
+
+    A replaced or reparse-point file can make bare ``st_ino`` comparison either
+    a no-op (falsely equal) or a flake (spuriously unequal) on Windows.
+    Reopening the path without following reparse points and comparing Win32
+    file-index/volume identity against the held descriptor's own identity is
+    the reliable mechanism for this comparison.
+    """
+
+    kernel = kernel32 if kernel32 is not None else default_windows_kernel32()
+    resolve_handle = (
+        get_osfhandle if get_osfhandle is not None else _default_get_osfhandle
+    )
+    try:
+        path_handle = kernel.open_reparse_aware(str(path))
+        try:
+            path_identity = kernel.file_identity(path_handle)
+        finally:
+            kernel.close(path_handle)
+        descriptor_identity = kernel.file_identity(resolve_handle(descriptor))
+    except OSError:
+        # Fail closed: if identity cannot be verified, treat it as unsafe rather
+        # than assuming the path and descriptor still name the same file.
+        return False
+    return path_identity == descriptor_identity
+
+
+def file_identity_matches(
+    path: Path,
+    path_metadata: os.stat_result,
+    descriptor: int,
+    descriptor_metadata: os.stat_result,
+) -> bool:
+    """Return whether ``path`` and the held descriptor name the same file."""
+
+    if is_windows():
+        return windows_identity_matches(path, descriptor)
+    return (path_metadata.st_dev, path_metadata.st_ino) == (
+        descriptor_metadata.st_dev,
+        descriptor_metadata.st_ino,
+    )
+
+
 __all__ = [
     "UnsafeFilesystemPathError",
+    "WindowsKernel32",
     "atomic_write_bytes",
     "cross_api_ctime_ns",
     "cross_api_mode",
     "decode_stat_stamp",
+    "default_windows_kernel32",
     "encode_stat_stamp",
     "ensure_safe_directory",
+    "file_identity_matches",
     "fsync_directory",
     "fsync_regular_file",
     "is_stat_identity_value",
+    "is_windows",
     "name_or_magic_is_native_or_wasm",
     "path_is_link_or_reparse",
     "replace_file_atomically",
@@ -482,4 +674,6 @@ __all__ = [
     "stat_identity_value",
     "stat_is_link_or_reparse",
     "sync_directories_before_files",
+    "windows_extended_path",
+    "windows_identity_matches",
 ]

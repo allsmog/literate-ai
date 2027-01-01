@@ -20,8 +20,8 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _release
 from literate_ai._filesystem import decode_stat_stamp, encode_stat_stamp
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -672,12 +672,12 @@ def acquire_initial_runtime_publication(
             if _file_stamp(os.fstat(fd)) != decode_stat_stamp(entry["physical"]):
                 raise ValueError("Initial runtime staged payload changed")
             held.append(fd)
-        _acquire(held[0], paths[0], timeout_seconds=0)
-        stack.callback(_release, held[0])
-        _acquire(record_fd, stage / "runtime.json", timeout_seconds=0)
-        stack.callback(_release, record_fd)
-        _acquire(held[1], paths[1], timeout_seconds=0, offset=len(content) - 1)
-        stack.callback(_release, held[1], offset=len(content) - 1)
+        acquire_file_lock(held[0], paths[0], timeout_seconds=0)
+        stack.callback(release_file_lock, held[0])
+        acquire_file_lock(record_fd, stage / "runtime.json", timeout_seconds=0)
+        stack.callback(release_file_lock, record_fd)
+        acquire_file_lock(held[1], paths[1], timeout_seconds=0, offset=len(content) - 1)
+        stack.callback(release_file_lock, held[1], offset=len(content) - 1)
         _unchanged(root, original)
         access.directory(())
         publish_directory_exclusive(

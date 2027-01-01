@@ -14,7 +14,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from literate_ai import _cache_lock
 from literate_ai.adapters import project_identity_migration as migration
 from literate_ai.adapters.conversion_authority import FilesystemConversionAuthorityStore
 from literate_ai.adapters.lifecycle_lock import project_lifecycle_lock
@@ -745,11 +744,13 @@ class ProjectIdentityHistoryCustodyTests(unittest.TestCase):
 
         fake_msvcrt.open_osfhandle = open_osfhandle
 
+        from literate_ai import _filesystem
+
         with (
             mock.patch.object(migration.os, "name", "nt"),
             mock.patch.object(migration, "Path", path_cls),
             mock.patch.object(
-                _cache_lock, "_Kernel32Windows", return_value=fake_kernel
+                _filesystem, "WindowsKernel32", return_value=fake_kernel
             ),
             mock.patch.dict(sys.modules, {"msvcrt": fake_msvcrt}),
         ):

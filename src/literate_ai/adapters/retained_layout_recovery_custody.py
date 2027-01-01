@@ -13,8 +13,8 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import _acquire, _release
 from literate_ai._filesystem import encode_stat_stamp
+from literate_ai._portable_lock import acquire_file_lock, release_file_lock
 from literate_ai.contracts.identity import (
     ContentIdentity,
     canonical_identity,
@@ -126,8 +126,8 @@ def _pin(stack, path, *, expected_physical, expected_identity=None, primary=Fals
             or canonical_identity(document).uri != expected_identity
         ):
             raise ValueError("Recovery record identity differs")
-    _acquire(descriptor, path, timeout_seconds=0)
-    stack.callback(_release, descriptor)
+    acquire_file_lock(descriptor, path, timeout_seconds=0)
+    stack.callback(release_file_lock, descriptor)
     return access, descriptor, path.name, physical, raw
 
 

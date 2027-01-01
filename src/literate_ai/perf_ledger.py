@@ -26,8 +26,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from literate_ai._cache_lock import _identity_matches, exclusive_cache_lock
+from literate_ai._cache_lock import exclusive_cache_lock
 from literate_ai._filesystem import (
+    file_identity_matches,
     path_is_link_or_reparse,
     require_safe_directory,
     stat_is_link_or_reparse,
@@ -1192,7 +1193,7 @@ def append_perf_ledger_record(
                     stat_is_link_or_reparse(current)
                     or not stat.S_ISREG(observed.st_mode)
                     or observed.st_nlink != 1
-                    or not _identity_matches(
+                    or not file_identity_matches(
                         ledger_path, current, handle.fileno(), observed
                     )
                 ):
@@ -1222,7 +1223,7 @@ def _read_ndjson_file(path: Path, limit: int) -> list[dict[str, Any]]:
             if (
                 not stat.S_ISREG(observed.st_mode)
                 or observed.st_nlink != 1
-                or not _identity_matches(path, st, handle.fileno(), observed)
+                or not file_identity_matches(path, st, handle.fileno(), observed)
             ):
                 return []
             offset = max(0, observed.st_size - MAX_LEDGER_FILE_BYTES)

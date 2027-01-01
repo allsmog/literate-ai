@@ -97,9 +97,9 @@ def _held_history_directory(root: Path, *, create: bool):
     if len(directory.parts) > 1024:
         _fail("history_invalid", "identity history ancestor closure exceeds its bound")
     if os.name == "nt":
-        from literate_ai._cache_lock import _Kernel32Windows
+        from literate_ai._filesystem import WindowsKernel32
 
-        kernel = _Kernel32Windows()
+        kernel = WindowsKernel32()
         with ExitStack() as stack:
             held = []
             current = Path(directory.anchor)

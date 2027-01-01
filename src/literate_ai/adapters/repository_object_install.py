@@ -12,9 +12,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    file_identity_matches,
     fsync_directory,
     require_safe_directory,
     sync_directories_before_files,
@@ -72,7 +72,7 @@ def _install_file(path, content, guard):
     try:
         try:
             named = temporary.lstat()
-            if not _identity_matches(
+            if not file_identity_matches(
                 temporary, named, descriptor, os.fstat(descriptor)
             ):
                 _fail("changed", "object staging file changed during creation")

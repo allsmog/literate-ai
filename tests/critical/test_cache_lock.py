@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from literate_ai import _cache_lock as cache_locks
+from literate_ai import _portable_lock as portable_locks
 from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
 
 
@@ -56,19 +56,19 @@ class ExclusiveCacheLockPosixTests(unittest.TestCase):
     def test_foreign_creation_winning_the_exclusive_open_is_not_attributed_to_us(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory).resolve() / "lock"
-            original = cache_locks._open_lock_with_retry
+            original = portable_locks._open_lock_with_retry
             observed = []
             raced = False
 
-            def create_foreign(selected, flags):
+            def create_foreign(selected, flags, **kwargs):
                 nonlocal raced
                 if selected == path and flags & os.O_EXCL and not raced:
                     raced = True
                     path.write_bytes(b"\0")
-                return original(selected, flags)
+                return original(selected, flags, **kwargs)
 
             with patch.object(
-                cache_locks, "_open_lock_with_retry", side_effect=create_foreign
+                portable_locks, "_open_lock_with_retry", side_effect=create_foreign
             ):
                 with exclusive_cache_lock(
                     path,
@@ -97,19 +97,19 @@ class ExclusiveCacheLockPosixTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory).resolve() / "lock"
             path.write_bytes(b"\0")
-            original = cache_locks._open_lock_with_retry
+            original = portable_locks._open_lock_with_retry
             observed = []
             removed = False
 
-            def remove_foreign(selected, flags):
+            def remove_foreign(selected, flags, **kwargs):
                 nonlocal removed
                 if selected == path and not flags & os.O_CREAT and not removed:
                     removed = True
                     path.unlink()
-                return original(selected, flags)
+                return original(selected, flags, **kwargs)
 
             with patch.object(
-                cache_locks, "_open_lock_with_retry", side_effect=remove_foreign
+                portable_locks, "_open_lock_with_retry", side_effect=remove_foreign
             ):
                 with exclusive_cache_lock(
                     path,
@@ -137,14 +137,17 @@ class CacheLockByteOffsetTests(unittest.TestCase):
             selected_os = SimpleNamespace(
                 name="nt", lseek=os.lseek, SEEK_SET=os.SEEK_SET
             )
-            with (
-                patch.object(cache_locks, "os", selected_os),
-                patch.dict(sys.modules, {"msvcrt": native}),
-            ):
-                cache_locks._acquire(
-                    descriptor, Path("fixture"), timeout_seconds=0, offset=4
+            with patch.dict(sys.modules, {"msvcrt": native}):
+                portable_locks.acquire_file_lock(
+                    descriptor,
+                    Path("fixture"),
+                    timeout_seconds=0,
+                    offset=4,
+                    os_module=selected_os,
                 )
-                cache_locks._release(descriptor, offset=4)
+                portable_locks.release_file_lock(
+                    descriptor, offset=4, os_module=selected_os
+                )
             self.assertEqual(calls, [(descriptor, 1, 1, 4), (descriptor, 2, 1, 4)])
 
     def test_windows_default_offset_stays_at_byte_zero(self):
@@ -161,23 +164,25 @@ class CacheLockByteOffsetTests(unittest.TestCase):
             selected_os = SimpleNamespace(
                 name="nt", lseek=os.lseek, SEEK_SET=os.SEEK_SET
             )
-            with (
-                patch.object(cache_locks, "os", selected_os),
-                patch.dict(sys.modules, {"msvcrt": native}),
-            ):
-                cache_locks._acquire(descriptor, Path("fixture"), timeout_seconds=0)
-                cache_locks._release(descriptor)
+            with patch.dict(sys.modules, {"msvcrt": native}):
+                portable_locks.acquire_file_lock(
+                    descriptor,
+                    Path("fixture"),
+                    timeout_seconds=0,
+                    os_module=selected_os,
+                )
+                portable_locks.release_file_lock(descriptor, os_module=selected_os)
             self.assertEqual(calls, [(1, 1, 0), (2, 1, 0)])
 
     def test_invalid_byte_offsets_refuse_before_native_locking(self):
         for offset in (-1, True, 2**63, 1.5):
             with self.subTest(offset=offset):
                 with self.assertRaises(ValueError):
-                    cache_locks._acquire(
+                    portable_locks.acquire_file_lock(
                         -1, Path("fixture"), timeout_seconds=0, offset=offset
                     )
                 with self.assertRaises(ValueError):
-                    cache_locks._release(-1, offset=offset)
+                    portable_locks.release_file_lock(-1, offset=offset)
 
 
 if __name__ == "__main__":

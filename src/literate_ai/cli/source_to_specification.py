@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from literate_ai._cache_lock import _is_windows, _windows_identity_matches
+from literate_ai._filesystem import is_windows, windows_identity_matches
 from literate_ai.adapters.component_markdown import (
     parse_component_markdown,
     render_component_markdown,
@@ -196,8 +196,8 @@ def _read_stable_bounded_regular_file(path: str | Path, *, maximum_bytes: int) -
         named = candidate.lstat()
         if not stat.S_ISREG(named.st_mode):
             return False
-        if _is_windows() and (named.st_ino == 0 or opened.st_ino == 0):
-            return _windows_identity_matches(candidate, descriptor)
+        if is_windows() and (named.st_ino == 0 or opened.st_ino == 0):
+            return windows_identity_matches(candidate, descriptor)
         return (named.st_dev, named.st_ino) == (opened.st_dev, opened.st_ino)
 
     descriptor: int | None = None

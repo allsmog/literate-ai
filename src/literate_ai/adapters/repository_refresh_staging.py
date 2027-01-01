@@ -15,9 +15,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from literate_ai._cache_lock import _identity_matches
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    file_identity_matches,
     fsync_directory,
     require_safe_directory,
     sync_directories_before_files,
@@ -205,7 +205,7 @@ class StagedRefresh:
         original = os.fstat(descriptor)
         written = 0
         try:
-            if not _identity_matches(path, path.lstat(), descriptor, original):
+            if not file_identity_matches(path, path.lstat(), descriptor, original):
                 _fail("changed", "staged file changed while opening")
             while written < len(content):
                 count = os.write(
@@ -225,7 +225,7 @@ class StagedRefresh:
                 if (
                     node.kind == "file"
                     and node.content == content[:written]
-                    and _identity_matches(path, named, descriptor, original)
+                    and file_identity_matches(path, named, descriptor, original)
                 ):
                     self._records[name] = node
             finally:

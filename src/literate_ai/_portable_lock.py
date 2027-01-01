@@ -30,16 +30,25 @@ import socket
 import stat
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from literate_ai._filesystem import path_is_link_or_reparse
+from literate_ai._filesystem import (
+    UnsafeFilesystemPathError,
+    ensure_safe_directory,
+    file_identity_matches,
+    is_windows,
+    path_is_link_or_reparse,
+    require_safe_directory,
+    stat_is_link_or_reparse,
+)
 
 LOCK_STRATEGY_ENV = "LITAI_LOCK_STRATEGY"
 NFS_STALE_TTL_ENV = "LITAI_NFS_LOCK_STALE_SECONDS"
 
+_DEFAULT_LOCK_TIMEOUT_SECONDS = 30.0
 _DEFAULT_RETRY_SECONDS = 0.01
 _DEFAULT_STALE_TTL_SECONDS = 300.0
 _MIN_STALE_TTL_SECONDS = 5.0
@@ -628,15 +637,237 @@ def release_descriptor_lock(
         fcntl.flock(descriptor, fcntl.LOCK_UN)
 
 
+class FileLockError(RuntimeError):
+    """An exclusive advisory file lock could not be acquired safely."""
+
+
+def acquire_file_lock(
+    descriptor: int,
+    path: Path,
+    *,
+    timeout_seconds: float | None = _DEFAULT_LOCK_TIMEOUT_SECONDS,
+    offset: int = 0,
+    retry_seconds: float = _DEFAULT_RETRY_SECONDS,
+    nonblocking: bool = False,
+    os_module: object = os,
+) -> str:
+    """Acquire an exclusive advisory lock on ``descriptor``."""
+
+    if type(offset) is not int or not 0 <= offset < 2**63:
+        raise ValueError("lock byte offset must be a bounded nonnegative integer")
+    try:
+        return acquire_descriptor_lock(
+            descriptor,
+            path,
+            timeout_seconds=timeout_seconds,
+            nonblocking=nonblocking,
+            offset=offset,
+            retry_seconds=retry_seconds,
+            os_module=os_module,
+        )
+    except OSError as exc:
+        if is_contention_errno(exc.errno):
+            raise FileLockError(f"file lock acquisition timed out: {path}") from exc
+        raise FileLockError(f"file lock could not be acquired: {path}") from exc
+
+
+def release_file_lock(
+    descriptor: int, *, offset: int = 0, os_module: object = os
+) -> None:
+    """Release an exclusive advisory lock previously acquired on ``descriptor``."""
+
+    release_descriptor_lock(descriptor, offset=offset, os_module=os_module)
+
+
+def _open_lock_with_retry(
+    lock_path: Path,
+    flags: int,
+    *,
+    timeout_seconds: float = _DEFAULT_LOCK_TIMEOUT_SECONDS,
+) -> int:
+    """Open the lock file, retrying a transient Windows delete-pending race."""
+
+    if not is_windows():
+        return os.open(lock_path, flags, 0o600)
+    deadline = time.monotonic() + max(0.0, timeout_seconds)
+    while True:
+        try:
+            return os.open(lock_path, flags, 0o600)
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(_DEFAULT_RETRY_SECONDS)
+
+
+def _open_lock_with_creation(
+    lock_path: Path,
+    flags: int,
+    *,
+    require_new: bool = False,
+    timeout_seconds: float = _DEFAULT_LOCK_TIMEOUT_SECONDS,
+) -> tuple[int, bool]:
+    """Report creation only after atomic O_EXCL success, never a prior stat."""
+
+    for _attempt in range(16):
+        try:
+            return (
+                _open_lock_with_retry(
+                    lock_path, flags | os.O_EXCL, timeout_seconds=timeout_seconds
+                ),
+                True,
+            )
+        except FileExistsError:
+            if require_new:
+                raise
+            try:
+                return (
+                    _open_lock_with_retry(
+                        lock_path, flags & ~os.O_CREAT, timeout_seconds=timeout_seconds
+                    ),
+                    False,
+                )
+            except FileNotFoundError:
+                continue
+    raise OSError(errno.EAGAIN, "file lock changed repeatedly during opening")
+
+
+@contextmanager
+def exclusive_file_lock(
+    path: Path,
+    *,
+    timeout_seconds: float | None = _DEFAULT_LOCK_TIMEOUT_SECONDS,
+    on_locked: Callable[[int], None] | None = None,
+    _on_locked_creation: Callable[[int, bool], None] | None = None,
+    _require_new: bool = False,
+    _preserve_existing_empty: bool = False,
+    error_type: type[Exception] = FileLockError,
+) -> Iterator[None]:
+    """Hold one same-host advisory file lock with safe-ancestor and TOCTOU checks.
+
+    Follows WINDOWS-LOCK-001 (``O_RDWR | O_CREAT | O_BINARY | O_NOFOLLOW``,
+    never ``O_CLOEXEC`` or ``os.fsync`` on scratch lock state), initializes the
+    0-byte placeholder byte required by Windows ``msvcrt.locking``, retries
+    Windows delete-pending ``PermissionError`` opens, and verifies
+    :func:`file_identity_matches` both before and after acquiring the lock.
+    """
+
+    if type(_require_new) is not bool:
+        raise TypeError("Lock creation requirement must be boolean")
+    if type(_preserve_existing_empty) is not bool:
+        raise TypeError("Existing empty-file preservation must be boolean")
+    lock_path = Path(path).absolute()
+    open_timeout = (
+        _DEFAULT_LOCK_TIMEOUT_SECONDS if timeout_seconds is None else timeout_seconds
+    )
+    try:
+        ensure_safe_directory(lock_path.parent)
+    except UnsafeFilesystemPathError as exc:
+        raise error_type(f"lock ancestor is unsafe: {lock_path}") from exc
+    try:
+        existing = lock_path.lstat()
+    except FileNotFoundError:
+        existing = None
+    except OSError as exc:
+        raise error_type(f"lock is unavailable: {lock_path}") from exc
+    if existing is not None and (
+        stat_is_link_or_reparse(existing) or not stat.S_ISREG(existing.st_mode)
+    ):
+        raise error_type(f"lock is unsafe: {lock_path}")
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    try:
+        if (
+            _on_locked_creation is None
+            and not _require_new
+            and not _preserve_existing_empty
+        ):
+            descriptor = _open_lock_with_retry(
+                lock_path, flags, timeout_seconds=open_timeout
+            )
+            created = False
+        else:
+            descriptor, created = _open_lock_with_creation(
+                lock_path,
+                flags,
+                require_new=_require_new,
+                timeout_seconds=open_timeout,
+            )
+    except OSError as exc:
+        raise error_type(f"lock is unsafe: {lock_path}") from exc
+    locked = False
+    try:
+        try:
+            path_metadata = lock_path.lstat()
+            descriptor_metadata = os.fstat(descriptor)
+            if (
+                stat_is_link_or_reparse(path_metadata)
+                or not stat.S_ISREG(path_metadata.st_mode)
+                or not stat.S_ISREG(descriptor_metadata.st_mode)
+                or not file_identity_matches(
+                    lock_path, path_metadata, descriptor, descriptor_metadata
+                )
+            ):
+                raise error_type(f"lock is unsafe: {lock_path}")
+            if descriptor_metadata.st_size == 0:
+                if _preserve_existing_empty and not created:
+                    raise error_type("Existing empty lock file remains unmodified")
+                try:
+                    os.write(descriptor, b"\0")
+                except PermissionError:
+                    if not is_windows() or os.fstat(descriptor).st_size == 0:
+                        raise
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            try:
+                acquire_file_lock(
+                    descriptor, lock_path, timeout_seconds=timeout_seconds
+                )
+            except FileLockError as exc:
+                if error_type is FileLockError:
+                    raise
+                raise error_type(str(exc)) from exc
+            locked = True
+            if _on_locked_creation is not None:
+                _on_locked_creation(descriptor, created)
+            if on_locked is not None:
+                on_locked(descriptor)
+            try:
+                require_safe_directory(lock_path.parent)
+            except UnsafeFilesystemPathError as exc:
+                raise error_type(
+                    f"lock ancestor is unsafe: {lock_path.parent}"
+                ) from exc
+            observed = lock_path.lstat()
+            if stat_is_link_or_reparse(observed) or not file_identity_matches(
+                lock_path, observed, descriptor, descriptor_metadata
+            ):
+                raise error_type(f"lock changed while acquiring it: {lock_path}")
+        except error_type:
+            raise
+        except OSError as exc:
+            raise error_type(f"lock failed: {lock_path}") from exc
+        yield
+    finally:
+        try:
+            if locked:
+                release_file_lock(descriptor)
+        finally:
+            os.close(descriptor)
+
+
 __all__ = [
+    "FileLockError",
     "LOCK_STRATEGY_ENV",
     "NFS_STALE_TTL_ENV",
     "acquire_descriptor_lock",
+    "acquire_file_lock",
     "active_lock_mechanism",
+    "bind_descriptor_path",
+    "exclusive_file_lock",
     "is_contention_errno",
     "is_unsupported_lock_errno",
     "lease_lock_path",
     "lock_strategy",
     "nfs_stale_ttl_seconds",
     "release_descriptor_lock",
+    "release_file_lock",
 ]

@@ -48,9 +48,9 @@ def qualification_workspace_identity(path):
     """Observe a directory's native identity; this is data, not cleanup custody."""
     require_safe_directory(path)
     if os.name == "nt":
-        from literate_ai._cache_lock import _Kernel32Windows
+        from literate_ai._filesystem import WindowsKernel32
 
-        kernel = _Kernel32Windows()
+        kernel = WindowsKernel32()
         handle = kernel.open_reparse_aware(str(path))
         try:
             return kernel.file_identity(handle)
@@ -168,9 +168,9 @@ def _retire_windows_run(path, identity, container, container_identity, check):
     import ctypes
     from ctypes import wintypes
 
-    from literate_ai._cache_lock import _Kernel32Windows
+    from literate_ai._filesystem import WindowsKernel32
 
-    kernel = _Kernel32Windows()
+    kernel = WindowsKernel32()
     with ExitStack() as stack:
         parent = kernel.open_reparse_aware(
             str(container), share_delete=False, share_write=False
@@ -278,9 +278,9 @@ def hold_qualification_workspace_namespace(path, *, read_only: bool = False):
             stack.callback(access.close)
             check = access.require_current
         elif os.name == "nt":
-            from literate_ai._cache_lock import _Kernel32Windows
+            from literate_ai._filesystem import WindowsKernel32
 
-            kernel = _Kernel32Windows()
+            kernel = WindowsKernel32()
             ancestors = (*reversed(path.parents), path)
             held = []
             for ancestor in ancestors:

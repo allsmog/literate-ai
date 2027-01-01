@@ -115,7 +115,7 @@ class MigrationFilesystemTests(unittest.TestCase):
                 "hold_qualification_workspace_namespace",
                 namespace,
             ),
-            patch("literate_ai._cache_lock._Kernel32Windows", Kernel),
+            patch("literate_ai._filesystem.WindowsKernel32", Kernel),
             patch.dict(
                 sys.modules, {"msvcrt": SimpleNamespace(get_osfhandle=lambda fd: fd)}
             ),

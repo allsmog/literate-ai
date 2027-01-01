@@ -452,9 +452,9 @@ class ContainedCatalogProvenanceTests(unittest.TestCase):
             return _wrapped
 
         with (
-            patch.object(catalog_import, "_is_windows", return_value=True),
+            patch.object(catalog_import, "is_windows", return_value=True),
             patch.object(
-                catalog_import, "_windows_identity_matches", return_value=True
+                catalog_import, "windows_identity_matches", return_value=True
             ) as identity_matches,
             patch.object(
                 catalog_import.os,
@@ -469,9 +469,9 @@ class ContainedCatalogProvenanceTests(unittest.TestCase):
         self.assertEqual(identity_matches.call_count, 2)
 
         with (
-            patch.object(catalog_import, "_is_windows", return_value=True),
+            patch.object(catalog_import, "is_windows", return_value=True),
             patch.object(
-                catalog_import, "_windows_identity_matches", return_value=False
+                catalog_import, "windows_identity_matches", return_value=False
             ),
             patch.object(
                 catalog_import.os,
@@ -484,10 +484,10 @@ class ContainedCatalogProvenanceTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "catalog.provenance_invalid")
 
         with (
-            patch.object(catalog_import, "_is_windows", return_value=True),
+            patch.object(catalog_import, "is_windows", return_value=True),
             patch.object(
                 catalog_import,
-                "_windows_identity_matches",
+                "windows_identity_matches",
                 side_effect=[True, False],
             ),
             patch.object(
@@ -501,9 +501,9 @@ class ContainedCatalogProvenanceTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "catalog.provenance_invalid")
 
         with (
-            patch.object(catalog_import, "_is_windows", return_value=True),
+            patch.object(catalog_import, "is_windows", return_value=True),
             patch.object(
-                catalog_import, "_windows_identity_matches", return_value=True
+                catalog_import, "windows_identity_matches", return_value=True
             ),
             patch.object(
                 catalog_import.os,
