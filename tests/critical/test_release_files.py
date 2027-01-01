@@ -67,7 +67,7 @@ class ReleaseFileTests(unittest.TestCase):
                 (destination / "package.whl").write_bytes(content)
 
             with mock.patch(
-                "literate_ai.project_releases.subprocess.run", side_effect=download
+                "literate_ai.project_releases.run_gh", side_effect=download
             ):
                 if accepted:
                     _verify_release_file_assets(

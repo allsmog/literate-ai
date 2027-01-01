@@ -19,6 +19,11 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None  # type: ignore[assignment]
 
+from literate_ai.adapters._github_cli import (
+    GitHubCliError,
+    parse_github_json,
+    run_gh_json,
+)
 from literate_ai.adapters._processes import run_with_tree_kill
 from literate_ai.adapters.project_tracker import (
     ProjectTrackerError,
@@ -358,7 +363,7 @@ class GitHubTaskAdapter:
                 f"GitHub repository must be 'owner/repo', got: {repository!r}",
             )
         self.repository = repository
-        self._runner = runner or _default_command_runner
+        self._runner = runner
 
     def capabilities(self) -> TaskAdapterCapabilities:
         return TaskAdapterCapabilities(
@@ -377,6 +382,35 @@ class GitHubTaskAdapter:
         )
 
     def _gh_json(self, *args: str) -> object:
+        if self._runner is None:
+            try:
+                return run_gh_json(
+                    ("api", *args),
+                    timeout_seconds=_COMMAND_TIMEOUT_SECONDS,
+                    error_prefix="project_tasks_github",
+                    allow_empty=True,
+                )
+            except GitHubCliError as exc:
+                if exc.code == "timeout":
+                    raise TaskError(
+                        "task.github_cli_timeout",
+                        "gh CLI timed out during GitHub task adapter operation",
+                    ) from exc
+                if exc.code == "invalid":
+                    raise TaskError(
+                        "task.github_response_invalid",
+                        f"gh api returned invalid JSON: {exc}",
+                    ) from exc
+                if exc.returncode is not None:
+                    raise TaskError(
+                        "task.github_api_failed",
+                        f"gh api failed (exit {exc.returncode}): "
+                        f"{exc.stderr_excerpt or 'unknown error'}",
+                    ) from exc
+                raise TaskError(
+                    "task.github_cli_unavailable",
+                    "gh CLI is required for GitHub task adapter operations",
+                ) from exc
         command = ("gh", "api", *args)
         try:
             result = self._runner(command)
@@ -397,12 +431,11 @@ class GitHubTaskAdapter:
                 f"gh api failed (exit {result.returncode}): "
                 f"{stderr or 'unknown error'}",
             )
-        stdout = result.stdout.decode("utf-8", errors="strict").strip()
-        if not stdout:
+        if not result.stdout.strip():
             return {}
         try:
-            return json.loads(stdout)
-        except json.JSONDecodeError as exc:
+            return parse_github_json(result.stdout)
+        except GitHubCliError as exc:
             raise TaskError(
                 "task.github_response_invalid",
                 f"gh api returned invalid JSON: {exc}",

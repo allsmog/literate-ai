@@ -23,6 +23,12 @@ from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
+from literate_ai.adapters._github_cli import (
+    GitHubCliError,
+    parse_github_json,
+    run_gh,
+    run_gh_json,
+)
 from literate_ai.adapters._processes import run_with_tree_kill
 from literate_ai.adapters.builders._process import run_bounded_process
 from literate_ai.adapters.execution_dispatch import (
@@ -1139,19 +1145,18 @@ def _resolve_actor(root: Path, policy: ReleasePolicy, actor: str | None) -> str:
             "non-GitHub release operations require an explicit actor",
         )
     try:
-        completed = subprocess.run(
-            ("gh", "api", "user", "--jq", ".login"),
+        completed = run_gh(
+            ("api", "user", "--jq", ".login"),
             cwd=root,
+            timeout_seconds=30,
+            error_prefix="release_actor",
             check=False,
-            capture_output=True,
-            text=True,
-            timeout=30,
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except GitHubCliError as exc:
         raise ProjectReleaseError(
             "release.actor_unavailable", "cannot resolve the authenticated GitHub actor"
         ) from exc
-    login = completed.stdout.strip()
+    login = completed.stdout.decode("utf-8", errors="replace").strip()
     if completed.returncode or not _RELEASE_ENGINEER.fullmatch(f"- `{login}`"):
         raise ProjectReleaseError(
             "release.actor_unavailable", "cannot resolve the authenticated GitHub actor"
@@ -4407,20 +4412,23 @@ def _run_release_gate_via_github(
             try:
                 if run_id is None:
                     raise ValueError("GitHub run omitted databaseId")
-                failed_jobs = subprocess.run(
-                    ("gh", "run", "view", str(run_id), "--log-failed"),
+                failed_jobs = run_gh(
+                    ("run", "view", str(run_id), "--log-failed"),
                     cwd=root,
-                    capture_output=True,
-                    text=True,
+                    timeout_seconds=max(1, int(deadline - time.monotonic())),
+                    stdout_limit_bytes=4 * 1024 * 1024,
+                    stderr_limit_bytes=64 * 1024,
+                    error_prefix="release_failed_jobs",
                     check=False,
-                    timeout=max(1, int(deadline - time.monotonic())),
                 )
                 if failed_jobs.returncode:
+                    stderr_text = failed_jobs.stderr.decode("utf-8", errors="replace")
+                    stdout_text = failed_jobs.stdout.decode("utf-8", errors="replace")
                     raise RuntimeError(
-                        (failed_jobs.stderr or failed_jobs.stdout).strip()
+                        (stderr_text or stdout_text).strip()
                         or f"gh exited with status {failed_jobs.returncode}"
                     )
-                output = failed_jobs.stdout
+                output = failed_jobs.stdout.decode("utf-8", errors="replace")
                 limit = 256 * 1024
                 if len(output.encode("utf-8")) > 2 * limit:
                     encoded = output.encode("utf-8")
@@ -5181,8 +5189,7 @@ def create_release_candidate(
     if policy.provider_kind == "github" and policy.provider_repository:
         wheel_path = _build_wheel(root)
         try:
-            create_args = [
-                "gh",
+            create_args = (
                 "release",
                 "create",
                 tag,
@@ -5192,20 +5199,14 @@ def create_release_candidate(
                 f"Release {tag}",
                 "--generate-notes",
                 "--prerelease",
-            ]
-            subprocess.run(
+            )
+            run_gh(
                 create_args,
                 cwd=root,
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=120,
+                timeout_seconds=120,
+                error_prefix="release_create_prerelease",
             )
-        except (
-            OSError,
-            subprocess.TimeoutExpired,
-            subprocess.CalledProcessError,
-        ) as exc:
+        except GitHubCliError as exc:
             raise ProjectReleaseError(
                 "release.provider_unavailable",
                 f"GitHub Release creation failed: {exc}",
@@ -5329,9 +5330,8 @@ def merge_release_pull_request(
         root, policy, actor=actor, operation="release-line pull request merge"
     )
     try:
-        completed = subprocess.run(
+        metadata = run_gh_json(
             (
-                "gh",
                 "pr",
                 "view",
                 str(number),
@@ -5341,13 +5341,10 @@ def merge_release_pull_request(
                 "number,state,isDraft,baseRefName,headRefOid,body,statusCheckRollup",
             ),
             cwd=root,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=60,
+            timeout_seconds=60,
+            error_prefix="release_pr_view",
         )
-        metadata = json.loads(completed.stdout) if completed.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+    except GitHubCliError as exc:
         raise ProjectReleaseError(
             "release.provider_unavailable",
             "cannot inspect immutable GitHub PR metadata",
@@ -5407,24 +5404,27 @@ def merge_release_pull_request(
     method = getattr(
         getattr(_repository_policy(root), "merge_method", None), "value", "merge"
     )
-    merged = subprocess.run(
-        (
-            "gh",
-            "pr",
-            "merge",
-            str(number),
-            "--repo",
-            policy.provider_repository,
-            f"--{method}",
-            "--match-head-commit",
-            head,
-        ),
-        cwd=root,
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
+    try:
+        merged = run_gh(
+            (
+                "pr",
+                "merge",
+                str(number),
+                "--repo",
+                policy.provider_repository,
+                f"--{method}",
+                "--match-head-commit",
+                head,
+            ),
+            cwd=root,
+            timeout_seconds=120,
+            error_prefix="release_pr_merge",
+            check=False,
+        )
+    except GitHubCliError as exc:
+        raise ProjectReleaseError(
+            "release.pr_merge_failed", "GitHub rejected the guarded release-line merge"
+        ) from exc
     if merged.returncode:
         raise ProjectReleaseError(
             "release.pr_merge_failed", "GitHub rejected the guarded release-line merge"
@@ -5568,9 +5568,8 @@ def _verify_release_file_assets(
         name = Path(item["path"]).name
         with tempfile.TemporaryDirectory(prefix="litai-asset-verify-") as directory:
             try:
-                subprocess.run(
-                    [
-                        "gh",
+                run_gh(
+                    (
                         "release",
                         "download",
                         tag,
@@ -5580,11 +5579,10 @@ def _verify_release_file_assets(
                         name,
                         "--dir",
                         directory,
-                    ],
+                    ),
                     cwd=root,
-                    check=True,
-                    capture_output=True,
-                    timeout=300,
+                    timeout_seconds=300,
+                    error_prefix="release_asset_download",
                 )
                 downloaded = Path(directory) / name
                 if (
@@ -5595,7 +5593,7 @@ def _verify_release_file_assets(
                     raise ValueError(
                         "published release file differs from qualified bytes"
                     )
-            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            except (OSError, ValueError, GitHubCliError) as exc:
                 raise ProjectReleaseError(
                     "release.published_artifact_mismatch",
                     f"cannot verify qualified asset {name}",
@@ -5666,9 +5664,8 @@ def _upload_wheel_asset(root: Path, repository: str, tag: str, wheel: Path) -> N
     """
 
     try:
-        subprocess.run(
-            [
-                "gh",
+        run_gh(
+            (
                 "release",
                 "upload",
                 tag,
@@ -5676,18 +5673,12 @@ def _upload_wheel_asset(root: Path, repository: str, tag: str, wheel: Path) -> N
                 "--repo",
                 repository,
                 "--clobber",
-            ],
+            ),
             cwd=root,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=120,
+            timeout_seconds=120,
+            error_prefix="release_asset_upload",
         )
-    except (
-        OSError,
-        subprocess.CalledProcessError,
-        subprocess.TimeoutExpired,
-    ) as exc:
+    except GitHubCliError as exc:
         raise ProjectReleaseError(
             "release.wheel_upload_failed",
             f"GitHub Release asset upload failed: {exc}",
@@ -5700,9 +5691,8 @@ def _github_release_evidence(
     """Observe the externally meaningful GitHub release, not only its URL."""
 
     try:
-        completed = subprocess.run(
+        completed = run_gh(
             (
-                "gh",
                 "release",
                 "view",
                 tag,
@@ -5712,12 +5702,16 @@ def _github_release_evidence(
                 "url,isDraft,isPrerelease,body,assets",
             ),
             cwd=root,
+            timeout_seconds=120,
+            error_prefix="release_view",
             check=False,
-            capture_output=True,
-            text=True,
-            timeout=120,
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except GitHubCliError as exc:
+        if exc.code == "invalid":
+            raise ProjectReleaseError(
+                "release.provider_response_invalid",
+                "GitHub release response exceeded bounded size limit",
+            ) from exc
         raise ProjectReleaseError(
             "release.provider_unavailable",
             "GitHub publication requires an authenticated gh command",
@@ -5725,8 +5719,8 @@ def _github_release_evidence(
     if completed.returncode != 0:
         return None
     try:
-        payload = json.loads(completed.stdout)
-    except json.JSONDecodeError as exc:
+        payload = parse_github_json(completed.stdout)
+    except GitHubCliError as exc:
         raise ProjectReleaseError(
             "release.provider_response_invalid",
             "GitHub release response is not valid JSON",
@@ -6192,9 +6186,8 @@ def publish_release(
                     notes_file.write(release_notes)
                     notes_path = notes_file.name
                 try:
-                    completed = subprocess.run(
+                    completed = run_gh(
                         (
-                            "gh",
                             "release",
                             "create",
                             tag,
@@ -6208,14 +6201,13 @@ def publish_release(
                             *(("--prerelease",) if prerelease else ()),
                         ),
                         cwd=root,
+                        timeout_seconds=120,
+                        error_prefix="release_create",
                         check=False,
-                        capture_output=True,
-                        text=True,
-                        timeout=120,
                     )
                 finally:
                     os.unlink(notes_path)
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except (OSError, GitHubCliError) as exc:
             raise ProjectReleaseError(
                 "release.provider_unavailable",
                 "GitHub publication requires an authenticated gh command",
@@ -6227,7 +6219,9 @@ def publish_release(
                 "authenticate gh and retry after inspection",
             )
         if completed is not None:
-            provider_url = completed.stdout.strip() or None
+            provider_url = (
+                completed.stdout.decode("utf-8", errors="replace").strip() or None
+            )
     # Build and upload wheel after the GitHub Release exists
     wheel_path: Path | None = None
     if policy.provider_kind == "github" and policy.provider_repository:

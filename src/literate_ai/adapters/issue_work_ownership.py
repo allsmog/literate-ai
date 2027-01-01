@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import subprocess
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from literate_ai.adapters.builders._errors import BuildError
-from literate_ai.adapters.builders._process import run_bounded_process
+from literate_ai.adapters._github_cli import (
+    GitHubCliError,
+    github_cli_environment,
+    parse_github_json,
+    run_gh,
+)
 from literate_ai.adapters.project_tracker import (
     ProjectTrackerError,
     inspect_project_tracker,
@@ -58,15 +60,7 @@ class IssueWorkOwnershipError(RuntimeError):
 
 
 def _github_environment() -> dict[str, str]:
-    environment = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
-    }
-    environment["GIT_TERMINAL_PROMPT"] = "0"
-    environment["GCM_INTERACTIVE"] = "Never"
-    environment["GH_PROMPT_DISABLED"] = "1"
-    return environment
+    return github_cli_environment()
 
 
 def _run_github_api(
@@ -75,31 +69,24 @@ def _run_github_api(
     timeout: int,
     input_bytes: bytes | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    env = _github_environment()
-    if os.name == "nt" and command:
-        resolved = shutil.which(command[0], path=env.get("PATH"))
-        if resolved:
-            command = (resolved, *command[1:])
     try:
-        completed = run_bounded_process(
+        completed = run_gh(
             command,
             cwd=root,
-            environment=env,
             timeout_seconds=timeout,
             stdout_limit_bytes=_MAX_STDOUT_BYTES,
             stderr_limit_bytes=_MAX_STDERR_BYTES,
-            error_prefix="issue_work_github_api",
             input_bytes=input_bytes,
-            terminate_descendants=True,
-            trace=False,
+            error_prefix="issue_work_github_api",
+            check=False,
         )
-    except BuildError as exc:
-        if exc.code.endswith("_timeout"):
+    except GitHubCliError as exc:
+        if exc.code == "timeout":
             raise IssueWorkOwnershipError(
                 "project.issue_work_timeout",
                 "GitHub API request timed out before completion",
             ) from exc
-        if exc.code.endswith("_output_limit"):
+        if exc.code == "invalid":
             raise IssueWorkOwnershipError(
                 "project.issue_work_response_invalid",
                 "GitHub API response exceeded bounded size limit",
@@ -108,28 +95,15 @@ def _run_github_api(
             "project.issue_work_unavailable",
             "GitHub API request could not complete safely",
         ) from exc
-    except OSError as exc:
-        raise IssueWorkOwnershipError(
-            "project.issue_work_unavailable",
-            "GitHub issue work ownership requires an authenticated gh CLI",
-        ) from exc
     stdout = completed.stdout.decode("utf-8", errors="strict")
     stderr = completed.stderr.decode("utf-8", errors="replace")
     return subprocess.CompletedProcess(command, completed.returncode, stdout, stderr)
 
 
 def _parse_json_strict(raw: str, *, context: str) -> object:
-    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("duplicate provider field")
-            result[key] = value
-        return result
-
     try:
-        return json.loads(raw, object_pairs_hook=unique_object)
-    except ValueError as exc:
+        return parse_github_json(raw)
+    except GitHubCliError as exc:
         raise IssueWorkOwnershipError(
             "project.issue_work_response_invalid",
             f"GitHub {context} did not return unambiguous JSON",

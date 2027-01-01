@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import json
-import os
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from literate_ai.adapters.builders._errors import BuildError
+from literate_ai.adapters._github_cli import GitHubCliError, run_gh_json
 from literate_ai.adapters.builders._process import run_bounded_process
 
 
@@ -27,57 +25,18 @@ def read_json(
             "timeout", "GitHub observation exhausted its deadline"
         )
     try:
-        completed = (execute or run_bounded_process)(
+        return run_gh_json(
             argv,
             cwd=root,
-            environment=dict(os.environ),
             timeout_seconds=min(60, remaining),
             stdout_limit_bytes=1024 * 1024,
             stderr_limit_bytes=64 * 1024,
             error_prefix="release_github_observation",
-            terminate_descendants=True,
-            trace=False,
+            execute=execute or run_bounded_process,
         )
-    except BuildError as exc:
-        if exc.code.endswith("_output_limit"):
-            code = "invalid"
-        elif exc.code.endswith("_timeout"):
-            code = "timeout"
-        else:
-            code = "unavailable"
-        raise GitHubObservationError(
-            code, "GitHub observation could not complete safely"
-        ) from exc
-    except OSError as exc:
-        raise GitHubObservationError(
-            "unavailable",
-            "GitHub run polling requires an authenticated gh command",
-        ) from exc
-    if completed.returncode:
-        raise GitHubObservationError(
-            "unavailable",
-            f"GitHub observation failed with exit status {completed.returncode}",
-        )
-    try:
-        output = completed.stdout.decode("utf-8", errors="strict")
-    except UnicodeDecodeError as exc:
-        raise GitHubObservationError("invalid", "GitHub response is not UTF-8") from exc
-
-    def unique_object(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("duplicate provider field")
-            result[key] = value
-        return result
-
-    try:
-        return json.loads(output, object_pairs_hook=unique_object)
-    except ValueError as exc:
-        raise GitHubObservationError(
-            "invalid",
-            "GitHub observation did not return unambiguous JSON",
-        ) from exc
+    except GitHubCliError as exc:
+        code = exc.code if exc.code in {"invalid", "timeout"} else "unavailable"
+        raise GitHubObservationError(code, exc.message) from exc
 
 
 def workflow_runs(

@@ -8,13 +8,12 @@ import html
 import json
 import re
 import shutil
-import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from literate_ai.adapters._processes import run_with_tree_kill
+from literate_ai.adapters._github_cli import GitHubCliError, run_gh, run_gh_json
 
 _POLICY_SCHEMA = "literate-ai/readme-latest-release-policy@1"
 _MAX_BYTES = 2 * 1024 * 1024
@@ -84,37 +83,33 @@ class ReadmeLatestReleasePolicy:
 
 def _github_json(root, endpoint, *, missing_ok=False):
     try:
-        result = run_with_tree_kill(
-            ["gh", "api", endpoint],
+        value = run_gh_json(
+            ("api", endpoint),
             cwd=root,
-            timeout=60,
-            check=False,
+            timeout_seconds=60,
+            stdout_limit_bytes=_MAX_BYTES,
+            stderr_limit_bytes=64 * 1024,
+            error_prefix="release_readme",
+            allow_404=missing_ok,
         )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ReleaseReadmeError(
-            "release.readme_unavailable", "GitHub README readback is unavailable"
-        ) from exc
-    if result.returncode:
-        if missing_ok and b"HTTP 404" in result.stderr:
-            return None
+    except GitHubCliError as exc:
+        if exc.code == "invalid":
+            raise ReleaseReadmeError(
+                "release.readme_invalid",
+                "GitHub readback must be a bounded JSON object",
+            ) from exc
+        detail = f": {exc.stderr_excerpt}" if exc.stderr_excerpt else ""
         raise ReleaseReadmeError(
             "release.readme_unavailable",
-            "GitHub README/provider readback failed: "
-            + result.stderr.decode("utf-8", errors="replace")[:1024],
-        )
-    if len(result.stdout) > _MAX_BYTES:
-        raise ReleaseReadmeError(
-            "release.readme_invalid", "GitHub readback exceeds the metadata limit"
-        )
-    try:
-        value = json.loads(result.stdout)
-        if not isinstance(value, dict):
-            raise ValueError
-        return value
-    except (ValueError, UnicodeError) as exc:
+            f"GitHub README/provider readback failed{detail}",
+        ) from exc
+    if value is None:
+        return None
+    if not isinstance(value, dict):
         raise ReleaseReadmeError(
             "release.readme_invalid", "GitHub readback must be a JSON object"
-        ) from exc
+        )
+    return value
 
 
 def _asset_digest(root, repository, asset):
@@ -144,19 +139,20 @@ def _asset_digest(root, repository, asset):
                 )
             path = Path(directory) / "asset"
             with path.open("wb") as output:
-                result = run_with_tree_kill(
-                    [
-                        "gh",
+                result = run_gh(
+                    (
                         "api",
                         f"repos/{repository}/releases/assets/{identity}",
                         "--header",
                         "Accept: application/octet-stream",
-                    ],
+                    ),
                     cwd=root,
-                    stdout=output,
-                    stderr=subprocess.PIPE,
-                    timeout=300,
+                    timeout_seconds=300,
+                    stdout_limit_bytes=max(asset["size"], 1),
+                    stderr_limit_bytes=64 * 1024,
+                    error_prefix="release_readme_asset",
                     check=False,
+                    stdout_sink=output,
                 )
             if result.returncode or path.stat().st_size != asset["size"]:
                 raise ReleaseReadmeError(
@@ -168,7 +164,12 @@ def _asset_digest(root, repository, asset):
                 for chunk in iter(lambda: source.read(1024 * 1024), b""):
                     hasher.update(chunk)
             return "sha256:" + hasher.hexdigest()
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, GitHubCliError) as exc:
+        if isinstance(exc, GitHubCliError) and exc.code == "invalid":
+            raise ReleaseReadmeError(
+                "release.readme_asset_mismatch",
+                "downloaded asset size differs from the published provider asset",
+            ) from exc
         raise ReleaseReadmeError(
             "release.readme_asset_unavailable",
             "cannot download published bytes for README digest verification",

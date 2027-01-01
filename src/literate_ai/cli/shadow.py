@@ -283,34 +283,30 @@ def plan_shadow(
 
 
 def _github_pr(forge: dict[str, str], number: int) -> dict[str, object]:
-    from literate_ai.adapters.builders._errors import BuildError
-    from literate_ai.adapters.builders._process import run_bounded_process
+    from literate_ai.adapters._github_cli import (
+        GitHubCliError,
+        parse_github_json,
+        run_gh,
+    )
 
     route = f"repos/{forge['owner']}/{forge['repository']}/pulls/{number}"
     try:
-        result = run_bounded_process(
-            ["gh", "api", "--hostname", forge["host"], "--method", "GET", route],
+        result = run_gh(
+            ("api", "--hostname", forge["host"], "--method", "GET", route),
             cwd=None,
-            environment={**os.environ, "GH_PROMPT_DISABLED": "1"},
             timeout_seconds=15,
             stdout_limit_bytes=_MAX_PR_BYTES,
             stderr_limit_bytes=4096,
             error_prefix="shadow.forge",
-            terminate_descendants=True,
-            trace=False,
+            check=True,
         )
-    except BuildError as exc:
+    except GitHubCliError as exc:
         raise CliFailure(
             "shadow.forge_unavailable", "Forge PR inspection did not complete"
         ) from exc
-    if result.returncode:
-        raise CliFailure(
-            "shadow.forge_unavailable",
-            "Forge PR inspection failed or exceeded its bound",
-        )
     try:
-        value = json.loads(result.stdout)
-    except (UnicodeError, json.JSONDecodeError) as exc:
+        value = parse_github_json(result.stdout)
+    except GitHubCliError as exc:
         raise CliFailure(
             "shadow.forge_invalid", "Forge PR response was not valid JSON"
         ) from exc

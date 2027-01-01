@@ -12,6 +12,11 @@ from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
+from literate_ai.adapters._github_cli import (
+    GitHubCliError,
+    parse_github_json,
+    run_gh,
+)
 from literate_ai.adapters.peer_work import (
     BranchLifecycleMarker,
     load_branch_lifecycle_markers,
@@ -506,6 +511,22 @@ def validate_release_roadmap_goals(
 def _run(
     command: tuple[str, ...], root: Path, timeout: int
 ) -> subprocess.CompletedProcess[str]:
+    if command and command[0] == "gh":
+        result = run_gh(
+            command,
+            cwd=root,
+            timeout_seconds=timeout,
+            stdout_limit_bytes=8 * 1024 * 1024,
+            stderr_limit_bytes=64 * 1024,
+            error_prefix="release_contributions_github",
+            check=False,
+        )
+        return subprocess.CompletedProcess(
+            command,
+            result.returncode,
+            result.stdout.decode("utf-8", errors="strict"),
+            result.stderr.decode("utf-8", errors="replace"),
+        )
     return subprocess.run(
         command,
         cwd=root,
@@ -526,7 +547,7 @@ def _completed_json(
 ) -> object:
     try:
         completed = runner(command, root, _TRACKER_TIMEOUT_SECONDS)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, subprocess.TimeoutExpired, GitHubCliError) as exc:
         raise ReleaseContributionsError(
             "release.contributions_tracker_unavailable",
             f"release contribution inventory requires {' '.join(command[:2])}",
@@ -538,8 +559,8 @@ def _completed_json(
             f"tracker contribution query failed: {detail or code}",
         )
     try:
-        return json.loads(completed.stdout or "[]")
-    except json.JSONDecodeError as exc:
+        return parse_github_json(completed.stdout or "[]")
+    except GitHubCliError as exc:
         raise ReleaseContributionsError(code, "tracker returned invalid JSON") from exc
 
 
@@ -1543,7 +1564,7 @@ def disposition_release_contribution(
     for command in commands:
         try:
             completed = runner(command, root, _TRACKER_TIMEOUT_SECONDS)
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except (OSError, subprocess.TimeoutExpired, GitHubCliError) as exc:
             raise ReleaseContributionsError(
                 "release.contributions_tracker_unavailable",
                 "tracker disposition command is unavailable",

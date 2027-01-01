@@ -282,11 +282,9 @@ class ProjectReleaseTests(unittest.TestCase):
             json.loads((root / "literate.release.json").read_text())
         )
         completed = subprocess.CompletedProcess(
-            ("gh",), 0, stdout="authenticated-user\n", stderr=""
+            ("gh",), 0, stdout=b"authenticated-user\n", stderr=b""
         )
-        with patch(
-            "literate_ai.project_releases.subprocess.run", return_value=completed
-        ):
+        with patch("literate_ai.project_releases.run_gh", return_value=completed):
             with self.assertRaises(ProjectReleaseError) as raised:
                 project_releases._resolve_actor(root, policy, "release-admin")
         self.assertEqual(raised.exception.code, "release.actor_mismatch")
