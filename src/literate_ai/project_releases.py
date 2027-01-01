@@ -23,13 +23,17 @@ from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
+from literate_ai.adapters._git import (
+    BuildError,
+    ambient_git_scope_overrides,
+    run_git,
+)
 from literate_ai.adapters._github_cli import (
     GitHubCliError,
     parse_github_json,
     run_gh,
     run_gh_json,
 )
-from literate_ai.adapters._processes import run_with_tree_kill
 from literate_ai.adapters.builders._process import run_bounded_process
 from literate_ai.adapters.execution_dispatch import (
     ExecutionDispatchAdapterError,
@@ -1622,41 +1626,43 @@ def _strict_ci_observation(operation):
 
 
 def _require_strict_git_scope():
-    from literate_ai.adapters.native_project_bootstrap import _require_actual_git_scope
-
-    try:
-        _require_actual_git_scope()
-    except ValueError as exc:
+    if ambient_git_scope_overrides():
         raise ProjectReleaseError(
             "release.ci_coverage_source_stale",
             "strict coverage requires actual worktree Git state",
-        ) from exc
+        )
 
 
 def _git(
     root: Path, *arguments: str, check: bool = True
 ) -> subprocess.CompletedProcess[str]:
+    strict_reads = _STRICT_CI_GIT_READS.get()
     try:
-        return run_with_tree_kill(
-            (
-                "git",
-                "-C",
-                str(root),
-                *(
-                    ("--no-optional-locks", "--no-replace-objects", "--no-lazy-fetch")
-                    if _STRICT_CI_GIT_READS.get()
-                    else ()
-                ),
-                *arguments,
-            ),
-            check=check,
-            text=True,
-            timeout=30,
+        result = run_git(
+            root,
+            *arguments,
+            timeout_seconds=30,
+            stdout_limit_bytes=16 * 1024 * 1024,
+            allow_transport=True,
+            allow_user_config=True,
+            read_only=strict_reads,
+            error_prefix="release_git",
         )
-    except (OSError, subprocess.SubprocessError) as exc:
+    except BuildError as exc:
         raise ProjectReleaseError(
             "release.git_failed", f"Git operation failed: {' '.join(arguments)}"
         ) from exc
+    completed = subprocess.CompletedProcess(
+        ("git", "-C", str(root), *arguments),
+        result.returncode,
+        result.stdout.decode("utf-8", errors="replace"),
+        result.stderr.decode("utf-8", errors="replace"),
+    )
+    if check and completed.returncode != 0:
+        raise ProjectReleaseError(
+            "release.git_failed", f"Git operation failed: {' '.join(arguments)}"
+        )
+    return completed
 
 
 def _git_snapshot(root: Path, *, read_only: bool = False) -> dict[str, object]:
@@ -2693,17 +2699,31 @@ def _git_in(
     directory: Path, *arguments: str, check: bool = True
 ) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(
-            ("git", "-C", str(directory), *arguments),
-            check=check,
-            capture_output=True,
-            text=True,
-            timeout=60,
+        result = run_git(
+            directory,
+            *arguments,
+            timeout_seconds=60,
+            stdout_limit_bytes=16 * 1024 * 1024,
+            allow_transport=True,
+            allow_user_config=True,
+            read_only=False,
+            error_prefix="release_git",
         )
-    except (OSError, subprocess.SubprocessError) as exc:
+    except BuildError as exc:
         raise ProjectReleaseError(
             "release.git_failed", f"Git operation failed: {' '.join(arguments)}"
         ) from exc
+    completed = subprocess.CompletedProcess(
+        ("git", "-C", str(directory), *arguments),
+        result.returncode,
+        result.stdout.decode("utf-8", errors="replace"),
+        result.stderr.decode("utf-8", errors="replace"),
+    )
+    if check and completed.returncode != 0:
+        raise ProjectReleaseError(
+            "release.git_failed", f"Git operation failed: {' '.join(arguments)}"
+        )
+    return completed
 
 
 def backport_commits(

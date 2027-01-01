@@ -79,35 +79,10 @@ def _bounded_git(
     stdout_sink: BinaryIO | None = None,
 ) -> BoundedProcessResult:
     """Own Git's streams and descendants throughout inspection and transfer."""
-    from literate_ai.adapters.builders._errors import BuildError
-    from literate_ai.adapters.builders._process import run_bounded_process
+    from literate_ai.adapters._git import BuildError, run_git
 
-    execution_environment = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.upper().startswith("GIT_")
-    }
-    if allow_transport:
-        # Only an explicitly selected network observation/transfer can use the
-        # operator's authentication policy. Never inherit object/index/config
-        # command injection or trace destinations from the calling process.
-        for name in (
-            "GIT_ASKPASS",
-            "GIT_SSH",
-            "GIT_SSH_COMMAND",
-            "GIT_SSH_VARIANT",
-            "GIT_CONFIG_GLOBAL",
-        ):
-            if name in os.environ:
-                execution_environment[name] = os.environ[name]
-    else:
-        execution_environment.update(
-            GIT_CONFIG_NOSYSTEM="1",
-            GIT_CONFIG_SYSTEM=os.devnull,
-            GIT_CONFIG_GLOBAL=os.devnull,
-        )
-    execution_environment.update(environment or {})
-    execution_environment.update(
+    extra_env = dict(environment or {})
+    extra_env.update(
         GIT_OPTIONAL_LOCKS="0",
         GIT_ATTR_NOSYSTEM="1",
         GIT_NO_LAZY_FETCH="1",
@@ -116,36 +91,24 @@ def _bounded_git(
         GIT_ALLOW_PROTOCOL="ssh:https" if allow_transport else "",
     )
     try:
-        return run_bounded_process(
-            [
-                "git",
-                "--no-pager",
-                "--no-optional-locks",
-                *(("-c", "core.longpaths=true") if os.name == "nt" else ()),
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "core.hooksPath=" + os.devnull,
-                "-c",
-                "core.attributesFile=" + os.devnull,
-                "-c",
-                "maintenance.auto=false",
-                "-c",
-                "gc.auto=0",
-                "-C",
-                str(root),
-                *arguments,
-            ],
-            cwd=None,
-            environment=execution_environment,
+        return run_git(
+            root,
+            *arguments,
             timeout_seconds=timeout,
             stdout_limit_bytes=max(1, stdout_limit),
             stderr_limit_bytes=stderr_limit,
+            allow_transport=allow_transport,
+            allow_user_config=allow_transport,
+            allowed_protocols="ssh:https" if allow_transport else None,
+            read_only=True,
+            disable_hooks=True,
+            disable_attributes=True,
+            extra_env=extra_env,
+            cwd=None,
             error_prefix="shadow.command",
             interrupt_guard=interrupt_guard,
-            terminate_descendants=True,
-            trace=False,
             stdout_sink=stdout_sink,
+            trace=False,
         )
     except BuildError as exc:
         code = failure_code

@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from literate_ai.adapters.project_tracker import _git_environment
+from literate_ai.adapters._git import BuildError, run_git
 from literate_ai.contracts import canonical_identity
 
 PATCH_EQUIVALENCE_SNAPSHOT_SCHEMA = "literate-ai/qualification-patch-snapshot@1"
@@ -101,19 +101,29 @@ def _git_bytes(
     check: bool = True,
 ) -> subprocess.CompletedProcess[bytes]:
     try:
-        completed = subprocess.run(
-            ("git", "-C", str(root), *arguments),
-            input=stdin_bytes,
-            env=_git_environment(),
-            check=False,
-            capture_output=True,
-            timeout=_GIT_TIMEOUT_SECONDS,
+        result = run_git(
+            root,
+            *arguments,
+            timeout_seconds=_GIT_TIMEOUT_SECONDS,
+            stdout_limit_bytes=16 * 1024 * 1024,
+            allow_transport=False,
+            allow_user_config=False,
+            read_only=True,
+            input_bytes=stdin_bytes,
+            input_limit_bytes=max(64 * 1024, len(stdin_bytes or b"")),
+            error_prefix="release_patch_reuse_git",
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except BuildError as exc:
         raise PatchReuseError(
             "release.patch_reuse_git_unavailable",
             f"Git invocation failed for {' '.join(arguments[:3])}",
         ) from exc
+    completed = subprocess.CompletedProcess(
+        ("git", "-C", str(root), *arguments),
+        result.returncode,
+        result.stdout,
+        result.stderr,
+    )
     if check and completed.returncode != 0:
         detail = completed.stderr.decode("utf-8", errors="replace").strip()[:256]
         raise PatchReuseError(

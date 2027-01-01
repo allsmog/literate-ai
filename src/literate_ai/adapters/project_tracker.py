@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
 from pathlib import Path
 
-from literate_ai.adapters._processes import run_with_tree_kill
+from literate_ai.adapters._git import BuildError, run_git
 from literate_ai.application.project_tracker import (
     GitRemote,
     exact_git_revision,
@@ -50,20 +48,18 @@ def inspect_project_tracker(path: Path) -> dict[str, object]:
 def _head_revision(root: Path) -> str | None:
     """Resolve an existing checkout HEAD to the immutable commit CI must inspect."""
 
-    try:
-        result = _run_git(
-            ("git", "-C", str(root), "rev-parse", "--verify", "HEAD^{commit}"),
-        )
-    except FileNotFoundError as exc:
-        raise ProjectTrackerError(
-            "project.tracker_git_unavailable",
-            "git is required to resolve the checkout commit for CI inspection",
-        ) from exc
-    except subprocess.TimeoutExpired as exc:
-        raise ProjectTrackerError(
-            "project.tracker_git_timeout",
-            "the checkout commit could not be resolved before the tracker deadline",
-        ) from exc
+    result = _run_git(
+        root,
+        "rev-parse",
+        "--verify",
+        "HEAD^{commit}",
+        unavailable_message=(
+            "git is required to resolve the checkout commit for CI inspection"
+        ),
+        timeout_message=(
+            "the checkout commit could not be resolved before the tracker deadline"
+        ),
+    )
     if result.returncode != 0:
         return None
     try:
@@ -80,20 +76,17 @@ def _head_revision(root: Path) -> str | None:
 
 def _git_work_tree(path: Path) -> Path:
     selected = path.expanduser().resolve()
-    try:
-        result = _run_git(
-            ("git", "-C", str(selected), "rev-parse", "--show-toplevel"),
-        )
-    except FileNotFoundError as exc:
-        raise ProjectTrackerError(
-            "project.tracker_git_unavailable",
-            "git is required to read repository remotes from .git/config",
-        ) from exc
-    except subprocess.TimeoutExpired as exc:
-        raise ProjectTrackerError(
-            "project.tracker_git_timeout",
-            "git remotes could not be read before the tracker inspect deadline",
-        ) from exc
+    result = _run_git(
+        selected,
+        "rev-parse",
+        "--show-toplevel",
+        unavailable_message=(
+            "git is required to read repository remotes from .git/config"
+        ),
+        timeout_message=(
+            "git remotes could not be read before the tracker inspect deadline"
+        ),
+    )
     if result.returncode != 0:
         raise ProjectTrackerError(
             "project.tracker_not_a_git_repository",
@@ -115,20 +108,18 @@ def _git_work_tree(path: Path) -> Path:
 
 
 def _list_remotes(root: Path) -> tuple[GitRemote, ...]:
-    try:
-        result = _run_git(
-            ("git", "-C", str(root), "config", "--get-regexp", r"^remote\..+\.url$"),
-        )
-    except FileNotFoundError as exc:
-        raise ProjectTrackerError(
-            "project.tracker_git_unavailable",
-            "git is required to read repository remotes from .git/config",
-        ) from exc
-    except subprocess.TimeoutExpired as exc:
-        raise ProjectTrackerError(
-            "project.tracker_git_timeout",
-            "git remotes could not be read before the tracker inspect deadline",
-        ) from exc
+    result = _run_git(
+        root,
+        "config",
+        "--get-regexp",
+        r"^remote\..+\.url$",
+        unavailable_message=(
+            "git is required to read repository remotes from .git/config"
+        ),
+        timeout_message=(
+            "git remotes could not be read before the tracker inspect deadline"
+        ),
+    )
     if result.returncode not in {0, 1}:
         raise ProjectTrackerError(
             "project.tracker_git_failed",
@@ -157,21 +148,31 @@ def _list_remotes(root: Path) -> tuple[GitRemote, ...]:
     return tuple(remotes)
 
 
-def _run_git(command: tuple[str, ...]) -> subprocess.CompletedProcess[bytes]:
-    return run_with_tree_kill(
-        command,
-        env=_git_environment(),
-        timeout=_GIT_TIMEOUT_SECONDS,
-        check=False,
-    )
-
-
-def _git_environment() -> dict[str, str]:
-    environment = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
-    }
-    environment["GIT_TERMINAL_PROMPT"] = "0"
-    environment["GCM_INTERACTIVE"] = "Never"
-    return environment
+def _run_git(
+    root: Path,
+    *arguments: str,
+    unavailable_message: str,
+    timeout_message: str,
+):
+    try:
+        return run_git(
+            root,
+            *arguments,
+            timeout_seconds=_GIT_TIMEOUT_SECONDS,
+            allow_transport=False,
+            allow_user_config=False,
+            read_only=True,
+            error_prefix="project_tracker_git",
+        )
+    except BuildError as exc:
+        if exc.code.endswith("_timeout"):
+            raise ProjectTrackerError(
+                "project.tracker_git_timeout", timeout_message
+            ) from exc
+        if exc.code.endswith("_launch_failed"):
+            raise ProjectTrackerError(
+                "project.tracker_git_unavailable", unavailable_message
+            ) from exc
+        raise ProjectTrackerError(
+            "project.tracker_git_failed", "git tracker inspection failed"
+        ) from exc

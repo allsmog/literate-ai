@@ -15,6 +15,7 @@ from literate_ai._filesystem import (
     path_is_link_or_reparse,
     require_safe_directory,
 )
+from literate_ai.adapters._git import ambient_git_scope_overrides
 from literate_ai.adapters.conversion_authority import FilesystemConversionAuthorityStore
 from literate_ai.adapters.exclusive_directory import (
     directory_node,
@@ -66,17 +67,7 @@ _CURSOR_DELEGATE_BYTES = (
 
 
 def _require_actual_git_scope() -> None:
-    if any(
-        name in os.environ
-        for name in (
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_COMMON_DIR",
-            "GIT_INDEX_FILE",
-            "GIT_OBJECT_DIRECTORY",
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        )
-    ):
+    if ambient_git_scope_overrides():
         raise OriginalProjectAdoptionError(
             "git-scope-override",
             "Native adoption requires the actual worktree Git state",

@@ -7,7 +7,6 @@ import json
 import os
 import posixpath
 import re
-import subprocess
 import tempfile
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
@@ -19,6 +18,11 @@ from literate_ai._filesystem import (
     is_stat_identity_value,
     require_safe_directory,
     stat_identity_value,
+)
+from literate_ai.adapters._git import (
+    BuildError,
+    ambient_git_scope_overrides,
+    run_git,
 )
 from literate_ai.adapters.catalog_import import _contained_catalog_records
 from literate_ai.adapters.conversion_authority import FilesystemConversionAuthorityStore
@@ -90,37 +94,48 @@ def _worktree(root: Path) -> Path:
     require_safe_directory(root)
     if os.name != "posix":
         _fail("migration_platform", "exclusive legacy migration requires POSIX custody")
-    if os.environ.keys() & {
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_COMMON_DIR",
-        "GIT_INDEX_FILE",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    }:
+    if ambient_git_scope_overrides():
         _fail("git_unavailable", "migration requires actual Git worktree authority")
     directory = ProjectConfigurationStore.layout_metadata_directory(root)
     if directory is None or directory.stat().st_dev != root.stat().st_dev:
         _fail("git_unavailable", "migration requires same-volume Git administration")
-    observed = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=10,
-    )
-    if observed.returncode or Path(observed.stdout.strip()) != root:
+    try:
+        observed = run_git(
+            root,
+            "rev-parse",
+            "--show-toplevel",
+            timeout_seconds=10,
+            allow_transport=False,
+            allow_user_config=False,
+            read_only=True,
+            error_prefix="layout_migration_git",
+        )
+    except BuildError:
+        _fail("git_unavailable", "migration requires the application worktree root")
+    if (
+        observed.returncode
+        or Path(observed.stdout.decode("utf-8", errors="replace").strip()) != root
+    ):
         _fail("git_unavailable", "migration requires the application worktree root")
     return directory
 
 
 def _require_worktree_members(root: Path, coordinates: tuple[str, ...]) -> None:
-    staged = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--stage", "-z"],
-        capture_output=True,
-        check=False,
-        timeout=10,
-    )
+    try:
+        staged = run_git(
+            root,
+            "ls-files",
+            "--stage",
+            "-z",
+            timeout_seconds=10,
+            stdout_limit_bytes=16 * 1024 * 1024,
+            allow_transport=False,
+            allow_user_config=False,
+            read_only=True,
+            error_prefix="layout_migration_git",
+        )
+    except BuildError:
+        _fail("git_unavailable", "cannot inspect index boundaries")
     if staged.returncode:
         _fail("git_unavailable", "cannot inspect index boundaries")
     gitlinks = set()

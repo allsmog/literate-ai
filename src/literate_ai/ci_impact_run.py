@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from literate_ai.adapters._git import BuildError, run_git
 from literate_ai.adapters._processes import run_with_tree_kill
 
 IMPACT_MAP_IDENTITY_SCHEMA = "literate-ai/ci-impact-map-identity@1"
@@ -297,28 +298,25 @@ def _load_identity(path: Path) -> dict[str, Any] | None:
     return payload
 
 
-def _git_environment() -> dict[str, str]:
-    environment = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
-    }
-    environment["GIT_TERMINAL_PROMPT"] = "0"
-    environment["GCM_INTERACTIVE"] = "Never"
-    return environment
-
-
 def _git_text(root: Path, *arguments: str) -> subprocess.CompletedProcess[str] | None:
     try:
-        return run_with_tree_kill(
-            ["git", "-C", str(root), *arguments],
-            env=_git_environment(),
-            timeout=_GIT_TIMEOUT_SECONDS,
-            text=True,
-            check=False,
+        result = run_git(
+            root,
+            *arguments,
+            timeout_seconds=_GIT_TIMEOUT_SECONDS,
+            allow_transport=False,
+            allow_user_config=False,
+            read_only=True,
+            error_prefix="ci_impact_git",
         )
-    except (OSError, subprocess.SubprocessError):
+    except BuildError:
         return None
+    return subprocess.CompletedProcess(
+        ["git", "-C", str(root), *arguments],
+        result.returncode,
+        result.stdout.decode("utf-8", errors="replace"),
+        result.stderr.decode("utf-8", errors="replace"),
+    )
 
 
 def _git_head(root: Path) -> str | None:

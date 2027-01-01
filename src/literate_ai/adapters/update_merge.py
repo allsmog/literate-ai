@@ -9,13 +9,12 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import os
-import subprocess
 import tempfile
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
 
 from literate_ai._lazy import load_symbol, load_symbols
+from literate_ai.adapters._git import BuildError, run_git
 from literate_ai.contracts import ContentIdentity, ProjectUpdateClassification
 from literate_ai.projects import (
     ProjectConfigurationStore,
@@ -262,20 +261,6 @@ class UpdateBases:
                 pass
 
 
-def _sanitized_git_environment() -> dict[str, str]:
-    environment = {
-        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
-    }
-    environment.update(
-        GIT_CONFIG_GLOBAL=os.devnull,
-        GIT_CONFIG_NOSYSTEM="1",
-        GIT_ALLOW_PROTOCOL="",
-        GIT_NO_LAZY_FETCH="1",
-        GIT_NO_REPLACE_OBJECTS="1",
-    )
-    return environment
-
-
 def _run_git_merge_file(
     base: bytes,
     ours: bytes,
@@ -298,20 +283,24 @@ def _run_git_merge_file(
         paths = [Path(directory) / name for name in ("ours", "base", "theirs")]
         for path, content in zip(paths, (ours, base, theirs), strict=True):
             path.write_bytes(content)
-        command = ["git", "merge-file", "--stdout", "--diff3"]
+        arguments: list[str] = ["merge-file", "--stdout", "--diff3"]
         if labels is not None:
             for label in labels:
-                command.extend(["-L", label])
-        command.extend(str(p) for p in paths)
+                arguments.extend(["-L", label])
+        arguments.extend(str(p) for p in paths)
         try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                env=_sanitized_git_environment(),
-                timeout=30,
-                check=False,
+            result = run_git(
+                None,
+                *arguments,
+                timeout_seconds=30,
+                stdout_limit_bytes=32 * 1024 * 1024,
+                stderr_limit_bytes=64 * 1024,
+                allow_transport=False,
+                allow_user_config=False,
+                read_only=True,
+                error_prefix="update_merge_git",
             )
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except BuildError as exc:
             raise ProjectUpdateError(
                 "project.update_merge_unavailable", "Git text merge could not run"
             ) from exc

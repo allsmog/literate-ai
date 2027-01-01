@@ -25,6 +25,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import BinaryIO
 
+from literate_ai.adapters._git import run_git, sanitized_git_environment
 from literate_ai.adapters._processes import (
     create_process_tree_ownership,
     terminate_process_tree,
@@ -1454,19 +1455,19 @@ def _sanitized_git_environment() -> dict[str, str]:
     never inherits the host's Git identity, credential helpers, or hooks.
     """
 
-    environment = {
-        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
-    }
-    environment["GIT_CONFIG_NOSYSTEM"] = "1"
-    environment["GIT_CONFIG_GLOBAL"] = os.devnull
-    environment["GIT_NO_REPLACE_OBJECTS"] = "1"
-    environment["GIT_AUTHOR_NAME"] = _DISPOSABLE_GIT_IDENTITY_NAME
-    environment["GIT_AUTHOR_EMAIL"] = _DISPOSABLE_GIT_IDENTITY_EMAIL
-    environment["GIT_AUTHOR_DATE"] = _DISPOSABLE_GIT_IDENTITY_DATE
-    environment["GIT_COMMITTER_NAME"] = _DISPOSABLE_GIT_IDENTITY_NAME
-    environment["GIT_COMMITTER_EMAIL"] = _DISPOSABLE_GIT_IDENTITY_EMAIL
-    environment["GIT_COMMITTER_DATE"] = _DISPOSABLE_GIT_IDENTITY_DATE
-    return environment
+    return sanitized_git_environment(
+        allow_transport=False,
+        allow_user_config=False,
+        read_only=False,
+        extra={
+            "GIT_AUTHOR_NAME": _DISPOSABLE_GIT_IDENTITY_NAME,
+            "GIT_AUTHOR_EMAIL": _DISPOSABLE_GIT_IDENTITY_EMAIL,
+            "GIT_AUTHOR_DATE": _DISPOSABLE_GIT_IDENTITY_DATE,
+            "GIT_COMMITTER_NAME": _DISPOSABLE_GIT_IDENTITY_NAME,
+            "GIT_COMMITTER_EMAIL": _DISPOSABLE_GIT_IDENTITY_EMAIL,
+            "GIT_COMMITTER_DATE": _DISPOSABLE_GIT_IDENTITY_DATE,
+        },
+    )
 
 
 def _ensure_disposable_git_identity(observed_root: Path) -> None:
@@ -1485,54 +1486,21 @@ def _ensure_disposable_git_identity(observed_root: Path) -> None:
 
     if (observed_root / ".git").exists():
         return
-    git_environment = _sanitized_git_environment()
-    common_arguments = (
-        "-c",
-        f"core.hooksPath={os.devnull}",
-        "-C",
-        str(observed_root),
-    )
+    identity_env = {
+        "GIT_AUTHOR_NAME": _DISPOSABLE_GIT_IDENTITY_NAME,
+        "GIT_AUTHOR_EMAIL": _DISPOSABLE_GIT_IDENTITY_EMAIL,
+        "GIT_AUTHOR_DATE": _DISPOSABLE_GIT_IDENTITY_DATE,
+        "GIT_COMMITTER_NAME": _DISPOSABLE_GIT_IDENTITY_NAME,
+        "GIT_COMMITTER_EMAIL": _DISPOSABLE_GIT_IDENTITY_EMAIL,
+        "GIT_COMMITTER_DATE": _DISPOSABLE_GIT_IDENTITY_DATE,
+    }
     try:
-        subprocess.run(
-            ("git", *common_arguments, "init", "--quiet"),
-            env=git_environment,
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
+        for arguments in (
+            ("init", "--quiet"),
+            ("config", "user.name", _DISPOSABLE_GIT_IDENTITY_NAME),
+            ("config", "user.email", _DISPOSABLE_GIT_IDENTITY_EMAIL),
+            ("add", "--all"),
             (
-                "git",
-                *common_arguments,
-                "config",
-                "user.name",
-                _DISPOSABLE_GIT_IDENTITY_NAME,
-            ),
-            env=git_environment,
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            (
-                "git",
-                *common_arguments,
-                "config",
-                "user.email",
-                _DISPOSABLE_GIT_IDENTITY_EMAIL,
-            ),
-            env=git_environment,
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            ("git", *common_arguments, "add", "--all"),
-            env=git_environment,
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            (
-                "git",
-                *common_arguments,
                 "commit",
                 "--quiet",
                 "--allow-empty",
@@ -1540,11 +1508,24 @@ def _ensure_disposable_git_identity(observed_root: Path) -> None:
                 "-m",
                 "literate-ai disposable harness baseline",
             ),
-            env=git_environment,
-            check=True,
-            capture_output=True,
-        )
-    except (OSError, subprocess.CalledProcessError) as exc:
+        ):
+            completed = run_git(
+                observed_root,
+                *arguments,
+                allow_transport=False,
+                allow_user_config=False,
+                read_only=False,
+                extra_env=identity_env,
+                error_prefix="harness_disposable_git",
+            )
+            if completed.returncode != 0:
+                raise subprocess.CalledProcessError(
+                    completed.returncode,
+                    ("git", *arguments),
+                    completed.stdout,
+                    completed.stderr,
+                )
+    except (OSError, BuildError, subprocess.CalledProcessError) as exc:
         raise HarnessBaselineError(
             "project.convert_disposable_git_identity_failed",
             "could not initialize a sanitized Git identity in the disposable "
@@ -2634,51 +2615,48 @@ def _move_tree_entry(
     if prefer_git:
         if not (project_root / ".git").exists():
             raise ValueError("lift-shift Git custody is unavailable")
-        completed = subprocess.run(
-            (
-                "git",
-                "--literal-pathspecs",
-                "-C",
-                str(project_root),
-                "mv",
-                "--",
-                source.relative_to(project_root).as_posix(),
-                destination.relative_to(project_root).as_posix(),
-            ),
-            capture_output=True,
+        completed = run_git(
+            project_root,
+            "mv",
+            "--",
+            source.relative_to(project_root).as_posix(),
+            destination.relative_to(project_root).as_posix(),
+            allow_transport=False,
+            allow_user_config=False,
+            read_only=False,
+            literal_pathspecs=True,
+            error_prefix="harness_lift_shift_git",
         )
         if completed.returncode != 0:
             # Git can rename bytes before an index-write failure. Recover that
             # exact move, or retain it for the caller's explicit recovery error.
             if os.path.lexists(destination) and not os.path.lexists(source):
-                indexed = subprocess.run(
-                    (
-                        "git",
-                        "--literal-pathspecs",
-                        "-C",
-                        str(project_root),
-                        "ls-files",
-                        "-z",
-                        "--",
-                        destination.relative_to(project_root).as_posix(),
-                    ),
-                    capture_output=True,
+                indexed = run_git(
+                    project_root,
+                    "ls-files",
+                    "-z",
+                    "--",
+                    destination.relative_to(project_root).as_posix(),
+                    allow_transport=False,
+                    allow_user_config=False,
+                    read_only=True,
+                    literal_pathspecs=True,
+                    error_prefix="harness_lift_shift_git",
                 )
                 if indexed.returncode != 0:
                     raise ValueError("lift-shift move index state is unavailable")
                 if indexed.stdout.rstrip(b"\0"):
-                    recovered = subprocess.run(
-                        (
-                            "git",
-                            "--literal-pathspecs",
-                            "-C",
-                            str(project_root),
-                            "mv",
-                            "--",
-                            destination.relative_to(project_root).as_posix(),
-                            source.relative_to(project_root).as_posix(),
-                        ),
-                        capture_output=True,
+                    recovered = run_git(
+                        project_root,
+                        "mv",
+                        "--",
+                        destination.relative_to(project_root).as_posix(),
+                        source.relative_to(project_root).as_posix(),
+                        allow_transport=False,
+                        allow_user_config=False,
+                        read_only=False,
+                        literal_pathspecs=True,
+                        error_prefix="harness_lift_shift_git",
                     )
                     if recovered.returncode != 0:
                         raise ValueError("lift-shift move recovery is incomplete")

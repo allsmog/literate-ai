@@ -22,6 +22,7 @@ from literate_ai._filesystem import (
     stat_is_link_or_reparse,
 )
 from literate_ai._lazy import load_symbol, load_symbols
+from literate_ai.adapters._git import run_git
 from literate_ai.adapters.builders._process import run_bounded_process
 from literate_ai.adapters.update_merge import UpdateBases
 from literate_ai.contracts import (
@@ -149,21 +150,6 @@ def _is_protected_observation_path(relative: str) -> bool:
     )
 
 
-def _git_environment() -> dict[str, str]:
-    environment = {
-        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
-    }
-    environment.update(
-        GIT_CONFIG_GLOBAL=os.devnull,
-        GIT_CONFIG_NOSYSTEM="1",
-        GIT_OPTIONAL_LOCKS="0",
-        GIT_ALLOW_PROTOCOL="",
-        GIT_NO_LAZY_FETCH="1",
-        GIT_NO_REPLACE_OBJECTS="1",
-    )
-    return environment
-
-
 def _has_safe_git_marker(root: Path) -> bool:
     original_device = _directory_device(root)
     for ancestor in (root, *root.parents):
@@ -189,31 +175,24 @@ def _git_ignored_entries(
     """Return untracked gitignored `(dirs, files)` relative to `root`, or None."""
     if not _has_safe_git_marker(root):
         return None
-    process = run_bounded_process(
-        [
-            "git",
-            "--no-optional-locks",
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.untrackedCache=false",
-            "-C",
-            str(root),
-            "ls-files",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
-            "--directory",
-            "-z",
-        ],
+    process = run_git(
+        root,
+        "ls-files",
+        "--others",
+        "--ignored",
+        "--exclude-standard",
+        "--directory",
+        "-z",
         cwd=root,
-        environment=_git_environment(),
         timeout_seconds=15,
         stdout_limit_bytes=16 * 1024 * 1024,
         stderr_limit_bytes=8192,
+        allow_transport=False,
+        allow_user_config=False,
+        read_only=True,
+        extra_config=("core.untrackedCache=false",),
         error_prefix="layout_git",
-        trace=False,
-        terminate_descendants=True,
+        execute=run_bounded_process,
     )
     if process.returncode != 0:
         return None
@@ -236,29 +215,22 @@ def _git_ignored_entries(
 
 
 def _git_has_tracked_files(root: Path, relative: str) -> bool:
-    process = run_bounded_process(
-        [
-            "git",
-            "--no-optional-locks",
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.untrackedCache=false",
-            "-C",
-            str(root),
-            "ls-files",
-            "-z",
-            "--",
-            relative,
-        ],
+    process = run_git(
+        root,
+        "ls-files",
+        "-z",
+        "--",
+        relative,
         cwd=root,
-        environment=_git_environment(),
         timeout_seconds=15,
         stdout_limit_bytes=64 * 1024,
         stderr_limit_bytes=8192,
+        allow_transport=False,
+        allow_user_config=False,
+        read_only=True,
+        extra_config=("core.untrackedCache=false",),
         error_prefix="layout_git",
-        trace=False,
-        terminate_descendants=True,
+        execute=run_bounded_process,
     )
     if process.returncode != 0:
         return True
@@ -547,32 +519,24 @@ def _git_state(root: Path) -> dict[str, str] | None:
     # treating failed discovery as an unversioned project.
     if not _has_safe_git_marker(root):
         return None
-    environment = _git_environment()
     result = {}
     for label, arguments in (
         ("head", ["rev-parse", "--verify", "HEAD"]),
         ("index", ["ls-files", "--stage", "-z"]),
     ):
-        process = run_bounded_process(
-            [
-                "git",
-                "--no-optional-locks",
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "core.untrackedCache=false",
-                "-C",
-                str(root),
-                *arguments,
-            ],
+        process = run_git(
+            root,
+            *arguments,
             cwd=root,
-            environment=environment,
             timeout_seconds=15,
             stdout_limit_bytes=8 * 1024 * 1024,
             stderr_limit_bytes=8192,
+            allow_transport=False,
+            allow_user_config=False,
+            read_only=True,
+            extra_config=("core.untrackedCache=false",),
             error_prefix="layout_git",
-            trace=False,
-            terminate_descendants=True,
+            execute=run_bounded_process,
         )
         if process.returncode != 0:
             _fail("git_unavailable", "Git HEAD/index authority could not be inspected")

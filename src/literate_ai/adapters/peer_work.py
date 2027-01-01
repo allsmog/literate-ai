@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from literate_ai.adapters._git import BuildError, run_git, sanitized_git_environment
 from literate_ai.adapters._processes import run_with_tree_kill
 from literate_ai.adapters.issue_work_ownership import (
     IssueWorkOwnershipError,
@@ -22,7 +23,6 @@ from literate_ai.adapters.issue_work_ownership import (
 )
 from literate_ai.adapters.project_tracker import (
     ProjectTrackerError,
-    _git_environment,
     inspect_project_tracker,
 )
 from literate_ai.application.issue_work_ownership import (
@@ -1098,14 +1098,30 @@ def _git_at(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
 def _git_input(
     root: Path, data: bytes, *arguments: str
 ) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(
-        ("git", "-C", str(root), *arguments),
-        input=data,
-        capture_output=True,
-        timeout=_GIT_TIMEOUT_SECONDS,
-    )
+    try:
+        result = run_git(
+            root,
+            *arguments,
+            timeout_seconds=_GIT_TIMEOUT_SECONDS,
+            allow_transport=False,
+            allow_user_config=True,
+            read_only=False,
+            input_bytes=data,
+            input_limit_bytes=max(64 * 1024, len(data)),
+            error_prefix="peer_work_git",
+        )
+    except BuildError as exc:
+        if exc.code.endswith("_timeout"):
+            raise PeerWorkError(
+                "project.peer_work_git_timeout",
+                "git did not finish before the peer-work deadline",
+            ) from exc
+        raise PeerWorkError(
+            "project.peer_work_git_unavailable",
+            "git is required to survey worktrees and branches",
+        ) from exc
     return subprocess.CompletedProcess(
-        result.args,
+        ("git", "-C", str(root), *arguments),
         result.returncode,
         result.stdout.decode(errors="replace"),
         result.stderr.decode(errors="replace"),
@@ -1124,31 +1140,38 @@ def _git_text(root: Path, *arguments: str) -> str:
 
 def _git(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
     try:
-        result = run_with_tree_kill(
-            ("git", "-C", str(root), *arguments),
-            env=_git_environment(),
-            timeout=_GIT_TIMEOUT_SECONDS,
-            check=False,
+        result = run_git(
+            root,
+            *arguments,
+            timeout_seconds=_GIT_TIMEOUT_SECONDS,
+            allow_transport=True,
+            allow_user_config=True,
+            read_only=False,
+            error_prefix="peer_work_git",
         )
-    except FileNotFoundError as exc:
+    except BuildError as exc:
+        if exc.code.endswith("_timeout"):
+            raise PeerWorkError(
+                "project.peer_work_git_timeout",
+                "git did not finish before the peer-work deadline",
+            ) from exc
         raise PeerWorkError(
             "project.peer_work_git_unavailable",
             "git is required to survey worktrees and branches",
         ) from exc
-    except subprocess.TimeoutExpired as exc:
-        raise PeerWorkError(
-            "project.peer_work_git_timeout",
-            "git did not finish before the peer-work deadline",
-        ) from exc
     stdout = result.stdout.decode("utf-8", errors="replace") if result.stdout else ""
     stderr = result.stderr.decode("utf-8", errors="replace") if result.stderr else ""
-    return subprocess.CompletedProcess(result.args, result.returncode, stdout, stderr)
+    return subprocess.CompletedProcess(
+        ("git", "-C", str(root), *arguments), result.returncode, stdout, stderr
+    )
 
 
 def _run_text(
     command: tuple[str, ...], root: Path, timeout: int
 ) -> subprocess.CompletedProcess[str]:
-    env = _git_environment()
+    env = sanitized_git_environment(
+        allow_transport=True, allow_user_config=True, read_only=False
+    )
     if os.name == "nt" and command:
         resolved = shutil.which(command[0], path=env.get("PATH"))
         if resolved:

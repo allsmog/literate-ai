@@ -23,8 +23,7 @@ from literate_ai._filesystem import (
     require_safe_directory,
     stat_is_link_or_reparse,
 )
-from literate_ai.adapters.builders._errors import BuildError
-from literate_ai.adapters.builders._process import run_bounded_process
+from literate_ai.adapters._git import BuildError, run_git
 from literate_ai.adapters.repository_catalogs import _component_file_is_inheritable
 from literate_ai.application.project_tracker import sanitize_git_url
 from literate_ai.contracts.catalog_imports import (
@@ -113,31 +112,24 @@ def _reject_git_credentials(url: str) -> None:
             )
 
 
-def _git_environment() -> dict[str, str]:
-    environment = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
-    }
-    environment["GIT_TERMINAL_PROMPT"] = "0"
-    environment["GCM_INTERACTIVE"] = "Never"
-    return environment
-
-
 def _run_git(
     command: tuple[str, ...] | list[str],
     *,
     cwd: Path,
 ) -> str:
     argv = list(command)
+    git_args = argv[1:] if argv and argv[0] == "git" else argv
     try:
-        completed = run_bounded_process(
-            argv,
+        completed = run_git(
+            None,
+            *git_args,
             cwd=cwd,
-            environment=_git_environment(),
             timeout_seconds=_GIT_TIMEOUT_SECONDS,
             stdout_limit_bytes=1024 * 1024,
             stderr_limit_bytes=1024 * 1024,
+            allow_transport=True,
+            allow_user_config=True,
+            read_only=False,
             error_prefix="catalog.import_git",
         )
     except BuildError as exc:

@@ -12,6 +12,7 @@ from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
+from literate_ai.adapters._git import BuildError, run_git, sanitized_git_environment
 from literate_ai.adapters._github_cli import (
     GitHubCliError,
     parse_github_json,
@@ -23,7 +24,6 @@ from literate_ai.adapters.peer_work import (
 )
 from literate_ai.adapters.project_tracker import (
     ProjectTrackerError,
-    _git_environment,
     inspect_project_tracker,
 )
 from literate_ai.application.roadmap_dependencies import (
@@ -530,7 +530,9 @@ def _run(
     return subprocess.run(
         command,
         cwd=root,
-        env=_git_environment(),
+        env=sanitized_git_environment(
+            allow_transport=True, allow_user_config=True, read_only=False
+        ),
         check=False,
         capture_output=True,
         text=True,
@@ -875,15 +877,16 @@ def _gitlab_items(
 
 def _git_lines(root: Path, *arguments: str) -> list[str]:
     try:
-        completed = subprocess.run(
-            ("git", "-C", str(root), *arguments),
-            env=_git_environment(),
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=_GIT_TIMEOUT_SECONDS,
+        completed = run_git(
+            root,
+            *arguments,
+            timeout_seconds=_GIT_TIMEOUT_SECONDS,
+            allow_transport=True,
+            allow_user_config=True,
+            read_only=False,
+            error_prefix="release_contributions_git",
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except BuildError as exc:
         raise ReleaseContributionsError(
             "release.contributions_git_unavailable",
             "Git contribution inventory is unavailable",
@@ -893,7 +896,7 @@ def _git_lines(root: Path, *arguments: str) -> list[str]:
             "release.contributions_git_failed",
             f"Git contribution inventory failed: {' '.join(arguments)}",
         )
-    return completed.stdout.splitlines()
+    return completed.stdout.decode("utf-8", errors="replace").splitlines()
 
 
 def _refresh_remote_contribution_refs(root: Path, remote: str) -> str:

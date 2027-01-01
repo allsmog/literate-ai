@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import math
-import os
 import time
 from pathlib import Path
 
-from literate_ai.adapters.builders._errors import BuildError
+from literate_ai.adapters._git import BuildError, run_git
 from literate_ai.adapters.builders._process import run_bounded_process
 from literate_ai.adapters.github_observation import (
     GitHubObservationError,
@@ -52,28 +51,18 @@ def _git(root: Path, deadline: float, *arguments: str) -> bytes:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise NativeCIError("timeout", "Native CI observation exhausted its deadline")
-    result = run_bounded_process(
-        (
-            "git",
-            "--no-optional-locks",
-            "--no-replace-objects",
-            "--no-lazy-fetch",
-            "-C",
-            str(root),
-            *arguments,
-        ),
+    result = run_git(
+        root,
+        *arguments,
         cwd=root,
-        environment={
-            **os.environ,
-            "GIT_TERMINAL_PROMPT": "0",
-            "GIT_OPTIONAL_LOCKS": "0",
-        },
         timeout_seconds=min(30, remaining),
         stdout_limit_bytes=2 * 1024 * 1024,
         stderr_limit_bytes=64 * 1024,
+        allow_transport=False,
+        allow_user_config=False,
+        read_only=True,
         error_prefix="native_ci_git",
-        terminate_descendants=True,
-        trace=False,
+        execute=run_bounded_process,
     )
     if result.returncode:
         raise NativeCIError(

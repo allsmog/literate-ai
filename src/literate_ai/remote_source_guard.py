@@ -382,10 +382,23 @@ def source_paths_identity(root: Path, paths: Sequence[str]) -> str:
 
 
 def _git_environment() -> dict[str, str]:
-    environment = dict(os.environ)
+    # Shipped standalone to remote workers without literate_ai; kept in sync
+    # with `literate_ai.adapters._git.sanitized_git_environment`.
+    environment = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith("GIT_")
+    }
     environment["GIT_CONFIG_NOSYSTEM"] = "1"
+    environment["GIT_CONFIG_SYSTEM"] = os.devnull
     environment["GIT_CONFIG_GLOBAL"] = os.devnull
+    environment["GIT_ATTR_NOSYSTEM"] = "1"
     environment["GIT_NO_REPLACE_OBJECTS"] = "1"
+    environment["GIT_NO_LAZY_FETCH"] = "1"
+    environment["GIT_OPTIONAL_LOCKS"] = "0"
+    environment["GIT_TERMINAL_PROMPT"] = "0"
+    environment["GCM_INTERACTIVE"] = "Never"
+    environment["GIT_ALLOW_PROTOCOL"] = ""
     return environment
 
 

@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
-from literate_ai.adapters.builders._errors import BuildError
-from literate_ai.adapters.builders._process import run_bounded_process
+from literate_ai.adapters._git import BuildError, run_git
 from literate_ai.application.project_tracker import remote_host, sanitize_git_url
 from literate_ai.contracts import RepositoryFetchDeadlinePolicy
 from literate_ai.projects import discover_project
@@ -85,15 +83,19 @@ class _ParentGitRuntime:
         self, command: tuple[str, ...] | list[str], *, cwd: Path
     ) -> subprocess.CompletedProcess[bytes]:
         argv = list(command)
+        git_args = argv[1:] if argv and argv[0] == "git" else argv
         try:
-            completed = run_bounded_process(
-                argv,
+            completed = run_git(
+                None,
+                *git_args,
                 cwd=cwd,
-                environment=_git_environment(),
                 timeout_seconds=self.policy.total_seconds,
                 inactivity_timeout_seconds=self.policy.no_progress_seconds,
                 stdout_limit_bytes=1024 * 1024,
                 stderr_limit_bytes=1024 * 1024,
+                allow_transport=True,
+                allow_user_config=True,
+                read_only=False,
                 error_prefix="project.parent_git",
             )
         except BuildError as exc:
@@ -334,14 +336,3 @@ def _require_git_root(path: Path, git: _ParentGitRuntime) -> Path:
             "parent checkout requires a Git working tree in the current project",
         )
     return Path(text)
-
-
-def _git_environment() -> dict[str, str]:
-    environment = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
-    }
-    environment["GIT_TERMINAL_PROMPT"] = "0"
-    environment["GCM_INTERACTIVE"] = "Never"
-    return environment

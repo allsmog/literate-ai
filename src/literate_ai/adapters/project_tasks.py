@@ -19,6 +19,7 @@ try:
 except ImportError:  # pragma: no cover - non-POSIX fallback
     fcntl = None  # type: ignore[assignment]
 
+from literate_ai.adapters._git import sanitized_git_environment
 from literate_ai.adapters._github_cli import (
     GitHubCliError,
     parse_github_json,
@@ -80,13 +81,12 @@ CommandRunner = Callable[[tuple[str, ...]], subprocess.CompletedProcess[bytes]]
 def _default_command_runner(
     command: tuple[str, ...],
 ) -> subprocess.CompletedProcess[bytes]:
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"}
-    }
-    env["GH_PROMPT_DISABLED"] = "1"
-    env["GIT_TERMINAL_PROMPT"] = "0"
+    env = sanitized_git_environment(
+        allow_transport=True,
+        allow_user_config=True,
+        read_only=False,
+        extra={"GH_PROMPT_DISABLED": "1"},
+    )
     return run_with_tree_kill(
         command,
         env=env,

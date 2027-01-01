@@ -15,8 +15,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from literate_ai._filesystem import path_is_link_or_reparse, require_safe_directory
-from literate_ai.adapters.builders._errors import BuildError
-from literate_ai.adapters.builders._process import run_bounded_process
+from literate_ai.adapters._git import (
+    BuildError,
+    ambient_git_scope_overrides,
+    run_git,
+)
 from literate_ai.adapters.lifecycle_lock import (
     project_lifecycle_lock,
     project_lifecycle_lock_path,
@@ -83,28 +86,23 @@ def _digest(content: bytes) -> str:
 
 def _git(root, *args, content=None, allow_failure=False):
     try:
-        result = run_bounded_process(
-            [
-                "git",
-                "--literal-pathspecs",
-                "-c",
-                "core.fsmonitor=false",
-                "-c",
-                "apply.ignoreWhitespace=no",
-                "-C",
-                str(root),
-                *args,
-            ],
+        result = run_git(
+            root,
+            *args,
             cwd=root,
-            environment={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"},
             timeout_seconds=30,
             poll_interval_seconds=0.01,
             stdout_limit_bytes=_MAXIMUM_BYTES,
             stderr_limit_bytes=_MAXIMUM_BYTES,
             input_bytes=content,
             input_limit_bytes=_MAXIMUM_BYTES,
+            allow_transport=False,
+            allow_user_config=False,
+            read_only=False,
+            literal_pathspecs=True,
+            extra_config=("apply.ignoreWhitespace=no",),
+            extra_env={"GIT_OPTIONAL_LOCKS": "0", "LC_ALL": "C"},
             error_prefix="native_removal.git",
-            terminate_descendants=True,
         )
     except BuildError as exc:
         raise NativeProjectRemovalError("git_failed", str(exc)) from exc
@@ -467,17 +465,7 @@ def prepare_native_project_removal(
 ):
     root = Path(root).absolute()
     require_safe_directory(root)
-    if any(
-        name in os.environ
-        for name in (
-            "GIT_DIR",
-            "GIT_WORK_TREE",
-            "GIT_COMMON_DIR",
-            "GIT_INDEX_FILE",
-            "GIT_OBJECT_DIRECTORY",
-            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-        )
-    ):
+    if ambient_git_scope_overrides():
         _fail(
             "git_override_unsupported", "Use the actual worktree Git state for removal"
         )
