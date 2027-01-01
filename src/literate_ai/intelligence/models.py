@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from literate_ai.contracts import canonical_identity
-from literate_ai.storage import BlobRef, canonical_json_bytes
+from literate_ai.contracts.identity import canonical_json_bytes
+from literate_ai.storage import BlobRef
 
 
 class IntelligenceValidationError(ValueError):

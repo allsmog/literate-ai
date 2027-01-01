@@ -14,6 +14,7 @@ if TYPE_CHECKING:
         StorageError,
         StorageSafetyError,
         canonical_json_bytes,
+        finite_json_bytes,
     )
     from .events import (
         AppendOnlyEventStore,
@@ -46,6 +47,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "StorageError": (".cas", "StorageError"),
     "StorageSafetyError": (".cas", "StorageSafetyError"),
     "canonical_json_bytes": (".cas", "canonical_json_bytes"),
+    "finite_json_bytes": (".cas", "finite_json_bytes"),
 }
 
 __all__ = [
@@ -65,6 +67,7 @@ __all__ = [
     "StorageError",
     "StorageSafetyError",
     "canonical_json_bytes",
+    "finite_json_bytes",
 ]
 
 

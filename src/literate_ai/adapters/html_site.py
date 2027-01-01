@@ -38,6 +38,7 @@ from literate_ai.adapters.html_site_data import (
     resolve_project_and_obj_dir,
     utc_now,
 )
+from literate_ai.diagnostics import env_flag
 from literate_ai.projects import ProjectContext
 
 LIVE_SITE_ENV = "LITAI_LIVE_SITE"
@@ -315,10 +316,9 @@ def _render_site(
 
 
 def _live_mode() -> str:
-    raw = os.environ.get(LIVE_SITE_ENV, "auto").strip().lower()
-    if raw in {"0", "false", "off", "no"}:
+    if not env_flag(LIVE_SITE_ENV, default=True):
         return "off"
-    if raw in {"1", "true", "on", "yes"}:
+    if env_flag(LIVE_SITE_ENV, default=False):
         return "always"
     return "auto"
 

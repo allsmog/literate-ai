@@ -59,7 +59,11 @@ from literate_ai.contracts.library_products import (
     LibraryArtifactProduct,
     library_worker_manifest,
 )
-from literate_ai.diagnostics import inherited_verbose_environment, trace_subprocess
+from literate_ai.diagnostics import (
+    inherited_verbose_environment,
+    redact_secrets,
+    trace_subprocess,
+)
 from literate_ai.remote_source_guard import (
     SourceGuardError,
     extract_accepted_source_cache_archive,
@@ -75,7 +79,6 @@ _EVIDENCE_URI = "staged:remote-evidence.tar.gz"
 _MAX_EVIDENCE_FILES = 50_000
 _MAX_EVIDENCE_BYTES = 8 * 1024 * 1024 * 1024
 _AUTH_SCHEME_SECRET = re.compile(r"(?i)\b(bearer|basic)(\s+)([^\s,\"']+)")
-_URL_CREDENTIAL = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)([^/\s:@\"']+:[^/\s@\"']+)@")
 _SECRET = re.compile(
     r"(?i)(api[_-]?key|authorization|cookie|credential|password|secret|token)"
     r"([\"'\s:=]+)([^\s,\"']+)"
@@ -270,7 +273,7 @@ def _redact_diagnostic(value: object, *, limit: int = 8192) -> str:
     """Apply the explicit remote diagnostic redaction policy before transport."""
 
     text = _CONTROL_CHARACTER.sub("", str(value))
-    text = _URL_CREDENTIAL.sub(r"\1<redacted>@", text)
+    text = redact_secrets(text)
     text = _AUTH_SCHEME_SECRET.sub(
         lambda match: f"{match.group(1)}{match.group(2)}<redacted>", text
     )

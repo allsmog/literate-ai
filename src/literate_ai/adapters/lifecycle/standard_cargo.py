@@ -37,8 +37,8 @@ from literate_ai.contracts import (
     CycloneDxBomBinding,
     canonical_identity,
 )
+from literate_ai.contracts.identity import canonical_json_bytes
 from literate_ai.diagnostics import redact_secrets
-from literate_ai.storage import canonical_json_bytes
 
 from .cargo_workspace import sync_projection, workspace_digest
 from .native_cargo_inputs import (

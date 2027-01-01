@@ -28,6 +28,7 @@ from typing import Any
 
 from literate_ai.application.agent_skill_catalog import AgentSkillCatalog
 from literate_ai.projects import LoadedProject
+from literate_ai.storage.cas import finite_json_bytes
 
 SKILL_ABLATION_SCORECARD_SCHEMA = "literate-ai/skill-ablation-evaluation@1"
 ABLATION_ARMS = ("full", "domain_only", "minimal_root")
@@ -88,15 +89,11 @@ class SkillAblationEvaluationError(RuntimeError):
 
 
 def _canonical_json(payload: Any) -> str:
-    return json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
+    return finite_json_bytes(payload).decode("utf-8")
 
 
 def _canonical_digest(payload: Any) -> str:
-    return (
-        "sha256:" + hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
-    )
+    return "sha256:" + hashlib.sha256(finite_json_bytes(payload)).hexdigest()
 
 
 def _validate_relative_path(raw: str) -> PurePosixPath:

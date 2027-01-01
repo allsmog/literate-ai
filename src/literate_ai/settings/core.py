@@ -13,7 +13,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from literate_ai.storage import StorageSafetyError, canonical_json_bytes
+from literate_ai.storage import StorageSafetyError, finite_json_bytes
 
 _SETTING_KEY = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 _SECRET_PROVIDER = re.compile(r"^[a-z][a-z0-9._-]{0,63}$")
@@ -214,7 +214,7 @@ class SettingsMigrator:
                 )
             # A canonical round-trip prevents migration functions from retaining
             # aliases into the caller's document.
-            migrated = migration(json.loads(canonical_json_bytes(raw)))
+            migrated = migration(json.loads(finite_json_bytes(raw)))
             if not isinstance(migrated, dict):
                 raise SettingsMigrationError("settings migration returned no document")
             next_version = int(migrated.get("schema_version", 0))
@@ -400,7 +400,7 @@ def _validate_value(definition: SettingDefinition, value: Any) -> None:
     if expected not in {int, float} and not isinstance(value, expected):
         raise SettingsError(f"setting {definition.key!r} must be {expected.__name__}")
     try:
-        canonical_json_bytes(value)
+        finite_json_bytes(value)
     except (TypeError, ValueError) as exc:
         raise SettingsError(
             f"setting {definition.key!r} must be finite JSON-compatible data"
@@ -428,4 +428,4 @@ def _deserialize_value(definition: SettingDefinition, value: Any) -> Any:
 
 def _value_digest(value: Any) -> str:
     serialized = _serialize_value(value)
-    return "sha256:" + hashlib.sha256(canonical_json_bytes(serialized)).hexdigest()
+    return "sha256:" + hashlib.sha256(finite_json_bytes(serialized)).hexdigest()

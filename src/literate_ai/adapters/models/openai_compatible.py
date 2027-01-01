@@ -16,13 +16,12 @@ from typing import Protocol
 from urllib import error, request
 from urllib.parse import urlparse
 
+from literate_ai.contracts.identity import canonical_json_bytes
 from literate_ai.models import DataEgress, Locality, ModelEndpoint, ModelRouteDecision
 
 
 def _canonical_bytes(value: object) -> bytes:
-    return json.dumps(
-        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    return canonical_json_bytes(value)
 
 
 def _digest(value: object) -> str:

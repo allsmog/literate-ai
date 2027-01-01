@@ -22,6 +22,7 @@ from literate_ai.adapters.user_paths import (
     HOST_INSTALL_MANIFEST_SCHEMA,
     HostInstallLayout,
 )
+from literate_ai.diagnostics import env_flag
 from literate_ai.repository_urls import (
     current_repository_origin,
     github_repository_coordinate,
@@ -38,7 +39,6 @@ FAILURE_RETRY_SECONDS = 15 * 60
 GITHUB_TIMEOUT_SECONDS = 10
 PIP_TIMEOUT_SECONDS = 120
 _MAXIMUM_MANIFEST_BYTES = 64 * 1024
-_TRUTHY = frozenset({"1", "true", "yes", "on"})
 
 POSIX_LAUNCHER = """\
 #!/bin/sh
@@ -96,7 +96,7 @@ ExecFn = Callable[[Sequence[str], Mapping[str, str]], None]
 
 
 def _flag(environ: Mapping[str, str], name: str) -> bool:
-    return environ.get(name, "").strip().casefold() in _TRUTHY
+    return env_flag(name, environ=environ)
 
 
 def _contained(path: Path, root: Path) -> bool:

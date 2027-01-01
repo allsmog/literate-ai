@@ -14,6 +14,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, TextIO
 
+from literate_ai._errors import CodedError
 from literate_ai._lazy import load_symbol
 from literate_ai.diagnostics import (
     debug_diagnostics,
@@ -56,7 +57,7 @@ def _is_loaded_exception(exc: BaseException, module_name: str, attr_name: str) -
 
 
 def _is_known_cli_error(exc: BaseException) -> bool:
-    if isinstance(exc, CliFailure):
+    if isinstance(exc, (CliFailure, CodedError)):
         return True
     return any(
         _is_loaded_exception(exc, module_name, attr_name)

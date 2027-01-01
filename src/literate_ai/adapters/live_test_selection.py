@@ -19,6 +19,7 @@ from literate_ai.adapters.user_assets import (
 from literate_ai.adapters.user_assets import (
     TEST_CONFIG_ENVIRONMENT as USER_TEST_CONFIG_ENVIRONMENT,
 )
+from literate_ai.diagnostics import env_flag
 
 LIVE_MODEL_ENVIRONMENT = "LITAI_LIVE_MODEL"
 REMOTE_LIVE_GATE_ENVIRONMENT = "LITAI_REMOTE_LIVE_GATE"
@@ -27,7 +28,6 @@ TEST_CONFIG_ENVIRONMENT = USER_TEST_CONFIG_ENVIRONMENT
 PROVENANCE_CLI = "cli-flag"
 PROVENANCE_ENVIRONMENT = "environment"
 PROVENANCE_TEST_CONFIG = "test-config"
-_REMOTE_FLAG_VALUES = frozenset({"1", "true", "yes"})
 _Provenance = Literal["cli-flag", "environment", "test-config"]
 
 
@@ -56,9 +56,7 @@ class LiveTestSelection:
 
 
 def live_gate_is_remote(environment: Mapping[str, str] | None = None) -> bool:
-    configured = os.environ if environment is None else environment
-    raw = str(configured.get(REMOTE_LIVE_GATE_ENVIRONMENT, "")).strip().casefold()
-    return raw in _REMOTE_FLAG_VALUES
+    return env_flag(REMOTE_LIVE_GATE_ENVIRONMENT, environ=environment)
 
 
 def default_test_config_path(

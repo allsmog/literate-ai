@@ -21,7 +21,8 @@ from literate_ai.contracts import (
     generated_source_snapshot_identity,
     generated_source_tree_identity,
 )
-from literate_ai.storage import BlobRef, FileSystemCAS, canonical_json_bytes
+from literate_ai.contracts.identity import canonical_json_bytes
+from literate_ai.storage import BlobRef, FileSystemCAS
 
 from .internal_links import read_source_entry, validate_source_links
 from .models import GitSignatureVerification, SourceCapture

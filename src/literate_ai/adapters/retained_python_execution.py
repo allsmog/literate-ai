@@ -49,13 +49,13 @@ from literate_ai.contracts import (
     BlobRef,
     ContentIdentity,
 )
+from literate_ai.contracts.identity import canonical_json_bytes
 from literate_ai.contracts.retained_python import (
     RetainedPythonBridgeReceipt,
     RetainedPythonFileDelta,
     RetainedPythonSourceRetirement,
 )
 from literate_ai.projects import LoadedProject
-from literate_ai.storage import canonical_json_bytes
 
 _MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
 _MAX_DELTA_FILE_BYTES = 16 * 1024 * 1024

@@ -19,6 +19,9 @@ from literate_ai._filesystem import (
     windows_extended_path,
 )
 from literate_ai.contracts.blobs import BlobRef
+from literate_ai.contracts.identity import (
+    canonical_json_bytes as _contract_canonical_json_bytes,
+)
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _BUFFER_SIZE = 1024 * 1024
@@ -40,8 +43,13 @@ class BlobIntegrityError(StorageError):
     """Stored content does not match its declared identity."""
 
 
-def canonical_json_bytes(value: Any) -> bytes:
-    """Return deterministic UTF-8 JSON bytes for portable identities."""
+def finite_json_bytes(value: Any) -> bytes:
+    """Return deterministic UTF-8 JSON bytes permitting finite floats.
+
+    Use this only for non-contract payloads (such as layered settings or
+    rounded numeric summaries) that intentionally carry finite floating-point
+    values. Non-finite values (NaN, Infinity) are always rejected.
+    """
 
     return json.dumps(
         value,
@@ -50,6 +58,12 @@ def canonical_json_bytes(value: Any) -> bytes:
         separators=(",", ":"),
         sort_keys=True,
     ).encode("utf-8")
+
+
+def canonical_json_bytes(value: Any) -> bytes:
+    """Return deterministic canonical JSON v1 UTF-8 bytes (rejecting floats)."""
+
+    return _contract_canonical_json_bytes(value)
 
 
 def _native_cas_path(path: Path) -> str | Path:

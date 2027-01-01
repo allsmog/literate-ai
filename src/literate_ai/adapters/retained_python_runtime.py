@@ -41,13 +41,13 @@ from literate_ai.adapters.retained_python_authority import (
     _fail,
 )
 from literate_ai.contracts import ContentIdentity, canonical_identity
+from literate_ai.contracts.identity import canonical_json_bytes
 from literate_ai.contracts.repositories import RepositoryBuildEnvironment
 from literate_ai.contracts.retained_python import (
     FORBIDDEN_AMBIENT_PYTHON_ENV_VARS,
     RetainedPythonImportOriginObservation,
     RetainedPythonInterpreterSpec,
 )
-from literate_ai.storage import canonical_json_bytes
 
 _INTERPRETER_PROBE_CODE = """
 import json, platform, sys

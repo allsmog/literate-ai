@@ -258,14 +258,7 @@ def _run_with_tree_kill(
 
 
 def _canonical_identity(value: object) -> str:
-    content = json.dumps(
-        value,
-        ensure_ascii=False,
-        allow_nan=False,
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return "sha256:" + _digest(content)
+    return "sha256:" + _digest(_canonical_bytes(value))
 
 
 def _canonical_name(value: str) -> str:

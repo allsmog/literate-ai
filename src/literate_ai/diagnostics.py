@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shlex
 import sys
 import threading
@@ -55,6 +56,15 @@ _SECRET_FLAGS = frozenset(
 # sit in a *TOKEN* / *SECRET* environment key. Substituting them would rewrite
 # JSON field names such as "root" and evidence roles such as "runtime-root".
 _MIN_SECRET_LENGTH = 8
+_TRUTHY_ENV_VALUES = frozenset({"1", "true", "yes", "on"})
+_FALSY_ENV_VALUES = frozenset({"0", "false", "no", "off"})
+_URL_CREDENTIAL = re.compile(
+    r"([A-Za-z][A-Za-z0-9+.-]*://)([^/\s:@\"']+:[^/\s@\"']+)@"
+)
+_AUTH_HEADER_SECRET = re.compile(
+    r"(?i)\b(authorization|proxy-authorization)(\s*:\s*)"
+    r"(?:(bearer|basic)(\s+))?([^\s,\"']+)"
+)
 
 
 class StructuredLogSink:
@@ -178,13 +188,30 @@ def debug_stage(stage: str, **ctx: object) -> Iterator[None]:
         yield
 
 
+def env_flag(
+    name: str,
+    *,
+    default: bool = False,
+    environ: Mapping[str, str] | None = None,
+) -> bool:
+    """Parse one canonical boolean environment variable flag.
+
+    Recognizes ``1``/``true``/``yes``/``on`` as True and
+    ``0``/``false``/``no``/``off`` as False (case-insensitive, whitespace
+    trimmed). Unset, empty, or unrecognized values return ``default``.
+    """
+
+    source = os.environ if environ is None else environ
+    raw = str(source.get(name, "")).strip().casefold()
+    if raw in _TRUTHY_ENV_VALUES:
+        return True
+    if raw in _FALSY_ENV_VALUES:
+        return False
+    return default
+
+
 def _flag_environment_enabled(name: str) -> bool:
-    return os.environ.get(name, "").strip().casefold() in {
-        "1",
-        "true",
-        "yes",
-        "on",
-    }
+    return env_flag(name)
 
 
 def _environment_enabled() -> bool:
@@ -358,10 +385,19 @@ def _secret_values(environment: Mapping[str, str] | None) -> tuple[str, ...]:
     return tuple(sorted(set(values), key=len, reverse=True))
 
 
+def _redact_auth_header(match: re.Match[str]) -> str:
+    header, separator, scheme, scheme_ws = match.group(1, 2, 3, 4)
+    if scheme is not None:
+        return f"{header}{separator}{scheme}{scheme_ws}<redacted>"
+    return f"{header}{separator}<redacted>"
+
+
 def _redact_text(value: str, secrets: tuple[str, ...]) -> str:
     redacted = value
     for secret in secrets:
         redacted = redacted.replace(secret, "<redacted>")
+    redacted = _URL_CREDENTIAL.sub(r"\1<redacted>@", redacted)
+    redacted = _AUTH_HEADER_SECRET.sub(_redact_auth_header, redacted)
     return redacted
 
 
@@ -478,6 +514,7 @@ __all__ = [
     "debug_diagnostics",
     "debug_enabled",
     "debug_stage",
+    "env_flag",
     "inherited_verbose_environment",
     "log_operation",
     "operation_log",

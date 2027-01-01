@@ -36,7 +36,11 @@ from literate_ai.adapters.rust_library_acceptance import (
     RustLibraryAcceptance,
     capture_loaded_rust_library_verifier_inputs,
 )
-from literate_ai.contracts.identity import ContentIdentity, canonical_identity
+from literate_ai.contracts.identity import (
+    ContentIdentity,
+    canonical_identity,
+    canonical_json_bytes,
+)
 from literate_ai.contracts.rust_library_harness import (
     RustHarnessResolution,
     RustHarnessResolvedDependency,
@@ -44,7 +48,7 @@ from literate_ai.contracts.rust_library_harness import (
 )
 from literate_ai.diagnostics import redact_secrets
 from literate_ai.projects import PinnedInputClosure
-from literate_ai.storage.cas import FileSystemCAS, canonical_json_bytes
+from literate_ai.storage.cas import FileSystemCAS
 
 
 def _refuse(reason):

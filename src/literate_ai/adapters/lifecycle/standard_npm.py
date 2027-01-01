@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from literate_ai._filesystem import path_is_link_or_reparse
 from literate_ai.contracts import ContentIdentity, SemanticVersion, canonical_identity
-from literate_ai.storage import canonical_json_bytes
+from literate_ai.contracts.identity import canonical_json_bytes
 
 _DEPENDENCY_FIELDS = (
     "dependencies",

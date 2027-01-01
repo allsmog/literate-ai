@@ -45,9 +45,9 @@ from literate_ai.contracts import (
     CycloneDxBomBinding,
     canonical_identity,
 )
+from literate_ai.contracts.identity import canonical_json_bytes
 from literate_ai.contracts.paths import canonical_relative_posix_paths
 from literate_ai.ports import BuildDependencyObservation
-from literate_ai.storage import canonical_json_bytes
 
 from .standard_local import (
     LocalComponentToolBinding,

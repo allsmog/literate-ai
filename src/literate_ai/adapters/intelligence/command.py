@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from literate_ai.adapters.source import CommandRunner, SubprocessCommandRunner
-from literate_ai.storage import canonical_json_bytes
+from literate_ai.contracts.identity import canonical_json_bytes
 
 from .structured import IntelligenceAdapterError
 
