@@ -385,6 +385,7 @@ _INSTALLER_FILES = frozenset(
         "pyproject.toml",
         "setup.cfg",
         "MANIFEST.in",
+        "scripts/_harness.py",
         "scripts/wheel_smoke.py",
         "scripts/find-compatible-python.cmd",
         "scripts/litai-launcher",

@@ -9,8 +9,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import tempfile
-import time
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +20,11 @@ from literate_ai.release_files import (
     validate_release_files,
 )
 from literate_ai.version import DISTRIBUTION_VERSION
+from scripts._harness import atomic_write_json, replace_with_windows_retry
 from scripts.build_plugin_bundle import build_release_plugins
+
+_atomic_write_json = atomic_write_json
+_replace_with_windows_retry = replace_with_windows_retry
 
 REQUIRED_ROLES = ("wheel", "codex-plugin", "claude-plugin")
 HOST_STAMP_SCHEMA = "literate-ai/qualified-release-host-stamp@1"
@@ -37,45 +39,6 @@ def _host_stamp(revision: str, version: str) -> dict[str, str]:
         "platform": sys.platform,
         "machine": platform.machine(),
     }
-
-
-def _replace_with_windows_retry(
-    temporary: Path,
-    destination: Path,
-    *,
-    platform_name: str | None = None,
-) -> None:
-    if (os.name if platform_name is None else platform_name) != "nt":
-        temporary.replace(destination)
-        return
-    # On Windows, MoveFileExW transiently fails with ERROR_ACCESS_DENIED (5)
-    # or ERROR_SHARING_VIOLATION (32) during overlapping atomic replaces.
-    deadline = time.monotonic() + 2.0
-    delay = 0.005
-    while True:
-        try:
-            temporary.replace(destination)
-            return
-        except PermissionError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(delay)
-            delay = min(delay * 2, 0.05)
-
-
-def _atomic_write_json(destination: Path, payload: dict[str, Any]) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{destination.name}.", dir=destination.parent
-    )
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            json.dump(payload, stream, indent=2, sort_keys=True)
-            stream.write("\n")
-        _replace_with_windows_retry(temporary, destination)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def _try_reuse_qualified_revision(

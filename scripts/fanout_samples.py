@@ -66,6 +66,19 @@ from literate_ai.remote_source_guard import (
     source_tree_identity,
 )
 
+try:
+    from scripts._harness import (
+        atomic_write_json,
+        normalize_host_platform,
+        selected_os_platforms,
+    )
+except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from _harness import (  # type: ignore[no-redef]
+        atomic_write_json,
+        normalize_host_platform,
+        selected_os_platforms,
+    )
+
 SCHEMA = GLOBAL_TEST_MATRIX_SCHEMA
 FANOUT_CHECKPOINT_VERSION = 2
 DEFAULT_TARGET_TIMEOUT_SECONDS = 3600
@@ -125,33 +138,7 @@ def _powershell_flavor_arguments() -> str:
 
 
 def _selected_platforms(selectors: tuple[str, ...]) -> frozenset[str]:
-    selected: set[str] = set()
-    for raw in selectors:
-        selector = raw.removeprefix("+")
-        if selector in {
-            "os.*",
-            "flavor://samples/os-*",
-            "flavor://literate-ai/os-*",
-        }:
-            return frozenset({"freebsd", "linux", "macos", "windows"})
-        for name in ("freebsd", "linux", "macos", "windows"):
-            if selector in {
-                f"os-{name}",
-                f"flavor://samples/os-{name}",
-                f"flavor://literate-ai/os-{name}",
-            }:
-                selected.add(name)
-    if selected:
-        return frozenset(selected)
-    host = {
-        "darwin": "macos",
-        "linux": "linux",
-        "windows": "windows",
-        "freebsd": "freebsd",
-    }.get(platform.system().lower())
-    if host is None:
-        raise ValueError("sample fanout controller host OS is unsupported")
-    return frozenset({host})
+    return selected_os_platforms(selectors)
 
 
 def _posix_python_discovery(
@@ -1497,11 +1484,10 @@ def _run_worker(
     if _archive_identity(archive) != archive_transport_identity:
         raise ValueError("working-tree archive changed after identity capture")
     if host.endswith("@localhost"):
-        actual_platform = {
-            "darwin": "macos",
-            "linux": "linux",
-            "windows": "windows",
-        }.get(platform.system().lower())
+        try:
+            actual_platform: str | None = normalize_host_platform(platform.system())
+        except ValueError:
+            actual_platform = None
         if actual_platform != target.platform_target:
             raise ValueError(
                 f"local target expected {target.platform_target}, got {actual_platform}"
@@ -1947,25 +1933,12 @@ def _load_fanout_checkpoint(
 def _store_fanout_checkpoint(
     path: Path, identity: str, results: dict[str, dict[str, object]]
 ) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
     value = {
         "v": FANOUT_CHECKPOINT_VERSION,
         "p": identity,
         "ok": [results[key] for key in sorted(results)],
     }
-    payload = json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n"
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", dir=path.parent
-    )
-    temporary = Path(temporary_name)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(payload)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write_json(path, value, canonical=True, fsync=True)
 
 
 def _fanout_report(

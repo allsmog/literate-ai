@@ -42,6 +42,27 @@ from literate_ai.release_files import (
 from literate_ai.remote_worker_bootstrap import _create_python_environment
 from literate_ai.repository_urls import canonical_repository_origin
 
+try:
+    from scripts._harness import (
+        atomic_write_json,
+        fixture_git_argv,
+        init_fixture_git_repository,
+        normalize_host_platform,
+        replace_with_windows_retry,
+        sanitized_subprocess_environment,
+        write_canonical_json,
+    )
+except ModuleNotFoundError:  # pragma: no cover - direct script execution
+    from _harness import (  # type: ignore[no-redef]
+        atomic_write_json,
+        fixture_git_argv,
+        init_fixture_git_repository,
+        normalize_host_platform,
+        replace_with_windows_retry,
+        sanitized_subprocess_environment,
+        write_canonical_json,
+    )
+
 REQUIRED_SOURCE_TO_SPECIFICATION_SKILLS = {
     "api-surface",
     "architecture",
@@ -517,7 +538,7 @@ def _record_timing(label: str, started: float, successful: bool) -> None:
                 "spans": _TIMINGS,
             },
         )
-        temporary.replace(_TIMING_REPORT)
+        replace_with_windows_retry(temporary, _TIMING_REPORT)
 
 
 def _create_environment_command(directory: Path) -> tuple[str, ...]:
@@ -580,22 +601,6 @@ def _remotes_stripped_parent(repository: Path, destination: Path, revision: str)
     return f"{destination.resolve().as_uri()}#{revision}"
 
 
-_COLOR_FORCING_ENVIRONMENT_VARIABLES = (
-    "FORCE_COLOR",
-    "PYTHON_COLORS",
-    "CLICOLOR_FORCE",
-)
-
-
-_INTERPRETER_RESOLUTION_ENVIRONMENT_VARIABLES = (
-    "PYTHONPATH",
-    "PYTHONHOME",
-    "PYTHONPYCACHEPREFIX",
-    "VIRTUAL_ENV",
-    "__PYVENV_LAUNCHER__",
-)
-
-
 @contextmanager
 def _runtime_directory():
     # Canonicalize our new workspace before passing owned snapshots to path guards.
@@ -618,16 +623,7 @@ def _subprocess_environment() -> dict[str, str]:
     is supplied separately by the reviewed caller.
     """
 
-    sanitized = {
-        key: value
-        for key, value in os.environ.items()
-        if (name := key.upper() if os.name == "nt" else key)
-        not in _COLOR_FORCING_ENVIRONMENT_VARIABLES
-        and name not in _INTERPRETER_RESOLUTION_ENVIRONMENT_VARIABLES
-        and not name.startswith("PYTHON")
-    }
-    sanitized["NO_COLOR"] = "1"
-    return sanitized
+    return sanitized_subprocess_environment()
 
 
 def qualify_installed_project_command_imports(repository, python, cwd):
@@ -970,37 +966,13 @@ def assert_wheel_runtime_environment(
 
 
 def _write_canonical_json(path: Path, value: dict[str, object]) -> None:
-    path.write_bytes(
-        (
-            json.dumps(
-                value,
-                ensure_ascii=False,
-                separators=(",", ":"),
-                sort_keys=True,
-            )
-            + "\n"
-        ).encode()
-    )
+    write_canonical_json(path, value)
 
 
 def _fixture_git(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     """Enable local fixture transport for this Git command only."""
 
-    return run(
-        "git",
-        "-c",
-        "protocol.file.allow=always",
-        "-c",
-        "commit.gpgsign=false",
-        "-c",
-        "maintenance.auto=false",
-        "-c",
-        "gc.auto=0",
-        "-c",
-        "core.autocrlf=false",
-        *args,
-        cwd=cwd,
-    )
+    return run(*fixture_git_argv(*args), cwd=cwd)
 
 
 def _installed_cli_result(litai: Path, *args: str, cwd: Path) -> dict[str, object]:
@@ -1068,9 +1040,12 @@ def assert_installed_repository_refresh(litai: Path, root: Path) -> dict[str, ob
     fixture = fixture.resolve()
     child = fixture / "child"
     child.mkdir()
-    _fixture_git("init", "-b", "main", cwd=child)
-    _fixture_git("config", "user.name", "Wheel Refresh", cwd=child)
-    _fixture_git("config", "user.email", "refresh@example.invalid", cwd=child)
+    init_fixture_git_repository(
+        child,
+        run_git=_fixture_git,
+        user_name="Wheel Refresh",
+        user_email="refresh@example.invalid",
+    )
     (child / "source.txt").write_text("first child authority\n", encoding="utf-8")
     _fixture_git("add", "source.txt", cwd=child)
     _fixture_git("commit", "-m", "Publish first child authority", cwd=child)
@@ -1085,9 +1060,12 @@ def assert_installed_repository_refresh(litai: Path, root: Path) -> dict[str, ob
 
     project = fixture / "super"
     project.mkdir()
-    _fixture_git("init", "-b", "main", cwd=project)
-    _fixture_git("config", "user.name", "Wheel Refresh", cwd=project)
-    _fixture_git("config", "user.email", "refresh@example.invalid", cwd=project)
+    init_fixture_git_repository(
+        project,
+        run_git=_fixture_git,
+        user_name="Wheel Refresh",
+        user_email="refresh@example.invalid",
+    )
     (project / "README.md").write_text(
         "# Installed refresh fixture\n", encoding="utf-8"
     )
@@ -1435,9 +1413,12 @@ def assert_installed_native_adoption(
         path = project / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
-    _fixture_git("init", "-b", "main", cwd=project)
-    _fixture_git("config", "user.name", "Native Fixture", cwd=project)
-    _fixture_git("config", "user.email", "native@example.invalid", cwd=project)
+    init_fixture_git_repository(
+        project,
+        run_git=_fixture_git,
+        user_name="Native Fixture",
+        user_email="native@example.invalid",
+    )
     _fixture_git("add", ".", cwd=project)
     _fixture_git("commit", "-m", "Native application", cwd=project)
 
@@ -2441,21 +2422,13 @@ def _retain_qualified_wheel(
         required_roles=("wheel",),
     )
     manifest = release_file_path(retained, "manifest.json")
-    temporary = release_file_path(retained, "manifest.tmp")
-    temporary.write_bytes((json.dumps(value, indent=2, sort_keys=True) + "\n").encode())
-    temporary.replace(manifest)
+    atomic_write_json(manifest, value, indent=2, ensure_ascii=True)
     return manifest
 
 
 def _host_flavor(platform_name: str) -> str:
     """Independent wheel-smoke expectation for the native OS Flavor."""
-    if platform_name == "win32":
-        return "windows"
-    if platform_name == "darwin":
-        return "macos"
-    if platform_name.startswith("freebsd"):
-        return "freebsd"
-    return "linux"
+    return normalize_host_platform(platform_name, default="linux")
 
 
 def cache_continuation_gap(
