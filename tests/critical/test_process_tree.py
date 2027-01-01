@@ -896,5 +896,23 @@ class RunWithTreeKillTests(unittest.TestCase):
             )
 
 
+class BootstrapProcessTreeParityTests(unittest.TestCase):
+    def test_bootstrap_processes_matches_adapters_processes_byte_for_byte(
+        self,
+    ) -> None:
+        canonical = Path(_processes.__file__).read_bytes()
+        bootstrap = (
+            files("literate_ai.project_template.scripts")
+            .joinpath("_bootstrap_processes.py")
+            .read_bytes()
+        )
+        self.assertEqual(
+            bootstrap,
+            canonical,
+            "project_template/scripts/_bootstrap_processes.py drifted from "
+            "adapters/_processes.py; keep both copies byte-identical",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

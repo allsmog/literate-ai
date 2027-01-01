@@ -14,8 +14,8 @@ from literate_ai.contracts.repository_tree import (
 )
 
 from ._repository_tree_capture import capture_repository_tree
+from .builders._errors import BuildError
 from .builders._process import run_bounded_process
-from .builders.python import BuildError
 from .repository_orchestration import OrchestrationInventoryError
 
 

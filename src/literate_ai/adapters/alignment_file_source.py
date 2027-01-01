@@ -10,8 +10,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from .builders._errors import BuildError
 from .builders._process import run_bounded_process
-from .builders.python import BuildError
 
 SOURCE_TIMEOUT_SECONDS = 10
 MAX_SOURCE_BYTES = 64 * 1024 * 1024

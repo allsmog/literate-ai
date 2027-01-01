@@ -79,8 +79,8 @@ def _bounded_git(
     stdout_sink: BinaryIO | None = None,
 ) -> BoundedProcessResult:
     """Own Git's streams and descendants throughout inspection and transfer."""
+    from literate_ai.adapters.builders._errors import BuildError
     from literate_ai.adapters.builders._process import run_bounded_process
-    from literate_ai.adapters.builders.python import BuildError
 
     execution_environment = {
         key: value
@@ -283,8 +283,8 @@ def plan_shadow(
 
 
 def _github_pr(forge: dict[str, str], number: int) -> dict[str, object]:
+    from literate_ai.adapters.builders._errors import BuildError
     from literate_ai.adapters.builders._process import run_bounded_process
-    from literate_ai.adapters.builders.python import BuildError
 
     route = f"repos/{forge['owner']}/{forge['repository']}/pulls/{number}"
     try:

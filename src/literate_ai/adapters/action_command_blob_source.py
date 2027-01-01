@@ -17,8 +17,8 @@ from literate_ai.adapters.action_transport import (
     action_receiver_command,
     supports_action_transport,
 )
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.contracts.blobs import BlobRef
 from literate_ai.contracts.execution_dispatch import ExecutionWorker
 from literate_ai.contracts.identity import ContentIdentity, canonical_json_bytes

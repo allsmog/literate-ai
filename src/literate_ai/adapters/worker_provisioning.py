@@ -24,8 +24,8 @@ from literate_ai.contracts.execution_dispatch import _identifier
 from literate_ai.contracts.worker_provisioning import WorkerProvisioner
 from literate_ai.diagnostics import redact_secrets
 
+from .builders._errors import BuildError
 from .builders._process import run_bounded_process
-from .builders.python import BuildError
 from .execution_dispatch import ExecutionDispatchAdapterError
 from .worker_registry import change_registry, read_registry
 

@@ -8,8 +8,8 @@ from literate_ai.adapters.action_dispatch_wire import (
     ActionWireError,
 )
 from literate_ai.adapters.action_toolchains import WorkerToolchainRegistry
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.security import AuthorizationError
 
 

@@ -15,8 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.remote_transport import remote_execute_arguments
 from literate_ai.adapters.ssh_transport import SshTransportError
 from literate_ai.contracts import (

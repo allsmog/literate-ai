@@ -22,8 +22,8 @@ from pathlib import Path
 from literate_ai.contracts import ExecutionWorker, ExecutionWorkerKind
 from literate_ai.contracts.execution_dispatch import MAX_REMOTE_EVIDENCE_BUNDLE_BYTES
 
+from .builders._errors import BuildError
 from .builders._process import remote_cleanup_wait_seconds, run_bounded_process
-from .builders.python import BuildError
 from .ssh_transport import (
     MAX_SSH_DIAGNOSTIC_BYTES,
     MAX_SSH_OUTPUT_BYTES,

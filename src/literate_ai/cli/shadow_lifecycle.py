@@ -23,8 +23,8 @@ from literate_ai._filesystem import (
     path_is_link_or_reparse,
     require_safe_directory,
 )
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.exclusive_directory import (
     directory_node,
     publish_directory_between_owned_parents_exclusive,

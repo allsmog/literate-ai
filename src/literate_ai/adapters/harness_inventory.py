@@ -29,8 +29,8 @@ from literate_ai.adapters._processes import (
     create_process_tree_ownership,
     terminate_process_tree,
 )
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders.make import discover_make_toolchain
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.harness_test_discovery import (
     capture_repo_test_result_files,
     discover_retained_test_command,

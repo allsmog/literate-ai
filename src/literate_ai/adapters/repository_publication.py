@@ -40,8 +40,8 @@ from ._repository_pack_capture import (
     capture_repository_pack,
 )
 from ._repository_tree_capture import capture_repository_tree
+from .builders._errors import BuildError
 from .builders._process import BoundedProcessResult, run_bounded_process
-from .builders.python import BuildError
 from .repository_orchestration import OrchestrationInventoryError
 
 _OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")

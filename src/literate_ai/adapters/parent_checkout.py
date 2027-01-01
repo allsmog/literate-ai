@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.application.project_tracker import remote_host, sanitize_git_url
 from literate_ai.contracts import RepositoryFetchDeadlinePolicy
 from literate_ai.projects import discover_project

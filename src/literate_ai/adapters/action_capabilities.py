@@ -26,8 +26,8 @@ from literate_ai.adapters.action_transport import (
     action_receiver_command,
     supports_action_transport,
 )
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.cache.filesystem import _read_regular_file
 from literate_ai.application.action_dag_scheduler import LifecycleActionKind
 from literate_ai.contracts.execution_dispatch import (

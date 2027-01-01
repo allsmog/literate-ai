@@ -23,8 +23,8 @@ from literate_ai._filesystem import (
     require_safe_directory,
     stat_is_link_or_reparse,
 )
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.repository_catalogs import _component_file_is_inheritable
 from literate_ai.application.project_tracker import sanitize_git_url
 from literate_ai.contracts.catalog_imports import (

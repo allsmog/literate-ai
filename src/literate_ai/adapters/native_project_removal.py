@@ -15,8 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from literate_ai._filesystem import path_is_link_or_reparse, require_safe_directory
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.lifecycle_lock import (
     project_lifecycle_lock,
     project_lifecycle_lock_path,

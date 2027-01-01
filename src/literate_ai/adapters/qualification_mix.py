@@ -6,13 +6,13 @@ import hashlib
 import json
 import re
 
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders.mix_project import (
     MIX_BUILD_EVIDENCE_SCHEMA_V1,
     MIX_BUILD_EVIDENCE_SCHEMA_V2,
     _require_metadata,
 )
 from literate_ai.adapters.builders.otp_applications import OtpApplicationClosure
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.dependencies.hex_archive import (
     verified_hex_contents,
     verify_hex_archive,

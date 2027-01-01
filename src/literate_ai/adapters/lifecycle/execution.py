@@ -21,8 +21,8 @@ from literate_ai.adapters._processes import (
 from literate_ai.adapters._processes import (
     terminate_process_tree as _terminate_process_tree,
 )
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders.javascript import NodeToolchain
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.contracts import canonical_identity, canonical_json_bytes
 from literate_ai.diagnostics import (
     inherited_verbose_environment,

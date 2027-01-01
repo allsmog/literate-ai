@@ -11,8 +11,8 @@ from literate_ai.contracts import (
     ExecutionWorkerCatalog,
 )
 
+from .builders._errors import BuildError
 from .builders._process import run_bounded_process
-from .builders.python import BuildError
 from .remote_transport import remote_execute_arguments
 from .ssh_transport import SshTransportError
 from .worker_capabilities import ssh_failure_details

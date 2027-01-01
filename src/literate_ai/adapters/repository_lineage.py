@@ -16,11 +16,11 @@ from urllib.parse import urlsplit, urlunsplit
 
 from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
 from literate_ai._filesystem import path_is_link_or_reparse, stat_is_link_or_reparse
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import (
     BoundedProcessResult,
     run_bounded_process,
 )
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.application.repository_lineage import (
     RepositoryCatalogFile,
     ResolvedRepositoryCatalog,

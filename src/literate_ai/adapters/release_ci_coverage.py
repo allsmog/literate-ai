@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from literate_ai.adapters.builders import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.github_observation import (
     read_json,
     workflow_jobs,

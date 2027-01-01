@@ -23,8 +23,8 @@ from literate_ai.contracts.identity import canonical_identity
 from literate_ai.contracts.paths import canonical_relative_posix_paths
 from literate_ai.contracts.repository_orchestration import gitlink_url
 
+from .builders._errors import BuildError
 from .builders._process import run_bounded_process
-from .builders.python import BuildError
 
 _OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 _MAX_MODULE_BYTES = 256 * 1024

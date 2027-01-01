@@ -17,7 +17,7 @@ import zlib
 from pathlib import Path
 
 from literate_ai import worker_pressure_probe
-from literate_ai.adapters.builders.python import BuildError
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.remote_transport import remote_execute_arguments
 from literate_ai.adapters.ssh_transport import SshTransportError
 from literate_ai.adapters.worker_storage import (

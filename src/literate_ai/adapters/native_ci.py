@@ -7,8 +7,8 @@ import os
 import time
 from pathlib import Path
 
+from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
-from literate_ai.adapters.builders.python import BuildError
 from literate_ai.adapters.github_observation import (
     GitHubObservationError,
     read_json,
