@@ -14,8 +14,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from literate_ai.adapters.builders._process import run_bounded_process
+from literate_ai.adapters.shadow import git_transport as shadow_module
 from literate_ai.cli import main
-from literate_ai.cli import shadow as shadow_module
 from tests.support.native_repository import git_at
 
 
@@ -213,7 +213,10 @@ class ShadowSyncCustodyTests(unittest.TestCase):
             def close(self):
                 self.entries.close()
 
-        with patch("literate_ai.cli.shadow.os.scandir", side_effect=HintedScandir):
+        with patch(
+            "literate_ai.adapters.shadow.git_transport.os.scandir",
+            side_effect=HintedScandir,
+        ):
             iterator = os.scandir(self.root)
             with iterator:
                 self.assertIs(iter(iterator), iterator)
@@ -277,7 +280,7 @@ class ShadowSyncCustodyTests(unittest.TestCase):
         code = (
             "import os,sys\n"
             "from literate_ai.cli import main\n"
-            "from literate_ai.cli import shadow\n"
+            "from literate_ai.adapters.shadow import git_transport as shadow\n"
             "shadow._remote_heads=lambda upstream,refs:{"
             "ref:shadow._git(upstream,'rev-parse',ref+'^{commit}') for ref in refs}\n"
             "move=shadow.move_file_between_owned_parents_exclusive\n"

@@ -620,6 +620,49 @@ class DependencyChainIsolationTests(unittest.TestCase):
                     f"Release modules must not belong to any import cycle: {comp}",
                 )
 
+    def test_shadow_adapter_modules_are_acyclic_and_cli_free(self) -> None:
+        """Enforce F-14 part 1: adapters.shadow is acyclic with zero cli/argparse."""
+        shadow_modules = {
+            "literate_ai.adapters.shadow",
+            "literate_ai.adapters.shadow.errors",
+            "literate_ai.adapters.shadow.git_transport",
+            "literate_ai.adapters.shadow.isolation",
+            "literate_ai.adapters.shadow.lifecycle",
+        }
+        self.assertTrue(shadow_modules <= self.nodes)
+        sccs = _tarjan_sccs(self.nodes, self.forward)
+        for comp in sccs:
+            if len(comp) > 1:
+                overlap = shadow_modules & set(comp)
+                self.assertEqual(
+                    overlap,
+                    set(),
+                    f"Shadow adapter modules must not belong to any cycle: {comp}",
+                )
+        for mod in sorted(shadow_modules):
+            rel = Path(*mod.split("."))
+            path = (
+                SRC_ROOT / rel / "__init__.py"
+                if (SRC_ROOT / rel / "__init__.py").is_file()
+                else (SRC_ROOT / rel).with_suffix(".py")
+            )
+            imports, _ = _extract_static_imports(
+                path, mod, is_package=path.name == "__init__.py"
+            )
+            forbidden = sorted(
+                imp
+                for imp in imports
+                if imp == "argparse"
+                or imp.startswith("argparse.")
+                or imp == "literate_ai.cli"
+                or imp.startswith("literate_ai.cli.")
+            )
+            self.assertEqual(
+                forbidden,
+                [],
+                f"{mod} must not import argparse or literate_ai.cli: {forbidden}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

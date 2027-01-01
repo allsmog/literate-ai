@@ -1871,7 +1871,10 @@ class ShadowLifecycleCustodyTests(unittest.TestCase):
         }
         with (
             patch.dict(os.environ, remote_env, clear=True),
-            patch("literate_ai.cli.shadow._github_pr", return_value=pr_payload),
+            patch(
+                "literate_ai.adapters.shadow.git_transport._github_pr",
+                return_value=pr_payload,
+            ),
         ):
             self._create_shadow("main")
             code, pr_plan_env = _run_cli(

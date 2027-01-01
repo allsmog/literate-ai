@@ -7,8 +7,8 @@ from contextlib import suppress
 from pathlib import Path
 from unittest.mock import patch
 
-from literate_ai.cli.errors import CliFailure
-from literate_ai.cli.shadow import _bounded_file
+from literate_ai.adapters.shadow.errors import ShadowError
+from literate_ai.adapters.shadow.git_transport import _bounded_file
 
 
 class ShadowFileCustodyTests(unittest.TestCase):
@@ -50,7 +50,7 @@ class ShadowFileCustodyTests(unittest.TestCase):
                 self.subTest(path=path.name),
                 patch("os.open", side_effect=observe_open),
             ):
-                with self.assertRaises(CliFailure) as error:
+                with self.assertRaises(ShadowError) as error:
                     _bounded_file(path, maximum)
                 self.assertEqual(error.exception.code, "shadow.custody_invalid")
                 self.assertEqual(selected, [])
@@ -68,7 +68,7 @@ class ShadowFileCustodyTests(unittest.TestCase):
             consumed.append(len(chunk))
             return chunk
 
-        with patch("os.read", side_effect=grow), self.assertRaises(CliFailure):
+        with patch("os.read", side_effect=grow), self.assertRaises(ShadowError):
             _bounded_file(self.path, 8)
         self.assertLessEqual(sum(consumed), 9)
         self.assertTrue(descriptors)
@@ -96,7 +96,7 @@ class ShadowFileCustodyTests(unittest.TestCase):
 
         with (
             patch("os.open", side_effect=substitute_leaf),
-            self.assertRaises(CliFailure),
+            self.assertRaises(ShadowError),
         ):
             _bounded_file(self.path, 8)
         self.assertEqual(selected, [self.path])
@@ -117,7 +117,7 @@ class ShadowFileCustodyTests(unittest.TestCase):
                 os.utime(self.path, ns=(before.st_atime_ns, before.st_mtime_ns))
             return content
 
-        with patch("os.read", side_effect=overwrite), self.assertRaises(CliFailure):
+        with patch("os.read", side_effect=overwrite), self.assertRaises(ShadowError):
             _bounded_file(self.path, 8)
         self.assertTrue(changed)
 
@@ -130,7 +130,7 @@ class ShadowFileCustodyTests(unittest.TestCase):
         except OSError:
             self.skipTest("symbolic-link creation is unavailable")
         for path in (leaf, parent / self.path.name):
-            with self.subTest(path=path.name), self.assertRaises(CliFailure):
+            with self.subTest(path=path.name), self.assertRaises(ShadowError):
                 _bounded_file(path, 8)
 
     @unittest.skipIf(os.name == "nt", "open-directory replacement is POSIX-specific")
@@ -178,7 +178,7 @@ class ShadowFileCustodyTests(unittest.TestCase):
             patch("os.stat", side_effect=stable_stat),
             patch("os.lstat", side_effect=stable_lstat),
             patch("os.fstat", side_effect=stable_fstat),
-            self.assertRaises(CliFailure),
+            self.assertRaises(ShadowError),
         ):
             _bounded_file(candidate, 8)
         self.assertTrue(changed)

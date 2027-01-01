@@ -16,9 +16,9 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+from literate_ai.adapters.shadow import git_transport as shadow_module
+from literate_ai.adapters.shadow.errors import ShadowError
 from literate_ai.cli import main
-from literate_ai.cli import shadow as shadow_module
-from literate_ai.cli.errors import CliFailure
 from tests.support.native_repository import git_at
 
 _REAL_REMOTE_HEADS = shadow_module._remote_heads
@@ -92,7 +92,7 @@ class ShadowPlanCliTests(unittest.TestCase):
                         "literate_ai.adapters.builders._process.run_bounded_process",
                         side_effect=fixture,
                     ),
-                    self.assertRaises(CliFailure) as caught,
+                    self.assertRaises(ShadowError) as caught,
                 ):
                     if operation == "bundle":
                         shadow_module._create_bounded_bundle(
@@ -155,7 +155,7 @@ class ShadowPlanCliTests(unittest.TestCase):
                     content,
                 )
                 if content:
-                    with self.assertRaises(CliFailure) as caught:
+                    with self.assertRaises(ShadowError) as caught:
                         shadow_module._pr_source_blob(
                             self.upstream, oid, len(content) - 1, timeout=5
                         )
@@ -240,7 +240,7 @@ class ShadowPlanCliTests(unittest.TestCase):
                             shadow_module._github_pr(forge, 17), {"number": 17}
                         )
                     else:
-                        with self.assertRaises(CliFailure) as caught:
+                        with self.assertRaises(ShadowError) as caught:
                             shadow_module._github_pr(forge, 17)
                         self.assertEqual(caught.exception.code, code)
 
@@ -248,12 +248,12 @@ class ShadowPlanCliTests(unittest.TestCase):
         (self.upstream / "large.txt").write_text("\u00e9" * 1024, encoding="utf-8")
         _git(self.upstream, "add", "large.txt")
         _git(self.upstream, "commit", "-qm", "multibyte input")
-        with self.assertRaises(CliFailure) as caught:
+        with self.assertRaises(ShadowError) as caught:
             shadow_module._git(self.upstream, "show", "HEAD:large.txt", max_output=1024)
         self.assertEqual(caught.exception.code, "shadow.git_unbounded")
 
     def test_git_inspection_bounds_error_diagnostics(self) -> None:
-        with self.assertRaises(CliFailure) as caught:
+        with self.assertRaises(ShadowError) as caught:
             shadow_module._git(self.upstream, "show", "x" * 8192, max_output=1024)
         self.assertEqual(caught.exception.code, "shadow.git_unbounded")
 
@@ -262,7 +262,7 @@ class ShadowPlanCliTests(unittest.TestCase):
             root = Path(directory)
             (root / "retained").write_bytes(b"exact")
             with patch(
-                "literate_ai.cli.shadow.os.walk",
+                "literate_ai.adapters.shadow.git_transport.os.walk",
                 return_value=[(str(root), [], ["retained", "removed.lock"])],
             ):
                 self.assertEqual(shadow_module._directory_bytes(root), 5)
@@ -293,7 +293,7 @@ class ShadowPlanCliTests(unittest.TestCase):
         _git(self.upstream, "commit", "-qam", "feature")
         self.feature_commit = _git(self.upstream, "rev-parse", "HEAD")
         remote_patch = patch(
-            "literate_ai.cli.shadow._remote_heads",
+            "literate_ai.adapters.shadow.git_transport._remote_heads",
             side_effect=lambda upstream, refs: {
                 ref: _git(upstream, "rev-parse", f"{ref}^{{commit}}") for ref in refs
             },
@@ -356,7 +356,8 @@ class ShadowPlanCliTests(unittest.TestCase):
         with (
             self.remote_environment(config),
             patch(
-                "literate_ai.cli.shadow._remote_heads", side_effect=_REAL_REMOTE_HEADS
+                "literate_ai.adapters.shadow.git_transport._remote_heads",
+                side_effect=_REAL_REMOTE_HEADS,
             ),
         ):
             status, envelope = self.invoke_shadow_pr(self.pr_response())
@@ -466,7 +467,10 @@ class ShadowPlanCliTests(unittest.TestCase):
 
     def invoke_pr(self, response: dict[str, object]) -> tuple[int, dict[str, object]]:
         stdout, stderr = StringIO(), StringIO()
-        with patch("literate_ai.cli.shadow._github_pr", return_value=response):
+        with patch(
+            "literate_ai.adapters.shadow.git_transport._github_pr",
+            return_value=response,
+        ):
             status = main(
                 (
                     "--json",
@@ -488,7 +492,10 @@ class ShadowPlanCliTests(unittest.TestCase):
         self, response: dict[str, object]
     ) -> tuple[int, dict[str, object]]:
         stdout, stderr = StringIO(), StringIO()
-        with patch("literate_ai.cli.shadow._github_pr", return_value=response):
+        with patch(
+            "literate_ai.adapters.shadow.git_transport._github_pr",
+            return_value=response,
+        ):
             status = main(
                 (
                     "--json",
@@ -510,7 +517,10 @@ class ShadowPlanCliTests(unittest.TestCase):
         self, response: dict[str, object], identity: str, *extra: str
     ) -> tuple[int, dict[str, object]]:
         stdout, stderr = StringIO(), StringIO()
-        with patch("literate_ai.cli.shadow._github_pr", return_value=response):
+        with patch(
+            "literate_ai.adapters.shadow.git_transport._github_pr",
+            return_value=response,
+        ):
             status = main(
                 (
                     "--json",
@@ -584,7 +594,7 @@ class ShadowPlanCliTests(unittest.TestCase):
     ) -> tuple[int, dict[str, object]]:
         stdout, stderr = StringIO(), StringIO()
         with patch(
-            "literate_ai.cli.shadow._github_pr",
+            "literate_ai.adapters.shadow.git_transport._github_pr",
             return_value=self.pr_response() if response is None else response,
         ):
             status = main(
@@ -808,7 +818,7 @@ class ShadowPlanCliTests(unittest.TestCase):
         _git(self.upstream, "add", "linked")
         _git(self.upstream, "commit", "-qm", "linked")
         linked_head = _git(self.upstream, "rev-parse", "HEAD")
-        with self.assertRaises(CliFailure) as failure:
+        with self.assertRaises(ShadowError) as failure:
             shadow_module._pr_source_entries(self.upstream, linked_head)
         self.assertEqual(failure.exception.code, "shadow.stage_unsupported")
         _git(self.upstream, "rm", "-q", "linked")
@@ -824,7 +834,7 @@ class ShadowPlanCliTests(unittest.TestCase):
             input="colliding paths\n",
             text=True,
         ).strip()
-        with self.assertRaises(CliFailure) as failure:
+        with self.assertRaises(ShadowError) as failure:
             shadow_module._pr_source_entries(self.upstream, collision_head)
         self.assertEqual(failure.exception.code, "shadow.stage_unsupported")
         _git(
@@ -835,7 +845,7 @@ class ShadowPlanCliTests(unittest.TestCase):
             f"160000,{self.main_commit},vendor",
         )
         _git(self.upstream, "commit", "-qm", "gitlink")
-        with self.assertRaises(CliFailure) as failure:
+        with self.assertRaises(ShadowError) as failure:
             shadow_module._pr_source_entries(
                 self.upstream, _git(self.upstream, "rev-parse", "HEAD")
             )
@@ -891,7 +901,8 @@ class ShadowPlanCliTests(unittest.TestCase):
         with (
             self.remote_environment(config),
             patch(
-                "literate_ai.cli.shadow._remote_heads", side_effect=_REAL_REMOTE_HEADS
+                "literate_ai.adapters.shadow.git_transport._remote_heads",
+                side_effect=_REAL_REMOTE_HEADS,
             ),
         ):
             status, envelope = self.invoke_shadow_pr(self.pr_response())
@@ -1015,7 +1026,7 @@ class ShadowPlanCliTests(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertEqual(refused["error"]["code"], "shadow.destination_exists")
             with patch(
-                "literate_ai.cli.shadow._github_pr",
+                "literate_ai.adapters.shadow.git_transport._github_pr",
                 side_effect=AssertionError("PR status must not inspect the forge"),
             ):
                 status, reopened = self.invoke_pr_status(pr_plan["plan_identity"])
@@ -1104,7 +1115,8 @@ class ShadowPlanCliTests(unittest.TestCase):
             self.assertEqual(refused["error"]["code"], "shadow.stage_invalid")
             source_file.write_bytes(original_source)
             with patch(
-                "literate_ai.cli.shadow._github_pr", return_value=self.pr_response()
+                "literate_ai.adapters.shadow.git_transport._github_pr",
+                return_value=self.pr_response(),
             ):
                 status, checked = self.invoke_pr_operations(
                     pr_plan["plan_identity"], operation_manifest, "--check-forge"
@@ -1116,7 +1128,10 @@ class ShadowPlanCliTests(unittest.TestCase):
             )
             drifted_pr = self.pr_response()
             drifted_pr["head"]["sha"] = self.main_commit
-            with patch("literate_ai.cli.shadow._github_pr", return_value=drifted_pr):
+            with patch(
+                "literate_ai.adapters.shadow.git_transport._github_pr",
+                return_value=drifted_pr,
+            ):
                 status, drifted = self.invoke_pr_operations(
                     pr_plan["plan_identity"], operation_manifest, "--check-forge"
                 )
@@ -1126,8 +1141,10 @@ class ShadowPlanCliTests(unittest.TestCase):
                 "current-pr-changed", drifted["result"]["operations"][0]["gaps"]
             )
             with patch(
-                "literate_ai.cli.shadow._github_pr",
-                side_effect=CliFailure("shadow.forge_unavailable", "forge unavailable"),
+                "literate_ai.adapters.shadow.git_transport._github_pr",
+                side_effect=ShadowError(
+                    "shadow.forge_unavailable", "forge unavailable"
+                ),
             ):
                 status, unavailable = self.invoke_pr_operations(
                     pr_plan["plan_identity"], operation_manifest, "--check-forge"
@@ -1298,7 +1315,8 @@ class ShadowPlanCliTests(unittest.TestCase):
         with (
             self.remote_environment(config),
             patch(
-                "literate_ai.cli.shadow._remote_heads", side_effect=_REAL_REMOTE_HEADS
+                "literate_ai.adapters.shadow.git_transport._remote_heads",
+                side_effect=_REAL_REMOTE_HEADS,
             ),
         ):
             status, envelope = self.invoke_shadow_pr(response)
@@ -1335,7 +1353,7 @@ class ShadowPlanCliTests(unittest.TestCase):
             return fetch(upstream, destination, selected, forge)
 
         with patch(
-            "literate_ai.cli.shadow._fetch_selected_refs",
+            "literate_ai.adapters.shadow.git_transport._fetch_selected_refs",
             side_effect=change_origin_then_fetch,
         ):
             status, refused = self.invoke_pr_capture(
@@ -1392,7 +1410,7 @@ class ShadowPlanCliTests(unittest.TestCase):
 
     def test_create_refuses_bundle_over_configured_bound(self) -> None:
         planned = self.invoke("--branch", "main", "--branch", "feature")[1]["result"]
-        with patch("literate_ai.cli.shadow._MAX_BUNDLE_BYTES", 1):
+        with patch("literate_ai.adapters.shadow.git_transport._MAX_BUNDLE_BYTES", 1):
             status, refused = self.invoke_create(
                 planned["plan_identity"], "--acknowledge"
             )
@@ -1454,8 +1472,8 @@ class ShadowPlanCliTests(unittest.TestCase):
     def test_create_retries_after_interruption_before_publication(self) -> None:
         planned = self.invoke("--branch", "main", "--branch", "feature")[1]["result"]
         with patch(
-            "literate_ai.cli.shadow.publish_directory_between_owned_parents_exclusive",
-            side_effect=CliFailure(
+            "literate_ai.adapters.shadow.git_transport.publish_directory_between_owned_parents_exclusive",
+            side_effect=ShadowError(
                 "shadow.test_interruption", "Simulated interruption"
             ),
         ):
@@ -1475,10 +1493,10 @@ class ShadowPlanCliTests(unittest.TestCase):
 
         def publish_then_interrupt(*args, **kwargs) -> None:
             publish(*args, **kwargs)
-            raise CliFailure("shadow.test_interruption", "Simulated interruption")
+            raise ShadowError("shadow.test_interruption", "Simulated interruption")
 
         with patch(
-            "literate_ai.cli.shadow.publish_directory_between_owned_parents_exclusive",
+            "literate_ai.adapters.shadow.git_transport.publish_directory_between_owned_parents_exclusive",
             side_effect=publish_then_interrupt,
         ):
             status, envelope = self.invoke_create(
@@ -1504,7 +1522,7 @@ class ShadowPlanCliTests(unittest.TestCase):
             publish(*args, **kwargs)
 
         with patch(
-            "literate_ai.cli.shadow.publish_directory_between_owned_parents_exclusive",
+            "literate_ai.adapters.shadow.git_transport.publish_directory_between_owned_parents_exclusive",
             side_effect=publish_after_foreign_write,
         ):
             status, envelope = self.invoke_create(
@@ -1622,7 +1640,7 @@ class ShadowPlanCliTests(unittest.TestCase):
             self.invoke_create(planned["plan_identity"], "--acknowledge")[0], 0
         )
         with patch(
-            "literate_ai.cli.shadow._remote_heads",
+            "literate_ai.adapters.shadow.git_transport._remote_heads",
             return_value={
                 "refs/heads/main": "a" * 40,
                 "refs/heads/feature": self.feature_commit,
@@ -1734,7 +1752,8 @@ class ShadowPlanCliTests(unittest.TestCase):
         with (
             self.remote_environment(config),
             patch(
-                "literate_ai.cli.shadow._remote_heads", side_effect=_REAL_REMOTE_HEADS
+                "literate_ai.adapters.shadow.git_transport._remote_heads",
+                side_effect=_REAL_REMOTE_HEADS,
             ),
         ):
             status, envelope = self.invoke_sync("--remote")
@@ -1766,7 +1785,8 @@ class ShadowPlanCliTests(unittest.TestCase):
         with (
             self.remote_environment(config),
             patch(
-                "literate_ai.cli.shadow._remote_heads", side_effect=_REAL_REMOTE_HEADS
+                "literate_ai.adapters.shadow.git_transport._remote_heads",
+                side_effect=_REAL_REMOTE_HEADS,
             ),
         ):
             status, envelope = self.invoke_sync("--remote")
@@ -1796,10 +1816,10 @@ class ShadowPlanCliTests(unittest.TestCase):
             )
             self.assertEqual(pending["plan_identity"], expected_plan)
             _git(root, "update-ref", "refs/heads/main", pending["new"], pending["old"])
-            raise CliFailure("shadow.test_interruption", "Simulated interruption")
+            raise ShadowError("shadow.test_interruption", "Simulated interruption")
 
         with patch(
-            "literate_ai.cli.shadow._finish_pending_sync",
+            "literate_ai.adapters.shadow.git_transport._finish_pending_sync",
             side_effect=interrupt_after_ref,
         ):
             status, envelope = self.invoke_sync_apply(
