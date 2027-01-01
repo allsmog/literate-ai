@@ -163,7 +163,9 @@ class WriteReservationTests(unittest.TestCase):
         ):
             with (
                 self.subTest(changed=changed),
-                patch.object(reservations.WriteReservationSet, "_acquire") as acquire,
+                patch.object(
+                    reservations.WriteReservationSet, "acquire_file_lock"
+                ) as acquire,
             ):
                 with self.assertRaises(OrchestrationInventoryError) as caught:
                     with reservations.acquire_write_reservations((first, changed)):
@@ -275,7 +277,9 @@ except OrchestrationInventoryError as error:
     def test_failed_advisory_acquisition_does_not_unlink_possible_peer_lock(self):
         path = self.root / "advisory.lock"
         with patch.object(
-            reservations, "_acquire", side_effect=reservations.CacheLockError("busy")
+            reservations,
+            "acquire_file_lock",
+            side_effect=reservations.CacheLockError("busy"),
         ):
             with self.assertRaises(OrchestrationInventoryError):
                 with self.advisory(path.name):

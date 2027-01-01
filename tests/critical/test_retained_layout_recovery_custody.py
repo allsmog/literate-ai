@@ -185,7 +185,9 @@ class InitialLayoutRecoveryCustodyTests(unittest.TestCase):
         intent, _ = self.fixture()
         plan = self.plan(intent)
         before = self.footprint()
-        with patch.object(recovery, "_acquire", side_effect=AssertionError("leased")):
+        with patch.object(
+            recovery, "acquire_file_lock", side_effect=AssertionError("leased")
+        ):
             for override in (
                 {"acknowledge": False},
                 {"acknowledge": 1},
@@ -202,7 +204,9 @@ class InitialLayoutRecoveryCustodyTests(unittest.TestCase):
         (self.root / "original").write_bytes(b"operator edit")
         before = self.footprint()
         with (
-            patch.object(recovery, "_acquire", side_effect=AssertionError("leased")),
+            patch.object(
+                recovery, "acquire_file_lock", side_effect=AssertionError("leased")
+            ),
             self.assertRaisesRegex(ValueError, "stale"),
         ):
             with self.acquire(intent, plan):
@@ -257,7 +261,9 @@ class InitialLayoutRecoveryCustodyTests(unittest.TestCase):
         primary.unlink()
         before = self.footprint()
         with (
-            patch.object(recovery, "_acquire", side_effect=AssertionError("leased")),
+            patch.object(
+                recovery, "acquire_file_lock", side_effect=AssertionError("leased")
+            ),
             self.assertRaisesRegex(ValueError, "stale"),
         ):
             with self.acquire(intent, plan):
@@ -298,7 +304,7 @@ class InitialLayoutRecoveryCustodyTests(unittest.TestCase):
     def test_change_during_acquisition_refuses_and_releases_both_leases(self):
         intent, record = self.fixture()
         plan = self.plan(intent)
-        acquire = recovery._acquire
+        acquire = recovery.acquire_file_lock
 
         def changed_after_lock(descriptor, path, **kwargs):
             acquire(descriptor, path, **kwargs)
@@ -306,7 +312,7 @@ class InitialLayoutRecoveryCustodyTests(unittest.TestCase):
                 (self.root / "original").write_bytes(b"edit during lock acquisition")
 
         with (
-            patch.object(recovery, "_acquire", side_effect=changed_after_lock),
+            patch.object(recovery, "acquire_file_lock", side_effect=changed_after_lock),
             self.assertRaisesRegex(ValueError, "stale"),
         ):
             with self.acquire(intent, plan):
@@ -340,7 +346,9 @@ class InitialLayoutRecoveryCustodyTests(unittest.TestCase):
         plan = self.plan(intent)
         before = self.footprint()
         with (
-            patch.object(recovery, "_acquire", side_effect=AssertionError("leased")),
+            patch.object(
+                recovery, "acquire_file_lock", side_effect=AssertionError("leased")
+            ),
             self.assertRaisesRegex(ValueError, "blocked"),
         ):
             with self.acquire(intent, plan):

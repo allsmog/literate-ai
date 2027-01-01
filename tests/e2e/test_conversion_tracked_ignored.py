@@ -330,8 +330,10 @@ class TrackedIgnoredConversionTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name != "nt" and shutil.which("make"), "POSIX Make fixture")
     def test_incomplete_phase12_recovery_retains_source_and_reports_failure(self):
+        from literate_ai.adapters._bounded_process import BoundedProcessResult
+
         parity = harness_inventory.execute_harness_wrapper_parity
-        run = subprocess.run
+        run_git = harness_inventory.run_git
 
         def reject_phase12(*args, **kwargs):
             result = parity(*args, **kwargs)
@@ -347,19 +349,17 @@ class TrackedIgnoredConversionTests(unittest.TestCase):
                 )
             return result
 
-        def refuse_recovery(argv, **kwargs):
+        def refuse_recovery(project_root, *arguments, **kwargs):
             if (
-                argv[0] == "git"
-                and "mv" in argv
-                and str(argv[-2]).startswith(
+                "mv" in arguments
+                and len(arguments) >= 2
+                and str(arguments[-2]).startswith(
                     "litai/components/legacy-project-wrapper/implementation/"
                 )
-                and str(argv[-1]).startswith("_legacy/")
+                and str(arguments[-1]).startswith("_legacy/")
             ):
-                return subprocess.CompletedProcess(
-                    argv, 1, b"", b"injected recovery refusal"
-                )
-            return run(argv, **kwargs)
+                return BoundedProcessResult(1, b"", b"injected recovery refusal")
+            return run_git(project_root, *arguments, **kwargs)
 
         with (
             mock.patch.object(
@@ -368,7 +368,7 @@ class TrackedIgnoredConversionTests(unittest.TestCase):
                 side_effect=reject_phase12,
             ),
             mock.patch.object(
-                harness_inventory.subprocess, "run", side_effect=refuse_recovery
+                harness_inventory, "run_git", side_effect=refuse_recovery
             ),
         ):
             status, result = invoke(
