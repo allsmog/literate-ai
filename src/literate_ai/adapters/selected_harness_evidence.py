@@ -65,16 +65,22 @@ def capture_selected_harness_evidence(
     timeout_seconds = validate_harness_command_timeout(timeout_seconds)
     diagnostic_limit_chars = validate_harness_diagnostic_limit(diagnostic_limit_chars)
     source.require_current()
+    metadata_parts = source.framework_metadata_parts
+    if metadata_parts not in (("litai", ".literate"), (".literate",)):
+        raise ValueError(
+            "Selected harness execution requires a verified layout metadata directory"
+        )
+    wrapper_dir_parts = source.framework_root_parts
     with _directory_access(source.project_root) as access:
         if access is None:
             raise ValueError("Selected harness execution requires native access")
         inventory_raw, _ = _read_file(
-            access.directory((".literate",))[0],
+            access.directory(metadata_parts)[0],
             "harness-inventory.json",
             _PAYLOAD_LIMITS.max_file_bytes,
         )
         wrapper_raw, _ = _read_file(
-            access.directory(())[0],
+            access.directory(wrapper_dir_parts)[0],
             HARNESS_WRAPPER_FILENAME,
             _PAYLOAD_LIMITS.max_file_bytes,
         )
@@ -117,6 +123,9 @@ def capture_selected_harness_evidence(
         timeout_seconds=timeout_seconds,
         diagnostic_limit_chars=diagnostic_limit_chars,
         source_context=source,
+        wrapper_path=source.project_root.joinpath(
+            *wrapper_dir_parts, HARNESS_WRAPPER_FILENAME
+        ),
     )
     if direct.get("state") != "passed" or parity.get("state") != "passed":
         raise ValueError("Selected harness evidence did not pass every required phase")

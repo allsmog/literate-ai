@@ -108,6 +108,7 @@ def _initial_tree(value):
 def _metadata(access):
     values, frames = {}, []
     prefix = ""
+    metadata_parts: tuple[str, ...] = (".literate",)
     try:
         initial_raw, _ = _read_file(
             access.directory(("litai", ".literate"))[0],
@@ -115,6 +116,7 @@ def _metadata(access):
             _PAYLOAD_LIMITS.max_file_bytes,
         )
         prefix = "litai/"
+        metadata_parts = ("litai", ".literate")
     except FileNotFoundError:
         initial_raw, _ = _read_file(
             access.directory((".literate",))[0],
@@ -148,7 +150,7 @@ def _metadata(access):
         if total > _PAYLOAD_LIMITS.max_total_bytes:
             raise ValueError("Selected authority freshness exceeds its byte bound")
         frames.append((name, physical, hashlib.sha256(raw).hexdigest()))
-    return values, tuple(frames)
+    return values, tuple(frames), metadata_parts
 
 
 def _retained_tree(namespace, initial):
@@ -193,12 +195,25 @@ class SelectedHarnessSource:
     namespace: object
     metadata_frames: tuple
     runtime_origin: object
+    framework_metadata_parts: tuple[str, ...]
 
     def __init__(
-        self, key, project_root, layout, tree, namespace, frames, runtime_origin
+        self,
+        key,
+        project_root,
+        layout,
+        tree,
+        namespace,
+        frames,
+        runtime_origin,
+        framework_metadata_parts=(".literate",),
     ):
         if key is not _KEY:
             raise TypeError("Selected harness source must be observed current")
+        if framework_metadata_parts not in (("litai", ".literate"), (".literate",)):
+            raise ValueError(
+                "Selected harness source requires a verified layout metadata directory"
+            )
         for name, value in {
             "project_root": project_root,
             "layout": layout,
@@ -206,11 +221,16 @@ class SelectedHarnessSource:
             "namespace": namespace,
             "metadata_frames": frames,
             "runtime_origin": runtime_origin,
+            "framework_metadata_parts": framework_metadata_parts,
         }.items():
             object.__setattr__(self, name, value)
 
     def __reduce__(self):
         raise TypeError("Selected harness source requires fresh current observation")
+
+    @property
+    def framework_root_parts(self) -> tuple[str, ...]:
+        return self.framework_metadata_parts[:-1]
 
     @property
     def implementation_root(self):
@@ -244,6 +264,7 @@ class SelectedHarnessSource:
             or current.namespace.identity != self.namespace.identity
             or current.tree != self.tree
             or current.metadata_frames != self.metadata_frames
+            or current.framework_metadata_parts != self.framework_metadata_parts
         ):
             raise ValueError(
                 "Selected harness source changed during evidence preparation"
@@ -258,7 +279,7 @@ def capture_selected_harness_source(project_root, *, runtime_origin=None):
             raise ValueError(
                 "Selected source capture requires native descriptor access"
             )
-        documents, frames = _metadata(access)
+        documents, frames, metadata_parts = _metadata(access)
         snapshot_raw = documents[INITIAL_RETAINED_SOURCE_PATH]
         snapshot = json.loads(snapshot_raw)
         if canonical_json_bytes(snapshot) + b"\n" != snapshot_raw:
@@ -322,9 +343,10 @@ def capture_selected_harness_source(project_root, *, runtime_origin=None):
             root, layout, limits, runtime_origin=runtime_origin
         )
         tree = _retained_tree(namespace, initial)
-        if _metadata(access)[1] != frames:
+        rechecked = _metadata(access)
+        if rechecked[1] != frames or rechecked[2] != metadata_parts:
             raise ValueError("Selected source authority changed during observation")
         access.require_current()
     return SelectedHarnessSource(
-        _KEY, root, layout, tree, namespace, frames, runtime_origin
+        _KEY, root, layout, tree, namespace, frames, runtime_origin, metadata_parts
     )

@@ -220,3 +220,126 @@ class SelectedHarnessEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(HarnessBaselineError, "recorded scope"):
                 self.capture(source)
         source.require_current()
+
+    def _convert_fixture_to_contained_litai_layout(self, case):
+        """Relocate framework metadata & wrapper under litai/ (ADR 0071 layout)."""
+        import hashlib
+        import shutil
+
+        from literate_ai.adapters.retained_layout import RetainedLayoutDeclaration
+        from literate_ai.contracts.identity import canonical_json_bytes
+
+        litai_root = case.root / "litai"
+        litai_root.mkdir()
+        baseline_path = case.root / ".literate/initialization-baseline.json"
+        baseline = json.loads(baseline_path.read_bytes())
+        for record in baseline["files"]:
+            rel = record["path"]
+            src = case.root / rel
+            dst = litai_root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(src), str(dst))
+            record["path"] = f"litai/{rel}"
+        new_baseline_path = litai_root / ".literate/initialization-baseline.json"
+        new_baseline_path.parent.mkdir(parents=True, exist_ok=True)
+        new_baseline_path.write_bytes(canonical_json_bytes(baseline) + b"\n")
+        baseline_path.unlink()
+        root_meta = case.root / ".literate"
+        if root_meta.exists():
+            for child in list(root_meta.iterdir()):
+                dst = litai_root / ".literate" / child.name
+                if not dst.exists():
+                    shutil.move(str(child), str(dst))
+            shutil.rmtree(root_meta)
+
+        # Declare ADR 0071 contained framework directory and wrapper coordinate.
+        project_file = litai_root / "literate.project.json"
+        project_doc = json.loads(project_file.read_bytes())
+        project_doc["framework_directory"] = "litai"
+        for field in (
+            "component_roots",
+            "flavor_roots",
+            "skill_roots",
+            "documentation_roots",
+        ):
+            if field in project_doc and isinstance(project_doc[field], list):
+                project_doc[field] = [
+                    item if item.startswith("litai/") else f"litai/{item}"
+                    for item in project_doc[field]
+                ]
+        project_file.write_bytes(canonical_json_bytes(project_doc) + b"\n")
+
+        layout_file = litai_root / ".literate/retained-layout.json"
+        layout_doc = json.loads(layout_file.read_bytes())
+        layout_doc["wrapper_component"] = f"litai/{layout_doc['wrapper_component']}"
+        layout_file.write_bytes(canonical_json_bytes(layout_doc) + b"\n")
+        declaration = RetainedLayoutDeclaration.from_dict(layout_doc)
+
+        lift_file = litai_root / ".literate/legacy-lift-shift.json"
+        lift_doc = json.loads(lift_file.read_bytes())
+        lift_doc["wrapper_component"] = declaration.wrapper_component
+        lift_doc["layout_identity"] = declaration.identity
+        lift_file.write_bytes(canonical_json_bytes(lift_doc) + b"\n")
+
+        # Refresh baseline file digests for the updated contained metadata files.
+        for record in baseline["files"]:
+            target = case.root / record["path"]
+            if target.is_file():
+                raw = target.read_bytes()
+                record["size"] = len(raw)
+                record["identity"]["digest"] = hashlib.sha256(raw).hexdigest()
+        new_baseline_path.write_bytes(canonical_json_bytes(baseline) + b"\n")
+
+        self.assertFalse((case.root / ".literate").exists())
+        self.assertFalse(
+            (case.root / harness_inventory.HARNESS_WRAPPER_FILENAME).exists()
+        )
+        self.assertTrue((litai_root / ".literate/harness-inventory.json").is_file())
+        self.assertTrue(
+            (litai_root / harness_inventory.HARNESS_WRAPPER_FILENAME).is_file()
+        )
+
+    def test_contained_litai_and_legacy_root_layouts_both_capture_evidence(self):
+        # Legacy root layout (.literate/harness-inventory.json + root litai.harness.mk)
+        legacy_case, legacy_source, _ = self.fixture("retained")
+        self.assertEqual(legacy_source.framework_metadata_parts, (".literate",))
+        legacy_result = self.capture(legacy_source).to_dict()
+        self.assertEqual(legacy_result["direct_run"]["state"], "passed")
+        self.assertEqual(legacy_result["wrapper_parity"]["state"], "passed")
+        self.assertTrue(
+            all(
+                phase["evidence"] == harness_inventory.HARNESS_WRAPPER_FILENAME
+                for phase in legacy_result["wrapper_parity"]["phases"]
+            )
+        )
+
+        # Contained ADR 0071 layout:
+        # litai/.literate/harness-inventory.json + litai/litai.harness.mk
+        contained_case, _, _ = self.fixture("retained")
+        self._convert_fixture_to_contained_litai_layout(contained_case)
+        contained_source = capture_selected_harness_source(contained_case.root)
+        self.assertEqual(
+            contained_source.framework_metadata_parts, ("litai", ".literate")
+        )
+        contained_result = self.capture(contained_source).to_dict()
+        self.assertEqual(contained_result["direct_run"]["state"], "passed")
+        self.assertEqual(contained_result["wrapper_parity"]["state"], "passed")
+        self.assertTrue(
+            all(
+                phase["evidence"]
+                == f"litai/{harness_inventory.HARNESS_WRAPPER_FILENAME}"
+                for phase in contained_result["wrapper_parity"]["phases"]
+            )
+        )
+
+        # Fail closed: removing litai/.literate/harness-inventory.json must NOT
+        # fall back to a stray root .literate/harness-inventory.json.
+        litai_inv = contained_case.root / "litai/.literate/harness-inventory.json"
+        saved_inv = litai_inv.read_bytes()
+        (contained_case.root / ".literate").mkdir()
+        (contained_case.root / ".literate/harness-inventory.json").write_bytes(
+            saved_inv
+        )
+        litai_inv.unlink()
+        with self.assertRaises((FileNotFoundError, ValueError)):
+            self.capture(contained_source)
