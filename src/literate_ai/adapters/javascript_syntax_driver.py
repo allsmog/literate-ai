@@ -190,6 +190,12 @@ def standalone_syntax_source() -> str:
             "    return None\n",
         ),
         (
+            "adapters._bounded_process",
+            package.joinpath("adapters/_bounded_process.py").read_text(
+                encoding="utf-8"
+            ),
+        ),
+        (
             "adapters.builders._errors",
             package.joinpath("adapters/builders/_errors.py").read_text(
                 encoding="utf-8"

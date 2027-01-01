@@ -102,8 +102,16 @@ class GitAdapterTests(unittest.TestCase):
         self.assertNotIn("GIT_CONFIG_NOSYSTEM", transport)
         self.assertNotIn("GIT_CONFIG_SYSTEM", transport)
         self.assertNotIn("GIT_OPTIONAL_LOCKS", transport)
+        self.assertEqual(transport["GIT_NO_LAZY_FETCH"], "1")
         self.assertNotIn("git_dir", transport)
         self.assertNotIn("GIT_CONFIG_PARAMETERS", transport)
+
+        lazy = sanitized_git_environment(
+            allow_transport=True,
+            allow_lazy_fetch=True,
+            environ=source,
+        )
+        self.assertNotIn("GIT_NO_LAZY_FETCH", lazy)
 
     def test_run_git_adds_hardening_flags_and_windows_longpaths(self) -> None:
         captured: list[list[str]] = []

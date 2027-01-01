@@ -57,6 +57,7 @@ def sanitized_git_environment(
     *,
     allow_transport: bool = False,
     allow_user_config: bool = False,
+    allow_lazy_fetch: bool = False,
     allowed_protocols: str | None = None,
     read_only: bool = True,
     extra: Mapping[str, str] | None = None,
@@ -65,7 +66,8 @@ def sanitized_git_environment(
     """Return a Git environment with all ambient ``GIT_*`` variables scrubbed.
 
     - Scrubs every ``GIT_*`` key case-insensitively (e.g. ``git_dir`` on Windows).
-    - Always disables interactive prompts, replace objects, and lazy fetches.
+    - Always disables interactive prompts and replace objects, and disables
+      lazy fetches unless ``allow_lazy_fetch=True`` with ``allow_transport=True``.
     - Disables system/global config unless ``allow_user_config=True``.
     - Disables all transport protocols unless ``allow_transport=True``.
     - Disables optional index locks when ``read_only=True``.
@@ -103,7 +105,8 @@ def sanitized_git_environment(
     environment["GIT_TERMINAL_PROMPT"] = "0"
     environment["GCM_INTERACTIVE"] = "Never"
     environment["GIT_NO_REPLACE_OBJECTS"] = "1"
-    environment["GIT_NO_LAZY_FETCH"] = "1"
+    if not (allow_transport and allow_lazy_fetch):
+        environment["GIT_NO_LAZY_FETCH"] = "1"
 
     if extra:
         environment.update(extra)
@@ -118,6 +121,7 @@ def run_git(
     stderr_limit_bytes: int = _DEFAULT_STDERR_LIMIT_BYTES,
     allow_transport: bool = False,
     allow_user_config: bool = False,
+    allow_lazy_fetch: bool = False,
     allowed_protocols: str | None = None,
     read_only: bool = True,
     disable_hooks: bool = True,
@@ -161,6 +165,7 @@ def run_git(
     environment = sanitized_git_environment(
         allow_transport=allow_transport,
         allow_user_config=allow_user_config,
+        allow_lazy_fetch=allow_lazy_fetch,
         allowed_protocols=allowed_protocols,
         read_only=read_only,
         extra=extra_env,

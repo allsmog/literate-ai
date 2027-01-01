@@ -59,11 +59,25 @@ class GitHubCliAdapterTests(unittest.TestCase):
             patch.object(os, "name", "nt"),
             patch(
                 "literate_ai.adapters._github_cli.shutil.which",
-                return_value=r"C:\Tools\gh.exe",
+                return_value=r"C:\Tools\gh.cmd",
             ),
         ):
             run_gh(("api", "user"), execute=fake_execute)
-        self.assertEqual(captured, [[r"C:\Tools\gh.exe", "api", "user"]])
+        with (
+            patch.object(os, "name", "nt"),
+            patch(
+                "literate_ai.adapters._github_cli.shutil.which",
+                return_value=r"C:\Program Files\GitHub CLI\gh.EXE",
+            ),
+        ):
+            run_gh(("api", "user"), execute=fake_execute)
+        self.assertEqual(
+            captured,
+            [
+                [r"C:\Tools\gh.cmd", "api", "user"],
+                ["gh", "api", "user"],
+            ],
+        )
 
     def test_parse_github_json_rejects_duplicate_keys_and_non_utf8(self) -> None:
         self.assertEqual(

@@ -518,21 +518,21 @@ class NativeProjectRemovalTests(unittest.TestCase):
         target.unlink()
         arguments = self.recovery(plan)
         fresh = self.plan(*arguments)
-        run = removal.run_bounded_process
+        run = removal.run_git
         raced = False
 
-        def concurrent_writer(command, **kwargs):
+        def concurrent_writer(root, *args, **kwargs):
             nonlocal raced
-            if "apply" in command and "--cached" in command and not raced:
+            if "apply" in args and "--cached" in args and not raced:
                 raced = True
                 target.write_text(customized)
                 self.git("add", "--", relative)
                 target.unlink()
-            return run(command, **kwargs)
+            return run(root, *args, **kwargs)
 
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
-            patch.object(removal, "run_bounded_process", side_effect=concurrent_writer),
+            patch.object(removal, "run_git", side_effect=concurrent_writer),
             patch.dict(os.environ, {"LITAI_NO_SELF_UPDATE": "1"}),
         ):
             status = main(

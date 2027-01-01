@@ -163,7 +163,8 @@ class ComponentAuthorityTests(unittest.TestCase):
             ):
                 with store._append_lock(lock_dir):
                     self.assertTrue(lock_path.is_file())
-                    self.assertEqual(lock_path.read_bytes(), b"\0")
+                    self.assertEqual(lock_path.stat().st_size, 1)
+                self.assertEqual(lock_path.read_bytes(), b"\0")
 
             self.assertEqual(len(open_flags_seen), 1)
             cloexec = getattr(os, "O_CLOEXEC", 0)

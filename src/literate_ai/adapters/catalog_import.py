@@ -130,6 +130,7 @@ def _run_git(
             stderr_limit_bytes=1024 * 1024,
             allow_transport=True,
             allow_user_config=True,
+            allow_lazy_fetch=True,
             read_only=False,
             error_prefix="catalog.import_git",
         )

@@ -111,7 +111,7 @@ class FrameworkSourceCrashTests(unittest.TestCase):
         pid = os.fork()
         if pid == 0:
             try:
-                real = closing._release
+                real = closing.release_file_lock
 
                 def exit_after_release(fd):
                     real(fd)
@@ -119,7 +119,7 @@ class FrameworkSourceCrashTests(unittest.TestCase):
                         os._exit(77)
 
                 with ProjectConfigurationStore.layout_lock(project.root):
-                    with patch.object(closing, "_release", exit_after_release):
+                    with patch.object(closing, "release_file_lock", exit_after_release):
                         framework.recover_framework_authority(
                             project.root, public["plan_identity"]
                         )

@@ -90,7 +90,7 @@ def _resolve_gh_command(
     executable = "gh"
     if os.name == "nt":
         resolved = shutil.which("gh", path=environment.get("PATH"))
-        if resolved:
+        if resolved and resolved.lower().endswith((".cmd", ".bat")):
             executable = resolved
     return [executable, *subargs]
 

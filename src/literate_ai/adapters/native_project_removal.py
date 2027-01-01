@@ -97,7 +97,7 @@ def _git(root, *args, content=None, allow_failure=False):
             input_bytes=content,
             input_limit_bytes=_MAXIMUM_BYTES,
             allow_transport=False,
-            allow_user_config=False,
+            allow_user_config=True,
             read_only=False,
             literal_pathspecs=True,
             extra_config=("apply.ignoreWhitespace=no",),

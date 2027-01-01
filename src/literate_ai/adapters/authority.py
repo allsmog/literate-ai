@@ -296,7 +296,14 @@ class FileAuthorityProjectionStore:
             timeout_seconds=_APPEND_LOCK_TIMEOUT_SECONDS if is_windows() else None,
             error_type=AuthorityProjectionStoreError,
         ):
-            yield
+            try:
+                yield
+            except AuthorityProjectionStoreError:
+                raise
+            except OSError as exc:
+                raise AuthorityProjectionStoreError(
+                    "authority append lock failed"
+                ) from exc
 
     def _read_current(
         self, root: Path, *, required: bool

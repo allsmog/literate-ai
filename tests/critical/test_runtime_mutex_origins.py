@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from literate_ai import _cache_lock as locking
+from literate_ai import _portable_lock as locking
 from literate_ai.adapters import runtime_mutex_origins as origins
 from literate_ai.adapters.component_lock_application import update_component_lock
 from literate_ai.adapters.component_locks import (
