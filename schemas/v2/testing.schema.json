@@ -274,6 +274,7 @@
             "enum": [
               "acceptance-result",
               "build-result",
+              "cache-directory-custody",
               "source-intelligence",
               "deployment-result",
               "generation-provenance",

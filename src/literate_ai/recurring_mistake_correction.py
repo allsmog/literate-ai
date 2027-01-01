@@ -183,6 +183,39 @@ class _TreeReader:
             return None
         return raw.decode("utf-8", errors="replace")
 
+    def list_files_containing(self, prefix: str, needle: str) -> tuple[str, ...]:
+        """Return files under ``prefix`` containing literal ``needle``."""
+        normalized = prefix.strip("/")
+        if self.revision is None:
+            matched: list[str] = []
+            for path in self.list_files(normalized):
+                text = self.read_text(path)
+                if text is not None and needle in text:
+                    matched.append(path)
+            return tuple(matched)
+        completed = _run_git(
+            self.repo_root,
+            "grep",
+            "-l",
+            "-F",
+            needle,
+            self.revision,
+            "--",
+            normalized,
+        )
+        if completed.returncode != 0:
+            return ()
+        rev_prefix = f"{self.revision}:"
+        return tuple(
+            sorted(
+                line.removeprefix(rev_prefix)
+                for line in completed.stdout.decode(
+                    "utf-8", errors="replace"
+                ).splitlines()
+                if line
+            )
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class MinedCommit:
@@ -1354,6 +1387,696 @@ def check_ci_workflow_policy_coverage(
     return EnforcerResult(enforcer_id, target, not findings, tuple(findings))
 
 
+CONTAINED_LITERATE_ACCESS_ALLOWLIST: Mapping[str, str] = {
+    # Legacy root-layout fallback reader: probes ("litai", ".literate") first
+    # and falls back to (".literate",) only for pre-contained root projects.
+    "src/literate_ai/adapters/selected_harness_source.py": (
+        "legacy root-layout fallback after probing ('litai', '.literate')"
+    ),
+}
+
+CONTAINED_LITERATE_PATH_ALLOWLIST: Mapping[str, str] = {
+    # Artifact-local / staging-local metadata directories (not derived project root):
+    "src/literate_ai/adapters/builders/bazel.py": (
+        "artifact-local Bazel delegate/staging metadata directory"
+    ),
+    "src/literate_ai/adapters/candidate_repair.py": (
+        "artifact-local candidate source SBOM metadata directory"
+    ),
+    "src/literate_ai/adapters/lifecycle/standard_bazel.py": (
+        "artifact-local Bazel lifecycle evidence directory"
+    ),
+    "src/literate_ai/adapters/lifecycle/standard_cargo.py": (
+        "artifact-local Cargo lifecycle evidence directory"
+    ),
+    "src/literate_ai/adapters/lifecycle/standard_local_npm.py": (
+        "artifact-local npm lifecycle evidence directory"
+    ),
+    "src/literate_ai/adapters/orchestration_initialization.py": (
+        "orchestration initialization staging directory"
+    ),
+    # Legacy root-layout migration, fallback, and safety-guard readers:
+    "src/literate_ai/adapters/catalog_import.py": (
+        "legacy root-layout initialization-origin reader during catalog import"
+    ),
+    "src/literate_ai/adapters/derived_layout_migration.py": (
+        "legacy root-layout migration reader into contained litai/.literate"
+    ),
+    "src/literate_ai/adapters/project_layout_migration.py": (
+        "layout migration staging directory under future framework root"
+    ),
+    "src/literate_ai/adapters/retained_python_execution.py": (
+        "destination safety guard forbidding both legacy .literate and "
+        "contained litai/.literate"
+    ),
+}
+
+
+def _extract_top_level_assignment(tree: ast.Module, target_name: str) -> ast.AST | None:
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == target_name
+        ):
+            return node.value
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == target_name
+            and node.value is not None
+        ):
+            return node.value
+    return None
+
+
+def _eval_string_set_expr(
+    node: ast.AST,
+    string_constants: Mapping[str, str],
+    set_constants: Mapping[str, frozenset[str]],
+) -> set[str] | None:
+    """Evaluate simple AST string-set expressions (tuples/sets/subtraction)."""
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        items: set[str] = set()
+        for elt in node.elts:
+            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                items.add(elt.value)
+            elif isinstance(elt, ast.Name) and elt.id in string_constants:
+                items.add(string_constants[elt.id])
+            else:
+                return None
+        return items
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in {"frozenset", "set", "tuple"}
+        and len(node.args) == 1
+    ):
+        return _eval_string_set_expr(node.args[0], string_constants, set_constants)
+    if isinstance(node, ast.Name) and node.id in set_constants:
+        return set(set_constants[node.id])
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Sub, ast.BitOr)):
+        left = _eval_string_set_expr(node.left, string_constants, set_constants)
+        right = _eval_string_set_expr(node.right, string_constants, set_constants)
+        if left is None or right is None:
+            return None
+        return (left - right) if isinstance(node.op, ast.Sub) else (left | right)
+    return None
+
+
+def _walk_json_path(data: Any, keys: tuple[str, ...]) -> Any:
+    current = data
+    for key in keys:
+        if not isinstance(current, dict) or key not in current:
+            return None
+        current = current[key]
+    return current
+
+
+def _format_set_drift(
+    label: str, actual: set[str], expected: set[str]
+) -> str | None:
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected)
+    if not missing and not extra:
+        return None
+    parts: list[str] = []
+    if missing:
+        parts.append(f"missing={missing}")
+    if extra:
+        parts.append(f"extra={extra}")
+    return f"{label} drifted from authority ({', '.join(parts)})"
+
+
+def check_coding_cli_provider_enum_parity(
+    repo_root: Path, *, revision: str | None = None
+) -> EnforcerResult:
+    """Enforce exact coding-CLI provider parity across code, schemas, and scripts."""
+
+    enforcer_id = "coding-cli-provider-enum-parity"
+    reader = _TreeReader(repo_root, revision=revision)
+    target = revision or "working-tree"
+    findings: list[StructuralFinding] = []
+
+    authority_path = "src/literate_ai/adapters/models/coding_cli.py"
+    authority_source = reader.read_text(authority_path)
+    if authority_source is None:
+        return EnforcerResult(
+            enforcer_id,
+            target,
+            False,
+            (
+                StructuralFinding(
+                    enforcer_id, authority_path, f"{authority_path} is missing"
+                ),
+            ),
+        )
+    try:
+        authority_tree = ast.parse(authority_source, filename=authority_path)
+    except SyntaxError as exc:
+        return EnforcerResult(
+            enforcer_id,
+            target,
+            False,
+            (
+                StructuralFinding(
+                    enforcer_id, authority_path, f"syntax error: {exc}"
+                ),
+            ),
+        )
+    authority_node = _extract_top_level_assignment(authority_tree, "CODING_CLIS")
+    canonical = (
+        _eval_string_set_expr(authority_node, {}, {})
+        if authority_node is not None
+        else None
+    )
+    if not canonical:
+        return EnforcerResult(
+            enforcer_id,
+            target,
+            False,
+            (
+                StructuralFinding(
+                    enforcer_id,
+                    authority_path,
+                    "CODING_CLIS constant is missing or non-literal",
+                ),
+            ),
+        )
+
+    # 1. Top-level Python provider constants.
+    for py_path, symbol, allowed_extra in (
+        ("src/literate_ai/contracts/skills.py", "_CODING_CLIS", frozenset()),
+        (
+            "src/literate_ai/contracts/model_scopes.py",
+            "_GENERATION_PROVIDERS",
+            frozenset({"inherited-session"}),
+        ),
+        (
+            "src/literate_ai/adapters/models/portable_application.py",
+            "_CODING_CLIS",
+            frozenset(),
+        ),
+    ):
+        source = reader.read_text(py_path)
+        if source is None:
+            findings.append(
+                StructuralFinding(enforcer_id, py_path, f"{py_path} is missing")
+            )
+            continue
+        try:
+            tree = ast.parse(source, filename=py_path)
+        except SyntaxError as exc:
+            findings.append(
+                StructuralFinding(enforcer_id, py_path, f"syntax error: {exc}")
+            )
+            continue
+        node = _extract_top_level_assignment(tree, symbol)
+        values = _eval_string_set_expr(node, {}, {}) if node is not None else None
+        if values is None:
+            findings.append(
+                StructuralFinding(
+                    enforcer_id,
+                    py_path,
+                    f"{symbol} is missing or non-literal in {py_path}",
+                )
+            )
+            continue
+        expected = canonical | set(allowed_extra)
+        drift = _format_set_drift(symbol, values, expected)
+        if drift is not None:
+            findings.append(StructuralFinding(enforcer_id, py_path, drift))
+
+    # 2. Function-local Python provider literals in source_to_specification.
+    s2s_contracts_path = "src/literate_ai/source_to_specification/contracts.py"
+    s2s_contracts_src = reader.read_text(s2s_contracts_path)
+    if s2s_contracts_src is None:
+        findings.append(
+            StructuralFinding(
+                enforcer_id, s2s_contracts_path, f"{s2s_contracts_path} is missing"
+            )
+        )
+    else:
+        try:
+            s2s_tree = ast.parse(s2s_contracts_src, filename=s2s_contracts_path)
+        except SyntaxError as exc:
+            findings.append(
+                StructuralFinding(
+                    enforcer_id, s2s_contracts_path, f"syntax error: {exc}"
+                )
+            )
+        else:
+            found_providers: set[str] | None = None
+            for node in ast.walk(s2s_tree):
+                if isinstance(node, ast.FunctionDef) and node.name == "_freeze_models":
+                    for stmt in ast.walk(node):
+                        if (
+                            isinstance(stmt, ast.Assign)
+                            and len(stmt.targets) == 1
+                            and isinstance(stmt.targets[0], ast.Name)
+                            and stmt.targets[0].id == "providers"
+                        ):
+                            found_providers = _eval_string_set_expr(stmt.value, {}, {})
+                            break
+            if found_providers is None:
+                findings.append(
+                    StructuralFinding(
+                        enforcer_id,
+                        s2s_contracts_path,
+                        "_freeze_models().providers literal is missing",
+                    )
+                )
+            else:
+                drift = _format_set_drift(
+                    "_freeze_models.providers", found_providers, canonical
+                )
+                if drift is not None:
+                    findings.append(
+                        StructuralFinding(enforcer_id, s2s_contracts_path, drift)
+                    )
+
+    s2s_workflow_path = "src/literate_ai/source_to_specification/model_workflow.py"
+    s2s_workflow_src = reader.read_text(s2s_workflow_path)
+    if s2s_workflow_src is None:
+        findings.append(
+            StructuralFinding(
+                enforcer_id, s2s_workflow_path, f"{s2s_workflow_path} is missing"
+            )
+        )
+    else:
+        try:
+            wf_tree = ast.parse(s2s_workflow_src, filename=s2s_workflow_path)
+        except SyntaxError as exc:
+            findings.append(
+                StructuralFinding(
+                    enforcer_id, s2s_workflow_path, f"syntax error: {exc}"
+                )
+            )
+        else:
+            wf_sets: list[set[str]] = []
+            for node in ast.walk(wf_tree):
+                if (
+                    isinstance(node, ast.Compare)
+                    and isinstance(node.left, ast.Attribute)
+                    and node.left.attr == "coding_cli"
+                    and len(node.ops) == 1
+                    and isinstance(node.ops[0], (ast.In, ast.NotIn))
+                    and len(node.comparators) == 1
+                ):
+                    evaluated = _eval_string_set_expr(node.comparators[0], {}, {})
+                    if evaluated is not None:
+                        wf_sets.append(evaluated)
+            if not wf_sets:
+                findings.append(
+                    StructuralFinding(
+                        enforcer_id,
+                        s2s_workflow_path,
+                        "coding_cli membership literal is missing",
+                    )
+                )
+            for idx, wf_set in enumerate(wf_sets):
+                drift = _format_set_drift(
+                    f"coding_cli membership[{idx}]", wf_set, canonical
+                )
+                if drift is not None:
+                    findings.append(
+                        StructuralFinding(enforcer_id, s2s_workflow_path, drift)
+                    )
+
+    # 3. Six schemas/v2/*.schema.json provider definitions.
+    schema_checks: tuple[tuple[str, tuple[str, ...], str], ...] = (
+        (
+            "schemas/v2/model-scope.schema.json",
+            ("properties", "provider_id", "enum"),
+            "list",
+        ),
+        (
+            "schemas/v2/projects-skills.schema.json",
+            (
+                "$defs",
+                "specificationToSourceSkill",
+                "properties",
+                "models",
+                "properties",
+            ),
+            "keys",
+        ),
+        (
+            "schemas/v2/source-to-specification.schema.json",
+            ("$defs", "skill", "properties", "models", "properties"),
+            "keys",
+        ),
+        (
+            "schemas/v2/source-translation.schema.json",
+            ("$defs", "journal", "properties", "coding_cli", "enum"),
+            "list",
+        ),
+        (
+            "schemas/v2/source-translation-batching.schema.json",
+            ("$defs", "journal", "properties", "coding_cli", "enum"),
+            "list",
+        ),
+        (
+            "schemas/v2/source-translation-semantics.schema.json",
+            ("$defs", "journal", "properties", "coding_cli", "enum"),
+            "list",
+        ),
+    )
+    for schema_path, json_keys, mode in schema_checks:
+        raw_schema = reader.read_text(schema_path)
+        if raw_schema is None:
+            findings.append(
+                StructuralFinding(enforcer_id, schema_path, f"{schema_path} is missing")
+            )
+            continue
+        try:
+            doc = json.loads(raw_schema)
+        except json.JSONDecodeError as exc:
+            findings.append(
+                StructuralFinding(enforcer_id, schema_path, f"invalid JSON: {exc}")
+            )
+            continue
+        located = _walk_json_path(doc, json_keys)
+        if mode == "list" and isinstance(located, list) and all(
+            isinstance(item, str) for item in located
+        ):
+            actual = set(located)
+        elif mode == "keys" and isinstance(located, dict):
+            actual = set(located.keys())
+        else:
+            findings.append(
+                StructuralFinding(
+                    enforcer_id,
+                    schema_path,
+                    f"expected provider definition at {'.'.join(json_keys)}",
+                )
+            )
+            continue
+        drift = _format_set_drift(".".join(json_keys), actual, canonical)
+        if drift is not None:
+            findings.append(StructuralFinding(enforcer_id, schema_path, drift))
+
+    # 4. Two script --coding-cli choices= definitions.
+    for script_path in (
+        "scripts/remote_sample_worker.py",
+        "skills/agent/detect-before-install/scripts/bootstrap.py",
+    ):
+        script_src = reader.read_text(script_path)
+        if script_src is None:
+            findings.append(
+                StructuralFinding(enforcer_id, script_path, f"{script_path} is missing")
+            )
+            continue
+        try:
+            script_tree = ast.parse(script_src, filename=script_path)
+        except SyntaxError as exc:
+            findings.append(
+                StructuralFinding(enforcer_id, script_path, f"syntax error: {exc}")
+            )
+            continue
+        choices_found: set[str] | None = None
+        for node in ast.walk(script_tree):
+            if isinstance(node, ast.Call):
+                str_args = [
+                    arg.value
+                    for arg in node.args
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                ]
+                if "--coding-cli" in str_args:
+                    for kw in node.keywords:
+                        if kw.arg == "choices":
+                            choices_found = _eval_string_set_expr(kw.value, {}, {})
+                            break
+        if choices_found is None:
+            findings.append(
+                StructuralFinding(
+                    enforcer_id,
+                    script_path,
+                    "--coding-cli choices= literal is missing",
+                )
+            )
+        else:
+            drift = _format_set_drift("--coding-cli choices", choices_found, canonical)
+            if drift is not None:
+                findings.append(StructuralFinding(enforcer_id, script_path, drift))
+
+    return EnforcerResult(enforcer_id, target, not findings, tuple(findings))
+
+
+def check_receipt_evidence_kind_parity(
+    repo_root: Path, *, revision: str | None = None
+) -> EnforcerResult:
+    """Enforce exact parity between contracts/testing.py evidence kinds and schemas."""
+
+    enforcer_id = "receipt-evidence-kind-parity"
+    reader = _TreeReader(repo_root, revision=revision)
+    target = revision or "working-tree"
+    findings: list[StructuralFinding] = []
+
+    contracts_path = "src/literate_ai/contracts/testing.py"
+    contracts_src = reader.read_text(contracts_path)
+    if contracts_src is None:
+        return EnforcerResult(
+            enforcer_id,
+            target,
+            False,
+            (
+                StructuralFinding(
+                    enforcer_id, contracts_path, f"{contracts_path} is missing"
+                ),
+            ),
+        )
+    try:
+        contracts_tree = ast.parse(contracts_src, filename=contracts_path)
+    except SyntaxError as exc:
+        return EnforcerResult(
+            enforcer_id,
+            target,
+            False,
+            (
+                StructuralFinding(
+                    enforcer_id, contracts_path, f"syntax error: {exc}"
+                ),
+            ),
+        )
+
+    string_constants: dict[str, str] = {}
+    set_constants: dict[str, frozenset[str]] = {}
+    for node in contracts_tree.body:
+        name: str | None = None
+        val: ast.AST | None = None
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+        ):
+            name, val = node.targets[0].id, node.value
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.value is not None
+        ):
+            name, val = node.target.id, node.value
+        if name is None or val is None:
+            continue
+        if isinstance(val, ast.Constant) and isinstance(val.value, str):
+            string_constants[name] = val.value
+        elif name in {
+            "PROJECT_TEST_EVIDENCE_KINDS",
+            "PROJECT_TEST_POLICY_EVIDENCE_KINDS",
+        }:
+            evaluated = _eval_string_set_expr(val, string_constants, set_constants)
+            if evaluated is not None:
+                set_constants[name] = frozenset(evaluated)
+
+    all_kinds = set_constants.get("PROJECT_TEST_EVIDENCE_KINDS")
+    policy_kinds = set_constants.get("PROJECT_TEST_POLICY_EVIDENCE_KINDS")
+    if not all_kinds or not policy_kinds:
+        return EnforcerResult(
+            enforcer_id,
+            target,
+            False,
+            (
+                StructuralFinding(
+                    enforcer_id,
+                    contracts_path,
+                    "PROJECT_TEST_EVIDENCE_KINDS or "
+                    "PROJECT_TEST_POLICY_EVIDENCE_KINDS is missing or non-literal",
+                ),
+            ),
+        )
+
+    schema_targets: tuple[tuple[str, tuple[str, ...], str, frozenset[str]], ...] = (
+        (
+            "schemas/v2/testing.schema.json",
+            ("$defs", "receipt", "properties", "evidence", "properties"),
+            "keys",
+            all_kinds,
+        ),
+        (
+            "schemas/v2/testing.schema.json",
+            (
+                "$defs",
+                "receiptPolicy",
+                "properties",
+                "required_evidence_kinds",
+                "items",
+                "enum",
+            ),
+            "list",
+            policy_kinds,
+        ),
+        (
+            "schemas/v2/standard-lifecycle-policy.schema.json",
+            ("$defs", "extensionEvidence", "properties", "evidence_kind", "enum"),
+            "list",
+            policy_kinds,
+        ),
+        (
+            "schemas/v2/standard-lifecycle-policy.schema.json",
+            ("properties", "required_evidence_kinds", "items", "enum"),
+            "list",
+            policy_kinds,
+        ),
+    )
+
+    loaded_schemas: dict[str, Any] = {}
+    for schema_path, json_keys, mode, expected in schema_targets:
+        if schema_path not in loaded_schemas:
+            raw = reader.read_text(schema_path)
+            if raw is None:
+                loaded_schemas[schema_path] = None
+                findings.append(
+                    StructuralFinding(
+                        enforcer_id, schema_path, f"{schema_path} is missing"
+                    )
+                )
+                continue
+            try:
+                loaded_schemas[schema_path] = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                loaded_schemas[schema_path] = None
+                findings.append(
+                    StructuralFinding(enforcer_id, schema_path, f"invalid JSON: {exc}")
+                )
+                continue
+        doc = loaded_schemas[schema_path]
+        if doc is None:
+            continue
+        located = _walk_json_path(doc, json_keys)
+        if mode == "list" and isinstance(located, list) and all(
+            isinstance(item, str) for item in located
+        ):
+            actual = set(located)
+        elif mode == "keys" and isinstance(located, dict):
+            actual = set(located.keys())
+        else:
+            findings.append(
+                StructuralFinding(
+                    enforcer_id,
+                    schema_path,
+                    f"expected evidence kind definition at {'.'.join(json_keys)}",
+                )
+            )
+            continue
+        drift = _format_set_drift(".".join(json_keys), actual, set(expected))
+        if drift is not None:
+            findings.append(StructuralFinding(enforcer_id, schema_path, drift))
+
+    return EnforcerResult(enforcer_id, target, not findings, tuple(findings))
+
+
+def _is_verified_framework_root_expr(node: ast.AST) -> bool:
+    """Return True when ``node`` explicitly targets a resolved framework/litai root."""
+    if isinstance(node, ast.Name) and node.id in {"framework_root", "litai_root"}:
+        return True
+    if isinstance(node, ast.Attribute) and node.attr in {
+        "framework_root",
+        "litai_root",
+    }:
+        return True
+    if (
+        isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Div)
+        and isinstance(node.right, ast.Constant)
+        and node.right.value == "litai"
+    ):
+        return True
+    return False
+
+
+def _is_raw_literate_directory_arg(node: ast.AST) -> bool:
+    """Return True for a 1-element tuple/list literal ``(".literate",)``."""
+    return (
+        isinstance(node, (ast.Tuple, ast.List))
+        and len(node.elts) == 1
+        and isinstance(node.elts[0], ast.Constant)
+        and node.elts[0].value == ".literate"
+    )
+
+
+def check_contained_literate_metadata_coordinates(
+    repo_root: Path, *, revision: str | None = None
+) -> EnforcerResult:
+    """Guard against raw root `.literate/` coordinates in adapters/ (F-01)."""
+
+    enforcer_id = "contained-literate-metadata-coordinate"
+    reader = _TreeReader(repo_root, revision=revision)
+    target = revision or "working-tree"
+    findings: list[StructuralFinding] = []
+
+    for path in reader.list_files_containing("src/literate_ai/adapters", ".literate"):
+        if not path.endswith(".py"):
+            continue
+        source = reader.read_text(path)
+        if source is None:
+            continue
+        try:
+            tree = ast.parse(source, filename=path)
+        except SyntaxError as exc:
+            findings.append(
+                StructuralFinding(enforcer_id, path, f"syntax error: {exc}")
+            )
+            continue
+
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "directory"
+                and node.args
+                and _is_raw_literate_directory_arg(node.args[0])
+                and path not in CONTAINED_LITERATE_ACCESS_ALLOWLIST
+            ):
+                findings.append(
+                    StructuralFinding(
+                        enforcer_id,
+                        path,
+                        f"raw access.directory(('.literate',)) on line {node.lineno} "
+                        "bypasses contained litai/.literate layout resolution",
+                    )
+                )
+            elif (
+                isinstance(node, ast.BinOp)
+                and isinstance(node.op, ast.Div)
+                and isinstance(node.right, ast.Constant)
+                and node.right.value == ".literate"
+                and not _is_verified_framework_root_expr(node.left)
+                and path not in CONTAINED_LITERATE_PATH_ALLOWLIST
+            ):
+                findings.append(
+                    StructuralFinding(
+                        enforcer_id,
+                        path,
+                        f"raw '<root> / \".literate\"' on line {node.lineno} bypasses "
+                        "verified framework_root / framework_metadata_parts resolution",
+                    )
+                )
+
+    return EnforcerResult(enforcer_id, target, not findings, tuple(findings))
+
+
 EnforcerCallable = Callable[..., EnforcerResult]
 
 STRUCTURAL_ENFORCERS: Mapping[str, EnforcerCallable] = {
@@ -1364,6 +2087,11 @@ STRUCTURAL_ENFORCERS: Mapping[str, EnforcerCallable] = {
     "template-package-data-drift": check_template_package_data_coverage,
     "cli-verb-docs-inventory-drift": check_cli_verb_docs_inventory,
     "ci-workflow-policy-unmapped": check_ci_workflow_policy_coverage,
+    "coding-cli-provider-enum-parity": check_coding_cli_provider_enum_parity,
+    "receipt-evidence-kind-parity": check_receipt_evidence_kind_parity,
+    "contained-literate-metadata-coordinate": (
+        check_contained_literate_metadata_coordinates
+    ),
 }
 
 
@@ -1529,6 +2257,21 @@ DEFAULT_RULE_TO_ENFORCER_TABLE: tuple[RuleToEnforcerEntry, ...] = (
             "9c7d4c0877b23a9aad3302edd2ee798f0168b0e6",
             "b84e0a5570588789fc2fdcd12b4a4c5f81d06704",
         ),
+    ),
+    RuleToEnforcerEntry(
+        class_id="contained-literate-metadata-coordinate",
+        rule=(
+            "Adapters must resolve verified framework_root / framework_metadata_parts "
+            "instead of raw access.directory(('.literate',)) or root / '.literate' "
+            "outside documented artifact-local and legacy migration allowlists"
+        ),
+        enforcer_level="types_lint_ci",
+        enforcer_symbol=(
+            "literate_ai.recurring_mistake_correction:"
+            "check_contained_literate_metadata_coordinates"
+        ),
+        historical_fix_commits=("626fd5d7c1904e1c73348ecb21ae20637e915c8c",),
+        pre_fix_proof_commits=("3f4ff14ec9063314e1dc6a238da563b9cf49aa93",),
     ),
 )
 
@@ -1708,6 +2451,8 @@ def render_rule_to_enforcer_markdown(
 
 
 __all__ = [
+    "CONTAINED_LITERATE_ACCESS_ALLOWLIST",
+    "CONTAINED_LITERATE_PATH_ALLOWLIST",
     "DEFAULT_CLUSTER_RULES",
     "DEFAULT_RULE_TO_ENFORCER_TABLE",
     "ENFORCER_LEVELS",
@@ -1728,6 +2473,9 @@ __all__ = [
     "check_agent_skill_template_parity",
     "check_ci_workflow_policy_coverage",
     "check_cli_verb_docs_inventory",
+    "check_coding_cli_provider_enum_parity",
+    "check_contained_literate_metadata_coordinates",
+    "check_receipt_evidence_kind_parity",
     "check_roadmap_goal_heading_and_anchors",
     "check_runtime_source_test_imports",
     "check_schema_public_id_index",

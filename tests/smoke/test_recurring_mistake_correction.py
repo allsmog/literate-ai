@@ -21,6 +21,9 @@ from literate_ai.recurring_mistake_correction import (
     check_agent_skill_template_parity,
     check_ci_workflow_policy_coverage,
     check_cli_verb_docs_inventory,
+    check_coding_cli_provider_enum_parity,
+    check_contained_literate_metadata_coordinates,
+    check_receipt_evidence_kind_parity,
     check_roadmap_goal_heading_and_anchors,
     check_runtime_source_test_imports,
     check_schema_public_id_index,
@@ -259,6 +262,170 @@ class SyntheticDefectEnforcerTests(unittest.TestCase):
             self.assertFalse(failed.passed)
             self.assertEqual(len(failed.findings), 1)
             self.assertEqual(failed.findings[0].path, ".github/workflows/unmapped.yml")
+
+    def test_coding_cli_provider_enum_parity_catches_code_schema_and_script_drift(
+        self,
+    ) -> None:
+        self.assertTrue(check_coding_cli_provider_enum_parity(REPO_ROOT).passed)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            files_to_copy = (
+                "src/literate_ai/adapters/models/coding_cli.py",
+                "src/literate_ai/contracts/skills.py",
+                "src/literate_ai/contracts/model_scopes.py",
+                "src/literate_ai/adapters/models/portable_application.py",
+                "src/literate_ai/source_to_specification/contracts.py",
+                "src/literate_ai/source_to_specification/model_workflow.py",
+                "schemas/v2/model-scope.schema.json",
+                "schemas/v2/projects-skills.schema.json",
+                "schemas/v2/source-to-specification.schema.json",
+                "schemas/v2/source-translation.schema.json",
+                "schemas/v2/source-translation-batching.schema.json",
+                "schemas/v2/source-translation-semantics.schema.json",
+                "scripts/remote_sample_worker.py",
+                "skills/agent/detect-before-install/scripts/bootstrap.py",
+            )
+            for rel in files_to_copy:
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(
+                    (REPO_ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8"
+                )
+
+            # Clean copy passes.
+            self.assertTrue(check_coding_cli_provider_enum_parity(root).passed)
+
+            # Introduce drift in 1 Python file, 1 schema, and 1 script.
+            skills_py = root / "src/literate_ai/contracts/skills.py"
+            skills_py.write_text(
+                skills_py.read_text(encoding="utf-8").replace('"pi"', '"drifted"'),
+                encoding="utf-8",
+            )
+            model_schema = root / "schemas/v2/model-scope.schema.json"
+            model_schema.write_text(
+                model_schema.read_text(encoding="utf-8").replace(', "pi"', ""),
+                encoding="utf-8",
+            )
+            worker_py = root / "scripts/remote_sample_worker.py"
+            worker_py.write_text(
+                worker_py.read_text(encoding="utf-8").replace(', "pi"', ""),
+                encoding="utf-8",
+            )
+
+            failed = check_coding_cli_provider_enum_parity(root)
+            self.assertFalse(failed.passed)
+            finding_paths = {item.path for item in failed.findings}
+            self.assertEqual(
+                finding_paths,
+                {
+                    "src/literate_ai/contracts/skills.py",
+                    "schemas/v2/model-scope.schema.json",
+                    "scripts/remote_sample_worker.py",
+                },
+            )
+
+    def test_receipt_evidence_kind_parity_catches_schema_drift(self) -> None:
+        self.assertTrue(check_receipt_evidence_kind_parity(REPO_ROOT).passed)
+        # Historical pre-fix check on merge-base where cache-directory-custody
+        # was absent from policy enums.
+        historical = check_receipt_evidence_kind_parity(
+            REPO_ROOT, revision="3f4ff14ec9063314e1dc6a238da563b9cf49aa93"
+        )
+        self.assertFalse(historical.passed)
+        self.assertTrue(
+            any(
+                "cache-directory-custody" in item.message
+                for item in historical.findings
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for rel in (
+                "src/literate_ai/contracts/testing.py",
+                "schemas/v2/testing.schema.json",
+                "schemas/v2/standard-lifecycle-policy.schema.json",
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(
+                    (REPO_ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8"
+                )
+            self.assertTrue(check_receipt_evidence_kind_parity(root).passed)
+
+            policy_schema = root / "schemas/v2/standard-lifecycle-policy.schema.json"
+            policy_schema.write_text(
+                policy_schema.read_text(encoding="utf-8").replace(
+                    '"cache-directory-custody",\n', ""
+                ),
+                encoding="utf-8",
+            )
+            failed = check_receipt_evidence_kind_parity(root)
+            self.assertFalse(failed.passed)
+            self.assertEqual(len(failed.findings), 2)
+            for item in failed.findings:
+                self.assertEqual(
+                    item.path, "schemas/v2/standard-lifecycle-policy.schema.json"
+                )
+                self.assertIn("cache-directory-custody", item.message)
+
+    def test_contained_literate_coordinate_guard_catches_raw_root_access(self) -> None:
+        self.assertTrue(
+            check_contained_literate_metadata_coordinates(REPO_ROOT).passed
+        )
+        # Verify the pre-fix selected_harness_evidence.py bug is caught on
+        # commit 626fd5d7c~1 (when present on branch) and on common ancestor.
+        for rev in ("3f4ff14ec9063314e1dc6a238da563b9cf49aa93", "626fd5d7c~1"):
+            probe = subprocess.run(
+                (
+                    "git",
+                    "-C",
+                    str(REPO_ROOT),
+                    "rev-parse",
+                    "--verify",
+                    f"{rev}^{{commit}}",
+                ),
+                check=False,
+                capture_output=True,
+            )
+            if probe.returncode != 0:
+                continue
+            pre_fix = check_contained_literate_metadata_coordinates(
+                REPO_ROOT, revision=rev
+            )
+            self.assertFalse(pre_fix.passed)
+            self.assertIn(
+                "src/literate_ai/adapters/selected_harness_evidence.py",
+                {item.path for item in pre_fix.findings},
+            )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            adapters = root / "src" / "literate_ai" / "adapters"
+            adapters.mkdir(parents=True)
+            (adapters / "safe_adapter.py").write_text(
+                "def ok(project, root):\n"
+                '    a = project.framework_root / ".literate"\n'
+                '    b = root / "litai" / ".literate"\n'
+                "    return a, b\n",
+                encoding="utf-8",
+            )
+            self.assertTrue(check_contained_literate_metadata_coordinates(root).passed)
+
+            (adapters / "bad_adapter.py").write_text(
+                "def bad(access, project):\n"
+                '    fd = access.directory((".literate",))[0]\n'
+                '    meta = project.root / ".literate"\n'
+                "    return fd, meta\n",
+                encoding="utf-8",
+            )
+            failed = check_contained_literate_metadata_coordinates(root)
+            self.assertFalse(failed.passed)
+            self.assertEqual(len(failed.findings), 2)
+            self.assertEqual(
+                {item.path for item in failed.findings},
+                {"src/literate_ai/adapters/bad_adapter.py"},
+            )
 
 
 class HistoryMiningAndRealHistoricalProofTests(unittest.TestCase):
