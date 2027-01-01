@@ -23,8 +23,10 @@ from literate_ai.adapters.source_materialization import (
 )
 from literate_ai.adapters.ssh_transport import (
     MAX_SSH_OUTPUT_BYTES,
+    POSIX_REMOTE_TOOL_PATH_PREFIX,
     SshProcessRunner,
     SshTransportError,
+    uses_posix_login_shell,
 )
 from literate_ai.contracts import (
     ContentIdentity,
@@ -519,7 +521,7 @@ class SshLifecycleRequestHandler:
                 if worker.requirements.os_family == "freebsd"
                 else command,
                 deadline.remaining(),
-                login_shell=worker.requirements.os_family not in {"freebsd", "windows"},
+                login_shell=uses_posix_login_shell(worker.requirements.os_family),
             ),
             cwd,
             deadline,
@@ -634,10 +636,7 @@ class SshLifecycleRequestHandler:
                 f"cas={_posix_path(cas_root)}",
                 f"evidence={_posix_path(evidence_bundle)}",
                 f"cleanup_ticket={_posix_path(cleanup_ticket)}",
-                (
-                    'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"; '
-                    "export PATH"
-                ),
+                f'PATH="{POSIX_REMOTE_TOOL_PATH_PREFIX}:$PATH"; export PATH',
                 launcher_selection,
                 (
                     '"$litai_command" worker execute --worker-file '
@@ -700,10 +699,7 @@ class SshLifecycleRequestHandler:
                 f"incoming={_posix_path(incoming)}",
                 f"ticket={_posix_path(cleanup_ticket)}",
                 f"acks={_posix_path(acknowledgement_root)}",
-                (
-                    'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"; '
-                    "export PATH"
-                ),
+                f'PATH="{POSIX_REMOTE_TOOL_PATH_PREFIX}:$PATH"; export PATH',
                 selection,
                 (
                     '"$litai_command" worker acknowledge --cleanup-ticket "$ticket" '
@@ -718,4 +714,8 @@ class SshLifecycleRequestHandler:
         )
 
 
-__all__ = ["SshLifecycleRequestHandler"]
+__all__ = [
+    "POSIX_REMOTE_TOOL_PATH_PREFIX",
+    "SshLifecycleRequestHandler",
+    "uses_posix_login_shell",
+]

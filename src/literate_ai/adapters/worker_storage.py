@@ -26,6 +26,7 @@ from literate_ai.adapters.builders._process import (
     run_bounded_process,
 )
 from literate_ai.adapters.remote_transport import remote_execute_arguments
+from literate_ai.adapters.ssh_execution import uses_posix_login_shell
 from literate_ai.adapters.ssh_transport import SshTransportError
 from literate_ai.contracts import (
     CapacityMetric,
@@ -370,7 +371,7 @@ def observe_worker_storage(
                     bindings.worker,
                     remote_command,
                     policy.probe_timeout_ms / 1000,
-                    login_shell=bindings.os_family not in {"freebsd", "windows"},
+                    login_shell=uses_posix_login_shell(bindings.os_family),
                 )
             else:
                 command = _probe_command()

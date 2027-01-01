@@ -10,6 +10,7 @@ from literate_ai.adapters.action_dispatch_wire import (
     ActionWireError,
 )
 from literate_ai.adapters.remote_transport import remote_execute_arguments
+from literate_ai.adapters.ssh_execution import uses_posix_login_shell
 from literate_ai.adapters.ssh_transport import SshTransportError
 from literate_ai.contracts.execution_dispatch import (
     LIFECYCLE_ACTION_WIRE_PROTOCOL,
@@ -83,7 +84,7 @@ def action_receiver_command(
             # FreeBSD receivers use their exact configured argv through sshd's
             # native command shell. Interactive Bash is not a platform prerequisite
             # and can wait indefinitely in a pipe-only session.
-            login_shell=worker.requirements.os_family not in {"windows", "freebsd"},
+            login_shell=uses_posix_login_shell(worker.requirements.os_family),
         )
     except SshTransportError as exc:
         raise ActionWireError(

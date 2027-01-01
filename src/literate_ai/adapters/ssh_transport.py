@@ -22,6 +22,18 @@ from literate_ai.diagnostics import trace_subprocess
 MAX_SSH_OUTPUT_BYTES = 1024 * 1024
 MAX_SSH_DIAGNOSTIC_BYTES = 64 * 1024
 SSH_DIAGNOSTIC_TRUNCATION_MARKER = b"[litai:ssh stderr truncated; tail follows]\n"
+POSIX_REMOTE_TOOL_PATH_PREFIX = "/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
+_NON_LOGIN_SHELL_OS_FAMILIES = frozenset({"freebsd", "windows"})
+
+
+def uses_posix_login_shell(os_family: str) -> bool:
+    """Return True when SSH execution should wrap commands in a POSIX login shell.
+
+    FreeBSD receivers execute through sshd's native command shell (interactive
+    Bash is not a platform prerequisite and can wait in a pipe-only session);
+    Windows receivers invoke encoded PowerShell directly.
+    """
+    return os_family.strip().casefold() not in _NON_LOGIN_SHELL_OS_FAMILIES
 _TERMINATE_WAIT_TIMEOUT_SECONDS = 5.0
 _SSH_KEEPALIVE_INTERVAL_SECONDS = 30
 _SSH_KEEPALIVE_COUNT_MAX = 3
@@ -342,7 +354,9 @@ __all__ = [
     "powershell_literal",
     "scp_arguments",
     "scp_download_arguments",
+    "POSIX_REMOTE_TOOL_PATH_PREFIX",
     "ssh_arguments",
+    "uses_posix_login_shell",
 ]
 
 

@@ -16,6 +16,7 @@ from pathlib import Path
 from literate_ai import worker_cleanup_probe
 from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.remote_transport import remote_execute_arguments
+from literate_ai.adapters.ssh_execution import uses_posix_login_shell
 from literate_ai.adapters.ssh_transport import SshTransportError
 from literate_ai.adapters.worker_storage import (
     _command_environment,
@@ -172,7 +173,7 @@ def investigate_worker_cleanup(
                 bindings.worker,
                 remote_command,
                 timeout,
-                login_shell=bindings.os_family not in {"freebsd", "windows"},
+                login_shell=uses_posix_login_shell(bindings.os_family),
             )
         except SshTransportError:
             return _failed("unsupported")

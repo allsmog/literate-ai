@@ -48,7 +48,11 @@ from literate_ai.adapters.remote_transport import (
     RemoteWorkerTransport,
     SshTransportError,
 )
-from literate_ai.adapters.ssh_execution import _posix_launcher_selection, _posix_path
+from literate_ai.adapters.ssh_execution import (
+    POSIX_REMOTE_TOOL_PATH_PREFIX,
+    _posix_launcher_selection,
+    _posix_path,
+)
 from literate_ai.application.packaging import PackagingError
 from literate_ai.contracts import (
     BlobRef,
@@ -1439,10 +1443,7 @@ def probe_remote_debian_tool(
         try:
             transport = RemoteWorkerTransport(worker)
             launcher = _posix_launcher_selection(worker)
-            path_setup = (
-                'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"; '
-                "export PATH"
-            )
+            path_setup = f'PATH="{POSIX_REMOTE_TOOL_PATH_PREFIX}:$PATH"; export PATH'
             remote_cmd = "; ".join(
                 (
                     path_setup,
@@ -1679,8 +1680,7 @@ def dispatch_remote_debian_package(
                         )
                 launcher = _posix_launcher_selection(worker)
                 path_setup = (
-                    'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"; '
-                    "export PATH"
+                    f'PATH="{POSIX_REMOTE_TOOL_PATH_PREFIX}:$PATH"; export PATH'
                 )
                 exec_cmd = "; ".join(
                     (

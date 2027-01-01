@@ -48,6 +48,7 @@ from literate_ai.adapters.source_materialization import (
     write_bounded_source_archive,
 )
 from literate_ai.adapters.ssh_execution import (
+    POSIX_REMOTE_TOOL_PATH_PREFIX,
     _Deadline,
     _posix_launcher_selection,
     _posix_path,
@@ -1169,10 +1170,7 @@ class RetainedHarnessSshExecutor:
                 "set -u",
                 f"incoming={_posix_path(incoming)}",
                 f"workspace={_posix_path(workspace)}",
-                (
-                    'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"; '
-                    "export PATH"
-                ),
+                f'PATH="{POSIX_REMOTE_TOOL_PATH_PREFIX}:$PATH"; export PATH',
                 selection,
                 (
                     'PYTHONPATH="$incoming/literate-ai-runtime.zip"; '

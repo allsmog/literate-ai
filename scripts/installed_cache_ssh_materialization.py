@@ -27,6 +27,7 @@ from pathlib import Path, PurePosixPath
 
 import literate_ai
 from literate_ai.adapters.execution_dispatch import load_execution_worker_catalog
+from literate_ai.adapters.ssh_execution import POSIX_REMOTE_TOOL_PATH_PREFIX
 from literate_ai.adapters.standard_lifecycle_binding import (
     observe_installed_framework_distribution,
 )
@@ -556,7 +557,7 @@ def worker_compiled_digest(worker, owned: str, source: Path, label: str) -> str:
         "; ".join(
             (
                 "set -eu",
-                'PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"',
+                f'PATH="{POSIX_REMOTE_TOOL_PATH_PREFIX}:$PATH"',
                 f"cd {shell_path(remote)}",
                 f"python3 -I -c {shlex.quote(WORKER_COMPILE)} main.py expected.pyc",
             )

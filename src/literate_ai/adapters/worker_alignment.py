@@ -35,6 +35,7 @@ from literate_ai.adapters.remote_transport import (
     RemoteWorkerTransport,
     remote_execute_arguments,
 )
+from literate_ai.adapters.ssh_execution import uses_posix_login_shell
 from literate_ai.adapters.ssh_transport import (
     SshTransportError,
     powershell_command,
@@ -627,7 +628,7 @@ class WorkerAligner:
                 if worker.requirements.os_family == "freebsd"
                 else command,
                 timeout,
-                login_shell=worker.requirements.os_family not in {"freebsd", "windows"},
+                login_shell=uses_posix_login_shell(worker.requirements.os_family),
             ),
             cwd=self.cwd,
             timeout_seconds=timeout,

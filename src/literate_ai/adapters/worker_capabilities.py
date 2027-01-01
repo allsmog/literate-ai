@@ -18,7 +18,10 @@ from typing import Protocol
 from literate_ai.adapters.builders._errors import BuildError
 from literate_ai.adapters.builders._process import run_bounded_process
 from literate_ai.adapters.remote_transport import remote_execute_arguments
-from literate_ai.adapters.ssh_transport import SshTransportError
+from literate_ai.adapters.ssh_transport import (
+    SshTransportError,
+    uses_posix_login_shell,
+)
 from literate_ai.contracts import (
     ContractValidationError,
     ExecutionWorker,
@@ -182,8 +185,9 @@ def _invoke(
                     worker,
                     remote_command,
                     timeout,
-                    login_shell=worker.requirements.os_family
-                    not in {"freebsd", "windows"},
+                    login_shell=uses_posix_login_shell(
+                        worker.requirements.os_family
+                    ),
                 ),
                 timeout,
             )
