@@ -30,11 +30,15 @@ from literate_ai.contracts.paths import canonical_relative_posix_path
 CONFORMANCE_FIELDS = frozenset({"plan_identity", "samples", "roots"})
 
 
-def validate_conformance_owners(value: object) -> dict:
+def validate_conformance_owners(
+    value: object,
+    *,
+    receipt_validator: Callable[[object], object] | None = None,
+) -> dict:
     """The reviewed conformance block's shape; contents are re-derived on use."""
 
-    from .release_evidence import validate_release_evidence_policy
-
+    if receipt_validator is None:
+        raise ValueError("conformance receipt validator is required")
     if not isinstance(value, dict) or set(value) != CONFORMANCE_FIELDS:
         raise ValueError("conformance owner fields invalid")
     ContentIdentity.parse_uri(value["plan_identity"])
@@ -70,7 +74,7 @@ def validate_conformance_owners(value: object) -> dict:
         receipt = dict(root["receipt"])
         project = receipt.pop("project")
         canonical_relative_posix_path(project, label="root project")
-        validate_release_evidence_policy(receipt)
+        receipt_validator(receipt)
     return value
 
 
@@ -114,6 +118,9 @@ def configured_conformance_owners(
     root: Path,
     config: Mapping[str, object],
     *,
+    receipt_validator: Callable[[object], object] | None = None,
+    verify_current: Callable[[Path, Mapping[str, object]], tuple[object, object]]
+    | None = None,
     read_snapshot: Callable | None = None,
     plan: Callable | None = None,
 ) -> dict:
@@ -129,11 +136,14 @@ def configured_conformance_owners(
     from literate_ai.projects import load_project
 
     from .project_validation import validated_project_authority_identity
-    from .release_evidence import _verify_release_current
 
+    if verify_current is None:
+        raise ValueError("conformance current-evidence verifier is required")
     read_snapshot = read_snapshot or read_locked_snapshot
     plan = plan or standard_plan
-    config = validate_conformance_owners(dict(config))
+    config = validate_conformance_owners(
+        dict(config), receipt_validator=receipt_validator
+    )
     snapshots: dict[tuple[str, int], object] = {}
     samples = []
     for sample in config["samples"]:
@@ -164,7 +174,7 @@ def configured_conformance_owners(
         plans[key] = plan(snapshot)
         receipt = dict(item["receipt"])
         project_root = root / receipt.pop("project")
-        _, prepared = _verify_release_current(project_root, receipt)
+        _, prepared = verify_current(project_root, receipt)
         issued.append(prepared)
         project = load_project(project_root)
         driver = project.definition.lifecycle_driver

@@ -63,7 +63,10 @@ def _validate_tag_evidence(value):
     if "conformance" in value:
         from .release_conformance import validate_conformance_owners
 
-        validate_conformance_owners(value["conformance"])
+        validate_conformance_owners(
+            value["conformance"],
+            receipt_validator=validate_release_evidence_policy,
+        )
     return json.loads(json.dumps(value))
 
 
@@ -86,7 +89,10 @@ def validate_release_evidence_policy(value):
     if "conformance" in value:
         from .release_conformance import validate_conformance_owners
 
-        validate_conformance_owners(value["conformance"])
+        validate_conformance_owners(
+            value["conformance"],
+            receipt_validator=validate_release_evidence_policy,
+        )
     for key in ("plan_path", "policy_path", "revocations_path", "bundle_store"):
         canonical_relative_posix_path(value[key], label=key)
     for key in ("plan_identity", "policy_identity"):
@@ -151,7 +157,14 @@ def verify_release_current_evidence(root: Path, binding):
     # expectations, or the gate refuses.
     from .release_conformance import require_release_correspondence
 
-    require_release_correspondence(root, binding, project, checked)
+    require_release_correspondence(
+        root,
+        binding,
+        project,
+        checked,
+        receipt_validator=validate_release_evidence_policy,
+        verify_current=_verify_release_current,
+    )
     return checked.current.identity.uri
 
 
@@ -189,12 +202,14 @@ def evidence_release(root: Path, binding) -> str:
     creates after authentication and every gate.
     """
 
-    from literate_ai.project_releases import (
+    from literate_ai.release_policy import (
         current_release_version,
         load_release_policy,
     )
 
-    _, policy = load_release_policy(root)
+    _, policy = load_release_policy(
+        root, evidence_validator=validate_release_evidence_policy
+    )
     version = current_release_version(root, policy)
     return f"{binding['release_prefix']}{binding['tag_prefix']}{version}"
 
@@ -607,7 +622,7 @@ def capture_release_signer_isolation(root: Path) -> ReleaseSignerIsolation:
     key reuse fails closed.
     """
 
-    from literate_ai.project_releases import (
+    from literate_ai.release_policy import (
         RELEASE_POLICY_FILE,
         ReleasePolicy,
         _release_policy_path,
@@ -637,7 +652,8 @@ def capture_release_signer_isolation(root: Path) -> ReleaseSignerIsolation:
     raw = contents.get(selected)
     if raw is not None:
         policy = ReleasePolicy.from_dict(
-            json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs)
+            json.loads(raw.decode("utf-8"), object_pairs_hook=_pairs),
+            evidence_validator=validate_release_evidence_policy,
         )
         binding = policy.authenticated_receipt
         if binding is not None:
@@ -688,9 +704,11 @@ class ReleaseSignedReceiptAuthority:
 
     @staticmethod
     def _configured(root: Path):
-        from literate_ai.project_releases import load_release_policy
+        from literate_ai.release_policy import load_release_policy
 
-        _, policy = load_release_policy(root)
+        _, policy = load_release_policy(
+            root, evidence_validator=validate_release_evidence_policy
+        )
         if policy.authenticated_receipt is None:
             raise ValueError("release evidence receipt policy is not configured")
         return policy

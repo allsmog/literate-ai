@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 
-from literate_ai import project_releases as release
+from literate_ai import release_policy as release
 from literate_ai.adapters import project_layout_framework_ingress as ingress
 from literate_ai.adapters import project_layout_framework_resources as resources
 from literate_ai.adapters import project_layout_framework_selection as selection

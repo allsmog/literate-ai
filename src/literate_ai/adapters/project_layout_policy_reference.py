@@ -11,7 +11,7 @@ from __future__ import annotations
 def _bind_projection():
     import json
 
-    from literate_ai import project_releases as release
+    from literate_ai import release_policy as release
     from literate_ai.adapters.project_layout_planning import ProjectLayoutPlanError
 
     def fail():

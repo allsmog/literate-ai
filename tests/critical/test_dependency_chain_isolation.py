@@ -492,6 +492,35 @@ class DependencyChainIsolationTests(unittest.TestCase):
             + "\n".join(violations),
         )
 
+    def test_release_policy_and_evidence_modules_are_acyclic(self) -> None:
+        """Enforce F-09: release policy/orchestration/evidence modules form no SCC."""
+        release_modules = {
+            "literate_ai.release_policy",
+            "literate_ai.project_releases",
+            "literate_ai.adapters.release_evidence",
+            "literate_ai.adapters.release_conformance",
+        }
+        self.assertTrue(release_modules <= self.nodes)
+        # release_policy must remain a leaf relative to release orchestration/evidence.
+        for forbidden in (
+            "literate_ai.project_releases",
+            "literate_ai.adapters.release_evidence",
+            "literate_ai.adapters.release_conformance",
+        ):
+            self.assertNotIn(
+                forbidden,
+                self.forward.get("literate_ai.release_policy", set()),
+            )
+        sccs = _tarjan_sccs(self.nodes, self.forward)
+        for comp in sccs:
+            if len(comp) > 1:
+                overlap = release_modules & set(comp)
+                self.assertEqual(
+                    overlap,
+                    set(),
+                    f"Release modules must not belong to any import cycle: {comp}",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
