@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Generator, Mapping
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextvars import copy_context
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
@@ -110,6 +110,7 @@ from literate_ai.contracts.capabilities import DependencyKind
 from literate_ai.contracts.component_locking import ComponentLock
 from literate_ai.contracts.component_workers import (
     ComponentArtifactHandoff,
+    ComponentWorkerAssignment,
     ComponentWorkerProduct,
     ComponentWorkerRouting,
 )
@@ -529,6 +530,60 @@ class _LifecycleStep:
         return self.operation()
 
 
+@dataclass(frozen=True, slots=True)
+class _ValidatedExecutionRequest:
+    """Validated immutable authority and graph bindings for one lifecycle run."""
+
+    execution_plan: ComponentExecutionPlan
+    component_lock: ComponentLock
+    invalidation: ComponentInvalidationDecision
+    effective_deadline: datetime
+    deadline_epoch_ms: int
+    run_owner_identity: ContentIdentity
+    max_parallelism: int
+    component_worker_routing: ComponentWorkerRouting | None
+    worker_catalog: ExecutionWorkerCatalog | None
+    component_node_dispatcher: ComponentNodeDispatcher | None
+    cancellation: ComponentNodeCancellation | None
+    generation_plans: dict[str, ComponentGenerationPlan]
+    expected: set[str]
+    nodes: dict[str, PreparedComponentGenerationNode[object, object]]
+    supplied: dict[str, StandardNodeAcceptedCandidate]
+    cached: dict[str, StandardSourceCacheMembership | StandardSourceAdmissionMembership]
+    source_resumes: dict[str, SourceGenerationResumeCandidate]
+    worker_recovery: dict[str, ComponentNodeRecoveryCandidate]
+    input_membership_identities: dict[str, ContentIdentity]
+    validation: ContentIdentity
+    scoped_execution: bool
+    runtime_providers: dict[str, set[str]]
+    dependencies: dict[str, set[str]]
+    build_providers: dict[str, set[str]]
+    package_providers: dict[str, set[str]]
+    regenerate: set[str]
+    rebuild_set: set[str]
+    retest_set: set[str]
+    strict_invalidation: bool
+    worker_assignments: dict[str, ComponentWorkerAssignment]
+
+
+@dataclass(slots=True)
+class _LifecycleRunState:
+    """Explicit mutable state accumulated across one Standard lifecycle run."""
+
+    generated: dict[str, SourceGenerationNodeResult] = field(default_factory=dict)
+    planned: dict[str, StandardComponentBuildPlan] = field(default_factory=dict)
+    results: dict[str, StandardNodeLifecycleResult] = field(default_factory=dict)
+    evidence_nodes: dict[str, PreparedComponentGenerationNode[object, object]] = field(
+        default_factory=dict
+    )
+    repair_chains: dict[str, CandidateAttemptChain] = field(default_factory=dict)
+    worker_products: dict[str, ComponentWorkerProduct] = field(default_factory=dict)
+    linked: dict[str, ComponentBuildManifest] = field(default_factory=dict)
+    root_repair_records: list[NativeRootAcceptanceRepairRecord] = field(
+        default_factory=list
+    )
+
+
 class StandardProjectLifecycleService:
     def __init__(
         self,
@@ -654,6 +709,86 @@ class StandardProjectLifecycleService:
         cancellation: ComponentNodeCancellation | None = None,
         run_deadline: datetime | None = None,
     ) -> StandardProjectLifecycleResult:
+        request = self._validate_execute_inputs(
+            execution_plan,
+            component_lock=component_lock,
+            invalidation=invalidation,
+            prepared_nodes=prepared_nodes,
+            source_cache_memberships=source_cache_memberships,
+            source_generation_resume_candidates=source_generation_resume_candidates,
+            resume_candidates=resume_candidates,
+            max_parallelism=max_parallelism,
+            component_worker_routing=component_worker_routing,
+            worker_catalog=worker_catalog,
+            component_node_dispatcher=component_node_dispatcher,
+            component_node_recovery=component_node_recovery,
+            cancellation=cancellation,
+            run_deadline=run_deadline,
+        )
+        state = _LifecycleRunState()
+        self._run_component_dag(request, state)
+
+        ordered = tuple(state.results[uri] for uri in sorted(state.results))
+        if any(
+            item.failure_code is not None or item.acceptance_identity is None
+            for item in ordered
+        ):
+            return self._build_failed_lifecycle_result(request, state)
+
+        root_integration, failed_repair_history = self._run_root_integration_and_repair(
+            request, state
+        )
+        if root_integration is None:
+            assert failed_repair_history is not None
+            return self._build_failed_lifecycle_result(
+                request,
+                state,
+                root_acceptance_repair_history=failed_repair_history,
+            )
+
+        schedule = self._current_schedule(request, state)
+        project_plan = self._current_project_plan(request, state)
+        assert project_plan is not None
+        context_journals, context_benchmarks, context_cache_report = (
+            self._collect_context_evidence(request, state)
+        )
+        publication_succeeded = self._publish_accepted_source_caches(request, state)
+        return self._finalize_project_result(
+            request,
+            state,
+            schedule=schedule,
+            project_plan=project_plan,
+            root_integration=root_integration,
+            context_journals=context_journals,
+            context_benchmarks=context_benchmarks,
+            context_cache_report=context_cache_report,
+            publication_succeeded=publication_succeeded,
+        )
+
+    def _validate_execute_inputs(
+        self,
+        execution_plan: ComponentExecutionPlan,
+        *,
+        component_lock: ComponentLock,
+        invalidation: ComponentInvalidationDecision,
+        prepared_nodes: Mapping[str, PreparedComponentGenerationNode[object, object]],
+        source_cache_memberships: Mapping[
+            str, StandardSourceCacheMembership | StandardSourceAdmissionMembership
+        ]
+        | None,
+        source_generation_resume_candidates: Mapping[
+            str, SourceGenerationResumeCandidate
+        ]
+        | None,
+        resume_candidates: Mapping[str, StandardNodeAcceptedCandidate] | None,
+        max_parallelism: int,
+        component_worker_routing: ComponentWorkerRouting | None,
+        worker_catalog: ExecutionWorkerCatalog | None,
+        component_node_dispatcher: ComponentNodeDispatcher | None,
+        component_node_recovery: Mapping[str, ComponentNodeRecoveryCandidate] | None,
+        cancellation: ComponentNodeCancellation | None,
+        run_deadline: datetime | None,
+    ) -> _ValidatedExecutionRequest:
         if not isinstance(execution_plan, ComponentExecutionPlan):
             raise TypeError("execution_plan must be a ComponentExecutionPlan")
         if not isinstance(component_lock, ComponentLock):
@@ -900,12 +1035,6 @@ class StandardProjectLifecycleService:
         rebuild_set = {item.uri for item in invalidation.rebuild}
         retest_set = {item.uri for item in invalidation.retest}
         strict_invalidation = (rebuild_set < expected) or (retest_set < expected)
-        generated: dict[str, SourceGenerationNodeResult] = {}
-        planned: dict[str, StandardComponentBuildPlan] = {}
-        results: dict[str, StandardNodeLifecycleResult] = {}
-        evidence_nodes: dict[str, PreparedComponentGenerationNode[object, object]] = {}
-        repair_chains: dict[str, CandidateAttemptChain] = {}
-        worker_products: dict[str, ComponentWorkerProduct] = {}
         worker_assignments = (
             {}
             if component_worker_routing is None
@@ -915,6 +1044,273 @@ class StandardProjectLifecycleService:
             }
         )
         _layers(execution_plan)  # Validate the entire graph before running a node.
+        return _ValidatedExecutionRequest(
+            execution_plan=execution_plan,
+            component_lock=component_lock,
+            invalidation=invalidation,
+            effective_deadline=effective_deadline,
+            deadline_epoch_ms=deadline_epoch_ms,
+            run_owner_identity=run_owner_identity,
+            max_parallelism=max_parallelism,
+            component_worker_routing=component_worker_routing,
+            worker_catalog=worker_catalog,
+            component_node_dispatcher=component_node_dispatcher,
+            cancellation=cancellation,
+            generation_plans=generation_plans,
+            expected=expected,
+            nodes=nodes,
+            supplied=supplied,
+            cached=cached,
+            source_resumes=source_resumes,
+            worker_recovery=worker_recovery,
+            input_membership_identities=input_membership_identities,
+            validation=validation,
+            scoped_execution=scoped_execution,
+            runtime_providers=runtime_providers,
+            dependencies=dependencies,
+            build_providers=build_providers,
+            package_providers=package_providers,
+            regenerate=regenerate,
+            rebuild_set=rebuild_set,
+            retest_set=retest_set,
+            strict_invalidation=strict_invalidation,
+            worker_assignments=worker_assignments,
+        )
+
+    @staticmethod
+    def _artifact_inputs(
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+        uri: str,
+    ) -> tuple[tuple[ArtifactExport, ...], tuple[ArtifactExport, ...]]:
+        # Artifact-export and toolchain providers become process
+        # environment bindings for this node's build. Packaging-only
+        # providers carry package result/plan provenance into package
+        # assembly and acceptance separately (see create_package_plan /
+        # create_standard_artifact_build_graph) and must not require a
+        # runtime binding here (issue #110).
+        provider_artifacts = tuple(
+            sorted(
+                (
+                    export
+                    for parent in request.build_providers[uri]
+                    for export in state.results[parent].exports
+                ),
+                key=lambda item: item.identity.uri,
+            )
+        )
+        package_artifacts = tuple(
+            sorted(
+                (
+                    export
+                    for parent in request.package_providers[uri]
+                    for export in state.results[parent].exports
+                ),
+                key=lambda item: item.identity.uri,
+            )
+        )
+        return provider_artifacts, package_artifacts
+
+    def _accepted_build_providers(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+        uri: str,
+    ) -> tuple[StandardComponentAcceptanceEvidence, ...]:
+        evidence = []
+        from literate_ai.application.standard_provider_receipts import (
+            select_build_provider_receipts,
+        )
+
+        for parent in sorted(state.results):
+            result = state.results[parent]
+            if result.acceptance_evidence is None:
+                continue
+            receipt = result.acceptance_evidence
+            if (
+                receipt is None
+                or receipt.identity != result.acceptance_identity
+                or receipt.component_revision != result.component_revision
+                or receipt.build.exports != result.exports
+            ):
+                raise StandardProjectLifecycleError(
+                    "standard_lifecycle.provider_acceptance_missing",
+                    "remote build intent requires exact accepted provider evidence",
+                )
+            evidence.append(receipt)
+        try:
+            return select_build_provider_receipts(
+                self._artifact_inputs(request, state, uri)[0], tuple(evidence)
+            )
+        except ValueError as exc:
+            raise StandardProjectLifecycleError(
+                "standard_lifecycle.provider_acceptance_missing",
+                "BUILD requires exact accepted provider evidence "
+                "for its complete dependency closure",
+            ) from exc
+
+    def _execution_inputs(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+        uri: str,
+        plan: StandardComponentBuildPlan,
+        exports: tuple[ArtifactExport, ...],
+    ) -> tuple[StandardExecutionInputScope, tuple[ArtifactExport, ...]]:
+        del uri
+        from literate_ai.application.standard_execution_inputs import (
+            plan_standard_execution_inputs,
+            standard_execution_provider_revisions,
+        )
+
+        revisions = standard_execution_provider_revisions(
+            request.execution_plan, plan.component_revision
+        )
+        providers = tuple(state.results[revision.uri] for revision in revisions)
+        scope = plan_standard_execution_inputs(
+            request.execution_plan, plan, exports, providers
+        )
+        receivers = []
+        for receiver in (self.executor, self.acceptor):
+            if isinstance(receiver, ExecutionProviderEvidenceReceiver) and all(
+                receiver is not previous for previous in receivers
+            ):
+                receivers.append(receiver)
+        if receivers:
+            from literate_ai.application.standard_execution_inputs import (
+                plan_standard_execution_receipts,
+            )
+
+            receipts_list = []
+            for provider in providers:
+                receipt = provider.acceptance_evidence
+                if (
+                    not isinstance(receipt, StandardComponentAcceptanceEvidence)
+                    or receipt.identity != provider.acceptance_identity
+                    or receipt.component_revision != provider.component_revision
+                    or receipt.build.exports != provider.exports
+                    or receipt.build.build_plan_identity != provider.build_plan_identity
+                    or receipt.build.identity != provider.build_identity
+                    or receipt.generated_tests.identity != provider.test_identity
+                    or receipt.execution.identity != provider.execution_identity
+                ):
+                    raise StandardProjectLifecycleError(
+                        "standard_lifecycle.execution_provider_acceptance_missing",
+                        "EXECUTE requires exact accepted runtime provider evidence",
+                    )
+                receipts_list.append(receipt)
+            receipts = tuple(receipts_list)
+            if (
+                plan_standard_execution_receipts(
+                    request.execution_plan, plan, exports, receipts
+                )
+                != scope
+            ):
+                raise StandardProjectLifecycleError(
+                    "standard_lifecycle.execution_provider_scope_mismatch",
+                    "runtime receipts differ from current execution scope",
+                )
+            for receiver in receivers:
+                receiver.retain_execution_provider_evidence(plan, scope, receipts)
+        all_inputs = {
+            item.identity.uri: item
+            for provider in providers
+            for item in provider.exports
+        }
+        return scope, tuple(all_inputs[key] for key in sorted(all_inputs))
+
+    def _collect_context_evidence(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+    ) -> tuple[
+        tuple[ContentIdentity, ...],
+        tuple[ComponentContextBenchmarkRecord, ...],
+        ForwardGenerationContextCacheReport | None,
+    ]:
+        if self.context_evidence_recorder is None:
+            return (), (), None
+        for uri in sorted(state.generated):
+            self.context_evidence_recorder.record(
+                state.evidence_nodes.get(uri, request.nodes[uri]), state.generated[uri]
+            )
+        return (
+            self.context_evidence_recorder.prompt_journal_identities,
+            self.context_evidence_recorder.benchmark_records,
+            self.context_evidence_recorder.cache_report(),
+        )
+
+    @staticmethod
+    def _current_schedule(
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+    ) -> SourceGenerationScheduleResult:
+        return SourceGenerationScheduleResult(
+            request.execution_plan.identity,
+            request.invalidation.identity,
+            request.max_parallelism,
+            tuple(state.generated[uri] for uri in sorted(state.generated)),
+        )
+
+    @staticmethod
+    def _current_project_plan(
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+    ) -> StandardProjectBuildPlan | None:
+        return (
+            StandardProjectBuildPlan(
+                request.execution_plan.identity,
+                tuple(state.planned[uri] for uri in sorted(state.planned)),
+            )
+            if set(state.planned) == request.expected
+            else None
+        )
+
+    def _build_failed_lifecycle_result(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+        *,
+        root_acceptance_repair_history: NativeRootAcceptanceRepairHistory | None = None,
+    ) -> StandardProjectLifecycleResult:
+        schedule = self._current_schedule(request, state)
+        project_plan = self._current_project_plan(request, state)
+        ordered = tuple(state.results[uri] for uri in sorted(state.results))
+        context_journals, context_benchmarks, context_cache_report = (
+            self._collect_context_evidence(request, state)
+        )
+        membership = assemble_standard_lifecycle_membership(
+            request.execution_plan,
+            ordered,
+            input_membership_identities=request.input_membership_identities,
+            forced_regeneration=frozenset(request.regenerate),
+            source_checkpoint_reuse=frozenset(request.source_resumes),
+        )
+        return StandardProjectLifecycleResult(
+            request.execution_plan.identity,
+            request.validation,
+            None if project_plan is None else project_plan.identity,
+            schedule,
+            ordered,
+            membership,
+            None,
+            None,
+            None,
+            project_plan,
+            context_prompt_journal_identities=context_journals,
+            context_benchmark_records=context_benchmarks,
+            context_cache_report=context_cache_report,
+            candidate_attempt_chains=tuple(
+                state.repair_chains[uri] for uri in sorted(state.repair_chains)
+            ),
+            root_acceptance_repair_history=root_acceptance_repair_history,
+        )
+
+    def _run_component_dag(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+    ) -> None:
         # Generation consumes locked interfaces and can precede provider acceptance.
         # Indexing also consumes only this Component's exact source. Build intent
         # waits for accepted providers before resolving their export identities.
@@ -950,133 +1346,6 @@ class StandardProjectLifecycleService:
                 futures[terminal] = (uri, "lifecycle")
                 del step_runs[uri]
 
-        def artifact_inputs(
-            uri: str,
-        ) -> tuple[tuple[ArtifactExport, ...], tuple[ArtifactExport, ...]]:
-            # Artifact-export and toolchain providers become process
-            # environment bindings for this node's build. Packaging-only
-            # providers carry package result/plan provenance into package
-            # assembly and acceptance separately (see create_package_plan /
-            # create_standard_artifact_build_graph) and must not require a
-            # runtime binding here (issue #110).
-            provider_artifacts = tuple(
-                sorted(
-                    (
-                        export
-                        for parent in build_providers[uri]
-                        for export in results[parent].exports
-                    ),
-                    key=lambda item: item.identity.uri,
-                )
-            )
-            package_artifacts = tuple(
-                sorted(
-                    (
-                        export
-                        for parent in package_providers[uri]
-                        for export in results[parent].exports
-                    ),
-                    key=lambda item: item.identity.uri,
-                )
-            )
-            return provider_artifacts, package_artifacts
-
-        def accepted_build_providers(uri):
-            evidence = []
-            from literate_ai.application.standard_provider_receipts import (
-                select_build_provider_receipts,
-            )
-
-            for parent in sorted(results):
-                result = results[parent]
-                if result.acceptance_evidence is None:
-                    continue
-                receipt = result.acceptance_evidence
-                if (
-                    receipt is None
-                    or receipt.identity != result.acceptance_identity
-                    or receipt.component_revision != result.component_revision
-                    or receipt.build.exports != result.exports
-                ):
-                    raise StandardProjectLifecycleError(
-                        "standard_lifecycle.provider_acceptance_missing",
-                        "remote build intent requires exact accepted provider evidence",
-                    )
-                evidence.append(receipt)
-            try:
-                return select_build_provider_receipts(
-                    artifact_inputs(uri)[0], tuple(evidence)
-                )
-            except ValueError as exc:
-                raise StandardProjectLifecycleError(
-                    "standard_lifecycle.provider_acceptance_missing",
-                    "BUILD requires exact accepted provider evidence "
-                    "for its complete dependency closure",
-                ) from exc
-
-        def execution_inputs(uri, plan, exports):
-            from literate_ai.application.standard_execution_inputs import (
-                plan_standard_execution_inputs,
-                standard_execution_provider_revisions,
-            )
-
-            revisions = standard_execution_provider_revisions(
-                execution_plan, plan.component_revision
-            )
-            providers = tuple(results[revision.uri] for revision in revisions)
-            scope = plan_standard_execution_inputs(
-                execution_plan, plan, exports, providers
-            )
-            receivers = []
-            for receiver in (self.executor, self.acceptor):
-                if isinstance(receiver, ExecutionProviderEvidenceReceiver) and all(
-                    receiver is not previous for previous in receivers
-                ):
-                    receivers.append(receiver)
-            if receivers:
-                from literate_ai.application.standard_execution_inputs import (
-                    plan_standard_execution_receipts,
-                )
-
-                receipts = []
-                for provider in providers:
-                    receipt = provider.acceptance_evidence
-                    if (
-                        not isinstance(receipt, StandardComponentAcceptanceEvidence)
-                        or receipt.identity != provider.acceptance_identity
-                        or receipt.component_revision != provider.component_revision
-                        or receipt.build.exports != provider.exports
-                        or receipt.build.build_plan_identity
-                        != provider.build_plan_identity
-                        or receipt.build.identity != provider.build_identity
-                        or receipt.generated_tests.identity != provider.test_identity
-                        or receipt.execution.identity != provider.execution_identity
-                    ):
-                        raise StandardProjectLifecycleError(
-                            "standard_lifecycle.execution_provider_acceptance_missing",
-                            "EXECUTE requires exact accepted runtime provider evidence",
-                        )
-                    receipts.append(receipt)
-                receipts = tuple(receipts)
-                if (
-                    plan_standard_execution_receipts(
-                        execution_plan, plan, exports, receipts
-                    )
-                    != scope
-                ):
-                    raise StandardProjectLifecycleError(
-                        "standard_lifecycle.execution_provider_scope_mismatch",
-                        "runtime receipts differ from current execution scope",
-                    )
-                for receiver in receivers:
-                    receiver.retain_execution_provider_evidence(plan, scope, receipts)
-            all_inputs = {
-                item.identity.uri: item
-                for provider in providers
-                for item in provider.exports
-            }
-            return scope, tuple(all_inputs[key] for key in sorted(all_inputs))
-
         stage_kinds = {
             StandardLifecycleStage.SOURCE_GENERATION: LifecycleActionKind.GENERATE,
             StandardLifecycleStage.SOURCE_INDEX: LifecycleActionKind.INDEX,
@@ -1092,17 +1361,17 @@ class StandardProjectLifecycleService:
             {
                 (action.component_revision.uri, action.kind): action.identity.uri
                 for action in plan_lifecycle_action_dag(
-                    execution_plan, worker_ids=("local",)
+                    request.execution_plan, worker_ids=("local",)
                 )
             }
-            if component_worker_routing is None
+            if request.component_worker_routing is None
             else {}
         )
         link_nodes = (
             {
                 node.component_revision.uri: node
                 for node in plan_lifecycle_action_dag(
-                    execution_plan, worker_ids=("local",)
+                    request.execution_plan, worker_ids=("local",)
                 )
                 if node.kind is LifecycleActionKind.LINK
             }
@@ -1119,140 +1388,152 @@ class StandardProjectLifecycleService:
             for uri, node in link_nodes.items()
         }
         pending_links: set[str] = set()
-        linked: dict[str, ComponentBuildManifest] = {}
         skipped_links: set[str] = set()
-        pending = set(expected)
-        with ThreadPoolExecutor(max_workers=max_parallelism) as pool:
+        pending = set(request.expected)
+        with ThreadPoolExecutor(max_workers=request.max_parallelism) as pool:
             while pending or futures or pending_steps or pending_links:
                 ready = sorted(
                     (
                         uri
                         for uri in pending
                         if (
-                            dependencies[uri] <= results.keys()
-                            if component_worker_routing is not None
+                            request.dependencies[uri] <= state.results.keys()
+                            if request.component_worker_routing is not None
                             else True
                         )
                     ),
-                    key=lambda uri: generation_plans[uri].identity.uri,
+                    key=lambda uri: request.generation_plans[uri].identity.uri,
                 )
                 for uri in ready:
-                    failed_parent = component_worker_routing is not None and any(
-                        results[parent].failure_code is not None
-                        for parent in dependencies[uri]
+                    failed_parent = (
+                        request.component_worker_routing is not None
+                        and any(
+                            state.results[parent].failure_code is not None
+                            for parent in request.dependencies[uri]
+                        )
                     )
                     if (
-                        component_worker_routing is not None
-                        and len(futures) >= max_parallelism
+                        request.component_worker_routing is not None
+                        and len(futures) >= request.max_parallelism
                         and not failed_parent
                     ):
                         continue
                     pending.remove(uri)
                     if failed_parent:
-                        generation = self._cancelled_generation(nodes[uri])
-                        generated[uri] = generation
-                        results[uri] = self._cancelled(
-                            generation_plans[uri].component_revision,
+                        generation = self._cancelled_generation(request.nodes[uri])
+                        state.generated[uri] = generation
+                        state.results[uri] = self._cancelled(
+                            request.generation_plans[uri].component_revision,
                             generation,
                             None,
                             None,
                             _failure(
-                                generation_plans[uri].component_revision,
+                                request.generation_plans[uri].component_revision,
                                 StandardNodeFailurePhase.DEPENDENCY,
-                                generation_plans[uri].identity,
+                                request.generation_plans[uri].identity,
                                 "required provider did not pass acceptance",
                                 "dependency.failed",
                             ),
                         )
-                        evidence_nodes[uri] = nodes[uri]
+                        state.evidence_nodes[uri] = request.nodes[uri]
                         continue
                     provider_artifacts, package_artifacts = (
-                        artifact_inputs(uri)
-                        if component_worker_routing is not None
+                        self._artifact_inputs(request, state, uri)
+                        if request.component_worker_routing is not None
                         else ((), ())
                     )
                     run_arguments = (
-                        execution_plan,
-                        generation_plans[uri],
-                        nodes[uri],
-                        supplied.get(uri),
-                        cached.get(uri),
-                        source_resumes.get(uri),
+                        request.execution_plan,
+                        request.generation_plans[uri],
+                        request.nodes[uri],
+                        request.supplied.get(uri),
+                        request.cached.get(uri),
+                        request.source_resumes.get(uri),
                         provider_artifacts,
                         package_artifacts,
-                        uri in regenerate,
+                        uri in request.regenerate,
                     )
-                    if component_worker_routing is None:
+                    if request.component_worker_routing is None:
                         step_runs[uri] = self._run_complete_node_steps(
                             *run_arguments,
                             None,
-                            partial(artifact_inputs, uri),
-                            partial(execution_inputs, uri)
-                            if scoped_execution
+                            partial(self._artifact_inputs, request, state, uri),
+                            partial(self._execution_inputs, request, state, uri)
+                            if request.scoped_execution
                             else None,
-                            partial(accepted_build_providers, uri),
-                            must_rebuild=(strict_invalidation and uri in rebuild_set),
-                            must_retest=(strict_invalidation and uri in retest_set),
+                            partial(
+                                self._accepted_build_providers, request, state, uri
+                            ),
+                            must_rebuild=(
+                                request.strict_invalidation
+                                and uri in request.rebuild_set
+                            ),
+                            must_retest=(
+                                request.strict_invalidation
+                                and uri in request.retest_set
+                            ),
                             in_invalidation_scope=(
-                                uri in rebuild_set or uri in retest_set
+                                uri in request.rebuild_set or uri in request.retest_set
                             ),
                         )
                         advance_step(uri)
                         continue
-                    else:
-                        assert component_node_dispatcher is not None
-                        handoff = component_artifact_handoff(
-                            component_worker_routing,
-                            execution_plan,
-                            generation_plans[uri].component_revision,
-                            worker_products,
+                    assert request.component_node_dispatcher is not None
+                    handoff = component_artifact_handoff(
+                        request.component_worker_routing,
+                        request.execution_plan,
+                        request.generation_plans[uri].component_revision,
+                        state.worker_products,
+                    )
+                    reuse = (
+                        request.supplied.get(uri)
+                        or request.cached.get(uri)
+                        or request.source_resumes.get(uri)
+                    )
+                    dispatch_request = ComponentNodeDispatchRequest(
+                        request.component_worker_routing.identity,
+                        request.worker_assignments[uri],
+                        request.generation_plans[uri].identity,
+                        request.nodes[uri].request.request.identity,
+                        handoff.identity,
+                        tuple(item.identity for item in provider_artifacts),
+                        tuple(item.identity for item in package_artifacts),
+                        None if reuse is None else reuse.identity,
+                        uri in request.regenerate,
+                    )
+                    if (
+                        request.cancellation is not None
+                        and request.cancellation.is_set()
+                    ):
+                        request.component_node_dispatcher.cancel(dispatch_request)
+                        generation = self._cancelled_generation(request.nodes[uri])
+                        state.generated[uri] = generation
+                        state.results[uri] = self._cancelled(
+                            request.generation_plans[uri].component_revision,
+                            generation,
+                            None,
+                            None,
+                            _failure(
+                                request.generation_plans[uri].component_revision,
+                                StandardNodeFailurePhase.LIFECYCLE,
+                                dispatch_request.identity,
+                                "dispatch cancelled",
+                                "dispatch.cancelled",
+                            ),
                         )
-                        reuse = (
-                            supplied.get(uri)
-                            or cached.get(uri)
-                            or source_resumes.get(uri)
-                        )
-                        request = ComponentNodeDispatchRequest(
-                            component_worker_routing.identity,
-                            worker_assignments[uri],
-                            generation_plans[uri].identity,
-                            nodes[uri].request.request.identity,
-                            handoff.identity,
-                            tuple(item.identity for item in provider_artifacts),
-                            tuple(item.identity for item in package_artifacts),
-                            None if reuse is None else reuse.identity,
-                            uri in regenerate,
-                        )
-                        if cancellation is not None and cancellation.is_set():
-                            component_node_dispatcher.cancel(request)
-                            generation = self._cancelled_generation(nodes[uri])
-                            generated[uri] = generation
-                            results[uri] = self._cancelled(
-                                generation_plans[uri].component_revision,
-                                generation,
-                                None,
-                                None,
-                                _failure(
-                                    generation_plans[uri].component_revision,
-                                    StandardNodeFailurePhase.LIFECYCLE,
-                                    request.identity,
-                                    "dispatch cancelled",
-                                    "dispatch.cancelled",
-                                ),
-                            )
-                            evidence_nodes[uri] = nodes[uri]
-                            continue
-                        future = pool.submit(
-                            copy_context().run,
-                            self._dispatch_complete_node,
-                            component_worker_routing,
-                            component_node_dispatcher,
-                            request,
-                            handoff,
-                            worker_recovery.get(uri),
-                            cancellation,
-                            partial(self._run_complete_node, *run_arguments),
-                        )
+                        state.evidence_nodes[uri] = request.nodes[uri]
+                        continue
+                    future = pool.submit(
+                        copy_context().run,
+                        self._dispatch_complete_node,
+                        request.component_worker_routing,
+                        request.component_node_dispatcher,
+                        dispatch_request,
+                        handoff,
+                        request.worker_recovery.get(uri),
+                        request.cancellation,
+                        partial(self._run_complete_node, *run_arguments),
+                    )
                     futures[future] = (uri, "lifecycle")
                 waiting_for_capacity = False
                 candidates = [
@@ -1260,24 +1541,24 @@ class StandardProjectLifecycleService:
                     for uri, step in pending_steps.items()
                 ] + [(link_nodes[uri].identity.uri, uri, True) for uri in pending_links]
                 for _, uri, is_link in sorted(candidates):
-                    if len(futures) >= max_parallelism:
+                    if len(futures) >= request.max_parallelism:
                         break
                     if is_link:
                         required = link_dependencies[uri]
                         if any(
                             parent in skipped_links
                             or (
-                                parent in results
-                                and results[parent].failure_code is not None
+                                parent in state.results
+                                and state.results[parent].failure_code is not None
                             )
                             for parent in required
                         ):
                             pending_links.remove(uri)
                             skipped_links.add(uri)
                             continue
-                        if not required <= linked.keys():
+                        if not required <= state.linked.keys():
                             continue
-                        plan, result = planned[uri], results[uri]
+                        plan, result = state.planned[uri], state.results[uri]
                         receipt = result.acceptance_evidence
                         if not isinstance(receipt, StandardComponentAcceptanceEvidence):
                             raise StandardProjectLifecycleError(
@@ -1295,6 +1576,7 @@ class StandardProjectLifecycleService:
                                 if reservation is None:
                                     waiting_for_capacity = True
                                     continue
+                            assert self.component_linker is not None
                             operation = (
                                 reservation.run
                                 if reservation is not None
@@ -1310,17 +1592,17 @@ class StandardProjectLifecycleService:
                         continue
                     step = pending_steps[uri]
                     required = (
-                        dependencies[uri]
+                        request.dependencies[uri]
                         if step.stage is StandardLifecycleStage.BUILD_INTENT
-                        else runtime_providers[uri]
+                        else request.runtime_providers[uri]
                         if step.stage is StandardLifecycleStage.EXECUTE
                         else set()
                     )
                     if required:
-                        if not required <= results.keys():
+                        if not required <= state.results.keys():
                             continue
                         if any(
-                            results[parent].failure_code is not None
+                            state.results[parent].failure_code is not None
                             for parent in required
                         ):
                             del pending_steps[uri]
@@ -1381,14 +1663,14 @@ class StandardProjectLifecycleService:
                         if not isinstance(
                             manifest, ComponentBuildManifest
                         ) or manifest != realize_manifest(
-                            planned[uri].manifest, results[uri].exports
+                            state.planned[uri].manifest, state.results[uri].exports
                         ):
                             raise StandardProjectLifecycleError(
                                 "standard_lifecycle.link_manifest_mismatch",
                                 "LINK must return the exact accepted "
                                 "Component manifest",
                             )
-                        linked[uri] = manifest
+                        state.linked[uri] = manifest
                         continue
                     if phase == "step":
                         advance_step(uri, future)
@@ -1397,47 +1679,47 @@ class StandardProjectLifecycleService:
                         generation, plan, result, evidence_prepared, repair_chain = (
                             future.result()
                         )
-                        failure = result.failure_evidence
-                        if failure is not None and result.source_output is not None:
+                        failure_ev = result.failure_evidence
+                        if failure_ev is not None and result.source_output is not None:
                             try:
                                 failed_stage = StandardLifecycleStage(
-                                    failure.phase.value
+                                    failure_ev.phase.value
                                 )
                             except ValueError:
                                 failed_stage = None
                             if failed_stage is not None:
                                 self._record_stage(
-                                    execution_plan,
-                                    generation_plans[uri],
-                                    nodes[uri],
+                                    request.execution_plan,
+                                    request.generation_plans[uri],
+                                    request.nodes[uri],
                                     result.source_output,
                                     failed_stage,
-                                    failure.subject_identity,
-                                    failure_code=failure.code,
+                                    failure_ev.subject_identity,
+                                    failure_code=failure_ev.code,
                                 )
                     except Exception as exc:
                         trace_exception("standard lifecycle node", exc)
-                        generation = self._failed_generation(nodes[uri], exc)
+                        generation = self._failed_generation(request.nodes[uri], exc)
                         plan = None
-                        evidence_prepared = nodes[uri]
+                        evidence_prepared = request.nodes[uri]
                         repair_chain = None
                         result = self._cancelled(
-                            generation_plans[uri].component_revision,
+                            request.generation_plans[uri].component_revision,
                             generation,
                             None,
                             None,
                             _failure(
-                                generation_plans[uri].component_revision,
+                                request.generation_plans[uri].component_revision,
                                 StandardNodeFailurePhase.LIFECYCLE,
-                                generation_plans[uri].identity,
+                                request.generation_plans[uri].identity,
                                 exc,
                                 "lifecycle.failed",
                             ),
                         )
-                    generated[uri] = generation
+                    state.generated[uri] = generation
                     if plan is not None:
-                        planned[uri] = plan
-                    results[uri] = result
+                        state.planned[uri] = plan
+                    state.results[uri] = result
                     if (
                         self.component_linker is not None
                         and result.failure_code is None
@@ -1445,204 +1727,629 @@ class StandardProjectLifecycleService:
                     ):
                         pending_links.add(uri)
                     if (
-                        component_worker_routing is not None
+                        request.component_worker_routing is not None
                         and result.acceptance_identity is not None
                         and result.exports
                     ):
-                        worker_products[uri] = ComponentWorkerProduct(
+                        state.worker_products[uri] = ComponentWorkerProduct(
                             result.component_revision,
-                            worker_assignments[uri].worker_identity,
+                            request.worker_assignments[uri].worker_identity,
                             result.acceptance_identity,
                             result.exports,
                         )
-                    evidence_nodes[uri] = evidence_prepared
+                    state.evidence_nodes[uri] = evidence_prepared
                     if repair_chain is not None:
-                        repair_chains[uri] = repair_chain
+                        state.repair_chains[uri] = repair_chain
 
-        def collect_context_evidence() -> tuple[
-            tuple[ContentIdentity, ...],
-            tuple[ComponentContextBenchmarkRecord, ...],
-            ForwardGenerationContextCacheReport | None,
-        ]:
-            if self.context_evidence_recorder is None:
-                return (), (), None
-            for uri in sorted(generated):
-                self.context_evidence_recorder.record(
-                    evidence_nodes.get(uri, nodes[uri]), generated[uri]
-                )
-            return (
-                self.context_evidence_recorder.prompt_journal_identities,
-                self.context_evidence_recorder.benchmark_records,
-                self.context_evidence_recorder.cache_report(),
-            )
-
-        def current_schedule() -> SourceGenerationScheduleResult:
-            return SourceGenerationScheduleResult(
-                execution_plan.identity,
-                invalidation.identity,
-                max_parallelism,
-                tuple(generated[uri] for uri in sorted(generated)),
-            )
-
-        def current_project_plan() -> StandardProjectBuildPlan | None:
-            return (
-                StandardProjectBuildPlan(
-                    execution_plan.identity,
-                    tuple(planned[uri] for uri in sorted(planned)),
-                )
-                if set(planned) == expected
-                else None
-            )
-
-        schedule = current_schedule()
-        project_plan = current_project_plan()
-        ordered = tuple(results[uri] for uri in sorted(results))
-        if any(
-            item.failure_code is not None or item.acceptance_identity is None
-            for item in ordered
+    def _is_eligible_single_generated_root(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+    ) -> bool:
+        root_uri = request.component_lock.root_revision.uri
+        if (
+            self.candidate_repair_port is None
+            or request.component_worker_routing is not None
+            or self.project_finalizer is not None
+            or root_uri not in state.results
+            or root_uri not in state.repair_chains
+            or root_uri not in request.nodes
+            or root_uri not in state.planned
         ):
-            context_journals, context_benchmarks, context_cache_report = (
-                collect_context_evidence()
+            return False
+        root_result = state.results[root_uri]
+        if (
+            root_result.source_generation.disposition
+            is not SourceGenerationDisposition.GENERATED
+            or root_result.source_output is None
+            or root_result.source_output.provenance.retained_source_identity is not None
+            or root_result.source_admission_identity is not None
+            or root_result.build_identity is None
+            or root_uri in request.input_membership_identities
+            or root_uri in request.source_resumes
+            or root_uri in request.supplied
+            or root_uri in request.cached
+        ):
+            return False
+        for uri, res in state.results.items():
+            if uri == root_uri:
+                continue
+            is_held_input = (
+                res.source_generation.disposition
+                is not SourceGenerationDisposition.GENERATED
+                or uri in request.input_membership_identities
+                or res.source_admission_identity is not None
+                or (
+                    res.source_output is not None
+                    and res.source_output.provenance.retained_source_identity
+                    is not None
+                )
             )
-            membership = assemble_standard_lifecycle_membership(
-                execution_plan,
-                ordered,
-                input_membership_identities=input_membership_identities,
-                forced_regeneration=frozenset(regenerate),
-                source_checkpoint_reuse=frozenset(source_resumes),
+            if not is_held_input:
+                return False
+        return True
+
+    @staticmethod
+    def _build_root_rejection_evidence(
+        request: _ValidatedExecutionRequest,
+        *,
+        attempt_index: int,
+        node_attempt: CandidateAttempt,
+        root_result: StandardNodeLifecycleResult,
+        artifact_graph: ArtifactBuildGraph,
+        link_plan: ExactLinkPlan,
+        package_plan: PackagePlan,
+        package_result: PackageResult,
+        live_rejection: object,
+        rejection_class: NativeRootAcceptanceRejectionClass,
+        code: str,
+        sanitized_feedback: str,
+    ) -> NativeRootAcceptanceRejectionEvidence:
+        assert root_result.build_identity is not None
+        return NativeRootAcceptanceRejectionEvidence(
+            component_revision=request.component_lock.root_revision,
+            attempt_index=attempt_index,
+            node_attempt_identity=node_attempt.identity,
+            generation_request_identity=node_attempt.generation_request_identity,
+            repair_request_identity=(
+                None
+                if node_attempt.repair_request is None
+                else node_attempt.repair_request.identity
+            ),
+            node_lifecycle_result_identity=root_result.identity,
+            root_build_result_identity=root_result.build_identity,
+            artifact_graph_identity=artifact_graph.identity,
+            link_plan_identity=link_plan.identity,
+            package_plan_identity=package_plan.identity,
+            package_result_identity=package_result.identity,
+            package_custody_identity=live_rejection.package_custody_identity,
+            target_identity=package_plan.target_identity,
+            verifier_identity=live_rejection.verifier_identity,
+            profile_identity=live_rejection.profile_identity,
+            approved_authority_identity=request.component_lock.identity,
+            run_owner_identity=request.run_owner_identity,
+            deadline_epoch_ms=request.deadline_epoch_ms,
+            rejection_class=rejection_class,
+            code=code,
+            failure_evidence_identity=live_rejection.failure_evidence_identity,
+            sanitized_feedback=sanitized_feedback,
+        )
+
+    def _handle_root_acceptance_rejection(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+        *,
+        exc: Exception,
+        live_rejection: object,
+        original_root_recipe_identity: ContentIdentity,
+        artifact_graph: ArtifactBuildGraph,
+        link_plan: ExactLinkPlan,
+        package_plan: PackagePlan,
+        package_result: PackageResult,
+    ) -> NativeRootAcceptanceRepairHistory | None:
+        """Process one eligible live root rejection.
+
+        Returns a terminal/exhausted repair history when the loop must stop, or
+        ``None`` after a successful replacement candidate has been accepted and
+        the caller should retry root integration.
+        """
+        root_uri = request.component_lock.root_revision.uri
+        root_result = state.results[root_uri]
+        current_chain = state.repair_chains[root_uri]
+        node_attempt = current_chain.attempts[-1]
+        attempt_index = node_attempt.attempt_index
+        assert root_result.source_output is not None
+        assert root_result.build_identity is not None
+        binding_valid = (
+            live_rejection.component_revision == request.component_lock.root_revision
+            and live_rejection.package_plan_identity == package_plan.identity
+            and live_rejection.package_result_identity == package_result.identity
+            and live_rejection.target_identity == package_plan.target_identity
+            and live_rejection.approved_authority_identity
+            == request.component_lock.identity
+        )
+        custody_violation = (
+            NativeRootAcceptanceRejectionClass.CUSTODY_OR_AUTHORITY_VIOLATION
+        )
+        custody_current = binding_valid
+        rejection_class = live_rejection.rejection_class
+        rejection_code = live_rejection.code
+        rejection_feedback = live_rejection.sanitized_feedback
+        if not binding_valid:
+            rejection_class = custody_violation
+            rejection_code = "component_acceptance.root_repair_custody_mismatch"
+            rejection_feedback = (
+                "Root acceptance rejection did not match current package "
+                "or approved authority custody."
             )
-            return StandardProjectLifecycleResult(
-                execution_plan.identity,
-                validation,
-                None if project_plan is None else project_plan.identity,
-                schedule,
-                ordered,
-                membership,
-                None,
-                None,
-                None,
-                project_plan,
-                context_prompt_journal_identities=context_journals,
-                context_benchmark_records=context_benchmarks,
-                context_cache_report=context_cache_report,
-                candidate_attempt_chains=tuple(
-                    repair_chains[uri] for uri in sorted(repair_chains)
-                ),
+        elif self.clock() >= request.effective_deadline:
+            custody_current = False
+            rejection_class = (
+                NativeRootAcceptanceRejectionClass.EXECUTION_OR_DEADLINE_FAILURE
             )
+            rejection_code = "component_acceptance.root_repair_deadline_expired"
+            rejection_feedback = (
+                "Root acceptance repair refused because the run deadline expired."
+            )
+        else:
+            try:
+                live_rejection.revalidate_current()
+            except Exception:
+                custody_current = False
+                rejection_class = custody_violation
+                rejection_code = "component_acceptance.root_repair_custody_changed"
+                rejection_feedback = (
+                    "Live package, tool, input, or verifier custody "
+                    "changed before root acceptance continuation."
+                )
+        rejection = self._build_root_rejection_evidence(
+            request,
+            attempt_index=attempt_index,
+            node_attempt=node_attempt,
+            root_result=root_result,
+            artifact_graph=artifact_graph,
+            link_plan=link_plan,
+            package_plan=package_plan,
+            package_result=package_result,
+            live_rejection=live_rejection,
+            rejection_class=rejection_class,
+            code=rejection_code,
+            sanitized_feedback=rejection_feedback,
+        )
+        root_failure = StandardNodeFailureEvidence(
+            request.component_lock.root_revision,
+            StandardNodeFailurePhase.ACCEPT,
+            rejection.code,
+            rejection.identity,
+            rejection.sanitized_feedback,
+        )
+        assert self.candidate_repair_port is not None
+        if not custody_current or not rejection.is_repair_eligible:
+            diagnostic = CandidateRepairDiagnostic(
+                request.component_lock.root_revision,
+                StandardNodeFailurePhase.ACCEPT,
+                rejection.code,
+                rejection.sanitized_feedback,
+                CandidateFailureClassification.TERMINAL,
+                rejection.identity,
+            )
+        else:
+            diagnosed = self.candidate_repair_port.diagnose(
+                root_failure, root_result.source_output
+            )
+            if (
+                not isinstance(diagnosed, CandidateRepairDiagnostic)
+                or diagnosed.component_revision != request.component_lock.root_revision
+                or diagnosed.phase is not StandardNodeFailurePhase.ACCEPT
+                or diagnosed.code != rejection.code
+                or diagnosed.failure_evidence_identity != root_failure.identity
+            ):
+                raise StandardProjectLifecycleError(
+                    "standard_lifecycle.repair_diagnostic_mismatch",
+                    "repair port diagnostic must bind the exact root rejection",
+                ) from exc
+            diagnostic = CandidateRepairDiagnostic(
+                request.component_lock.root_revision,
+                StandardNodeFailurePhase.ACCEPT,
+                rejection.code,
+                diagnosed.sanitized_text,
+                diagnosed.classification,
+                rejection.identity,
+            )
+        retryable = (
+            custody_current
+            and rejection.is_repair_eligible
+            and diagnostic.classification is CandidateFailureClassification.RETRYABLE
+        )
+        root_rejected_result = self._cancelled(
+            request.component_lock.root_revision,
+            root_result.source_generation,
+            root_result.source_output,
+            root_result.build_plan_identity,
+            root_failure,
+            exports=root_result.exports,
+            index_identity=root_result.index_identity,
+            authorization_identity=root_result.authorization_identity,
+            build_identity=root_result.build_identity,
+            test_identity=root_result.test_identity,
+            execution_identity=root_result.execution_identity,
+            source_admission_identity=root_result.source_admission_identity,
+        )
+        chain_rejected_attempt = CandidateAttempt(
+            request.component_lock.root_revision,
+            attempt_index,
+            node_attempt.generation_request_identity,
+            node_attempt.generation_response_identity,
+            node_attempt.complete_tree_identity,
+            node_attempt.source_bundle_identity,
+            node_attempt.workspace_allocation_identity,
+            root_rejected_result.identity,
+            node_attempt.predecessor_attempt_identities,
+            (
+                CandidateAttemptDisposition.RETRYABLE_REJECTED
+                if retryable
+                else CandidateAttemptDisposition.TERMINAL_REJECTED
+            ),
+            diagnostic,
+            node_attempt.repair_request,
+        )
+        prior_attempts = (*current_chain.attempts[:-1], chain_rejected_attempt)
+        # Close the rejected active checkpoint before preparing a replacement.
+        self._record_stage(
+            request.execution_plan,
+            request.generation_plans[root_uri],
+            state.evidence_nodes[root_uri],
+            root_result.source_output,
+            StandardLifecycleStage.ACCEPT,
+            root_failure.subject_identity,
+            failure_code=root_failure.code,
+        )
+        if not retryable:
+            state.root_repair_records.append(
+                NativeRootAcceptanceRepairRecord(
+                    component_revision=request.component_lock.root_revision,
+                    attempt_index=attempt_index,
+                    rejected_chain_attempt_identity=chain_rejected_attempt.identity,
+                    rejection=rejection,
+                    diagnostic=diagnostic,
+                    replacement_repair_request=None,
+                    disposition=NativeRootAcceptanceRepairDisposition.TERMINAL_REFUSED,
+                )
+            )
+            state.results[root_uri] = root_rejected_result
+            state.repair_chains[root_uri] = CandidateAttemptChain(
+                request.component_lock.root_revision,
+                prior_attempts,
+                CandidateAttemptChainDisposition.TERMINAL,
+            )
+            return NativeRootAcceptanceRepairHistory(
+                component_revision=request.component_lock.root_revision,
+                approved_authority_identity=request.component_lock.identity,
+                run_owner_identity=request.run_owner_identity,
+                records=tuple(state.root_repair_records),
+                final_candidate_attempt_identity=chain_rejected_attempt.identity,
+                final_root_integration_identity=None,
+                outcome=NativeRootAcceptanceRepairOutcome.TERMINAL,
+            )
+        if attempt_index == 2:
+            state.root_repair_records.append(
+                NativeRootAcceptanceRepairRecord(
+                    component_revision=request.component_lock.root_revision,
+                    attempt_index=attempt_index,
+                    rejected_chain_attempt_identity=chain_rejected_attempt.identity,
+                    rejection=rejection,
+                    diagnostic=diagnostic,
+                    replacement_repair_request=None,
+                    disposition=NativeRootAcceptanceRepairDisposition.EXHAUSTED,
+                )
+            )
+            state.results[root_uri] = root_rejected_result
+            state.repair_chains[root_uri] = CandidateAttemptChain(
+                request.component_lock.root_revision,
+                prior_attempts,
+                CandidateAttemptChainDisposition.EXHAUSTED,
+            )
+            return NativeRootAcceptanceRepairHistory(
+                component_revision=request.component_lock.root_revision,
+                approved_authority_identity=request.component_lock.identity,
+                run_owner_identity=request.run_owner_identity,
+                records=tuple(state.root_repair_records),
+                final_candidate_attempt_identity=chain_rejected_attempt.identity,
+                final_root_integration_identity=None,
+                outcome=NativeRootAcceptanceRepairOutcome.EXHAUSTED,
+            )
+        replacement = self.candidate_repair_port.prepare_repair(
+            request.nodes[root_uri],
+            diagnostic,
+            tuple(item.identity for item in prior_attempts),
+        )
+        if not isinstance(replacement, PreparedComponentGenerationNode):
+            raise StandardProjectLifecycleError(
+                "standard_lifecycle.repair_preparation_invalid",
+                "repair port must return a typed prepared Component",
+            ) from exc
+        validate_prepared_component_generation_node(
+            replacement, expected_plan=request.generation_plans[root_uri]
+        )
+        replacement_recipe_identity = _prepared_identity(
+            getattr(replacement.recipe, "identity", None),
+            "replacement recipe identity",
+        )
+        if (
+            replacement_recipe_identity != original_root_recipe_identity
+            or replacement.workspace.allocation_identity
+            in {item.workspace_allocation_identity for item in prior_attempts}
+            or replacement.request.request.identity
+            in {item.generation_request_identity for item in prior_attempts}
+        ):
+            raise StandardProjectLifecycleError(
+                "standard_lifecycle.repair_preparation_mismatch",
+                "repair must retain the recipe, bind a changed request, "
+                "and use a fresh workspace",
+            ) from exc
+        # Revalidate live custody and deadline at the continuation seam
+        # before invoking the fresh replacement run.
+        post_prep_terminal_code: str | None = None
+        post_prep_terminal_feedback: str | None = None
+        post_prep_class: NativeRootAcceptanceRejectionClass | None = None
+        if self.clock() >= request.effective_deadline:
+            post_prep_terminal_code = (
+                "component_acceptance.root_repair_deadline_expired"
+            )
+            post_prep_terminal_feedback = (
+                "Root acceptance repair refused because the run deadline "
+                "expired before replacement execution."
+            )
+            post_prep_class = (
+                NativeRootAcceptanceRejectionClass.EXECUTION_OR_DEADLINE_FAILURE
+            )
+        else:
+            try:
+                live_rejection.revalidate_current()
+            except Exception:
+                post_prep_terminal_code = (
+                    "component_acceptance.root_repair_custody_changed"
+                )
+                post_prep_terminal_feedback = (
+                    "Live custody changed before replacement execution."
+                )
+                post_prep_class = custody_violation
+        if post_prep_terminal_code is not None:
+            assert post_prep_terminal_feedback is not None
+            assert post_prep_class is not None
+            terminal_rejection = self._build_root_rejection_evidence(
+                request,
+                attempt_index=attempt_index,
+                node_attempt=node_attempt,
+                root_result=root_result,
+                artifact_graph=artifact_graph,
+                link_plan=link_plan,
+                package_plan=package_plan,
+                package_result=package_result,
+                live_rejection=live_rejection,
+                rejection_class=post_prep_class,
+                code=post_prep_terminal_code,
+                sanitized_feedback=post_prep_terminal_feedback,
+            )
+            terminal_failure = StandardNodeFailureEvidence(
+                request.component_lock.root_revision,
+                StandardNodeFailurePhase.ACCEPT,
+                terminal_rejection.code,
+                terminal_rejection.identity,
+                terminal_rejection.sanitized_feedback,
+            )
+            terminal_diag = CandidateRepairDiagnostic(
+                request.component_lock.root_revision,
+                StandardNodeFailurePhase.ACCEPT,
+                terminal_rejection.code,
+                terminal_rejection.sanitized_feedback,
+                CandidateFailureClassification.TERMINAL,
+                terminal_rejection.identity,
+            )
+            terminal_result = self._cancelled(
+                request.component_lock.root_revision,
+                root_result.source_generation,
+                root_result.source_output,
+                root_result.build_plan_identity,
+                terminal_failure,
+                exports=root_result.exports,
+                index_identity=root_result.index_identity,
+                authorization_identity=root_result.authorization_identity,
+                build_identity=root_result.build_identity,
+                test_identity=root_result.test_identity,
+                execution_identity=root_result.execution_identity,
+                source_admission_identity=root_result.source_admission_identity,
+            )
+            terminal_attempt = CandidateAttempt(
+                request.component_lock.root_revision,
+                attempt_index,
+                node_attempt.generation_request_identity,
+                node_attempt.generation_response_identity,
+                node_attempt.complete_tree_identity,
+                node_attempt.source_bundle_identity,
+                node_attempt.workspace_allocation_identity,
+                terminal_result.identity,
+                node_attempt.predecessor_attempt_identities,
+                CandidateAttemptDisposition.TERMINAL_REJECTED,
+                terminal_diag,
+                node_attempt.repair_request,
+            )
+            terminal_attempts = (*current_chain.attempts[:-1], terminal_attempt)
+            state.root_repair_records.append(
+                NativeRootAcceptanceRepairRecord(
+                    component_revision=request.component_lock.root_revision,
+                    attempt_index=attempt_index,
+                    rejected_chain_attempt_identity=terminal_attempt.identity,
+                    rejection=terminal_rejection,
+                    diagnostic=terminal_diag,
+                    replacement_repair_request=None,
+                    disposition=NativeRootAcceptanceRepairDisposition.TERMINAL_REFUSED,
+                )
+            )
+            state.results[root_uri] = terminal_result
+            state.repair_chains[root_uri] = CandidateAttemptChain(
+                request.component_lock.root_revision,
+                terminal_attempts,
+                CandidateAttemptChainDisposition.TERMINAL,
+            )
+            return NativeRootAcceptanceRepairHistory(
+                component_revision=request.component_lock.root_revision,
+                approved_authority_identity=request.component_lock.identity,
+                run_owner_identity=request.run_owner_identity,
+                records=tuple(state.root_repair_records),
+                final_candidate_attempt_identity=terminal_attempt.identity,
+                final_root_integration_identity=None,
+                outcome=NativeRootAcceptanceRepairOutcome.TERMINAL,
+            )
+        next_repair_request = CandidateRepairRequest(
+            request.component_lock.root_revision,
+            attempt_index + 1,
+            original_root_recipe_identity,
+            tuple(item.identity for item in prior_attempts),
+            diagnostic.identity,
+            replacement.request.request.identity,
+            replacement.workspace.allocation_identity,
+        )
+        state.root_repair_records.append(
+            NativeRootAcceptanceRepairRecord(
+                component_revision=request.component_lock.root_revision,
+                attempt_index=attempt_index,
+                rejected_chain_attempt_identity=chain_rejected_attempt.identity,
+                rejection=rejection,
+                diagnostic=diagnostic,
+                replacement_repair_request=next_repair_request,
+                disposition=NativeRootAcceptanceRepairDisposition.REPAIRED_CONTINUATION,
+            )
+        )
+        if self.checkpoint_recorder is not None:
+            self.checkpoint_recorder.start_replacement(
+                request.execution_plan.identity, request.component_lock.root_revision
+            )
+        provider_arts, package_arts = self._artifact_inputs(request, state, root_uri)
+        (
+            rep_generation,
+            rep_plan,
+            rep_result,
+            rep_prepared,
+            rep_chain,
+        ) = self._run_complete_node(
+            request.execution_plan,
+            request.generation_plans[root_uri],
+            replacement,
+            None,
+            None,
+            None,
+            provider_arts,
+            package_arts,
+            True,
+            None,
+            partial(self._artifact_inputs, request, state, root_uri),
+            partial(self._execution_inputs, request, state, root_uri)
+            if request.scoped_execution
+            else None,
+            partial(self._accepted_build_providers, request, state, root_uri),
+            original_prepared=request.nodes[root_uri],
+            initial_attempts=prior_attempts,
+            initial_repair_request=next_repair_request,
+        )
+        state.generated[root_uri] = rep_generation
+        if rep_plan is not None:
+            state.planned[root_uri] = rep_plan
+        else:
+            state.planned.pop(root_uri, None)
+        state.results[root_uri] = rep_result
+        state.evidence_nodes[root_uri] = rep_prepared
+        if rep_chain is not None:
+            state.repair_chains[root_uri] = rep_chain
+        project_plan = self._current_project_plan(request, state)
+        if (
+            rep_result.failure_code is not None
+            or rep_result.acceptance_identity is None
+            or project_plan is None
+        ):
+            rep_failure = rep_result.failure_evidence
+            if rep_failure is not None and rep_result.source_output is not None:
+                try:
+                    failed_stage = StandardLifecycleStage(rep_failure.phase.value)
+                except ValueError:
+                    failed_stage = None
+                if failed_stage is not None:
+                    self._record_stage(
+                        request.execution_plan,
+                        request.generation_plans[root_uri],
+                        rep_prepared,
+                        rep_result.source_output,
+                        failed_stage,
+                        rep_failure.subject_identity,
+                        failure_code=rep_failure.code,
+                    )
+            final_chain = state.repair_chains[root_uri]
+            outcome = (
+                NativeRootAcceptanceRepairOutcome.EXHAUSTED
+                if final_chain.disposition is CandidateAttemptChainDisposition.EXHAUSTED
+                else NativeRootAcceptanceRepairOutcome.TERMINAL
+            )
+            return NativeRootAcceptanceRepairHistory(
+                component_revision=request.component_lock.root_revision,
+                approved_authority_identity=request.component_lock.identity,
+                run_owner_identity=request.run_owner_identity,
+                records=tuple(state.root_repair_records),
+                final_candidate_attempt_identity=final_chain.attempts[-1].identity,
+                final_root_integration_identity=None,
+                outcome=outcome,
+            )
+        if self.component_linker is not None:
+            assert rep_plan is not None
+            assert rep_result.acceptance_evidence is not None
+            self.component_linker.link(rep_plan, rep_result.acceptance_evidence)
+        return None
+
+    def _run_root_integration_and_repair(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+    ) -> tuple[
+        StandardRootIntegrationEvidence | None,
+        NativeRootAcceptanceRepairHistory | None,
+    ]:
+        project_plan = self._current_project_plan(request, state)
         if project_plan is None:
             raise StandardProjectLifecycleError(
                 "standard_lifecycle.project_plan_incomplete",
                 "root integration requires every exact Component build plan",
             )
-        if self.component_linker is not None and set(linked) != expected:
+        if self.component_linker is not None and set(state.linked) != request.expected:
             raise StandardProjectLifecycleError(
                 "standard_lifecycle.links_incomplete",
                 "project assembly requires every Component LINK result",
             )
         from .release_artifacts import plan_standard_assembly_dependencies
 
-        root_uri = component_lock.root_revision.uri
+        root_uri = request.component_lock.root_revision.uri
         held_non_root_results = {
-            uri: results[uri] for uri in expected if uri != root_uri
+            uri: state.results[uri] for uri in request.expected if uri != root_uri
         }
         original_root_recipe_identity = _prepared_identity(
-            getattr(nodes[root_uri].recipe, "identity", None),
+            getattr(request.nodes[root_uri].recipe, "identity", None),
             "prepared recipe identity",
         )
-        root_repair_records: list[NativeRootAcceptanceRepairRecord] = []
-        root_repair_history: NativeRootAcceptanceRepairHistory | None = None
-
-        def is_eligible_single_generated_root() -> bool:
-            if (
-                self.candidate_repair_port is None
-                or component_worker_routing is not None
-                or self.project_finalizer is not None
-                or root_uri not in results
-                or root_uri not in repair_chains
-                or root_uri not in nodes
-                or root_uri not in planned
-            ):
-                return False
-            root_result = results[root_uri]
-            if (
-                root_result.source_generation.disposition
-                is not SourceGenerationDisposition.GENERATED
-                or root_result.source_output is None
-                or root_result.source_output.provenance.retained_source_identity
-                is not None
-                or root_result.source_admission_identity is not None
-                or root_result.build_identity is None
-                or root_uri in input_membership_identities
-                or root_uri in source_resumes
-                or root_uri in supplied
-                or root_uri in cached
-            ):
-                return False
-            for uri, res in results.items():
-                if uri == root_uri:
-                    continue
-                is_held_input = (
-                    res.source_generation.disposition
-                    is not SourceGenerationDisposition.GENERATED
-                    or uri in input_membership_identities
-                    or res.source_admission_identity is not None
-                    or (
-                        res.source_output is not None
-                        and res.source_output.provenance.retained_source_identity
-                        is not None
-                    )
-                )
-                if not is_held_input:
-                    return False
-            return True
-
-        def failed_root_repair_result(
-            history: NativeRootAcceptanceRepairHistory,
-        ) -> StandardProjectLifecycleResult:
-            nonlocal schedule, project_plan, ordered
-            schedule = current_schedule()
-            project_plan = current_project_plan()
-            ordered = tuple(results[uri] for uri in sorted(results))
-            c_journals, c_benchmarks, c_cache_report = collect_context_evidence()
-            failed_membership = assemble_standard_lifecycle_membership(
-                execution_plan,
-                ordered,
-                input_membership_identities=input_membership_identities,
-                forced_regeneration=frozenset(regenerate),
-                source_checkpoint_reuse=frozenset(source_resumes),
-            )
-            return StandardProjectLifecycleResult(
-                execution_plan.identity,
-                validation,
-                None if project_plan is None else project_plan.identity,
-                schedule,
-                ordered,
-                failed_membership,
-                None,
-                None,
-                None,
-                project_plan,
-                context_prompt_journal_identities=c_journals,
-                context_benchmark_records=c_benchmarks,
-                context_cache_report=c_cache_report,
-                candidate_attempt_chains=tuple(
-                    repair_chains[uri] for uri in sorted(repair_chains)
-                ),
-                root_acceptance_repair_history=history,
-            )
 
         while True:
             if {
-                uri: results[uri] for uri in expected if uri != root_uri
+                uri: state.results[uri] for uri in request.expected if uri != root_uri
             } != held_non_root_results:
                 raise StandardProjectLifecycleError(
                     "standard_lifecycle.held_dependencies_changed",
                     "immutable held dependencies changed during root continuation",
                 )
+            project_plan = self._current_project_plan(request, state)
+            assert project_plan is not None
+            ordered = tuple(state.results[uri] for uri in sorted(state.results))
             artifact_graph, link_plan = (
                 self.artifact_assembler.assemble_project_artifacts(
-                    component_lock,
-                    execution_plan,
+                    request.component_lock,
+                    request.execution_plan,
                     project_plan,
                     ordered,
                 )
@@ -1661,7 +2368,7 @@ class StandardProjectLifecycleService:
                 )
             if (
                 artifact_graph.assembly_dependencies
-                != plan_standard_assembly_dependencies(execution_plan, ordered)
+                != plan_standard_assembly_dependencies(request.execution_plan, ordered)
             ):
                 raise StandardProjectLifecycleError(
                     "standard_lifecycle.assembly_dependencies_mismatch",
@@ -1669,8 +2376,8 @@ class StandardProjectLifecycleService:
                     "and accepted providers",
                 )
             package_plan, package_result = self.package_creator.create_project_package(
-                component_lock,
-                execution_plan,
+                request.component_lock,
+                request.execution_plan,
                 project_plan,
                 artifact_graph,
                 link_plan,
@@ -1683,7 +2390,7 @@ class StandardProjectLifecycleService:
                     "project package creation must return a typed plan and result",
                 )
             if (
-                package_plan.component_lock_identity != component_lock.identity
+                package_plan.component_lock_identity != request.component_lock.identity
                 or package_plan.artifact_graph_identity != artifact_graph.identity
                 or package_plan.link_plan_identity != link_plan.identity
                 or package_result.package_plan_identity != package_plan.identity
@@ -1694,7 +2401,7 @@ class StandardProjectLifecycleService:
                 )
             if self.project_finalizer is not None:
                 root_integration = self.project_finalizer.finalize(
-                    component_lock,
+                    request.component_lock,
                     project_plan,
                     artifact_graph,
                     package_plan,
@@ -1706,9 +2413,10 @@ class StandardProjectLifecycleService:
                         "project finalizer must return typed verified root evidence",
                     )
                 if (
-                    root_integration.component_lock_identity != component_lock.identity
+                    root_integration.component_lock_identity
+                    != request.component_lock.identity
                     or root_integration.execution_plan_identity
-                    != execution_plan.identity
+                    != request.execution_plan.identity
                     or root_integration.project_build_plan_identity
                     != project_plan.identity
                     or root_integration.artifact_graph != artifact_graph
@@ -1720,11 +2428,11 @@ class StandardProjectLifecycleService:
                         "standard_lifecycle.finalization_mismatch",
                         "project finalization differs from exact root package custody",
                     )
-                break
+                return root_integration, None
             root_test_identity = _require_identity(
                 self.root_integration_tester.test_root_integration(
-                    component_lock,
-                    execution_plan,
+                    request.component_lock,
+                    request.execution_plan,
                     project_plan,
                     package_plan,
                     package_result,
@@ -1733,8 +2441,8 @@ class StandardProjectLifecycleService:
             )
             packaged_execution_identity = _require_identity(
                 self.packaged_project_executor.execute_packaged_project(
-                    component_lock,
-                    execution_plan,
+                    request.component_lock,
+                    request.execution_plan,
                     project_plan,
                     package_plan,
                     package_result,
@@ -1744,8 +2452,8 @@ class StandardProjectLifecycleService:
             try:
                 independent_acceptance_identity = _require_identity(
                     self.independent_project_acceptor.accept_project_independently(
-                        component_lock,
-                        execution_plan,
+                        request.component_lock,
+                        request.execution_plan,
                         project_plan,
                         package_plan,
                         package_result,
@@ -1756,536 +2464,27 @@ class StandardProjectLifecycleService:
                 )
             except Exception as exc:
                 live_rejection = getattr(exc, "live_rejection", None)
-                if (
-                    not is_authentic_live_rejection(live_rejection)
-                    or not is_eligible_single_generated_root()
-                ):
+                if not is_authentic_live_rejection(
+                    live_rejection
+                ) or not self._is_eligible_single_generated_root(request, state):
                     raise
-                root_result = results[root_uri]
-                current_chain = repair_chains[root_uri]
-                node_attempt = current_chain.attempts[-1]
-                attempt_index = node_attempt.attempt_index
-                assert root_result.source_output is not None
-                assert root_result.build_identity is not None
-                binding_valid = (
-                    live_rejection.component_revision == component_lock.root_revision
-                    and live_rejection.package_plan_identity == package_plan.identity
-                    and live_rejection.package_result_identity
-                    == package_result.identity
-                    and live_rejection.target_identity == package_plan.target_identity
-                    and live_rejection.approved_authority_identity
-                    == component_lock.identity
+                failed_history = self._handle_root_acceptance_rejection(
+                    request,
+                    state,
+                    exc=exc,
+                    live_rejection=live_rejection,
+                    original_root_recipe_identity=original_root_recipe_identity,
+                    artifact_graph=artifact_graph,
+                    link_plan=link_plan,
+                    package_plan=package_plan,
+                    package_result=package_result,
                 )
-                custody_violation = (
-                    NativeRootAcceptanceRejectionClass.CUSTODY_OR_AUTHORITY_VIOLATION
-                )
-                custody_current = binding_valid
-                rejection_class = live_rejection.rejection_class
-                rejection_code = live_rejection.code
-                rejection_feedback = live_rejection.sanitized_feedback
-                if not binding_valid:
-                    rejection_class = custody_violation
-                    rejection_code = "component_acceptance.root_repair_custody_mismatch"
-                    rejection_feedback = (
-                        "Root acceptance rejection did not match current package "
-                        "or approved authority custody."
-                    )
-                elif self.clock() >= effective_deadline:
-                    custody_current = False
-                    rejection_class = (
-                        NativeRootAcceptanceRejectionClass.EXECUTION_OR_DEADLINE_FAILURE
-                    )
-                    rejection_code = "component_acceptance.root_repair_deadline_expired"
-                    rejection_feedback = (
-                        "Root acceptance repair refused because the run deadline "
-                        "expired."
-                    )
-                else:
-                    try:
-                        live_rejection.revalidate_current()
-                    except Exception:
-                        custody_current = False
-                        rejection_class = custody_violation
-                        rejection_code = (
-                            "component_acceptance.root_repair_custody_changed"
-                        )
-                        rejection_feedback = (
-                            "Live package, tool, input, or verifier custody "
-                            "changed before root acceptance continuation."
-                        )
-                rejection = NativeRootAcceptanceRejectionEvidence(
-                    component_revision=component_lock.root_revision,
-                    attempt_index=attempt_index,
-                    node_attempt_identity=node_attempt.identity,
-                    generation_request_identity=(
-                        node_attempt.generation_request_identity
-                    ),
-                    repair_request_identity=(
-                        None
-                        if node_attempt.repair_request is None
-                        else node_attempt.repair_request.identity
-                    ),
-                    node_lifecycle_result_identity=root_result.identity,
-                    root_build_result_identity=root_result.build_identity,
-                    artifact_graph_identity=artifact_graph.identity,
-                    link_plan_identity=link_plan.identity,
-                    package_plan_identity=package_plan.identity,
-                    package_result_identity=package_result.identity,
-                    package_custody_identity=live_rejection.package_custody_identity,
-                    target_identity=package_plan.target_identity,
-                    verifier_identity=live_rejection.verifier_identity,
-                    profile_identity=live_rejection.profile_identity,
-                    approved_authority_identity=component_lock.identity,
-                    run_owner_identity=run_owner_identity,
-                    deadline_epoch_ms=deadline_epoch_ms,
-                    rejection_class=rejection_class,
-                    code=rejection_code,
-                    failure_evidence_identity=live_rejection.failure_evidence_identity,
-                    sanitized_feedback=rejection_feedback,
-                )
-                root_failure = StandardNodeFailureEvidence(
-                    component_lock.root_revision,
-                    StandardNodeFailurePhase.ACCEPT,
-                    rejection.code,
-                    rejection.identity,
-                    rejection.sanitized_feedback,
-                )
-                assert self.candidate_repair_port is not None
-                if not custody_current or not rejection.is_repair_eligible:
-                    diagnostic = CandidateRepairDiagnostic(
-                        component_lock.root_revision,
-                        StandardNodeFailurePhase.ACCEPT,
-                        rejection.code,
-                        rejection.sanitized_feedback,
-                        CandidateFailureClassification.TERMINAL,
-                        rejection.identity,
-                    )
-                else:
-                    diagnosed = self.candidate_repair_port.diagnose(
-                        root_failure, root_result.source_output
-                    )
-                    if (
-                        not isinstance(diagnosed, CandidateRepairDiagnostic)
-                        or diagnosed.component_revision != component_lock.root_revision
-                        or diagnosed.phase is not StandardNodeFailurePhase.ACCEPT
-                        or diagnosed.code != rejection.code
-                        or diagnosed.failure_evidence_identity != root_failure.identity
-                    ):
-                        raise StandardProjectLifecycleError(
-                            "standard_lifecycle.repair_diagnostic_mismatch",
-                            "repair port diagnostic must bind the exact root rejection",
-                        ) from exc
-                    diagnostic = CandidateRepairDiagnostic(
-                        component_lock.root_revision,
-                        StandardNodeFailurePhase.ACCEPT,
-                        rejection.code,
-                        diagnosed.sanitized_text,
-                        diagnosed.classification,
-                        rejection.identity,
-                    )
-                retryable = (
-                    custody_current
-                    and rejection.is_repair_eligible
-                    and diagnostic.classification
-                    is CandidateFailureClassification.RETRYABLE
-                )
-                root_rejected_result = self._cancelled(
-                    component_lock.root_revision,
-                    root_result.source_generation,
-                    root_result.source_output,
-                    root_result.build_plan_identity,
-                    root_failure,
-                    exports=root_result.exports,
-                    index_identity=root_result.index_identity,
-                    authorization_identity=root_result.authorization_identity,
-                    build_identity=root_result.build_identity,
-                    test_identity=root_result.test_identity,
-                    execution_identity=root_result.execution_identity,
-                    source_admission_identity=root_result.source_admission_identity,
-                )
-                chain_rejected_attempt = CandidateAttempt(
-                    component_lock.root_revision,
-                    attempt_index,
-                    node_attempt.generation_request_identity,
-                    node_attempt.generation_response_identity,
-                    node_attempt.complete_tree_identity,
-                    node_attempt.source_bundle_identity,
-                    node_attempt.workspace_allocation_identity,
-                    root_rejected_result.identity,
-                    node_attempt.predecessor_attempt_identities,
-                    (
-                        CandidateAttemptDisposition.RETRYABLE_REJECTED
-                        if retryable
-                        else CandidateAttemptDisposition.TERMINAL_REJECTED
-                    ),
-                    diagnostic,
-                    node_attempt.repair_request,
-                )
-                prior_attempts = (*current_chain.attempts[:-1], chain_rejected_attempt)
-                # Close the rejected active checkpoint before preparing a replacement.
-                self._record_stage(
-                    execution_plan,
-                    generation_plans[root_uri],
-                    evidence_nodes[root_uri],
-                    root_result.source_output,
-                    StandardLifecycleStage.ACCEPT,
-                    root_failure.subject_identity,
-                    failure_code=root_failure.code,
-                )
-                if not retryable:
-                    root_repair_records.append(
-                        NativeRootAcceptanceRepairRecord(
-                            component_revision=component_lock.root_revision,
-                            attempt_index=attempt_index,
-                            rejected_chain_attempt_identity=(
-                                chain_rejected_attempt.identity
-                            ),
-                            rejection=rejection,
-                            diagnostic=diagnostic,
-                            replacement_repair_request=None,
-                            disposition=(
-                                NativeRootAcceptanceRepairDisposition.TERMINAL_REFUSED
-                            ),
-                        )
-                    )
-                    results[root_uri] = root_rejected_result
-                    repair_chains[root_uri] = CandidateAttemptChain(
-                        component_lock.root_revision,
-                        prior_attempts,
-                        CandidateAttemptChainDisposition.TERMINAL,
-                    )
-                    return failed_root_repair_result(
-                        NativeRootAcceptanceRepairHistory(
-                            component_revision=component_lock.root_revision,
-                            approved_authority_identity=component_lock.identity,
-                            run_owner_identity=run_owner_identity,
-                            records=tuple(root_repair_records),
-                            final_candidate_attempt_identity=(
-                                chain_rejected_attempt.identity
-                            ),
-                            final_root_integration_identity=None,
-                            outcome=NativeRootAcceptanceRepairOutcome.TERMINAL,
-                        )
-                    )
-                if attempt_index == 2:
-                    root_repair_records.append(
-                        NativeRootAcceptanceRepairRecord(
-                            component_revision=component_lock.root_revision,
-                            attempt_index=attempt_index,
-                            rejected_chain_attempt_identity=(
-                                chain_rejected_attempt.identity
-                            ),
-                            rejection=rejection,
-                            diagnostic=diagnostic,
-                            replacement_repair_request=None,
-                            disposition=NativeRootAcceptanceRepairDisposition.EXHAUSTED,
-                        )
-                    )
-                    results[root_uri] = root_rejected_result
-                    repair_chains[root_uri] = CandidateAttemptChain(
-                        component_lock.root_revision,
-                        prior_attempts,
-                        CandidateAttemptChainDisposition.EXHAUSTED,
-                    )
-                    return failed_root_repair_result(
-                        NativeRootAcceptanceRepairHistory(
-                            component_revision=component_lock.root_revision,
-                            approved_authority_identity=component_lock.identity,
-                            run_owner_identity=run_owner_identity,
-                            records=tuple(root_repair_records),
-                            final_candidate_attempt_identity=(
-                                chain_rejected_attempt.identity
-                            ),
-                            final_root_integration_identity=None,
-                            outcome=NativeRootAcceptanceRepairOutcome.EXHAUSTED,
-                        )
-                    )
-                replacement = self.candidate_repair_port.prepare_repair(
-                    nodes[root_uri],
-                    diagnostic,
-                    tuple(item.identity for item in prior_attempts),
-                )
-                if not isinstance(replacement, PreparedComponentGenerationNode):
-                    raise StandardProjectLifecycleError(
-                        "standard_lifecycle.repair_preparation_invalid",
-                        "repair port must return a typed prepared Component",
-                    ) from exc
-                validate_prepared_component_generation_node(
-                    replacement, expected_plan=generation_plans[root_uri]
-                )
-                replacement_recipe_identity = _prepared_identity(
-                    getattr(replacement.recipe, "identity", None),
-                    "replacement recipe identity",
-                )
-                if (
-                    replacement_recipe_identity != original_root_recipe_identity
-                    or replacement.workspace.allocation_identity
-                    in {item.workspace_allocation_identity for item in prior_attempts}
-                    or replacement.request.request.identity
-                    in {item.generation_request_identity for item in prior_attempts}
-                ):
-                    raise StandardProjectLifecycleError(
-                        "standard_lifecycle.repair_preparation_mismatch",
-                        "repair must retain the recipe, bind a changed request, "
-                        "and use a fresh workspace",
-                    ) from exc
-                # Revalidate live custody and deadline at the continuation seam
-                # before invoking the fresh replacement run.
-                post_prep_terminal_code: str | None = None
-                post_prep_terminal_feedback: str | None = None
-                post_prep_class: NativeRootAcceptanceRejectionClass | None = None
-                if self.clock() >= effective_deadline:
-                    post_prep_terminal_code = (
-                        "component_acceptance.root_repair_deadline_expired"
-                    )
-                    post_prep_terminal_feedback = (
-                        "Root acceptance repair refused because the run deadline "
-                        "expired before replacement execution."
-                    )
-                    post_prep_class = (
-                        NativeRootAcceptanceRejectionClass.EXECUTION_OR_DEADLINE_FAILURE
-                    )
-                else:
-                    try:
-                        live_rejection.revalidate_current()
-                    except Exception:
-                        post_prep_terminal_code = (
-                            "component_acceptance.root_repair_custody_changed"
-                        )
-                        post_prep_terminal_feedback = (
-                            "Live custody changed before replacement execution."
-                        )
-                        post_prep_class = custody_violation
-                if post_prep_terminal_code is not None:
-                    assert post_prep_terminal_feedback is not None
-                    assert post_prep_class is not None
-                    terminal_rejection = NativeRootAcceptanceRejectionEvidence(
-                        component_revision=component_lock.root_revision,
-                        attempt_index=attempt_index,
-                        node_attempt_identity=node_attempt.identity,
-                        generation_request_identity=(
-                            node_attempt.generation_request_identity
-                        ),
-                        repair_request_identity=(
-                            None
-                            if node_attempt.repair_request is None
-                            else node_attempt.repair_request.identity
-                        ),
-                        node_lifecycle_result_identity=root_result.identity,
-                        root_build_result_identity=root_result.build_identity,
-                        artifact_graph_identity=artifact_graph.identity,
-                        link_plan_identity=link_plan.identity,
-                        package_plan_identity=package_plan.identity,
-                        package_result_identity=package_result.identity,
-                        package_custody_identity=(
-                            live_rejection.package_custody_identity
-                        ),
-                        target_identity=package_plan.target_identity,
-                        verifier_identity=live_rejection.verifier_identity,
-                        profile_identity=live_rejection.profile_identity,
-                        approved_authority_identity=component_lock.identity,
-                        run_owner_identity=run_owner_identity,
-                        deadline_epoch_ms=deadline_epoch_ms,
-                        rejection_class=post_prep_class,
-                        code=post_prep_terminal_code,
-                        failure_evidence_identity=(
-                            live_rejection.failure_evidence_identity
-                        ),
-                        sanitized_feedback=post_prep_terminal_feedback,
-                    )
-                    terminal_failure = StandardNodeFailureEvidence(
-                        component_lock.root_revision,
-                        StandardNodeFailurePhase.ACCEPT,
-                        terminal_rejection.code,
-                        terminal_rejection.identity,
-                        terminal_rejection.sanitized_feedback,
-                    )
-                    terminal_diag = CandidateRepairDiagnostic(
-                        component_lock.root_revision,
-                        StandardNodeFailurePhase.ACCEPT,
-                        terminal_rejection.code,
-                        terminal_rejection.sanitized_feedback,
-                        CandidateFailureClassification.TERMINAL,
-                        terminal_rejection.identity,
-                    )
-                    terminal_result = self._cancelled(
-                        component_lock.root_revision,
-                        root_result.source_generation,
-                        root_result.source_output,
-                        root_result.build_plan_identity,
-                        terminal_failure,
-                        exports=root_result.exports,
-                        index_identity=root_result.index_identity,
-                        authorization_identity=root_result.authorization_identity,
-                        build_identity=root_result.build_identity,
-                        test_identity=root_result.test_identity,
-                        execution_identity=root_result.execution_identity,
-                        source_admission_identity=(
-                            root_result.source_admission_identity
-                        ),
-                    )
-                    terminal_attempt = CandidateAttempt(
-                        component_lock.root_revision,
-                        attempt_index,
-                        node_attempt.generation_request_identity,
-                        node_attempt.generation_response_identity,
-                        node_attempt.complete_tree_identity,
-                        node_attempt.source_bundle_identity,
-                        node_attempt.workspace_allocation_identity,
-                        terminal_result.identity,
-                        node_attempt.predecessor_attempt_identities,
-                        CandidateAttemptDisposition.TERMINAL_REJECTED,
-                        terminal_diag,
-                        node_attempt.repair_request,
-                    )
-                    terminal_attempts = (
-                        *current_chain.attempts[:-1],
-                        terminal_attempt,
-                    )
-                    root_repair_records.append(
-                        NativeRootAcceptanceRepairRecord(
-                            component_revision=component_lock.root_revision,
-                            attempt_index=attempt_index,
-                            rejected_chain_attempt_identity=terminal_attempt.identity,
-                            rejection=terminal_rejection,
-                            diagnostic=terminal_diag,
-                            replacement_repair_request=None,
-                            disposition=(
-                                NativeRootAcceptanceRepairDisposition.TERMINAL_REFUSED
-                            ),
-                        )
-                    )
-                    results[root_uri] = terminal_result
-                    repair_chains[root_uri] = CandidateAttemptChain(
-                        component_lock.root_revision,
-                        terminal_attempts,
-                        CandidateAttemptChainDisposition.TERMINAL,
-                    )
-                    return failed_root_repair_result(
-                        NativeRootAcceptanceRepairHistory(
-                            component_revision=component_lock.root_revision,
-                            approved_authority_identity=component_lock.identity,
-                            run_owner_identity=run_owner_identity,
-                            records=tuple(root_repair_records),
-                            final_candidate_attempt_identity=terminal_attempt.identity,
-                            final_root_integration_identity=None,
-                            outcome=NativeRootAcceptanceRepairOutcome.TERMINAL,
-                        )
-                    )
-                next_repair_request = CandidateRepairRequest(
-                    component_lock.root_revision,
-                    attempt_index + 1,
-                    original_root_recipe_identity,
-                    tuple(item.identity for item in prior_attempts),
-                    diagnostic.identity,
-                    replacement.request.request.identity,
-                    replacement.workspace.allocation_identity,
-                )
-                root_repair_records.append(
-                    NativeRootAcceptanceRepairRecord(
-                        component_revision=component_lock.root_revision,
-                        attempt_index=attempt_index,
-                        rejected_chain_attempt_identity=chain_rejected_attempt.identity,
-                        rejection=rejection,
-                        diagnostic=diagnostic,
-                        replacement_repair_request=next_repair_request,
-                        disposition=(
-                            NativeRootAcceptanceRepairDisposition.REPAIRED_CONTINUATION
-                        ),
-                    )
-                )
-                if self.checkpoint_recorder is not None:
-                    self.checkpoint_recorder.start_replacement(
-                        execution_plan.identity, component_lock.root_revision
-                    )
-                provider_arts, package_arts = artifact_inputs(root_uri)
-                (
-                    rep_generation,
-                    rep_plan,
-                    rep_result,
-                    rep_prepared,
-                    rep_chain,
-                ) = self._run_complete_node(
-                    execution_plan,
-                    generation_plans[root_uri],
-                    replacement,
-                    None,
-                    None,
-                    None,
-                    provider_arts,
-                    package_arts,
-                    True,
-                    None,
-                    partial(artifact_inputs, root_uri),
-                    partial(execution_inputs, root_uri) if scoped_execution else None,
-                    partial(accepted_build_providers, root_uri),
-                    original_prepared=nodes[root_uri],
-                    initial_attempts=prior_attempts,
-                    initial_repair_request=next_repair_request,
-                )
-                generated[root_uri] = rep_generation
-                if rep_plan is not None:
-                    planned[root_uri] = rep_plan
-                else:
-                    planned.pop(root_uri, None)
-                results[root_uri] = rep_result
-                evidence_nodes[root_uri] = rep_prepared
-                if rep_chain is not None:
-                    repair_chains[root_uri] = rep_chain
-                schedule = current_schedule()
-                project_plan = current_project_plan()
-                ordered = tuple(results[uri] for uri in sorted(results))
-                if (
-                    rep_result.failure_code is not None
-                    or rep_result.acceptance_identity is None
-                    or project_plan is None
-                ):
-                    rep_failure = rep_result.failure_evidence
-                    if rep_failure is not None and rep_result.source_output is not None:
-                        try:
-                            failed_stage = StandardLifecycleStage(
-                                rep_failure.phase.value
-                            )
-                        except ValueError:
-                            failed_stage = None
-                        if failed_stage is not None:
-                            self._record_stage(
-                                execution_plan,
-                                generation_plans[root_uri],
-                                rep_prepared,
-                                rep_result.source_output,
-                                failed_stage,
-                                rep_failure.subject_identity,
-                                failure_code=rep_failure.code,
-                            )
-                    final_chain = repair_chains[root_uri]
-                    outcome = (
-                        NativeRootAcceptanceRepairOutcome.EXHAUSTED
-                        if final_chain.disposition
-                        is CandidateAttemptChainDisposition.EXHAUSTED
-                        else NativeRootAcceptanceRepairOutcome.TERMINAL
-                    )
-                    return failed_root_repair_result(
-                        NativeRootAcceptanceRepairHistory(
-                            component_revision=component_lock.root_revision,
-                            approved_authority_identity=component_lock.identity,
-                            run_owner_identity=run_owner_identity,
-                            records=tuple(root_repair_records),
-                            final_candidate_attempt_identity=(
-                                final_chain.attempts[-1].identity
-                            ),
-                            final_root_integration_identity=None,
-                            outcome=outcome,
-                        )
-                    )
-                if self.component_linker is not None:
-                    assert rep_plan is not None
-                    assert rep_result.acceptance_evidence is not None
-                    self.component_linker.link(rep_plan, rep_result.acceptance_evidence)
+                if failed_history is not None:
+                    return None, failed_history
                 continue
             root_integration = StandardRootIntegrationEvidence(
-                component_lock.identity,
-                execution_plan.identity,
+                request.component_lock.identity,
+                request.execution_plan.identity,
                 project_plan.identity,
                 artifact_graph,
                 link_plan,
@@ -2295,18 +2494,22 @@ class StandardProjectLifecycleService:
                 packaged_execution_identity,
                 independent_acceptance_identity,
             )
-            break
-        schedule = current_schedule()
-        project_plan = current_project_plan()
-        assert project_plan is not None
-        context_journals, context_benchmarks, context_cache_report = (
-            collect_context_evidence()
-        )
+            return root_integration, None
+
+    def _publish_accepted_source_caches(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+    ) -> bool:
+        """Publish accepted cache misses; return True if all publications succeeded."""
         publication_failed = False
-        for uri in sorted(results):
-            if uri in input_membership_identities and uri not in regenerate:
+        for uri in sorted(state.results):
+            if (
+                uri in request.input_membership_identities
+                and uri not in request.regenerate
+            ):
                 continue
-            result = results[uri]
+            result = state.results[uri]
             membership = result.source_cache_membership
             if membership is None or result.source_output is None:
                 raise StandardProjectLifecycleError(
@@ -2316,13 +2519,13 @@ class StandardProjectLifecycleService:
             try:
                 publication_identity = self._publish_accepted_result(
                     result,
-                    planned[uri],
-                    regenerate=uri in regenerate,
+                    state.planned[uri],
+                    regenerate=uri in request.regenerate,
                 )
                 self._record_stage(
-                    execution_plan,
-                    generation_plans[uri],
-                    evidence_nodes[uri],
+                    request.execution_plan,
+                    request.generation_plans[uri],
+                    state.evidence_nodes[uri],
                     result.source_output,
                     StandardLifecycleStage.SOURCE_CACHE_PUBLICATION,
                     publication_identity,
@@ -2355,49 +2558,68 @@ class StandardProjectLifecycleService:
                     source_admission_identity=result.source_admission_identity,
                 )
                 self._record_stage(
-                    execution_plan,
-                    generation_plans[uri],
-                    evidence_nodes[uri],
+                    request.execution_plan,
+                    request.generation_plans[uri],
+                    state.evidence_nodes[uri],
                     result.source_output,
                     StandardLifecycleStage.SOURCE_CACHE_PUBLICATION,
                     failure.subject_identity,
                     failure_code=failure.code,
                 )
                 publication_failed = True
-            results[uri] = result
-            repair_chains[uri] = self._rebind_attempt_chain(repair_chains[uri], result)
+            state.results[uri] = result
+            state.repair_chains[uri] = self._rebind_attempt_chain(
+                state.repair_chains[uri], result
+            )
             if publication_failed:
                 break
-        ordered = tuple(results[uri] for uri in sorted(results))
+        return not publication_failed
+
+    def _finalize_project_result(
+        self,
+        request: _ValidatedExecutionRequest,
+        state: _LifecycleRunState,
+        *,
+        schedule: SourceGenerationScheduleResult,
+        project_plan: StandardProjectBuildPlan,
+        root_integration: StandardRootIntegrationEvidence,
+        context_journals: tuple[ContentIdentity, ...],
+        context_benchmarks: tuple[ComponentContextBenchmarkRecord, ...],
+        context_cache_report: ForwardGenerationContextCacheReport | None,
+        publication_succeeded: bool,
+    ) -> StandardProjectLifecycleResult:
+        ordered = tuple(state.results[uri] for uri in sorted(state.results))
         membership = assemble_standard_lifecycle_membership(
-            execution_plan,
+            request.execution_plan,
             ordered,
-            input_membership_identities=input_membership_identities,
-            forced_regeneration=frozenset(regenerate),
-            source_checkpoint_reuse=frozenset(source_resumes),
+            input_membership_identities=request.input_membership_identities,
+            forced_regeneration=frozenset(request.regenerate),
+            source_checkpoint_reuse=frozenset(request.source_resumes),
         )
-        if root_repair_records:
+        root_uri = request.component_lock.root_revision.uri
+        root_repair_history: NativeRootAcceptanceRepairHistory | None = None
+        if state.root_repair_records:
             root_repair_history = NativeRootAcceptanceRepairHistory(
-                component_revision=component_lock.root_revision,
-                approved_authority_identity=component_lock.identity,
-                run_owner_identity=run_owner_identity,
-                records=tuple(root_repair_records),
+                component_revision=request.component_lock.root_revision,
+                approved_authority_identity=request.component_lock.identity,
+                run_owner_identity=request.run_owner_identity,
+                records=tuple(state.root_repair_records),
                 final_candidate_attempt_identity=(
-                    repair_chains[root_uri].attempts[-1].identity
+                    state.repair_chains[root_uri].attempts[-1].identity
                 ),
                 final_root_integration_identity=(
-                    None if publication_failed else root_integration.identity
+                    root_integration.identity if publication_succeeded else None
                 ),
                 outcome=(
-                    NativeRootAcceptanceRepairOutcome.TERMINAL
-                    if publication_failed
-                    else NativeRootAcceptanceRepairOutcome.ACCEPTED
+                    NativeRootAcceptanceRepairOutcome.ACCEPTED
+                    if publication_succeeded
+                    else NativeRootAcceptanceRepairOutcome.TERMINAL
                 ),
             )
-        if publication_failed:
+        if not publication_succeeded:
             return StandardProjectLifecycleResult(
-                execution_plan.identity,
-                validation,
+                request.execution_plan.identity,
+                request.validation,
                 project_plan.identity,
                 schedule,
                 ordered,
@@ -2410,7 +2632,7 @@ class StandardProjectLifecycleService:
                 context_benchmark_records=context_benchmarks,
                 context_cache_report=context_cache_report,
                 candidate_attempt_chains=tuple(
-                    repair_chains[uri] for uri in sorted(repair_chains)
+                    state.repair_chains[uri] for uri in sorted(state.repair_chains)
                 ),
                 root_acceptance_repair_history=root_repair_history,
             )
@@ -2421,7 +2643,7 @@ class StandardProjectLifecycleService:
                 "successful project admission requires durable context evidence",
             )
         aggregate_receipt = create_standard_aggregate_receipt(
-            execution_plan,
+            request.execution_plan,
             membership,
             admission,
             context_journals,
@@ -2438,9 +2660,9 @@ class StandardProjectLifecycleService:
                 "receipt issuer returned an identity outside aggregate membership",
             )
         return StandardProjectLifecycleResult(
-            execution_plan.identity,
-            validation,
-            project_plan.identity if project_plan is not None else None,
+            request.execution_plan.identity,
+            request.validation,
+            project_plan.identity,
             schedule,
             ordered,
             membership,
@@ -2452,7 +2674,7 @@ class StandardProjectLifecycleService:
             context_journals,
             context_benchmarks,
             context_cache_report,
-            tuple(repair_chains[uri] for uri in sorted(repair_chains)),
+            tuple(state.repair_chains[uri] for uri in sorted(state.repair_chains)),
             root_integration,
             root_acceptance_repair_history=root_repair_history,
         )
