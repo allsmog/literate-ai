@@ -1,0 +1,165 @@
+{
+  "schema": "literate-ai/ci-flavor-planes@1",
+  "description": "Single declarative flavor-plane module manifest shared by scripts/select_ci_profile.py (Tier-2 ecosystem pack triggers) and tests/critical/test_dependency_chain_isolation.py (cross-flavor AST isolation and fail-closed module classification).",
+  "planes": {
+    "cpp": {
+      "isolated": true,
+      "tier2_pack": "cpp",
+      "module_files": [
+        "src/literate_ai/adapters/builders/bazel.py",
+        "src/literate_ai/adapters/builders/cmake.py",
+        "src/literate_ai/adapters/builders/cpp.py",
+        "src/literate_ai/adapters/conan_packaging.py",
+        "src/literate_ai/adapters/lifecycle/cpp_acceptance.py",
+        "src/literate_ai/adapters/lifecycle/standard_bazel.py",
+        "src/literate_ai/adapters/native_cpp_build.py",
+        "src/literate_ai/contracts/cpp_libraries.py"
+      ],
+      "module_prefixes": []
+    },
+    "elixir": {
+      "isolated": true,
+      "tier2_pack": "elixir",
+      "module_files": [
+        "src/literate_ai/adapters/builders/elixir.py",
+        "src/literate_ai/adapters/builders/hex.py",
+        "src/literate_ai/adapters/builders/otp_applications.py",
+        "src/literate_ai/adapters/builders/rebar3.py",
+        "src/literate_ai/adapters/dependencies/hex_archive.py",
+        "src/literate_ai/adapters/lifecycle/standard_mix.py",
+        "src/literate_ai/adapters/qualification_mix.py",
+        "src/literate_ai/contracts/elixir_libraries.py",
+        "src/literate_ai/contracts/mix_projects.py"
+      ],
+      "module_prefixes": [
+        "src/literate_ai/adapters/builders/mix",
+        "src/literate_ai/adapters/dependencies/mix_"
+      ]
+    },
+    "rust": {
+      "isolated": true,
+      "tier2_pack": "rust",
+      "module_files": [
+        "src/literate_ai/adapters/authored_retained_cargo.py",
+        "src/literate_ai/adapters/builders/cargo.py",
+        "src/literate_ai/adapters/builders/rust.py",
+        "src/literate_ai/adapters/dependencies/native_cargo_lock.py",
+        "src/literate_ai/adapters/lifecycle/cargo_workspace.py",
+        "src/literate_ai/adapters/lifecycle/standard_cargo.py",
+        "src/literate_ai/adapters/qualification_native_cargo.py",
+        "src/literate_ai/cli/retained_cargo.py",
+        "src/literate_ai/contracts/authored_retained_cargo.py",
+        "src/literate_ai/contracts/cargo_workspace.py",
+        "src/literate_ai/contracts/native_cargo_provider_graph.py",
+        "src/literate_ai/contracts/rust_library_harness.py"
+      ],
+      "module_prefixes": [
+        "src/literate_ai/adapters/cargo_workspace_",
+        "src/literate_ai/adapters/lifecycle/native_cargo_",
+        "src/literate_ai/adapters/qualification_cargo",
+        "src/literate_ai/adapters/retained_cargo_",
+        "src/literate_ai/adapters/rust_library_",
+        "src/literate_ai/contracts/retained_cargo"
+      ]
+    },
+    "javascript": {
+      "isolated": true,
+      "tier2_pack": "javascript",
+      "module_files": [
+        "src/literate_ai/adapters/builders/_javascript_syntax.py",
+        "src/literate_ai/adapters/builders/javascript.py",
+        "src/literate_ai/adapters/dependencies/javascript_imports.py",
+        "src/literate_ai/adapters/dependencies/observation_npm.py",
+        "src/literate_ai/adapters/dependencies/observation_npm_launcher.py",
+        "src/literate_ai/adapters/javascript_syntax_driver.py",
+        "src/literate_ai/adapters/lifecycle/javascript_libraries.py",
+        "src/literate_ai/adapters/lifecycle/standard_local_npm.py",
+        "src/literate_ai/adapters/lifecycle/standard_npm.py",
+        "src/literate_ai/contracts/node_sdk_composition.py"
+      ],
+      "module_prefixes": [
+        "src/literate_ai/adapters/node_sdk_"
+      ]
+    },
+    "go": {
+      "isolated": true,
+      "tier2_pack": "go",
+      "module_files": [
+        "src/literate_ai/adapters/builders/go.py"
+      ],
+      "module_prefixes": []
+    },
+    "swift": {
+      "isolated": true,
+      "tier2_pack": "swift",
+      "module_files": [
+        "src/literate_ai/adapters/builders/swift.py"
+      ],
+      "module_prefixes": []
+    },
+    "zig": {
+      "isolated": true,
+      "tier2_pack": "zig",
+      "module_files": [
+        "src/literate_ai/adapters/builders/zig.py"
+      ],
+      "module_prefixes": []
+    },
+    "python": {
+      "isolated": false,
+      "tier2_pack": null,
+      "module_files": [
+        "src/literate_ai/adapters/builders/python.py",
+        "src/literate_ai/adapters/dependencies/observation_python.py",
+        "src/literate_ai/adapters/lifecycle/python_libraries.py",
+        "src/literate_ai/adapters/lifecycle/standard_local_python_sbom.py",
+        "src/literate_ai/adapters/lifecycle/standard_python.py"
+      ],
+      "module_prefixes": [
+        "src/literate_ai/adapters/dependencies/python_"
+      ]
+    }
+  },
+  "composite_modules": [
+    {
+      "path": "src/literate_ai/adapters/builders/rust_javascript.py",
+      "planes": [
+        "rust",
+        "javascript"
+      ],
+      "reason": "Multi-flavor composite builder bridging Rust and JavaScript"
+    }
+  ],
+  "flavor_neutral_modules": {
+    "builders": [
+      "src/literate_ai/adapters/builders/__init__.py",
+      "src/literate_ai/adapters/builders/_errors.py",
+      "src/literate_ai/adapters/builders/_native_types.py",
+      "src/literate_ai/adapters/builders/_process.py",
+      "src/literate_ai/adapters/builders/composite.py",
+      "src/literate_ai/adapters/builders/make.py",
+      "src/literate_ai/adapters/builders/materialization.py"
+    ],
+    "lifecycle": [
+      "src/literate_ai/adapters/lifecycle/__init__.py",
+      "src/literate_ai/adapters/lifecycle/_paths.py",
+      "src/literate_ai/adapters/lifecycle/_service_http.py",
+      "src/literate_ai/adapters/lifecycle/execution.py",
+      "src/literate_ai/adapters/lifecycle/local.py",
+      "src/literate_ai/adapters/lifecycle/standard_local.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_artifacts.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_build.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_environment.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_execution.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_library_acceptance.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_packaged_run.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_packaging.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_planning.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_project_acceptance.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_service_acceptance.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_testing.py",
+      "src/literate_ai/adapters/lifecycle/standard_local_types.py",
+      "src/literate_ai/adapters/lifecycle/standard_runtime.py"
+    ]
+  }
+}

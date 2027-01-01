@@ -99,6 +99,7 @@ _TEST_ASSET_INPUT_ROOTS: dict[str, tuple[str, ...]] = {
     "tests.smoke.test_models_workflows": ("workflows", "routing", "model-selections"),
     "tests.critical.test_ci_action_pins": (
         ".github/workflows",
+        ".github/ci-flavor-planes.json",
         ".github/ci-matrix.json",
         ".github/ci-module-durations.json",
         ".github/ci-test-tiers.json",
@@ -114,6 +115,7 @@ _TEST_ASSET_INPUT_ROOTS: dict[str, tuple[str, ...]] = {
         "Makefile",
     ),
     "tests.critical.test_dependency_chain_isolation": (
+        ".github/ci-flavor-planes.json",
         "src/literate_ai",
         "scripts/run_samples.py",
     ),
@@ -154,6 +156,13 @@ _ASSET_PREFIX_TO_TESTS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (".github/ci-matrix.json", ("tests.critical.test_ci_action_pins",)),
+    (
+        ".github/ci-flavor-planes.json",
+        (
+            "tests.critical.test_ci_action_pins",
+            "tests.critical.test_dependency_chain_isolation",
+        ),
+    ),
 )
 
 

@@ -54,6 +54,7 @@ _DOCUMENTATION_FILES = frozenset(
 _DOCUMENTATION_PREFIXES = ("docs/", "media/", "preserve/")
 _CI_POLICY_FILES = frozenset(
     {
+        ".github/ci-flavor-planes.json",
         ".github/ci-macos-module-durations.json",
         ".github/ci-matrix.json",
         ".github/ci-module-durations.json",
@@ -94,14 +95,74 @@ _FREEBSD_ACL_FILES = frozenset(
     }
 )
 
-# Declarative Tier 2 ecosystem pack rules aligned with Flavor catalog metadata.
+# Declarative Tier 2 ecosystem pack rules aligned with Flavor catalog metadata
+# and the shared ``.github/ci-flavor-planes.json`` manifest (Python adapter/
+# lifecycle/dependency/contract module ownership is merged from that manifest so
+# CI pack selection and AST flavor-plane isolation cannot drift).
 # Each entry maps a pack identifier to:
 #   - ``prefixes``: exact path prefixes triggering this pack
 #   - ``files``: exact file paths triggering this pack
 #   - ``substrings``: filename/path markers (under src/, tests/, scripts/, samples/)
 #   - ``matrix_packs``: matrix ``pack`` values in .github/ci-matrix.json to include
 #   - ``freebsd_acl``: whether this pack requires the FreeBSD ACL VM job
-TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
+_FLAVOR_PLANES_MANIFEST_PATH = _REPO_ROOT / ".github" / "ci-flavor-planes.json"
+
+
+def _load_flavor_plane_pack_modules(
+    manifest_path: Path = _FLAVOR_PLANES_MANIFEST_PATH,
+) -> dict[str, tuple[frozenset[str], tuple[str, ...]]]:
+    """Load per-pack Python module files & prefixes from ci-flavor-planes.json."""
+    raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    by_pack_files: dict[str, set[str]] = {}
+    by_pack_prefixes: dict[str, list[str]] = {}
+    planes = raw.get("planes", {})
+    plane_to_pack: dict[str, str] = {}
+    for plane_name, plane_spec in planes.items():
+        pack = plane_spec.get("tier2_pack")
+        if not isinstance(pack, str) or not pack:
+            continue
+        plane_to_pack[plane_name] = pack
+        by_pack_files.setdefault(pack, set()).update(
+            plane_spec.get("module_files", ())
+        )
+        by_pack_prefixes.setdefault(pack, []).extend(
+            plane_spec.get("module_prefixes", ())
+        )
+    for composite in raw.get("composite_modules", ()):
+        comp_path = composite.get("path")
+        if not isinstance(comp_path, str) or not comp_path:
+            continue
+        for plane_name in composite.get("planes", ()):
+            pack = plane_to_pack.get(plane_name)
+            if pack:
+                by_pack_files.setdefault(pack, set()).add(comp_path)
+    return {
+        pack: (
+            frozenset(by_pack_files.get(pack, ())),
+            tuple(dict.fromkeys(by_pack_prefixes.get(pack, ()))),
+        )
+        for pack in sorted(set(by_pack_files) | set(by_pack_prefixes))
+    }
+
+
+def _build_tier2_ecosystem_packs(
+    base_packs: Mapping[str, Mapping[str, object]],
+) -> dict[str, dict[str, object]]:
+    plane_modules = _load_flavor_plane_pack_modules()
+    merged: dict[str, dict[str, object]] = {}
+    for pack, spec in base_packs.items():
+        extra_files, extra_prefixes = plane_modules.get(pack, (frozenset(), ()))
+        base_files: frozenset[str] = spec["files"]  # type: ignore[assignment]
+        base_prefixes: tuple[str, ...] = spec["prefixes"]  # type: ignore[assignment]
+        merged[pack] = {
+            **spec,
+            "files": base_files | extra_files,
+            "prefixes": tuple(dict.fromkeys((*base_prefixes, *extra_prefixes))),
+        }
+    return merged
+
+
+_BASE_TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
     "cpp": {
         "files": frozenset({".bazelversion"}),
         "prefixes": (
@@ -120,11 +181,6 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "skills/specification-to-source/cpp-ecosystem/",
             "skills/specification-to-source/cpp17-portable-json-application/",
             "skills/source-to-specification/language-cpp/",
-            "src/literate_ai/adapters/builders/bazel.py",
-            "src/literate_ai/adapters/builders/cmake.py",
-            "src/literate_ai/adapters/builders/cpp.py",
-            "src/literate_ai/adapters/conan_packaging.py",
-            "src/literate_ai/adapters/native_cpp_build.py",
             "src/literate_ai/source_to_specification/builtin_skills/language-cpp/",
         ),
         "substrings": (
@@ -147,13 +203,6 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "skills/specification-to-source/elixir-portable-application/",
             "skills/specification-to-source/mix-build-system/",
             "skills/source-to-specification/language-elixir/",
-            "src/literate_ai/adapters/builders/elixir.py",
-            "src/literate_ai/adapters/builders/hex.py",
-            "src/literate_ai/adapters/builders/mix",
-            "src/literate_ai/adapters/lifecycle/standard_mix.py",
-            "src/literate_ai/adapters/qualification_mix.py",
-            "src/literate_ai/contracts/elixir_libraries.py",
-            "src/literate_ai/contracts/mix_projects.py",
             "src/literate_ai/source_to_specification/builtin_skills/language-elixir/",
         ),
         "substrings": ("test_elixir",),
@@ -180,14 +229,6 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "skills/specification-to-source/rust-ecosystem/",
             "skills/specification-to-source/rust-portable-json-application/",
             "skills/source-to-specification/language-rust/",
-            "src/literate_ai/adapters/builders/cargo.py",
-            "src/literate_ai/adapters/builders/rust.py",
-            "src/literate_ai/adapters/builders/rust_javascript.py",
-            "src/literate_ai/adapters/cargo_workspace_",
-            "src/literate_ai/adapters/qualification_cargo",
-            "src/literate_ai/adapters/qualification_native_cargo.py",
-            "src/literate_ai/adapters/retained_cargo_",
-            "src/literate_ai/adapters/rust_library_",
             "src/literate_ai/source_to_specification/builtin_skills/language-rust/",
         ),
         "substrings": (
@@ -264,10 +305,6 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "skills/specification-to-source/javascript-",
             "skills/specification-to-source/typescript-",
             "skills/source-to-specification/language-javascript/",
-            "src/literate_ai/adapters/builders/_javascript_syntax.py",
-            "src/literate_ai/adapters/builders/javascript.py",
-            "src/literate_ai/adapters/builders/rust_javascript.py",
-            "src/literate_ai/adapters/javascript_syntax_driver.py",
             "src/literate_ai/source_to_specification/builtin_skills/language-javascript/",
         ),
         "substrings": ("test_javascript", "test_typescript", "test_adoption_node"),
@@ -279,7 +316,6 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
         "prefixes": (
             "flavors/lang-go/",
             "skills/specification-to-source/go-portable-application/",
-            "src/literate_ai/adapters/builders/go.py",
         ),
         "substrings": ("test_go_",),
         "matrix_packs": frozenset({"macos"}),
@@ -291,7 +327,6 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "flavors/lang-swift/",
             "flavors/toolchain-swift-",
             "skills/specification-to-source/swift-portable-json-application/",
-            "src/literate_ai/adapters/builders/swift.py",
         ),
         "substrings": ("test_swift",),
         "matrix_packs": frozenset({"macos", "windows"}),
@@ -303,7 +338,6 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
             "flavors/lang-zig/",
             "flavors/toolchain-zig-cc/",
             "skills/specification-to-source/zig-portable-application/",
-            "src/literate_ai/adapters/builders/zig.py",
         ),
         "substrings": ("test_zig",),
         "matrix_packs": frozenset({"macos", "windows"}),
@@ -320,6 +354,10 @@ TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = {
         "freebsd_acl": False,
     },
 }
+
+TIER2_ECOSYSTEM_PACKS: dict[str, dict[str, object]] = _build_tier2_ecosystem_packs(
+    _BASE_TIER2_ECOSYSTEM_PACKS
+)
 
 ALL_MATRIX_PACKS = frozenset(
     pack

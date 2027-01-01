@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import ast
 import importlib
+import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -18,6 +20,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = REPO_ROOT / "src"
+FLAVOR_PLANES_MANIFEST = REPO_ROOT / ".github" / "ci-flavor-planes.json"
 
 _MAX_ALLOWED_SCC_SIZE = 10
 _MAX_ALLOWED_TOP_LEVEL_SCC_SIZE = 1
@@ -182,72 +185,54 @@ def _reachable(start: str, adjacency: dict[str, set[str]]) -> set[str]:
     return visited
 
 
+def _load_flavor_planes_manifest() -> dict[str, object]:
+    return json.loads(FLAVOR_PLANES_MANIFEST.read_text(encoding="utf-8"))
+
+
+def _module_relpath(module_name: str) -> str:
+    rel = Path(*module_name.split("."))
+    pkg_init = SRC_ROOT / rel / "__init__.py"
+    if pkg_init.is_file():
+        return pkg_init.relative_to(REPO_ROOT).as_posix()
+    return (SRC_ROOT / rel).with_suffix(".py").relative_to(REPO_ROOT).as_posix()
+
+
+def _classify_relpath_planes(
+    relpath: str, manifest: dict[str, object], *, isolated_only: bool = False
+) -> tuple[str, ...]:
+    composites = {
+        entry["path"]
+        for entry in manifest.get("composite_modules", ())  # type: ignore[union-attr]
+        if isinstance(entry, dict) and isinstance(entry.get("path"), str)
+    }
+    if isolated_only and relpath in composites:
+        return ()
+    matched: list[str] = []
+    planes: dict[str, dict[str, object]] = manifest["planes"]  # type: ignore[assignment]
+    for plane_name, spec in planes.items():
+        if isolated_only and not spec.get("isolated", False):
+            continue
+        files = set(spec.get("module_files", ()))  # type: ignore[arg-type]
+        prefixes = tuple(spec.get("module_prefixes", ()))  # type: ignore[arg-type]
+        if relpath in files or any(relpath.startswith(prefix) for prefix in prefixes):
+            matched.append(plane_name)
+    return tuple(matched)
+
+
+_FLAVOR_PLANES_CACHE: dict[str, object] | None = None
+
+
 def _flavor_plane(module_name: str) -> str | None:
-    if module_name == "literate_ai.adapters.builders.rust_javascript":
-        return None  # Explicitly multi-flavor composite builder.
-    if any(
-        marker in module_name
-        for marker in (
-            "builders.elixir",
-            "builders.hex",
-            "builders.mix",
-            "builders.otp_applications",
-            "builders.rebar3",
-            "standard_mix",
-            "qualification_mix",
-            "mix_resolution",
-            "mix_source",
-            "elixir_libraries",
-            "mix_projects",
-        )
-    ):
-        return "flavor-elixir"
-    if any(
-        marker in module_name
-        for marker in (
-            "builders.rust",
-            "builders.cargo",
-            "standard_cargo",
-            "qualification_cargo",
-            "qualification_native_cargo",
-            "retained_cargo",
-            "rust_library",
-            "cargo_workspace",
-            "authored_retained_cargo",
-        )
-    ):
-        return "flavor-rust"
-    if any(
-        marker in module_name
-        for marker in (
-            "builders.javascript",
-            "builders._javascript",
-            "javascript_syntax",
-            "standard_npm",
-            "node_sdk",
-        )
-    ):
-        return "flavor-javascript"
-    if any(
-        marker in module_name
-        for marker in (
-            "builders.cpp",
-            "builders.bazel",
-            "builders.cmake",
-            "standard_bazel",
-            "cpp_acceptance",
-            "conan_packaging",
-            "native_cpp_build",
-        )
-    ):
-        return "flavor-cpp"
-    if "builders.go" in module_name:
-        return "flavor-go"
-    if "builders.swift" in module_name:
-        return "flavor-swift"
-    if "builders.zig" in module_name:
-        return "flavor-zig"
-    return None
+    global _FLAVOR_PLANES_CACHE
+    if _FLAVOR_PLANES_CACHE is None:
+        _FLAVOR_PLANES_CACHE = _load_flavor_planes_manifest()
+    relpath = _module_relpath(module_name)
+    planes = _classify_relpath_planes(
+        relpath, _FLAVOR_PLANES_CACHE, isolated_only=True
+    )
+    if not planes:
+        return None
+    return f"flavor-{planes[0]}"
 
 
 class DependencyChainIsolationTests(unittest.TestCase):
@@ -289,6 +274,118 @@ class DependencyChainIsolationTests(unittest.TestCase):
             "Cross-flavor static import edges violate plane isolation:\n"
             + "\n".join(violations),
         )
+
+    def test_flavor_plane_manifest_is_complete_disjoint_and_aligned_with_ci(
+        self,
+    ) -> None:
+        """Fail closed if any builder or standard lifecycle module is unclassified."""
+        manifest = _load_flavor_planes_manifest()
+        self.assertEqual(manifest.get("schema"), "literate-ai/ci-flavor-planes@1")
+
+        planes: dict[str, dict[str, object]] = manifest["planes"]  # type: ignore[assignment]
+        composites: list[dict[str, object]] = manifest.get("composite_modules", [])  # type: ignore[assignment]
+        neutral_map: dict[str, list[str]] = manifest.get("flavor_neutral_modules", {})  # type: ignore[assignment]
+
+        composite_paths = {str(entry["path"]) for entry in composites}
+        neutral_paths = {
+            path for entries in neutral_map.values() for path in entries
+        }
+
+        all_src_relpaths = sorted(
+            path.relative_to(REPO_ROOT).as_posix()
+            for path in (SRC_ROOT / "literate_ai").rglob("*.py")
+        )
+        all_src_set = set(all_src_relpaths)
+
+        # 1. Every declared file exists and every prefix matches >= 1 real module.
+        missing_files: list[str] = []
+        dead_prefixes: list[str] = []
+        for plane_name, spec in planes.items():
+            for rel in spec.get("module_files", ()):  # type: ignore[attr-defined]
+                if rel not in all_src_set:
+                    missing_files.append(f"plane:{plane_name}:{rel}")
+            for prefix in spec.get("module_prefixes", ()):  # type: ignore[attr-defined]
+                if not any(path.startswith(prefix) for path in all_src_relpaths):
+                    dead_prefixes.append(f"plane:{plane_name}:{prefix}")
+        for rel in sorted(composite_paths):
+            if rel not in all_src_set:
+                missing_files.append(f"composite:{rel}")
+        for rel in sorted(neutral_paths):
+            if rel not in all_src_set:
+                missing_files.append(f"neutral:{rel}")
+        self.assertEqual(missing_files, [], f"Stale manifest paths: {missing_files}")
+        self.assertEqual(
+            dead_prefixes, [], f"Unmatched manifest prefixes: {dead_prefixes}"
+        )
+
+        # 2. Flavor planes are pairwise disjoint across src/literate_ai/.
+        overlaps: list[str] = []
+        for rel in all_src_relpaths:
+            matched = _classify_relpath_planes(rel, manifest, isolated_only=False)
+            if len(matched) > 1:
+                overlaps.append(f"{rel}: {matched}")
+            if matched and rel in neutral_paths:
+                overlaps.append(f"{rel}: both plane {matched} and flavor_neutral")
+            if matched and rel in composite_paths:
+                overlaps.append(f"{rel}: both plane {matched} and composite")
+        self.assertEqual(overlaps, [], f"Overlapping classifications: {overlaps}")
+
+        # 3. Fail closed: EVERY module under adapters/builders/ and
+        # adapters/lifecycle/ (including all standard_*.py) MUST be explicitly
+        # classified in a flavor plane, composite_modules, or flavor_neutral_modules.
+        unclassified: list[str] = []
+        for rel in all_src_relpaths:
+            if not (
+                rel.startswith("src/literate_ai/adapters/builders/")
+                or rel.startswith("src/literate_ai/adapters/lifecycle/")
+            ):
+                continue
+            matched = _classify_relpath_planes(rel, manifest, isolated_only=False)
+            if not matched and rel not in composite_paths and rel not in neutral_paths:
+                unclassified.append(rel)
+        self.assertEqual(
+            unclassified,
+            [],
+            "Unclassified builder or lifecycle modules must be added to "
+            ".github/ci-flavor-planes.json:\n" + "\n".join(unclassified),
+        )
+
+        # 4. Alignment with scripts/select_ci_profile.py: every Tier-2 flavor
+        # module must trigger its declared pack in CI profile selection.
+        spec = importlib.util.spec_from_file_location(
+            "select_ci_profile", REPO_ROOT / "scripts" / "select_ci_profile.py"
+        )
+        assert spec is not None and spec.loader is not None
+        selector = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selector)
+
+        ci_drift: list[str] = []
+        for plane_name, plane_spec in planes.items():
+            pack = plane_spec.get("tier2_pack")
+            if not pack:
+                continue
+            self.assertIn(pack, selector.TIER2_ECOSYSTEM_PACKS)
+            for rel in all_src_relpaths:
+                if plane_name in _classify_relpath_planes(
+                    rel, manifest, isolated_only=False
+                ):
+                    matched_packs = selector._matched_ecosystem_packs(rel)
+                    if pack not in matched_packs:
+                        ci_drift.append(
+                            f"{rel} (plane={plane_name}) missing pack {pack!r} "
+                            f"in select_ci_profile.py (got {sorted(matched_packs)})"
+                        )
+        for comp in composites:
+            comp_path = str(comp["path"])
+            matched_packs = selector._matched_ecosystem_packs(comp_path)
+            for plane_name in comp.get("planes", ()):  # type: ignore[attr-defined]
+                pack = planes[str(plane_name)].get("tier2_pack")
+                if pack and pack not in matched_packs:
+                    ci_drift.append(
+                        f"composite {comp_path} missing pack {pack!r} "
+                        f"in select_ci_profile.py"
+                    )
+        self.assertEqual(ci_drift, [], "\n".join(ci_drift))
 
     def test_blast_radius_of_migration_and_flavor_builders_is_bounded(self) -> None:
         migration = "literate_ai.adapters.project_identity_migration"

@@ -771,6 +771,7 @@ class CiActionPinTests(unittest.TestCase):
 
         selector = self.selector()
         for path in (
+            ".github/ci-flavor-planes.json",
             ".github/ci-macos-module-durations.json",
             ".github/receipt-evidence-steps.json",
         ):
@@ -936,6 +937,26 @@ class CiActionPinTests(unittest.TestCase):
                 "elixir-script",
                 ("scripts/stage_elixir_hex.py",),
                 {"cpp-native": 0, "elixir-native": 6, "rust-native": 0},
+                False,
+            ),
+            (
+                "elixir-otp-and-mix-deps",
+                (
+                    "src/literate_ai/adapters/builders/otp_applications.py",
+                    "src/literate_ai/adapters/builders/rebar3.py",
+                    "src/literate_ai/adapters/dependencies/mix_resolution.py",
+                    "src/literate_ai/adapters/dependencies/hex_archive.py",
+                ),
+                {"cpp-native": 0, "elixir-native": 6, "rust-native": 0},
+                False,
+            ),
+            (
+                "cpp-standard-bazel",
+                (
+                    "src/literate_ai/adapters/lifecycle/standard_bazel.py",
+                    "src/literate_ai/adapters/lifecycle/cpp_acceptance.py",
+                ),
+                {"cpp-native": 2, "elixir-native": 0, "rust-native": 0},
                 False,
             ),
             (
