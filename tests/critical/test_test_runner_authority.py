@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ast
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from literate_ai.projects import load_project
 from literate_ai.test_runner_authority import (
@@ -78,7 +78,16 @@ class SampleTestRunnerAuthorityTests(unittest.TestCase):
         driver = project.definition.lifecycle_driver
         self.assertIsNotNone(driver)
         assert driver is not None
-        self.assertTrue(imported <= set(driver.implementation_paths))
+        declared = tuple(PurePosixPath(entry) for entry in driver.implementation_paths)
+        for path in imported:
+            candidate = PurePosixPath(path)
+            self.assertTrue(
+                any(
+                    candidate == root or root in candidate.parents
+                    for root in declared
+                ),
+                f"{path} is not covered by lifecycle_driver.implementation_paths",
+            )
 
     def test_sample_runner_submodule_dag_is_acyclic_and_bounded(self):
         edges: dict[str, set[str]] = {}

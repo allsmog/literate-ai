@@ -12,9 +12,12 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from literate_ai.adapters._bounded_process import (
+    BoundedProcessError,
+    BoundedProcessResult,
+)
 from literate_ai.adapters.builders import _process
 from literate_ai.adapters.builders._errors import BuildError
-from literate_ai.adapters.builders._process import BoundedProcessResult
 
 GIT_SCOPE_OVERRIDE_VARS: frozenset[str] = frozenset(
     {
@@ -188,6 +191,7 @@ def run_git(
 
 
 __all__ = [
+    "BoundedProcessError",
     "BoundedProcessResult",
     "BuildError",
     "GIT_SCOPE_OVERRIDE_VARS",

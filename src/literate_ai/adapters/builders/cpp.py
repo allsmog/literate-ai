@@ -34,6 +34,7 @@ from ._native_types import (
     _sdk_selection_identity,
 )
 from ._process import run_bounded_process as _run_bounded_process
+from ._publication import publish_guarded_artifact
 from .python import (
     BuildError,
     _require_source_tree_unchanged,
@@ -683,30 +684,17 @@ class GuardedCppBuilder:
             ).encode("utf-8")
             artifact_digest = f"sha256:{hashlib.sha256(manifest_bytes).hexdigest()}"
             (staging / "build-manifest.json").write_bytes(manifest_bytes)
-            if not _cached_native_artifact_matches(
+            final = publish_guarded_artifact(
                 staging,
-                executable_name=executable_name,
-                executable_digest=executable_digest,
-                manifest_bytes=manifest_bytes,
-            ):
-                raise BuildError(
-                    "builder.artifact_invalid",
-                    "Built artifact differs from its exact manifest",
-                )
-            final = destination_root / artifact_digest.removeprefix("sha256:")
-            if final.exists():
-                if not _cached_native_artifact_matches(
-                    final,
+                destination_root,
+                artifact_digest,
+                matches=lambda root: _cached_native_artifact_matches(
+                    root,
                     executable_name=executable_name,
                     executable_digest=executable_digest,
                     manifest_bytes=manifest_bytes,
-                ):
-                    raise BuildError(
-                        "builder.artifact_collision", "Existing artifact differs"
-                    )
-                shutil.rmtree(staging)
-            else:
-                os.replace(staging, final)
+                ),
+            )
             return NativeBuildArtifact(
                 artifact_digest,
                 final,

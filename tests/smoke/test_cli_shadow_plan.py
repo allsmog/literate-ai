@@ -186,7 +186,7 @@ class ShadowPlanCliTests(unittest.TestCase):
         )
 
     def test_forge_inspection_accepts_only_bounded_successful_json(self) -> None:
-        from literate_ai.adapters.builders._process import run_bounded_process
+        from literate_ai.adapters._bounded_process import run_bounded_process
 
         forge = {"host": "github.com", "owner": "owner", "repository": "example"}
         for output, errors, status, code in (
@@ -231,7 +231,7 @@ class ShadowPlanCliTests(unittest.TestCase):
                     patch.dict(os.environ, {"GH_HOST": "enterprise.example.invalid"}),
                     patch.object(shadow_module, "_MAX_PR_BYTES", 1024),
                     patch(
-                        "literate_ai.adapters.builders._process.run_bounded_process",
+                        "literate_ai.adapters._bounded_process.run_bounded_process",
                         side_effect=fixture,
                     ),
                 ):

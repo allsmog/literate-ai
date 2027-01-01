@@ -56,6 +56,7 @@ from literate_ai.security import (
 
 from ._process import BoundedProcessResult
 from ._process import run_bounded_process as _run_bounded_process
+from ._publication import publish_guarded_artifact
 from .composite import (
     CompositeBuildDelegate,
     validate_composite_build_invocation,
@@ -1860,21 +1861,16 @@ class BazelConformanceBuildAdapter:
             manifest_bytes = _canonical_json(manifest)
             artifact_digest = _sha256(manifest_bytes)
             (staging / "build-manifest.json").write_bytes(manifest_bytes)
-            if not _cached_composite_matches(staging, manifest_bytes):
-                raise BuildError(
-                    "builder.bazel_artifact_invalid",
-                    "composite artifact differs from manifest",
-                )
-            final = self.artifact_store / artifact_digest.removeprefix("sha256:")
-            if final.exists():
-                if not _cached_composite_matches(final, manifest_bytes):
-                    raise BuildError(
-                        "builder.bazel_artifact_collision",
-                        "existing composite artifact differs",
-                    )
-                shutil.rmtree(staging)
-            else:
-                os.replace(staging, final)
+            final = publish_guarded_artifact(
+                staging,
+                self.artifact_store,
+                artifact_digest,
+                matches=lambda root: _cached_composite_matches(root, manifest_bytes),
+                invalid_code="builder.bazel_artifact_invalid",
+                invalid_message="composite artifact differs from manifest",
+                collision_code="builder.bazel_artifact_collision",
+                collision_message="existing composite artifact differs",
+            )
             return {
                 **delegate_result,
                 "artifact_digest": artifact_digest,

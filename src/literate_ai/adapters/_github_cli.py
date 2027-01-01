@@ -14,9 +14,11 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Literal
 
-from literate_ai.adapters.builders import _process
-from literate_ai.adapters.builders._errors import BuildError
-from literate_ai.adapters.builders._process import BoundedProcessResult
+from literate_ai.adapters import _bounded_process
+from literate_ai.adapters._bounded_process import (
+    BoundedProcessError,
+    BoundedProcessResult,
+)
 
 GitHubCliErrorCode = Literal[
     "unavailable",
@@ -155,7 +157,7 @@ def run_gh(
 
     env = github_cli_environment(extra_env, environ=environ)
     command = _resolve_gh_command(args, env)
-    runner = execute if execute is not None else _process.run_bounded_process
+    runner = execute if execute is not None else _bounded_process.run_bounded_process
     kwargs: dict[str, Any] = {
         "cwd": cwd,
         "environment": env,
@@ -172,13 +174,13 @@ def run_gh(
         kwargs["stdout_sink"] = stdout_sink
     try:
         result = runner(command, **kwargs)
-    except BuildError as exc:
-        if exc.code.endswith("_output_limit"):
+    except BoundedProcessError as exc:
+        if exc.kind == "output_limit":
             raise GitHubCliError(
                 "invalid",
                 "GitHub CLI output exceeded bounded byte limit",
             ) from exc
-        if exc.code.endswith("_timeout"):
+        if exc.kind in {"timeout", "no_progress_timeout"}:
             raise GitHubCliError(
                 "timeout",
                 "GitHub CLI command timed out before completion",

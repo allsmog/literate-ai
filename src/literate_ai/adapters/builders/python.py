@@ -23,6 +23,7 @@ from literate_ai.security import (
 )
 
 from ._errors import BuildError
+from ._publication import publish_guarded_artifact
 
 UNSANDBOXED_HOST_BUILD_PROFILE = "explicit-unsandboxed-host-build@1"
 UNSANDBOXED_HOST_BUILD_PRIVILEGES = (
@@ -848,20 +849,14 @@ class GuardedPythonBuilder:
             ).encode()
             artifact_digest = f"sha256:{hashlib.sha256(manifest_bytes).hexdigest()}"
             (staging / "build-manifest.json").write_bytes(manifest_bytes)
-            if not _cached_artifact_matches(staging, manifest, manifest_bytes):
-                raise BuildError(
-                    "builder.artifact_invalid",
-                    "Built artifact differs from its exact manifest",
-                )
-            final = destination_root / artifact_digest.removeprefix("sha256:")
-            if final.exists():
-                if not _cached_artifact_matches(final, manifest, manifest_bytes):
-                    raise BuildError(
-                        "builder.artifact_collision", "Existing artifact differs"
-                    )
-                shutil.rmtree(staging)
-            else:
-                os.replace(staging, final)
+            final = publish_guarded_artifact(
+                staging,
+                destination_root,
+                artifact_digest,
+                matches=lambda root: _cached_artifact_matches(
+                    root, manifest, manifest_bytes
+                ),
+            )
             return BuildArtifact(
                 artifact_digest=artifact_digest,
                 artifact_path=final,

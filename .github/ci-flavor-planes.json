@@ -136,6 +136,7 @@
       "src/literate_ai/adapters/builders/_errors.py",
       "src/literate_ai/adapters/builders/_native_types.py",
       "src/literate_ai/adapters/builders/_process.py",
+      "src/literate_ai/adapters/builders/_publication.py",
       "src/literate_ai/adapters/builders/composite.py",
       "src/literate_ai/adapters/builders/make.py",
       "src/literate_ai/adapters/builders/materialization.py"

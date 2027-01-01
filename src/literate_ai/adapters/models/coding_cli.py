@@ -10,7 +10,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -19,9 +18,14 @@ from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+from literate_ai.adapters._bounded_process import (
+    BoundedProcessError,
+)
+from literate_ai.adapters._bounded_process import (
+    run_bounded_process as _run_bounded_process,
+)
 from literate_ai.adapters._processes import (
     ProcessTreeOwnership,
-    create_process_tree_ownership,
     terminate_process_tree,
 )
 from literate_ai.adapters.dependencies import (
@@ -5038,7 +5042,7 @@ def _run_bounded(
 ) -> _BoundedProcessResult:
     """Drain both streams concurrently and kill the process on the first overflow."""
 
-    process_factory = subprocess.Popen
+    process_factory: Callable[..., subprocess.Popen[bytes]] = subprocess.Popen
     if selection is not None:
         selection.require_unchanged()
         if not command or command[0] != _coding_cli_argv0(selection):
@@ -5053,115 +5057,41 @@ def _run_bounded(
     diagnostic_environment = {**child_environment, **(redaction_environment or {})}
     _started = datetime.now(UTC)
     trace_subprocess(command, cwd=cwd, environment=diagnostic_environment)
-    ownership = create_process_tree_ownership()
     try:
         try:
-            process = process_factory(
-                list(command),
+            completed = _run_bounded_process(
+                command,
                 cwd=cwd,
-                env=child_environment,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                **ownership.popen_options,
+                environment=child_environment,
+                timeout_seconds=float(timeout_seconds),
+                stdout_limit_bytes=maximum_stdout_bytes,
+                stderr_limit_bytes=maximum_stderr_bytes,
+                error_prefix="coding_cli",
+                process_factory=process_factory,
+                trace=False,
+                terminate_descendants=True,
             )
-        except OSError:
-            ownership.release()
-            raise
-        ownership.bind(process.pid)
-        assert process.stdout is not None
-        assert process.stderr is not None
-
-        streams = {
-            "stdout": (process.stdout, maximum_stdout_bytes),
-            "stderr": (process.stderr, maximum_stderr_bytes),
-        }
-        buffers = {name: bytearray() for name in streams}
-        overflows: list[str] = []
-        read_errors: list[Exception] = []
-        state_lock = threading.Lock()
-
-        def read_stream(name: str) -> None:
-            stream, limit = streams[name]
-            try:
-                while True:
-                    remaining = limit - len(buffers[name])
-                    content = stream.read(min(_PIPE_READ_BYTES, remaining + 1))
-                    if not content:
-                        return
-                    if len(content) > remaining:
-                        buffers[name].extend(content[:remaining])
-                        with state_lock:
-                            overflows.append(name)
-                        _terminate_process(process, ownership)
-                        return
-                    buffers[name].extend(content)
-            except (OSError, ValueError) as exc:
-                with state_lock:
-                    read_errors.append(exc)
-                _terminate_process(process, ownership)
-            finally:
-                stream.close()
-
-        readers = [
-            threading.Thread(
-                target=read_stream,
-                args=(name,),
-                name=f"literate-ai-{name}-reader",
-                daemon=True,
-            )
-            for name in streams
-        ]
-        for reader in readers:
-            reader.start()
-        timed_out = False
-        try:
-            returncode = process.wait(timeout=timeout_seconds)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            _terminate_process(process, ownership)
-            try:
-                returncode = process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                returncode = -1
-        finally:
-            # A completed launcher may still own helpers and inherited pipe handles.
-            # Retire its process tree before callers remove private provider state.
-            _terminate_process(process, ownership)
-            for reader in readers:
-                reader.join(timeout=5)
-            for _name, (stream, _limit) in streams.items():
-                if any(reader.is_alive() for reader in readers):
-                    try:
-                        stream.close()
-                    except OSError:
-                        pass
-            for reader in readers:
-                reader.join(timeout=1)
-
-        if timed_out:
-            ownership.release()
-            raise CodingCliError(
-                "coding_cli.timeout",
-                "coding CLI exceeded the configured execution timeout",
-            )
-        if overflows:
-            names = " and ".join(sorted(set(overflows)))
-            ownership.release()
-            raise CodingCliError(
-                "coding_cli.output_limit",
-                f"coding CLI exceeded the configured {names} byte limit",
-            )
-        if read_errors or any(reader.is_alive() for reader in readers):
-            ownership.release()
+        except BoundedProcessError as exc:
+            if exc.kind == "launch_failed" and isinstance(exc.__cause__, OSError):
+                raise exc.__cause__ from None
+            if exc.kind in {"timeout", "no_progress_timeout"}:
+                raise CodingCliError(
+                    "coding_cli.timeout",
+                    "coding CLI exceeded the configured execution timeout",
+                ) from exc
+            if exc.kind == "output_limit":
+                raise CodingCliError(
+                    "coding_cli.output_limit",
+                    "coding CLI exceeded the configured stdout or stderr byte limit",
+                ) from exc
             raise CodingCliError(
                 "coding_cli.execution_failed",
                 "coding CLI output streams could not be read safely",
-            )
+            ) from exc
         result = _BoundedProcessResult(
-            returncode,
-            bytes(buffers["stdout"]),
-            bytes(buffers["stderr"]),
+            completed.returncode,
+            completed.stdout,
+            completed.stderr,
         )
         trace_subprocess(
             command,
@@ -5172,7 +5102,6 @@ def _run_bounded(
             stderr=result.stderr if trace_output else None,
             started_at=_started,
         )
-        ownership.release()
         return result
     finally:
         if selection is not None:

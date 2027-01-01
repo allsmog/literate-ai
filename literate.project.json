@@ -45,6 +45,7 @@
     "version": "1.7.0",
     "implementation_paths": [
       "scripts/run_samples.py",
+      "src/literate_ai/adapters/_bounded_process.py",
       "src/literate_ai/adapters/_processes.py",
       "src/literate_ai/adapters/browser_acceptance.py",
       "src/literate_ai/adapters/builders",
@@ -90,29 +91,12 @@
       "src/literate_ai/validation",
       "src/literate_ai/workflows",
       "src/literate_ai/workspace",
-      "tests/conformance/support/durable_split_service.py",
-      "tests/conformance/support/runtime_oracles.py",
-      "tests/conformance/support/sample_runner.py",
-      "tests/conformance/support/sample_runner_cli.py",
-      "tests/conformance/support/sample_runner_compiler.py",
-      "tests/conformance/support/sample_runner_contracts.py",
-      "tests/conformance/support/sample_runner_diagnostics.py",
-      "tests/conformance/support/sample_runner_execution.py",
-      "tests/conformance/support/sample_runner_flavors.py",
-      "tests/conformance/support/sample_runner_host_e2e.py",
-      "tests/conformance/support/sample_runner_orchestration.py",
-      "tests/conformance/support/sample_runner_planning.py",
-      "tests/conformance/support/sample_runner_receipts.py",
-      "tests/conformance/support/sample_runner_scenarios_core.py",
-      "tests/conformance/support/sample_runner_scenarios_matrix.py",
-      "tests/conformance/support/sample_runner_standard.py",
-      "tests/conformance/support/sample_runner_variants.py",
-      "tests/conformance/support/standard_service_stack.py"
+      "tests/conformance/support"
     ],
     "implementation_identity": {
       "schema": "urn:literate-ai:schema:v1:content-identity",
       "algorithm": "sha256",
-      "digest": "199dd8106291c970558a3626b951761204e935f96a580afd7e51b838e2d17ede"
+      "digest": "33b16c86fa8ae111f65dc458e97ac6191b990a99428897efac7d03e1d76c0e8c"
     },
     "argv": [
       "{python}",

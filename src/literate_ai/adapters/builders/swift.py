@@ -19,6 +19,7 @@ from literate_ai.security import (
 
 from ._native_types import CppToolchain, NativeBuildArtifact
 from ._process import run_bounded_process
+from ._publication import publish_guarded_artifact
 from .python import (
     BuildError,
     _require_source_tree_unchanged,
@@ -161,24 +162,17 @@ class GuardedSwiftBuilder:
             ).encode("utf-8")
             artifact_digest = f"sha256:{hashlib.sha256(manifest_bytes).hexdigest()}"
             (staging / "build-manifest.json").write_bytes(manifest_bytes)
-            if not _cached_swift_artifact_matches(
-                staging, executable_name, executable_digest, manifest_bytes
-            ):
-                raise BuildError(
-                    "builder.artifact_invalid",
-                    "Built Swift artifact differs from its exact manifest",
-                )
-            final = destination / artifact_digest.removeprefix("sha256:")
-            if final.exists():
-                if not _cached_swift_artifact_matches(
-                    final, executable_name, executable_digest, manifest_bytes
-                ):
-                    raise BuildError(
-                        "builder.artifact_collision", "Existing artifact differs"
-                    )
-                shutil.rmtree(staging)
-            else:
-                os.replace(staging, final)
+            final = publish_guarded_artifact(
+                staging,
+                destination,
+                artifact_digest,
+                matches=lambda root: _cached_swift_artifact_matches(
+                    root, executable_name, executable_digest, manifest_bytes
+                ),
+                invalid_message=(
+                    "Built Swift artifact differs from its exact manifest"
+                ),
+            )
             return NativeBuildArtifact(
                 artifact_digest,
                 final,
