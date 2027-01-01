@@ -16,6 +16,7 @@ from literate_ai._atomic_publication import publish_atomic_file_if_scoped
 from literate_ai._cache_lock import CacheLockError
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    fsync_directory,
     path_is_link_or_reparse,
     require_safe_directory,
     stat_is_link_or_reparse,
@@ -158,7 +159,7 @@ class ComponentResolutionAuditStore:
                     return False
                 if replacement is None:
                     self.path.unlink()
-                    _fsync_directory(self.storage_root)
+                    fsync_directory(self.storage_root)
                     return True
                 self._replace_bytes(replacement, prefix=f".{self.path.name}.rollback.")
                 return True
@@ -257,7 +258,7 @@ class ComponentResolutionAuditStore:
                         os.fsync(stream.fileno())
                     close_publication_inputs()
                     os.replace(temporary, self.path)
-                    _fsync_directory(self.storage_root)
+                    fsync_directory(self.storage_root)
                 finally:
                     temporary.unlink(missing_ok=True)
         except ComponentNamespaceError as error:
@@ -378,7 +379,7 @@ class ComponentResolutionAuditStore:
                     "resolution-audit destination must be a regular file",
                 )
             os.replace(temporary, self.path)
-            _fsync_directory(self.storage_root)
+            fsync_directory(self.storage_root)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -406,16 +407,6 @@ def _node_signature(metadata: os.stat_result) -> tuple[int, int, int, int, int]:
         metadata.st_size,
         metadata.st_mtime_ns,
     )
-
-
-def _fsync_directory(path: Path) -> None:
-    if os.name == "nt":
-        return
-    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 __all__ = [

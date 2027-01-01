@@ -16,6 +16,7 @@ from literate_ai._atomic_publication import publish_atomic_file_if_scoped
 from literate_ai._cache_lock import CacheLockError
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    fsync_directory,
     path_is_link_or_reparse,
     require_safe_directory,
     stat_is_link_or_reparse,
@@ -199,7 +200,7 @@ class ComponentLockStore:
                     return False
                 if replacement is None:
                     self.path.unlink()
-                    _fsync_directory(self.storage_root)
+                    fsync_directory(self.storage_root)
                     return True
                 self._replace_bytes(replacement, prefix=f".{LOCK_FILENAME}.rollback.")
                 return True
@@ -473,7 +474,7 @@ class ComponentLockStore:
                         os.fsync(stream.fileno())
                     close_publication_inputs()
                     os.replace(temporary, self.path)
-                    _fsync_directory(self.storage_root)
+                    fsync_directory(self.storage_root)
                 finally:
                     temporary.unlink(missing_ok=True)
         except ComponentNamespaceError as error:
@@ -576,7 +577,7 @@ class ComponentLockStore:
                     "Component lock destination must be a regular file",
                 )
             os.replace(temporary, self.path)
-            _fsync_directory(self.storage_root)
+            fsync_directory(self.storage_root)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -698,16 +699,6 @@ def _semantic_diff(
 
 def _json_pointer_token(value: str) -> str:
     return value.replace("~", "~0").replace("/", "~1")
-
-
-def _fsync_directory(path: Path) -> None:
-    if os.name == "nt":
-        return
-    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def _node_signature(metadata: os.stat_result) -> tuple[int, int, int, int, int]:

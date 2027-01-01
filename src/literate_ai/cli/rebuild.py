@@ -11,6 +11,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
+from literate_ai._filesystem import fsync_directory
 from literate_ai.adapters.builders import BuildError
 from literate_ai.adapters.component_lock_application import (
     ProjectComponentLockSetError,
@@ -1447,7 +1448,7 @@ def _commit_candidate_receipt(
         )
         if committed_candidate != finalized or committed_bytes != canonical:
             raise OSError
-        _fsync_directory(parent)
+        fsync_directory(parent)
     except (OSError, ProjectError) as exc:
         try:
             if destination.exists() and not destination.is_symlink():
@@ -1464,22 +1465,11 @@ def _commit_candidate_receipt(
         temporary.unlink(missing_ok=True)
     try:
         provisional.unlink()
-        _fsync_directory(provisional.parent)
+        fsync_directory(provisional.parent)
     except OSError:
         # The envelope is structurally unpromotable, so cleanup failure cannot make
         # an incomplete lifecycle look finalized. Preserve it as diagnostics.
         pass
-
-
-def _fsync_directory(directory: Path) -> None:
-    if os.name == "nt":
-        return
-    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    descriptor = os.open(directory, flags)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def _request_identity(

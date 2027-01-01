@@ -14,6 +14,7 @@ from pathlib import Path
 from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    fsync_directory,
     path_is_link_or_reparse,
     require_safe_directory,
     stat_is_link_or_reparse,
@@ -728,7 +729,7 @@ def _publish_new(
                 "authoring-concurrent-change",
                 "component.md appeared while migration was staged",
             ) from exc
-        _fsync_directory(root)
+        fsync_directory(root)
     except Exception:
         if linked:
             try:
@@ -767,7 +768,7 @@ def _remove_exact_created(path: Path, expected_identity: str) -> bool:
         if observed != expected_identity:
             return False
         path.unlink()
-        _fsync_directory(path.parent)
+        fsync_directory(path.parent)
         return True
     except (FileNotFoundError, OSError):
         return False
@@ -815,16 +816,6 @@ def _signature(metadata: os.stat_result) -> tuple[int, int, int, int, int]:
         metadata.st_size,
         metadata.st_mtime_ns,
     )
-
-
-def _fsync_directory(path: Path) -> None:
-    if os.name == "nt":
-        return
-    descriptor = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 __all__ = ["component_authoring_from_args"]

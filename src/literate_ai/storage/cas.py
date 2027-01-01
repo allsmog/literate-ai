@@ -12,7 +12,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from literate_ai._filesystem import require_safe_directory
+from literate_ai._filesystem import fsync_directory, require_safe_directory
 from literate_ai.contracts.blobs import BlobRef
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -342,7 +342,7 @@ class FileSystemCAS:
             except FileExistsError:
                 self.verify(reference)
             else:
-                self._fsync_directory(prefix)
+                fsync_directory(prefix)
         finally:
             temp_path.unlink(missing_ok=True)
 
@@ -353,18 +353,6 @@ class FileSystemCAS:
         native_root = Path(_native_cas_path(self.root))
         if resolved != native_root and not resolved.is_relative_to(native_root):
             raise StorageSafetyError("managed CAS path escaped its root")
-
-    @staticmethod
-    def _fsync_directory(path: Path) -> None:
-        if os.name == "nt":
-            # Windows provides durable file flushes but the CRT cannot open a
-            # directory descriptor for fsync.
-            return
-        descriptor = os.open(path, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
 
 
 class _BytesReader:

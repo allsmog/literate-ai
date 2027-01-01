@@ -8,6 +8,7 @@ import stat
 import tempfile
 from pathlib import Path
 
+from literate_ai._filesystem import fsync_directory
 from literate_ai._lazy import load_symbols
 from literate_ai.contracts import (
     PROJECT_TEST_RECEIPT_FINALIZED_CANDIDATE_SCHEMA,
@@ -632,7 +633,7 @@ def write_project_test_receipt_finalized_candidate(
         if loaded != candidate or canonical != content:
             raise OSError
         current()
-        _fsync_directory(parent)
+        fsync_directory(parent)
     except (OSError, ProjectError) as exc:
         try:
             if destination.exists() and not destination.is_symlink():
@@ -649,16 +650,6 @@ def write_project_test_receipt_finalized_candidate(
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-
-
-def _fsync_directory(directory: Path) -> None:
-    if os.name == "nt":
-        return
-    descriptor = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def validate_project_test_receipt_provisional(

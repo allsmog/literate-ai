@@ -13,6 +13,7 @@ from pathlib import Path
 from literate_ai._cache_lock import CacheLockError, exclusive_cache_lock
 from literate_ai._filesystem import (
     UnsafeFilesystemPathError,
+    fsync_directory,
     path_is_link_or_reparse,
     require_safe_directory,
     stat_is_link_or_reparse,
@@ -187,7 +188,7 @@ class ComponentLockReviewStore:
             with exclusive_cache_lock(self.write_lock_path):
                 self._read(transaction_id)
                 path.unlink()
-                _fsync_directory(self.root)
+                fsync_directory(self.root)
         except ComponentLockReviewError:
             raise
         except (CacheLockError, OSError) as exc:
@@ -212,7 +213,7 @@ class ComponentLockReviewStore:
                         "Component",
                     )
                 path.unlink()
-                _fsync_directory(self.root)
+                fsync_directory(self.root)
         except ComponentLockReviewError:
             raise
         except (CacheLockError, OSError) as exc:
@@ -307,7 +308,7 @@ class ComponentLockReviewStore:
                     "reparse point",
                 )
             os.replace(temporary, path)
-            _fsync_directory(self.root)
+            fsync_directory(self.root)
         except OSError as exc:
             raise ComponentLockReviewError(
                 "component_lock.review_write_failed",
@@ -454,16 +455,6 @@ def _report(
         "ready": next_page is None,
         "next_page": next_page,
     }
-
-
-def _fsync_directory(path: Path) -> None:
-    if os.name == "nt":
-        return
-    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def _node_signature(metadata: os.stat_result) -> tuple[int, int, int, int, int]:

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 
+from literate_ai._filesystem import fsync_directory
 from literate_ai.adapters.dependencies import (
     CycloneDxBomError,
     validate_cyclonedx_bom,
@@ -746,7 +747,7 @@ class FileSystemSourceCache:
             membership.unlink()
             retired = True
         if retired:
-            _fsync_directory(key_directory)
+            fsync_directory(key_directory)
 
     def _intelligence_attachment(self, digest: str) -> SourceIntelligenceAttachment:
         _require_hex_digest(digest, label="intelligence attachment")
@@ -1045,7 +1046,7 @@ class FileSystemSourceCache:
                         "immutable cache path contains different bytes",
                     ) from None
             else:
-                _fsync_directory(destination.parent)
+                fsync_directory(destination.parent)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -2106,16 +2107,6 @@ def _remove_new_destination(
         return False
     shutil.rmtree(destination)
     return True
-
-
-def _fsync_directory(directory: Path) -> None:
-    if os.name == "nt":
-        return
-    descriptor = os.open(directory, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def _native_filesystem_path(path: Path) -> str:

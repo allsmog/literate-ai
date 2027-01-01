@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from literate_ai._filesystem import fsync_directory
 from literate_ai.contracts.channel_events import ChannelEvent
 from literate_ai.contracts.execution_dispatch import ExecutionWorkerCatalog
 from literate_ai.contracts.user_mcp import UserMcpCatalog
@@ -348,7 +349,7 @@ def _apply_prepared(
                     "user_config.migration_conflict",
                     "destination appeared with different bytes during migration",
                 ) from None
-        _fsync_directory(entry.destination.parent)
+        fsync_directory(entry.destination.parent)
     except UserConfigMigrationError:
         raise
     except OSError as exc:
@@ -469,7 +470,7 @@ def _make_private_file(path: Path) -> None:
 def _remove_source(path: Path) -> None:
     try:
         path.unlink()
-        _fsync_directory(path.parent)
+        fsync_directory(path.parent)
     except OSError as exc:
         raise UserConfigMigrationError(
             "user_config.migration_source_remove_failed",
@@ -491,16 +492,6 @@ def _remove_empty_legacy_event_directories(
             directory.parent.rmdir()
         except OSError:
             continue
-
-
-def _fsync_directory(path: Path) -> None:
-    if os.name == "nt":
-        return
-    descriptor = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def _project_root(value: str | Path) -> Path:

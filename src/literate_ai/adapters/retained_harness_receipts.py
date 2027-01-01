@@ -11,7 +11,11 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from literate_ai._filesystem import UnsafeFilesystemPathError, require_safe_directory
+from literate_ai._filesystem import (
+    UnsafeFilesystemPathError,
+    fsync_directory,
+    require_safe_directory,
+)
 from literate_ai.adapters.component_lock_application import (
     ProjectComponentLockSetError,
     current_component_lock_identity,
@@ -1278,7 +1282,7 @@ def _write_new_json(path: Path, value: object) -> tuple[int, int]:
         observed, canonical = _read_canonical_json(path, "retained run evidence")
         if observed != value or canonical + b"\n" != content:
             raise OSError
-        _fsync_directory(path.parent)
+        fsync_directory(path.parent)
         return committed_identity
     except (OSError, RetainedHarnessReceiptError) as exc:
         if committed_identity is not None:
@@ -1299,19 +1303,9 @@ def _remove_owned_file(path: Path, identity: tuple[int, int]) -> None:
         observed = path.stat()
         if (observed.st_dev, observed.st_ino) == identity:
             path.unlink()
-            _fsync_directory(path.parent)
+            fsync_directory(path.parent)
     except OSError:
         return
-
-
-def _fsync_directory(directory: Path) -> None:
-    if os.name == "nt":
-        return
-    descriptor = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
 
 
 def _error(code: str, message: str) -> None:

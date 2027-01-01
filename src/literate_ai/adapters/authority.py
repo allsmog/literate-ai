@@ -7,6 +7,7 @@ import json
 import os
 import stat
 import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -14,6 +15,7 @@ from errno import EEXIST
 from pathlib import Path
 
 from literate_ai._cache_lock import _is_windows, _windows_identity_matches
+from literate_ai._filesystem import fsync_directory
 from literate_ai.application.locked_generation_authority import (
     LockedGenerationAuthority,
 )
@@ -333,22 +335,34 @@ class FileAuthorityProjectionStore:
         if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISDIR(metadata.st_mode):
             raise AuthorityProjectionStoreError("authority path is unsafe")
         if created:
-            FileAuthorityProjectionStore._fsync_directory(parent)
+            fsync_directory(parent)
         return path
 
     @contextmanager
     def _append_lock(self, root: Path) -> Iterator[None]:
         path = root / ".append.lock"
-        flags = os.O_CREAT | os.O_RDWR
-        flags |= getattr(os, "O_CLOEXEC", 0)
+        # WINDOWS-LOCK-001: converge on the byte-for-byte open flags of the
+        # proven-on-Windows ``_cache_lock.exclusive_cache_lock`` path
+        # (``O_RDWR | O_CREAT | O_BINARY | O_NOFOLLOW``) — never pass
+        # ``O_CLOEXEC`` and never call ``os.fsync`` on the scratch lock file.
+        flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
         flags |= getattr(os, "O_NOFOLLOW", 0)
-        flags |= getattr(os, "O_BINARY", 0)
-        try:
-            descriptor = os.open(path, flags, 0o600)
-        except OSError as exc:
-            raise AuthorityProjectionStoreError(
-                "authority append lock is unsafe or unavailable"
-            ) from exc
+        deadline = time.monotonic() + _APPEND_LOCK_TIMEOUT_SECONDS
+        while True:
+            try:
+                descriptor = os.open(path, flags, 0o600)
+                break
+            except PermissionError as exc:
+                if os.name == "nt" and time.monotonic() < deadline:
+                    time.sleep(_APPEND_LOCK_RETRY_SECONDS)
+                    continue
+                raise AuthorityProjectionStoreError(
+                    "authority append lock is unsafe or unavailable"
+                ) from exc
+            except OSError as exc:
+                raise AuthorityProjectionStoreError(
+                    "authority append lock is unsafe or unavailable"
+                ) from exc
         locked = False
         try:
             opened = os.fstat(descriptor)
@@ -364,15 +378,26 @@ class FileAuthorityProjectionStore:
             # Write the placeholder byte on the fresh, not-yet-locked file first
             # (it cannot collide with a holder that does not exist yet), then take
             # the exclusive lock. Skip the write when the file already has content.
+            # WINDOWS-LOCK-001: write the placeholder byte and seek back to 0,
+            # without calling os.fsync on advisory-lock scratch state.
             if opened.st_size == 0:
                 os.write(descriptor, b"\0")
-                os.fsync(descriptor)
                 os.lseek(descriptor, 0, os.SEEK_SET)
             from literate_ai._portable_lock import bind_descriptor_path
 
             with bind_descriptor_path(descriptor, path):
                 _acquire_exclusive(descriptor)
             locked = True
+            opened = os.fstat(descriptor)
+            observed = path.lstat()
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or stat.S_ISLNK(observed.st_mode)
+                or not _append_lock_identity_matches(path, observed, descriptor, opened)
+            ):
+                raise AuthorityProjectionStoreError(
+                    "authority append lock changed while it was acquired"
+                )
             yield
         except AuthorityProjectionStoreError:
             raise
@@ -460,21 +485,10 @@ class FileAuthorityProjectionStore:
                 os.unlink(temporary)
             else:
                 os.replace(temporary, path)
-            FileAuthorityProjectionStore._fsync_directory(path.parent)
+            fsync_directory(path.parent)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
-
-    @staticmethod
-    def _fsync_directory(path: Path) -> None:
-        if os.name == "nt":
-            return
-        flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-        descriptor = os.open(path, flags)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
 
 
 __all__ = ["AuthorityProjectionStoreError", "FileAuthorityProjectionStore"]

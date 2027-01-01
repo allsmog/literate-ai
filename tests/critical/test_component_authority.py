@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -127,6 +128,56 @@ class ComponentAuthorityTests(unittest.TestCase):
         except AuthorityProjectionStoreError:
             return "rejected"
         return "accepted"
+
+    def test_append_lock_obeys_windows_lock_001_open_and_fsync_contract(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            store = FileAuthorityProjectionStore(root)
+            lock_dir = root / "lock-target"
+            lock_dir.mkdir()
+            lock_path = lock_dir / ".append.lock"
+
+            real_open = os.open
+            real_fsync = os.fsync
+            open_flags_seen: list[int] = []
+            lock_fds: set[int] = set()
+            fsynced_lock_fds: list[int] = []
+
+            def spy_open(path, flags, *args, **kwargs):
+                fd = real_open(path, flags, *args, **kwargs)
+                if Path(path) == lock_path:
+                    open_flags_seen.append(flags)
+                    lock_fds.add(fd)
+                return fd
+
+            def spy_fsync(fd):
+                if fd in lock_fds:
+                    fsynced_lock_fds.append(fd)
+                return real_fsync(fd)
+
+            with (
+                mock.patch("os.open", side_effect=spy_open),
+                mock.patch("os.fsync", side_effect=spy_fsync),
+            ):
+                with store._append_lock(lock_dir):
+                    self.assertTrue(lock_path.is_file())
+                    self.assertEqual(lock_path.read_bytes(), b"\0")
+
+            self.assertEqual(len(open_flags_seen), 1)
+            cloexec = getattr(os, "O_CLOEXEC", 0)
+            if cloexec:
+                self.assertEqual(
+                    open_flags_seen[0] & cloexec,
+                    0,
+                    "WINDOWS-LOCK-001: _append_lock must not pass O_CLOEXEC",
+                )
+            self.assertEqual(
+                fsynced_lock_fds,
+                [],
+                "WINDOWS-LOCK-001: _append_lock must not fsync the advisory lock fd",
+            )
 
 
 if __name__ == "__main__":
