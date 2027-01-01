@@ -3,21 +3,21 @@
 from __future__ import annotations
 
 import hashlib
-import io
-import json
 import os
 import tempfile
 from pathlib import Path
 from typing import Any
 
-from literate_ai._filesystem import path_is_link_or_reparse, require_safe_directory
+from literate_ai._filesystem import require_safe_directory
 from literate_ai.adapters.retained_project_authoring import (
     RetainedProjectAuthoringCheckpoint,
     author_retained_project_inputs,
 )
-from literate_ai.adapters.retained_project_inputs import _stream
 from literate_ai.adapters.retained_project_planning import (
     plan_retained_project_with_graph,
+)
+from literate_ai.adapters.retained_unit_execution import (
+    read_bounded_retained_json_document as _document,
 )
 from literate_ai.adapters.standard_lifecycle_binding import (
     scoped_installed_framework_distribution_observations,
@@ -77,26 +77,6 @@ def human_retained_project_text(result: dict[str, Any], *, command: str) -> str:
     else:
         lines.append("Review and authorize this exact plan before execution.")
     return "\n".join(lines) + "\n"
-
-
-def _unique_object(items: list[tuple[str, object]]) -> dict[str, object]:
-    result = {}
-    for key, value in items:
-        if key in result:
-            raise ValueError("Retained authority contains duplicate JSON keys")
-        result[key] = value
-    return result
-
-
-def _document(path: Path, *, maximum_bytes=64 * 1024**2) -> tuple[bytes, object]:
-    if path.absolute() != path.resolve(strict=True) or path_is_link_or_reparse(path):
-        raise ValueError("Retained authority may not use redirected paths")
-    if type(maximum_bytes) is not int or not 1 <= maximum_bytes <= 64 * 1024**2:
-        raise ValueError("Retained authority requires a bounded document read")
-    buffer = io.BytesIO()
-    _stream(path.parent, path.name, maximum_bytes, output=buffer)
-    content = buffer.getvalue()
-    return content, json.loads(content, object_pairs_hook=_unique_object)
 
 
 def author_retained_inputs_from_args(args: Any) -> dict[str, Any]:

@@ -317,6 +317,12 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                 return_value=binding,
             )
         )
+        self.enterContext(
+            patch(
+                "literate_ai.adapters.retained_unit_execution.resolve_standard_lifecycle_binding",
+                return_value=binding,
+            )
+        )
         status, document, error = _run(
             ["project", "documentation-review", str(self.root), "--record", "--json"]
         )
@@ -520,7 +526,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                     self._assert_outer_cli_guard_control(measurement, changed)
 
     def _assert_outer_cli_guard_control(self, measurement, changed):
-        from literate_ai.cli import retained_unit_execution as unit_execution
+        from literate_ai.adapters import retained_unit_execution as unit_execution
 
         worker = self.configured(self.public_plan())
         path = self.root / "original/asset.bin"
@@ -557,11 +563,13 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
             raise RuntimeError("portable outer CLI guard control ended")
 
         def run(context):
-            args = copy.copy(_Registration(self.config_path).args)
-            args.retained_unit_command = "execute"
-            args.authorize_retained_project = worker.retained_plan_identity.uri
-            args.authorize_unit_packages = worker.execution_authorization.uri
-            args.allow_host_execution = True
+            request = replace(
+                _Registration(self.config_path).request,
+                command="execute",
+                authorize_retained_project=worker.retained_plan_identity.uri,
+                authorize_unit_packages=worker.execution_authorization.uri,
+                allow_host_execution=True,
+            )
             with (
                 patch.object(
                     unit_execution,
@@ -590,8 +598,8 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                 ),
                 patch.object(os, "open", side_effect=observed_open),
             ):
-                unit_execution.execute_retained_unit_package_from_args(
-                    args, receiver_context=context
+                unit_execution.execute_retained_unit_package(
+                    request, receiver_context=context
                 )
             self.fail("outer CLI guard unexpectedly returned a package")
 
@@ -684,7 +692,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                     value["workers"][0]["endpoint"] = "fixture@changed.invalid"
                     changed = canonical_json_bytes(value)
                 reached = []
-                original_prepare = receiver._prepare_retained_unit_execution
+                original_prepare = receiver.prepare_retained_unit_execution
                 original_registered = _Registration.require_unchanged
 
                 def prepare_changed(
@@ -729,11 +737,11 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                     replanner = _compose_receiver_current_plan(
                         context,
                         original_prepare(
-                            _Registration(self.config_path).args
+                            _Registration(self.config_path).request
                         ).planning.plan,
                         lambda: (
                             original_prepare(
-                                _Registration(self.config_path).args
+                                _Registration(self.config_path).request
                             ).planning.plan
                         ),
                     )
@@ -746,7 +754,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                         if path == self.config_path
                         else patch.object(
                             receiver,
-                            "_prepare_retained_unit_execution",
+                            "prepare_retained_unit_execution",
                             side_effect=prepare_changed,
                         )
                     )
@@ -811,15 +819,15 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
                     original=original,
                 ):
                     config = _Registration(self.config_path)
-                    plan = receiver._prepare_retained_unit_execution(
-                        config.args
+                    plan = receiver.prepare_retained_unit_execution(
+                        config.request
                     ).planning.plan
                     replanner = _compose_receiver_current_plan(
                         context,
                         plan,
                         lambda: (
-                            receiver._prepare_retained_unit_execution(
-                                config.args
+                            receiver.prepare_retained_unit_execution(
+                                config.request
                             ).planning.plan
                         ),
                     )
@@ -854,8 +862,8 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
         reached = []
 
         def run(context):
-            prepared = receiver._prepare_retained_unit_execution(
-                _Registration(self.config_path).args
+            prepared = receiver.prepare_retained_unit_execution(
+                _Registration(self.config_path).request
             )
 
             def refusing_authority():
@@ -879,8 +887,8 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
         reached = []
 
         def run(context):
-            prepared = receiver._prepare_retained_unit_execution(
-                _Registration(self.config_path).args
+            prepared = receiver.prepare_retained_unit_execution(
+                _Registration(self.config_path).request
             )
             # Worker, catalog and plan stay identical. The original CLI
             # selection carries a different parameter, so canonical reuse must
@@ -966,7 +974,7 @@ class RetainedReceiverPlanningTests(unittest.TestCase):
 
         def run(context):
             config = _Registration(self.config_path)
-            prepared = receiver._prepare_retained_unit_execution(config.args)
+            prepared = receiver.prepare_retained_unit_execution(config.request)
             plan = prepared.planning.plan
             replanner = _compose_receiver_current_plan(
                 context,

@@ -6,14 +6,12 @@ Native attempt ownership is acquired before launching the execution child.
 """
 
 import argparse
-import copy
 import json
 import os
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from types import SimpleNamespace
 
 from literate_ai._filesystem import require_safe_directory
 from literate_ai.adapters.action_dispatch_wire import (
@@ -27,6 +25,9 @@ from literate_ai.adapters.action_retained_unit_package_worker import (
     retained_unit_package_input,
     retained_unit_verification_input,
 )
+from literate_ai.adapters.execution_worker_selection import (
+    select_execution_worker,
+)
 from literate_ai.adapters.freebsd_owned_attempt import (
     FreeBsdOwnedAttemptError,
     OwnedFreeBsdChild,
@@ -38,13 +39,14 @@ from literate_ai.adapters.locked_generation_authority import (
 from literate_ai.adapters.retained_receiver_attempt import (
     reserve_retained_receiver_attempt,
 )
+from literate_ai.adapters.retained_unit_execution import (
+    RetainedUnitExecutionRequest,
+    execute_retained_unit_package,
+    prepare_retained_unit_execution,
+    read_bounded_retained_json_document,
+)
 from literate_ai.adapters.retained_unit_verification import (
     RetainedUnitVerificationSelection,
-)
-from literate_ai.cli.retained_project import _document
-from literate_ai.cli.retained_unit_execution import (
-    _prepare_retained_unit_execution,
-    execute_retained_unit_package_from_args,
 )
 from literate_ai.contracts import ContentIdentity, canonical_json_bytes
 from literate_ai.contracts.paths import canonical_relative_posix_path
@@ -81,7 +83,7 @@ def _direct_path(value):
 class _Registration:
     def __init__(self, path):
         self.path = _direct_path(str(path))
-        raw, value = _document(self.path, maximum_bytes=65536)
+        raw, value = read_bounded_retained_json_document(self.path, maximum_bytes=65536)
         if type(value) is not dict or not (
             set(value) == _FIELDS
             and value["schema"] == CONFIG_SCHEMA
@@ -166,29 +168,26 @@ class _Registration:
                     self.source_arguments.append("--allow-http")
         self.cas = self.build / "retained-project-cas"
         require_safe_directory(self.cas)
-        self.args = SimpleNamespace(
-            project=str(self.project),
-            worker_config=str(self.worker_config),
+        self.request = RetainedUnitExecutionRequest(
+            project=self.project,
+            worker_config=self.worker_config,
             worker=value["worker"],
             target=value["target"],
-            worker_param=[],
             retained_project=value["retained_project"],
             retained_project_profile=value["retained_project_profile"],
             policy=value["policy"],
             tools=value["tools"],
-            build_dir=str(self.build),
-            obj_dir=str(self.obj),
-            retained_unit_command="execution-plan"
+            build_dir=self.build,
+            obj_dir=self.obj,
+            command="execution-plan"
             if self.verification_selection is None
             else "verify-plan",
-            specification=".",
-            force_regeneration=False,
-            authorize_retained_project=None,
-            worker_health_config=None,
         )
 
     def require_unchanged(self):
-        raw, _value = _document(self.path, maximum_bytes=65536)
+        raw, _value = read_bounded_retained_json_document(
+            self.path, maximum_bytes=65536
+        )
         if record_identity(raw) != self.identity:
             raise ValueError("retained.receiver.registration-changed")
 
@@ -196,14 +195,17 @@ class _Registration:
 def _read_registered_return_blob(config, content, output):
     """Deliver assertions under private byte custody, without execution admission."""
     from literate_ai.adapters.execution_dispatch import MAX_CATALOG_BYTES
-    from literate_ai.cli.execution_workers import select_execution_worker
     from literate_ai.contracts.execution_dispatch import ExecutionWorkerCatalog
     from literate_ai.return_cas import MAX_RETURN_BLOB_BYTES, read_return_blob
 
-    raw, document = _document(config.worker_config, maximum_bytes=MAX_CATALOG_BYTES)
+    raw, document = read_bounded_retained_json_document(
+        config.worker_config, maximum_bytes=MAX_CATALOG_BYTES
+    )
     catalog = ExecutionWorkerCatalog.from_dict(document)
     selected = select_execution_worker(
-        config.args, project_root=config.project, target_profile=config.args.target
+        config.request.worker_selection,
+        project_root=config.project,
+        target_profile=config.request.target,
     )
     if (
         not selected.worker.is_remote
@@ -218,7 +220,9 @@ def _read_registered_return_blob(config, content, output):
 
     def current():
         config.require_unchanged()
-        fresh, _ = _document(config.worker_config, maximum_bytes=MAX_CATALOG_BYTES)
+        fresh, _ = read_bounded_retained_json_document(
+            config.worker_config, maximum_bytes=MAX_CATALOG_BYTES
+        )
         if record_identity(fresh) != catalog_bytes_identity:
             raise ValueError("retained.receiver.return-catalog-changed")
         require_safe_directory(config.cas)
@@ -279,8 +283,8 @@ class _CanonicalRetainedCurrentPlan:
         if self._seal is not _CANONICAL_CURRENT_PLAN or self._pid != os.getpid():
             raise ValueError("retained.receiver.current-plan-not-original")
         self._registered_current()
-        prepared = _prepare_retained_unit_execution(
-            self._config.args,
+        prepared = prepare_retained_unit_execution(
+            self._config.request,
             verification_selection=self._config.verification_selection,
         )
         if canonical_json_bytes(prepared.preview()) != self._preview:
@@ -291,8 +295,8 @@ class _CanonicalRetainedCurrentPlan:
 
 def _configured_worker(config, *, owned_child=None):
 
-    prepared = _prepare_retained_unit_execution(
-        config.args, verification_selection=config.verification_selection
+    prepared = prepare_retained_unit_execution(
+        config.request, verification_selection=config.verification_selection
     )
     preview = prepared.preview()
     if preview["authorization_identity"] != config.authorization.uri:
@@ -324,15 +328,15 @@ def _configured_worker(config, *, owned_child=None):
         if owned_child is None:
             raise ValueError("retained.receiver.native-owned-child-required")
         current()
-        args = copy.copy(config.args)
-        args.retained_unit_command = (
-            "execute" if config.verification_selection is None else "verify"
+        execution_request = replace(
+            config.request,
+            command="execute" if config.verification_selection is None else "verify",
+            authorize_retained_project=planning.plan.identity.uri,
+            authorize_unit_packages=config.authorization.uri,
+            allow_host_execution=True,
         )
-        args.authorize_retained_project = planning.plan.identity.uri
-        args.authorize_unit_packages = config.authorization.uri
-        args.allow_host_execution = True
-        result, code = execute_retained_unit_package_from_args(
-            args,
+        result, code = execute_retained_unit_package(
+            execution_request,
             receiver_context=context,
             verification_selection=config.verification_selection,
         )

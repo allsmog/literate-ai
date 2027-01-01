@@ -429,6 +429,69 @@ class DependencyChainIsolationTests(unittest.TestCase):
                             )
         self.assertEqual(failures, [], "\n".join(failures))
 
+    def test_zero_upward_cli_plane_inversions_from_adapters_or_root(self) -> None:
+        """Enforce F-08: 0 adapters->cli and 0 root->cli edges (except mcp_server)."""
+        allowed_root_to_cli = {
+            ("literate_ai.mcp_server", "literate_ai.cli.dispatch"),
+        }
+        violations: list[str] = []
+
+        for source in sorted(self.nodes):
+            parts = source.split(".")
+            is_adapters = len(parts) >= 2 and parts[1] == "adapters"
+            is_root = (
+                len(parts) == 2 and parts[0] == "literate_ai" and parts[1] != "cli"
+            )
+            if not (is_adapters or is_root):
+                continue
+            for target in sorted(self.forward.get(source, ())):
+                target_parts = target.split(".")
+                if len(target_parts) >= 2 and target_parts[1] == "cli":
+                    if (source, target) not in allowed_root_to_cli:
+                        plane = "adapters" if is_adapters else "root"
+                        violations.append(f"[{plane} -> cli] {source} -> {target}")
+
+        # Also inspect dynamic load_module/load_symbol/load_symbols calls so
+        # lazy loaders cannot reintroduce hidden upward inversions into cli.
+        for path in sorted((SRC_ROOT / "literate_ai").rglob("*.py")):
+            source = _module_name(path, SRC_ROOT)
+            parts = source.split(".")
+            is_adapters = len(parts) >= 2 and parts[1] == "adapters"
+            is_root = (
+                len(parts) == 2 and parts[0] == "literate_ai" and parts[1] != "cli"
+            )
+            if not (is_adapters or is_root):
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Name)
+                    and node.func.id in {"load_module", "load_symbol", "load_symbols"}
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                ):
+                    target = node.args[0].value
+                    target_parts = target.split(".")
+                    if (
+                        len(target_parts) >= 2
+                        and target_parts[0] == "literate_ai"
+                        and target_parts[1] == "cli"
+                        and (source, target) not in allowed_root_to_cli
+                    ):
+                        plane = "adapters" if is_adapters else "root"
+                        violations.append(
+                            f"[{plane} -> cli via {node.func.id}] {source} -> {target}"
+                        )
+
+        self.assertEqual(
+            violations,
+            [],
+            "Upward plane inversions into literate_ai.cli are forbidden:\n"
+            + "\n".join(violations),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -364,12 +364,11 @@ def observe_project_verification(
     from literate_ai.adapters.legacy_generation_catalog import (
         read_only_flavor_graph_observations,
     )
-    from literate_ai.cli.errors import CliFailure
 
     try:
         with read_only_flavor_graph_observations():
             return _observe_project_verification(root, gates=gates)
-    except (CliFailure, ProjectError) as exc:
+    except ProjectError as exc:
         raise ProjectVerificationError(exc.code, exc.message) from exc
 
 

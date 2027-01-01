@@ -130,7 +130,8 @@ class _RetainedReceiverReplanner:
 
     def __call__(self):
         _CanonicalRetainedAuthorityPlan = load_symbol(
-            "literate_ai.cli.retained_unit_execution", "_CanonicalRetainedAuthorityPlan"
+            "literate_ai.adapters.retained_unit_execution",
+            "_CanonicalRetainedAuthorityPlan",
         )
 
         observed = self.context.require_plan(self.plan)

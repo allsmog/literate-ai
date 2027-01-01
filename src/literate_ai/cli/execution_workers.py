@@ -3,15 +3,27 @@
 from __future__ import annotations
 
 from argparse import Namespace
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from literate_ai.adapters.execution_dispatch import (
-    ExecutionDispatchAdapterError,
-    load_execution_worker_catalog,
+from literate_ai.adapters.execution_worker_selection import (
+    ExecutionWorkerSelectionError,
+    ExecutionWorkerSelectionRequest,
+    SelectedExecutionWorker,
+)
+from literate_ai.adapters.execution_worker_selection import (
+    admit_execution_worker_health as _admit_execution_worker_health,
+)
+from literate_ai.adapters.execution_worker_selection import (
+    dispatch_with_worker_health_poll as _dispatch_with_worker_health_poll,
+)
+from literate_ai.adapters.execution_worker_selection import (
+    parse_worker_parameter_pairs as _parse_worker_parameter_pairs,
+)
+from literate_ai.adapters.execution_worker_selection import (
+    select_execution_worker as _select_execution_worker,
 )
 from literate_ai.adapters.source_materialization import (
     SourceMaterializationError,
@@ -27,12 +39,9 @@ from literate_ai.contracts import (
     ContentReference,
     ContractValidationError,
     ExecutionDispatchRequest,
-    ExecutionWorker,
-    ExecutionWorkerKind,
     LifecycleDispatchAction,
     SourceIntelligenceStage,
     canonical_identity,
-    resolve_worker_parameters,
 )
 
 from ._parsers import (
@@ -43,20 +52,6 @@ from .errors import CliFailure
 DEFAULT_WORKER_CONFIGURATION = "workers.json"
 DEFAULT_WORKER_OBSERVATIONS = "worker-observations.json"
 MAX_WORKER_OBSERVATION_AGE = timedelta(hours=24)
-
-
-@dataclass(frozen=True, slots=True)
-class SelectedExecutionWorker:
-    """One exact worker and its bounded, resolved request parameters."""
-
-    worker: ExecutionWorker
-    parameters: tuple[tuple[str, str], ...]
-    catalog_identity: ContentIdentity
-    configuration: Path | None
-
-    @property
-    def implicit_local(self) -> bool:
-        return self.configuration is None
 
 
 def admit_execution_worker_health(
@@ -70,60 +65,17 @@ def admit_execution_worker_health(
 ) -> dict[str, Any] | None:
     """Bounded fresh preflight; inspection itself never authorizes dispatch."""
 
-    health_configuration = getattr(args, "worker_health_config", None)
-    if health_configuration is None:
-        return None
-    if selected.configuration is None:
-        raise CliFailure(
-            "execution.worker_health_catalog_required",
-            "--worker-health-config requires an explicitly configured worker",
-        )
-    if loader is None or inspector is None:
-        from literate_ai.adapters.worker_health import (
-            inspect_worker_storage,
-            load_worker_health_inputs,
-        )
-
-        loader = load_worker_health_inputs if loader is None else loader
-        inspector = inspect_worker_storage if inspector is None else inspector
     try:
-        inputs = loader(
-            health_configuration,
-            selected.configuration,
-            worker_id=selected.worker.worker_id,
+        return _admit_execution_worker_health(
+            selected,
+            job_identity,
+            worker_health_config=getattr(args, "worker_health_config", None),
+            loader=loader,
+            inspector=inspector,
+            active_job=active_job,
         )
-        result = None
-        for attempt in range(inputs.policy.maximum_retries + 1):
-            result, status = inspector(
-                inputs,
-                job_identity=job_identity,
-                attempt=attempt,
-            )
-            if status == 0:
-                return result
-            if status != 2:
-                break
-        assert result is not None
-        assessment = result["assessment"]
-        if active_job:
-            return {
-                **result,
-                "active_job_impact": (
-                    "continue-current-job; hold only new task-owned work"
-                ),
-            }
-        raise CliFailure(
-            "execution.worker_health_hold",
-            f"worker {selected.worker.worker_id!r} health is "
-            f"{assessment['health']}; {assessment['decision']}",
-        )
-    except CliFailure:
-        raise
-    except (OSError, TypeError, ValueError) as exc:
-        raise CliFailure(
-            "execution.worker_health_invalid",
-            "worker health inputs or observations are invalid, unavailable, or changed",
-        ) from exc
+    except ExecutionWorkerSelectionError as exc:
+        raise CliFailure(exc.code, exc.message) from exc
 
 
 def dispatch_with_worker_health_poll(
@@ -136,55 +88,33 @@ def dispatch_with_worker_health_poll(
 ):
     """Poll explicit health policy while preserving the active job's ownership."""
 
-    if getattr(args, "worker_health_config", None) is None:
-        return dispatch(), ()
-    interval = getattr(args, "worker_health_poll_seconds", 30)
-    polls = []
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="litai-dispatch") as pool:
-        future = pool.submit(dispatch)
-        while True:
-            try:
-                result = future.result(timeout=interval)
-                return result, tuple(polls)
-            except TimeoutError:
-                if future.done():
-                    return future.result(), tuple(polls)
-                try:
-                    observed = admission(
-                        args,
-                        selected,
-                        job_identity,
-                        active_job=True,
-                    )
-                except CliFailure as exc:
-                    observed = {
-                        "schema": "literate-ai/worker-health-poll-error@1",
-                        "worker_id": selected.worker.worker_id,
-                        "code": exc.code,
-                        "active_job_impact": (
-                            "continue-current-job; hold only new task-owned work"
-                        ),
-                    }
-                if observed is not None:
-                    polls.append(observed)
+    def _wrapped_admission(
+        sel: SelectedExecutionWorker,
+        job_id: ContentIdentity,
+        *,
+        worker_health_config=None,
+        active_job: bool = False,
+    ) -> dict[str, Any] | None:
+        try:
+            return admission(args, sel, job_id, active_job=active_job)
+        except CliFailure as exc:
+            raise ExecutionWorkerSelectionError(exc.code, exc.message) from exc
+
+    return _dispatch_with_worker_health_poll(
+        selected,
+        job_identity,
+        dispatch,
+        worker_health_config=getattr(args, "worker_health_config", None),
+        worker_health_poll_seconds=getattr(args, "worker_health_poll_seconds", 30),
+        admission=_wrapped_admission,
+    )
 
 
 def _parameter_pairs(values: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
-    pairs: list[tuple[str, str]] = []
-    for index, value in enumerate(values):
-        if not isinstance(value, str):
-            raise CliFailure(
-                "execution.worker_parameter_invalid",
-                f"worker parameter {index} must be NAME=VALUE",
-            )
-        name, separator, selected = value.partition("=")
-        if not separator or not name or not selected:
-            raise CliFailure(
-                "execution.worker_parameter_invalid",
-                f"worker parameter {index} must be a nonempty NAME=VALUE pair",
-            )
-        pairs.append((name, selected))
-    return tuple(sorted(pairs))
+    try:
+        return _parse_worker_parameter_pairs(values)
+    except ExecutionWorkerSelectionError as exc:
+        raise CliFailure(exc.code, exc.message) from exc
 
 
 def _configuration(args: Any, project_root: Path) -> Path:
@@ -202,50 +132,19 @@ def select_execution_worker(
 ) -> SelectedExecutionWorker:
     """Resolve one exact worker without search, ranking, or provisioning policy."""
 
-    worker_id = getattr(args, "worker", None)
-    supplied = tuple(getattr(args, "worker_param", ()) or ())
-    if worker_id is None:
-        if supplied:
-            raise CliFailure(
-                "execution.worker_required",
-                "--worker-param requires one explicit --worker ID",
-            )
-        worker = ExecutionWorker(
-            "local", ExecutionWorkerKind.LOCAL, target_profile=target_profile
-        )
-        return SelectedExecutionWorker(
-            worker,
-            (),
-            canonical_identity(
-                {
-                    "schema": "literate-ai/implicit-local-worker-catalog@1",
-                    "worker": worker.to_dict(),
-                }
-            ),
-            None,
-        )
-
-    try:
-        configuration = _configuration(args, project_root)
-        catalog = load_execution_worker_catalog(configuration)
-        worker = catalog.worker(worker_id)
-        parameters = resolve_worker_parameters(worker, _parameter_pairs(supplied))
-    except (ExecutionDispatchAdapterError, UserAssetPathError) as exc:
-        raise CliFailure(exc.code, exc.message) from exc
-    except ContractValidationError as exc:
-        raise CliFailure("execution.worker_selection_invalid", str(exc)) from exc
-    if worker.target_profile != target_profile:
-        raise CliFailure(
-            "execution.worker_target_profile_mismatch",
-            f"worker {worker.worker_id!r} binds target profile "
-            f"{worker.target_profile!r}, not requested {target_profile!r}",
-        )
-    return SelectedExecutionWorker(
-        worker,
-        parameters,
-        catalog.identity,
-        configuration,
+    request = ExecutionWorkerSelectionRequest(
+        worker=getattr(args, "worker", None),
+        worker_config=getattr(args, "worker_config", None),
+        worker_params=tuple(getattr(args, "worker_param", ()) or ()),
     )
+    try:
+        return _select_execution_worker(
+            request,
+            project_root=project_root,
+            target_profile=target_profile,
+        )
+    except ExecutionWorkerSelectionError as exc:
+        raise CliFailure(exc.code, exc.message) from exc
 
 
 def validate_worker_platform_flavors(
