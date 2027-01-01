@@ -50,7 +50,7 @@ from .artifact_graph import (
     realize_manifest,
 )
 from .packaging import PackageBlobReader, verify_package_result
-from .standard_project_lifecycle import (
+from .standard_lifecycle_models import (
     StandardNodeLifecycleResult,
     StandardProjectBuildPlan,
     StandardProjectLifecycleResult,

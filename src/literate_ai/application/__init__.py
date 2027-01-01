@@ -257,16 +257,7 @@ if TYPE_CHECKING:
         create_standard_aggregate_receipt,
         validate_standard_aggregate_receipt,
     )
-    from .standard_project_lifecycle import (
-        AcceptedSourceCachePublisher,
-        CompleteAcceptedSourceCachePublisher,
-        ComponentBuildIntentFactory,
-        ComponentBuildPlanFinalizer,
-        IndependentProjectAcceptor,
-        PackagedProjectExecutor,
-        ProjectArtifactAssembler,
-        ProjectPackageCreator,
-        RootIntegrationTester,
+    from .standard_lifecycle_models import (
         StandardAcceptedSourcePublication,
         StandardBuildAuthorization,
         StandardBuildOutput,
@@ -277,8 +268,19 @@ if TYPE_CHECKING:
         StandardProjectBuildPlan,
         StandardProjectLifecycleError,
         StandardProjectLifecycleResult,
-        StandardProjectLifecycleService,
         StandardSourceCacheMembership,
+    )
+    from .standard_project_lifecycle import (
+        AcceptedSourceCachePublisher,
+        CompleteAcceptedSourceCachePublisher,
+        ComponentBuildIntentFactory,
+        ComponentBuildPlanFinalizer,
+        IndependentProjectAcceptor,
+        PackagedProjectExecutor,
+        ProjectArtifactAssembler,
+        ProjectPackageCreator,
+        RootIntegrationTester,
+        StandardProjectLifecycleService,
         rebind_standard_source_admission_generation,
         rebind_standard_source_cache_generation,
         rebind_standard_source_checkpoint_generation,
@@ -631,20 +633,20 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     ),
     "StageExecution": (".models", "StageExecution"),
     "StandardAcceptedSourcePublication": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardAcceptedSourcePublication",
     ),
     "StandardBuildAuthorization": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardBuildAuthorization",
     ),
-    "StandardBuildOutput": (".standard_project_lifecycle", "StandardBuildOutput"),
+    "StandardBuildOutput": (".standard_lifecycle_models", "StandardBuildOutput"),
     "StandardComponentBuildIntent": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardComponentBuildIntent",
     ),
     "StandardComponentBuildPlan": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardComponentBuildPlan",
     ),
     "StandardGeneratedSourceVerifier": (
@@ -656,11 +658,11 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
         "StandardLifecycleMembershipError",
     ),
     "StandardNodeAcceptedCandidate": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardNodeAcceptedCandidate",
     ),
     "StandardNodeLifecycleResult": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardNodeLifecycleResult",
     ),
     "StandardProjectApplicationService": (
@@ -672,11 +674,11 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
         "StandardProjectApplicationServiceError",
     ),
     "StandardProjectBuildPlan": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardProjectBuildPlan",
     ),
     "StandardProjectLifecycleError": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardProjectLifecycleError",
     ),
     "StandardProjectLifecyclePorts": (
@@ -684,7 +686,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
         "StandardProjectLifecyclePorts",
     ),
     "StandardProjectLifecycleResult": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardProjectLifecycleResult",
     ),
     "StandardProjectLifecycleService": (
@@ -709,7 +711,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
         "StandardSourceAdmissionService",
     ),
     "StandardSourceCacheMembership": (
-        ".standard_project_lifecycle",
+        ".standard_lifecycle_models",
         "StandardSourceCacheMembership",
     ),
     "StandardSourceVerification": (

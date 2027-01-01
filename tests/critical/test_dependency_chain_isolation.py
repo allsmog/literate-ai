@@ -664,5 +664,43 @@ class DependencyChainIsolationTests(unittest.TestCase):
             )
 
 
+    def test_standard_lifecycle_application_modules_are_acyclic(self) -> None:
+        """Enforce F-13: standard lifecycle application modules form no SCC."""
+        lifecycle_modules = {
+            "literate_ai.application.release_artifacts",
+            "literate_ai.application.standard_execution_inputs",
+            "literate_ai.application.standard_lifecycle_models",
+            "literate_ai.application.standard_project_lifecycle",
+        }
+        self.assertTrue(lifecycle_modules <= self.nodes)
+        models_forward = self.forward.get(
+            "literate_ai.application.standard_lifecycle_models", set()
+        )
+        for forbidden in (
+            "literate_ai.application.standard_project_lifecycle",
+            "literate_ai.application.release_artifacts",
+            "literate_ai.application.standard_execution_inputs",
+        ):
+            self.assertNotIn(forbidden, models_forward)
+        for target in sorted(models_forward):
+            parts = target.split(".")
+            self.assertFalse(
+                len(parts) >= 2
+                and parts[0] == "literate_ai"
+                and parts[1] in {"adapters", "cli"},
+                f"standard_lifecycle_models must not import {target}",
+            )
+        sccs = _tarjan_sccs(self.nodes, self.forward)
+        for comp in sccs:
+            if len(comp) > 1:
+                overlap = lifecycle_modules & set(comp)
+                self.assertEqual(
+                    overlap,
+                    set(),
+                    f"Standard lifecycle application modules must not belong to "
+                    f"any import cycle: {comp}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

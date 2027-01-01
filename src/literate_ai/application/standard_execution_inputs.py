@@ -17,7 +17,7 @@ from literate_ai.contracts.identity import ContentIdentity
 from literate_ai.contracts.standard_execution_inputs import StandardExecutionInputScope
 
 from .artifact_graph import realize_manifest
-from .standard_project_lifecycle import (
+from .standard_lifecycle_models import (
     StandardComponentBuildPlan,
     StandardNodeLifecycleResult,
 )

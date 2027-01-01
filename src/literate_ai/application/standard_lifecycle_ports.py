@@ -50,7 +50,7 @@ from literate_ai.contracts.standard_root_integration import (
 )
 
 if TYPE_CHECKING:
-    from literate_ai.application.standard_project_lifecycle import (
+    from literate_ai.application.standard_lifecycle_models import (
         StandardAcceptedSourcePublication,
         StandardBuildAuthorization,
         StandardBuildOutput,
